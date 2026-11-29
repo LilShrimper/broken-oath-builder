@@ -1444,6 +1444,16 @@ body.compare-page #controls { display: none; }
 .gs-opts .gs-controls { margin-bottom: 10px; }
 .gs-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 18px; }
 .gs-checks .check-row { margin: 0; }
+/* Gear Set Sim: Lock slots (28 Nov 2026) */
+.gs-locks { margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+.gs-locks > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.gs-lock-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 14px; margin: 4px 0 6px; }
+.gs-lock { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; }
+.gs-lock.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.gs-lock-slot { color: var(--muted); font-size: .85em; }
+.gs-lock-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9em; }
+.gs-lock select { max-width: 140px; }
+@media (max-width: 600px) { .gs-lock-list { grid-template-columns: 1fr; } .gs-lock { grid-template-columns: 70px minmax(0, 1fr); } .gs-lock select { grid-column: 1 / -1; max-width: none; } }
 .gs-opts .gs-attn-note { margin: 0 0 10px; }
 .gs-card .cmp-pick-head { align-items: start; }
 .gs-head-text { flex: 1 1 320px; min-width: 0; }

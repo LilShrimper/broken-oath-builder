@@ -2800,6 +2800,41 @@ window.PAGE_LANGS = {
     }
 
 
+
+
+
+
+
+
+    const linesOf = it => it.rarity === 'Unique' ? 0 : it.slot === 'Idol' ? (it.rarity === 'Rare' ? 3 : it.rarity === 'Magic' ? 1 : 0) : ({ Magic: 1, Rare: 3 }[it.rarity] || 0);
+    const canRefill = it => !!it && (it.rarity === 'Unique' ? useVows : linesOf(it) > 0);
+    const gearRefill = it => canRefill(it) && it.slot !== 'DwarvenRune' && it.slot !== 'Idol'; // the full search: gear only
+    function* refillItem(items, key, it0) {
+      const isU = it0.rarity === 'Unique', per = linesOf(it0);
+      const keep = (it0.affixes || []).filter(a => isU ? a.id.startsWith('unique:') : a.oath || a.scar);
+      const start = Object.assign({}, it0, { affixes: keep.slice() });
+      const f = yield* fillAffixes(items, key, start, isU, isU ? null : { type: per, total: per * 2 + keep.length });
+
+
+      const affs = f.item.affixes.slice(); let fv = f.v;
+      const kind = a => (GD.affixes[lc(a.id)] || {}).Type, grp = a => (GD.affixes[lc(a.id)] || {}).Group;
+      for (const a of it0.affixes || []) {
+        if (keep.includes(a) || affs.some(b => grp(b) === grp(a))) continue;
+        const n = affs.filter(b => !b.id.startsWith('unique:') && !b.oath && !b.scar && (isU || kind(b) === kind(a))).length;
+        if (n >= (isU ? vowMax : per)) continue;
+        const x = V(put(items, key, Object.assign({}, it0, { affixes: affs.concat([a]) })));
+        if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); }
+        if (due()) yield prog();
+      }
+      return Object.assign({}, it0, { affixes: affs });
+    }
+
+
+
+    const locks = cfg.locks || {};
+    const refilled = new Set(); // slots whose worn or locked item has had its lines chosen once
+    const worn0 = new Set(ch.items || []);
+
     const uniqueIds = items => new Set(items.filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
 
     function* bestFor(slot, items, filter, K) {
@@ -2807,8 +2842,25 @@ window.PAGE_LANGS = {
       const mainB = baseOf(at(items, 'MainHand'));
 
       const okBase = b => (!filter || filter(b)) && ((slot !== 'MainHand' && !(slot === 'OffHand' && oneHandWeapon(b))) || mainOk(b));
+      if (keepIt && locks[slot]) {
+        if (locks[slot] === 'refill' && !refilled.has(slot) && gearRefill(keepIt)) {
+          refilled.add(slot);
+          curPhase = phaseName(slot) + ': its lines';
+          const it = yield* refillItem(items, slot, keepIt), v = V(put(items, slot, it)), v0 = V(items);
+          if (v > v0 * (1 + MIN_GAIN)) return { item: it, v, kept: false };
+          return { item: keepIt, v: v0, kept: true };
+        }
+        return { item: keepIt, v: V(items), kept: true };
+      }
       let best = { item: keepIt, v: keepIt && okBase(baseOf(keepIt)) && !coreBan(keepIt) ? V(items) : 0 };
       const offer = (it, v, kind) => { if (collect && it && v > 0) collect.push({ item: it, v, kind }); if (v > best.v * (1 + MIN_GAIN)) best = { item: it, v }; };
+
+      if (!cfg.onlySlot && keepIt && worn0.has(keepIt) && !refilled.has(slot) && gearRefill(keepIt) && okBase(baseOf(keepIt)) && !coreBan(keepIt) && !late()) {
+        refilled.add(slot);
+        curPhase = phaseName(slot) + ': your item';
+        const it = yield* refillItem(items, slot, keepIt);
+        offer(it, V(put(items, slot, it)), keepIt.rarity === 'Unique' ? 'unique' : 'rare');
+      }
 
       const trial = it => {
         let its = put(items, slot, it);
@@ -3025,24 +3077,9 @@ window.PAGE_LANGS = {
       const key = cfg.onlyItem.key, it0 = at(items, key);
       if (!it0) return { error: 'There is no item in that slot.' };
       curPhase = 'Choosing lines'; curP = 0; yield prog();
-      const isU = it0.rarity === 'Unique', per = isU ? 0 : it0.slot === 'Idol' ? (it0.rarity === 'Rare' ? 3 : it0.rarity === 'Magic' ? 1 : 0) : ({ Magic: 1, Rare: 3 }[it0.rarity] || 0);
-      if (isU ? !useVows : !per) return { error: isU ? 'Set how many Vows to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
-      const keep = (it0.affixes || []).filter(a => isU ? a.id.startsWith('unique:') : a.oath || a.scar);
-      const start = Object.assign({}, it0, { affixes: keep.slice() });
-      const f = yield* fillAffixes(items, key, start, isU, isU ? null : { type: per, total: per * 2 + keep.length });
-
-
-      const affs = f.item.affixes.slice(); let fv = f.v;
-      const kind = a => (GD.affixes[lc(a.id)] || {}).Type, grp = a => (GD.affixes[lc(a.id)] || {}).Group;
-      for (const a of it0.affixes || []) {
-        if (keep.includes(a) || affs.some(b => grp(b) === grp(a))) continue;
-        const n = affs.filter(b => !b.id.startsWith('unique:') && !b.oath && !b.scar && (isU || kind(b) === kind(a))).length;
-        if (n >= (isU ? vowMax : per)) continue;
-        const x = V(put(items, key, Object.assign({}, it0, { affixes: affs.concat([a]) })));
-        if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); }
-        if (due()) yield prog();
-      }
-      const item = Object.assign({}, it0, { affixes: affs });
+      const isU = it0.rarity === 'Unique';
+      if (!canRefill(it0)) return { error: isU ? 'Set how many Vows to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
+      const item = yield* refillItem(items, key, it0);
       const withIt = put(items, key, item), v = V(withIt);
       const rm = checkReq && goals[0].r && goals[0].r.mods;
       const short = rm ? withIt.filter(i => i !== item && !missed0.has(i)).map(i => { const s = wearShort(GD, ch, rm, i); return s && Object.assign({ item: i }, s); }).filter(Boolean) : [];
@@ -3070,22 +3107,31 @@ window.PAGE_LANGS = {
         const main0 = at(items, 'MainHand'), off0 = at(items, 'OffHand');
         let bestSet = { v: V(items), items };
         const consider = its => { const v = V(its); if (v > bestSet.v * (1 + MIN_GAIN)) bestSet = { v, items: its }; };
+        const lockM = locks.MainHand && main0, lockO = locks.OffHand && off0 && !twoHanded(baseOf(main0)) ? off0 : null;
 
-        const A = yield* bestFor('MainHand', put(items, 'OffHand', null), b => twoHanded(b), K);
+        if (lockM) {
+          let its = items;
+          const M = yield* bestFor('MainHand', its, null, K); its = put(its, 'MainHand', M.item);
+          const mb = baseOf(M.item);
+          if (!twoHanded(mb) || mb.Class === 'Bow') { const o = yield* bestFor('OffHand', its, b => offOk(mb, b), K); its = put(its, 'OffHand', o.item); }
+          consider(its);
+        }
+
+        const A = lockM || lockO ? {} : yield* bestFor('MainHand', put(items, 'OffHand', null), b => twoHanded(b), K);
         if (A.item && twoHanded(baseOf(A.item))) {
           let its = put(put(items, 'OffHand', null), 'MainHand', A.item);
           if (baseOf(A.item).Class === 'Bow') { const o = yield* bestFor('OffHand', its, b => offOk(baseOf(A.item), b), K); its = put(its, 'OffHand', o.item); }
           consider(its);
         }
 
-        if (!late()) {
+        if (!late() && !lockM) {
           let its = put(items, 'OffHand', off0 && !twoHanded(baseOf(main0)) ? off0 : null);
-          const B = yield* bestFor('MainHand', its, b => !twoHanded(b), K);
+          const B = yield* bestFor('MainHand', its, b => !twoHanded(b) && (!lockO || offOk(b, baseOf(lockO))), K);
           if (B.item && !twoHanded(baseOf(B.item))) {
             its = put(its, 'MainHand', B.item);
             const o = yield* bestFor('OffHand', its, b => offOk(baseOf(B.item), b), K);
             its = put(its, 'OffHand', o.item);
-            const B2 = yield* bestFor('MainHand', its, b => !twoHanded(b), 2);
+            const B2 = yield* bestFor('MainHand', its, b => !twoHanded(b) && (!lockO || offOk(b, baseOf(lockO))), 2);
             if (B2.item) its = put(its, 'MainHand', B2.item);
             consider(its);
           }
@@ -3126,7 +3172,7 @@ window.PAGE_LANGS = {
       const worth = it ? 1 - V(put(items, slot, null)) / value : 0;
       const changed = JSON.stringify(it) !== JSON.stringify(was);
 
-      out.push({ slot, item: it, was, worth, changed, gain: changed ? value / (V(put(items, slot, was)) || value) - 1 : 0, dpsGain: changed ? dpsGainOf(put(items, slot, was)) : null });
+      out.push({ slot, locked: locks[slot] || '', item: it, was, worth, changed, gain: changed ? value / (V(put(items, slot, was)) || value) - 1 : 0, dpsGain: changed ? dpsGainOf(put(items, slot, was)) : null });
     }
 
 
@@ -12581,6 +12627,7 @@ window.BOAdvanced = function (ctx) {
       row('Regenerated per second', num(m.regen, 1)) +
       (m.onHit ? row('Gained on hit', num(m.onHit, 1) + '/s') : '') + (m.leech ? row('Leeched', num(m.leech, 1) + '/s') : '') +
       row('Reserved', num(m.reserved || 0, 0) + ' of ' + num(m.max, 0)) +
+      row('Mana left', num(Math.max(0, (m.max || 0) - (m.reserved || 0)), 0)) +
       row('Lasts', m.sustained ? 'sustained' : m.lasts >= 600 ? '10+ min of nonstop use' : num(m.lasts, 0) + ' s of nonstop use', { strong: true }), 'mana');
   }
 
@@ -12636,7 +12683,17 @@ window.BOAdvanced = function (ctx) {
       (fromInt ? row('From Intelligence', num(fromInt, 0)) : '') +
       row('Increased', pct(incV + intInc, 0), { tip: srcTip('Increased energy shield', incM.concat(intInc ? [{ src: 'Intelligence ' + int, v: intInc }] : []), { shown: incV + intInc }) }) +
       (moreM.length ? row('More', times(moreV, 2), { tip: srcTip('More energy shield', moreM, { more: true }) }) : '') +
-      row('Total', num(hd.es, 0), { strong: true }), 'es');
+      row('Total', num(hd.es, 0), { strong: true }) + esRechargeRows(hd.es, dm), 'es');
+  }
+
+
+  function esRechargeRows(es, dm) {
+    let E = null; try { E = ctx.esRecharge(es, dm); } catch (e) { E = null; }
+    if (!E) return '';
+    return row('Recharge starts after', num(E.delay, 2) + ' s', { tip: srcTip('Recharge delay', E.delayLines, { note: 'Base ' + num(E.base, 1) + ' s; "starts N% sooner" lines take N% off it' }) }) +
+      row('Recharge a second', num(E.perSec, 0) + ' <small>(' + num(E.pct * E.speed, 1) + '%)</small>', { tip: srcTip('Faster recharge', E.rateLines, { note: 'Base ' + num(E.pct, 0) + '% of your energy shield a second' }) }) +
+      row('Empty to full', isFinite(E.full) ? num(E.full, 1) + ' s' : '–') +
+      (E.keep ? note('Glass Vigil: while you channel, hits do not stop the recharge.') : '');
   }
 
 
@@ -26474,6 +26531,52 @@ window.BOStartApp = function () {
     const resParts = [['Fire', rs.Fire], ['Cold', rs.Cold], ['Lightning', rs.Lightning], ['Poison', rs.Poison]];
     return { life, es, resParts };
   }
+
+
+
+
+
+
+
+
+
+
+  function esRecharge(es, mods, raw) {
+    const H = GD.scaling.Hero || {}, base = +H.EsRechargeDelay || 0, pct = +H.EsRechargePct || 0;
+    if (!(es > 0) || !base || !pct) return null;
+    const sum = (stat, mode) => mods.filter(m => m.stat === stat && m.mode === mode && !S.splitTags(m.tags || []).conds.length);
+    const incM = sum('EsRecharge', 'Inc'), moreM = sum('EsRecharge', 'More'), dIncM = sum('EsRechargeDelay', 'Inc'), dMoreM = sum('EsRechargeDelay', 'More');
+    const inc = incM.reduce((a, m) => a + m.v, 0), more = moreM.reduce((a, m) => a * (1 + m.v / 100), 1);
+    const dInc = dIncM.reduce((a, m) => a + m.v, 0), dMore = dMoreM.reduce((a, m) => a * (1 + m.v / 100), 1);
+    const speed = Math.max(0, 1 + inc / 100) * more, delay = base * Math.max(0, 1 + dInc / 100) * dMore;
+    const perSec = es * pct / 100 * speed;
+    const keep = (raw || mods).some(m => m.stat === 'EsRechargeKeep');
+    return { base, pct, inc, more, dInc, dMore, speed, delay, perSec, full: perSec > 0 ? delay + es / perSec : Infinity, keep,
+      rateLines: incM.concat(moreM), delayLines: dIncM.concat(dMoreM) };
+  }
+
+
+  function stripPoolTips(r) {
+    const mc = $('#bsManaCell'), ec = $('#bsEsCell'); if (!mc || !ec) return;
+    const set = (el, html) => { if (html) { el.dataset.tiphtml = html; el.removeAttribute('title'); } else { delete el.dataset.tiphtml; el.title = el.dataset.plainTitle || el.title; } };
+    for (const el of [mc, ec]) if (!el.dataset.plainTitle && el.title) el.dataset.plainTitle = el.title;
+    if (!st.ch) { set(mc, ''); set(ec, ''); return; }
+    let raw = [], dm = []; try { raw = S.collectMods(GD, st.ch, opts()).mods; dm = defenceMods(st.ch, raw); } catch (e) { raw = []; dm = []; }
+    let m = null; try { m = barMana(r); } catch (e) { m = null; }
+    if (m && m.max) {
+      const res = m.reserved || 0, other = res - (m.minionHeld || 0) - (m.woeHeld || 0) - (m.toggleHeld || 0), over = res > m.max;
+      const rows = [['Maximum', num(m.max, 0)], ['Reserved', num(res, 0) + ' (' + num(res / m.max * 100, 0) + '%)']]
+        .concat([[other, 'Vows and auras'], [m.toggleHeld, 'Toggles'], [m.woeHeld, 'Woebringer'], [m.minionHeld, 'Minions']].filter(x => x[0] > 0).map(x => ['· ' + x[1], num(x[0], 0)]))
+        .concat([['Left to spend', num(Math.max(0, m.max - res), 0)]], m.regen != null ? [['Regenerated a second', num(m.regen, 1)]] : []);
+      set(mc, spTip('Mana', 'From level, Intelligence and mana lines on gear and tree', rows, null, over ? 'More is reserved than your maximum mana: not everything on your bar can be held at once.' : ''));
+    } else set(mc, '');
+    let es = 0; try { es = defenceCore(st.ch, dm, (r && r.attr) || heroDefence(st.ch, opts()).attr).es; } catch (e) { es = 0; }
+    const E = esRecharge(es, dm, raw);
+    if (E) set(ec, spTip('Energy shield', 'Lines on gear and tree, added up', [['Maximum', num(es, 0)], ['Recharge starts after', num(E.delay, 2) + ' s (base ' + num(E.base, 1) + ' s)'],
+      ['Recharge a second', num(E.perSec, 0) + ' (' + num(E.pct * E.speed, 1) + '%)'], ['Empty to full', isFinite(E.full) ? num(E.full, 1) + ' s' : '–']].concat(E.keep ? [['While channelling', 'hits do not stop it']] : []),
+      E.rateLines.concat(E.delayLines), 'Recharge: our reading of the lines (faster ones add, sooner / later ones add), not yet checked against the game sheet.'));
+    else set(ec, '');
+  }
   function renderSummaryStrip() {
     const el = $('#buildSummary'); if (!el) return;
     const share = $('#shareLinkBtn'), slot = $('#bsShare');
@@ -26508,6 +26611,7 @@ window.BOStartApp = function () {
       $('#bsEhp').textContent = D ? num(D.ehp) : '–';
       if (D) ehpCell.dataset.tiphtml = ehpTipHtml(D); else delete ehpCell.dataset.tiphtml;
     }
+    stripPoolTips(ok ? r : null);
     el.hidden = !st.ch;
   }
   function renderBuildStats() {
@@ -26583,6 +26687,36 @@ window.BOStartApp = function () {
     if (E.taken !== 1) e += spRow('Chaos damage taken', mult(E.taken), spTip('Chaos damage taken', 'Curses (Woe of Entropy) and the rest, as the sim multiplies them; the implosion is not a hit, so hallowed ground and Unravel do not count'));
     return spSec('entropy', 'Entropy', e);
   }
+
+
+
+  function barMana(r) {
+    if (r && r.mana && r.mana.max) return r.mana;
+    const lc = x => String(x || '').toLowerCase();
+    for (const id of (st.ch.hotbar || []).filter(h => h && h !== 'move' && lc(h) !== lc(st.skill))) {
+      let x = null; try { const o = comboOpts(); o.gemLevel = st.ch.gemLevels[id] || undefined; x = S.calcSkill(GD, st.ch, id, o); } catch (e) { x = null; }
+      if (x && x.mana && x.mana.max) return x.mana;
+    }
+    return null;
+  }
+  function spManaRows(r, dm) {
+    let m = null; try { m = barMana(r); } catch (e) { m = null; }
+    if (!m) return '';
+    const res = m.reserved || 0, other = res - (m.minionHeld || 0) - (m.woeHeld || 0) - (m.toggleHeld || 0);
+    const parts = [[other, 'Vows and auras'], [m.toggleHeld, 'Toggles'], [m.woeHeld, 'Woebringer'], [m.minionHeld, 'Minions']].filter(x => x[0] > 0).map(x => [x[1], num(x[0], 0)]);
+    const over = m.max > 0 && res > m.max;
+    return spRow('Mana reserved', '<span' + (over ? ' class="bad"' : '') + '>' + num(res, 0) + '</span>' + (m.max ? '<small> (' + num(res / m.max * 100, 0) + '%)</small>' : ''), spTip('Mana reserved', over ? 'More than your maximum mana: not everything on your bar can be held at once' : 'Held by the skills on your bar', parts.length ? parts : [['Nothing reserved', '0']], dm.filter(m => m.stat === 'Reservation' || m.stat === 'MinionReservation'))) +
+      spRow('Mana left', num(Math.max(0, m.max - res), 0), spTip('Mana left', 'Maximum mana less what is reserved: what your skills can spend', [['Maximum', num(m.max, 0)], ['Reserved', num(res, 0)]]));
+  }
+  function spEsRecharge(es, dm, raw) {
+    const E = esRecharge(es, dm, raw); if (!E) return '';
+    const lines = E.rateLines.concat(E.delayLines);
+    return spRow('ES recharge', num(E.perSec, 0) + ' /s', spTip('Energy shield recharge', 'Starts ' + num(E.delay, 2) + ' s after the last hit, then ' + num(E.pct * E.speed, 1) + '% of your energy shield a second',
+      [['Delay', num(E.delay, 2) + ' s (base ' + num(E.base, 1) + ' s' + (E.dInc ? ', ' + (E.dInc < 0 ? num(-E.dInc, 0) + '% sooner' : num(E.dInc, 0) + '% later') : '') + ')'],
+        ['Rate', num(E.perSec, 0) + ' /s (base ' + num(E.pct, 0) + '%' + (E.inc ? ', ' + (E.inc >= 0 ? '+' : '') + num(E.inc, 0) + '% faster' : '') + (E.more !== 1 ? ', ×' + num(E.more, 2) : '') + ')'],
+        ['Empty to full', isFinite(E.full) ? num(E.full, 1) + ' s' : '–']].concat(E.keep ? [['While channelling', 'hits do not stop it']] : []),
+      lines, 'Our reading of the lines (faster ones add, sooner / later ones add), not yet checked against the game sheet.'));
+  }
   function drawStatsPanel() {
     const el = $('#statsPanel'); if (!el || !spOn() || !SP.open) return;
     let r = null, D = null, ds = null;
@@ -26592,7 +26726,8 @@ window.BOStartApp = function () {
     try { ds = defenceStats(ok ? r : null); } catch (e) { ds = null; }
     const sections = [];
     let dmods = [];
-    try { dmods = defenceMods(st.ch, S.collectMods(GD, st.ch, opts()).mods); } catch (e) { dmods = []; }
+    let rawMods = [];
+    try { rawMods = S.collectMods(GD, st.ch, opts()).mods; dmods = defenceMods(st.ch, rawMods); } catch (e) { dmods = []; }
     const used = ok ? r.mods.filter(m => r.used.has(m)) : [];
     const pick = (list, stats, modes) => list.filter(m => stats.includes(m.stat) && (!modes || modes.includes(m.mode)));
     const p1 = x => num(x, 1), sgn = x => (x >= 0 ? '+' : '') + num(x, 1) + '%', more = x => '×' + num(x, 3);
@@ -26679,6 +26814,7 @@ window.BOStartApp = function () {
         (D.lifeReservedPct ? spRow('Life you can use', num(D.lifeUse, 0), spTip('Life you can use', 'Blood Ledger reserves ' + D.lifeReservedPct + '% of your maximum life. The EHP and max hit count this life.', null, [])) : '') +
         spRow('Energy shield', num(D.es, 0), spTip('Energy shield', 'Item bases and lines, Intelligence', null, pick(dmods, ['EnergyShield', 'EvasionAsEnergyShield113']))) +
         (ds ? spRow('Mana', ds.mana, spTip('Maximum mana', 'From level, Intelligence and mana lines', null, pick(dmods, ['Mana']))) : '') +
+        spManaRows(ok ? r : null, dmods) + spEsRecharge(D.es, dmods, rawMods) +
         spRow('Armour', num(D.armour, 0), spTip('Armour', 'Against a ' + num((GD.scaling.Hero || {}).ArmourBigHitRef || 1000) + ' hit', [['Physical cut', num(D.armDR * 100, 1) + '%']], pick(dmods, ['Armour', 'ArmourMore']))) +
         spRow('Evasion', num(D.evasion, 0), spTip('Evasion', 'Against monsters of the enemy level set', [['Chance to evade', num(D.evade * 100, 1) + '%']], pick(dmods, ['Evasion', 'EvasionMore']))) +
         (D.block ? spRow('Block', num(D.block * 100, 0) + '%', spTip('Block chance', '', null, pick(dmods, ['Block']))) : '');
@@ -30543,6 +30679,46 @@ window.BOStartApp = function () {
       'This happens with gear from the game\'s build code, which has no rolled stats. Those items count as bare bases here, so your own gear scores low and every result looks better than it is. ' +
       'To use your real items, load the character from its save file, or add their lines on the Build tab.</div>';
   }
+
+
+
+  const gsLockKey = () => st.ch ? String(st.ch.id || st.ch.name || '') : '';
+  function gsLocks() {
+    const all = GS.set.lockBy || {}, mine = all[gsLockKey()] || {}, out = {};
+    for (const s of gsLockSlots()) if (mine[s.key]) out[s.key] = mine[s.key];
+    return out;
+  }
+  function setGsLock(key, mode) {
+    const all = GS.set.lockBy = Object.assign({}, GS.set.lockBy || {}), k = gsLockKey(), mine = all[k] = Object.assign({}, all[k] || {});
+    if (mode === 'keep' || mode === 'refill') mine[key] = mode; else delete mine[key];
+    if (!Object.keys(mine).length) delete all[k];
+    store.set('gearSim', GS.set);
+  }
+
+  function gsLockSlots() {
+    const out = [], order = ['MainHand', 'OffHand', 'Helm', 'Chest', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring1', 'Ring2', 'DwarvenRune'];
+    let runes = 0;
+    for (const it of (st.ch && st.ch.items) || []) {
+      if (!it || it.slot === 'Idol') continue;
+      const key = it.slot === 'DwarvenRune' ? (runes++ ? 'DwarvenRune2' : 'DwarvenRune') : it.slot;
+      out.push({ key, it });
+    }
+    return out.sort((a, b) => (order.indexOf(a.key.replace(/^DwarvenRune2$/, 'DwarvenRune')) + 1 || 99) - (order.indexOf(b.key.replace(/^DwarvenRune2$/, 'DwarvenRune')) + 1 || 99));
+  }
+  function gsLocksHtml(off) {
+    const slots = gsLockSlots(); if (!slots.length) return '';
+    const L = gsLocks(), n = Object.keys(L).length, vows = GS.set.vows !== false;
+    const canLines = it => it.slot !== 'DwarvenRune' && (it.rarity === 'Unique' ? vows : it.rarity === 'Magic' || it.rarity === 'Rare');
+    return '<details class="gs-locks"' + (n ? ' open' : '') + '><summary>Lock slots' + (n ? ' <span class="meta">(' + n + ' locked)</span>' : '') + '</summary>' +
+      '<p class="hint">A locked slot keeps the item you wear; the search fills the other slots around it. "Keep, new lines" keeps the item (its base, unique lines and runes) and picks its Vows (or the prefixes and suffixes of a rare) again with the settings above. Unlocked slots also try your own item with new lines.</p>' +
+      '<div class="gs-lock-list">' + slots.map(({ key, it }) => {
+        const v = L[key] || '', lines = canLines(it);
+        return '<label class="gs-lock' + (v ? ' on' : '') + '"><span class="gs-lock-slot">' + esc(gsSlotName(key)) + '</span><span class="gs-lock-item">' + gsItemLabel(it) + '</span>' +
+          '<select data-gs-lock="' + esc(key) + '"' + (off ? ' disabled' : '') + ' aria-label="' + esc(gsSlotName(key)) + '">' +
+          '<option value=""' + (v ? '' : ' selected') + '>Search</option><option value="keep"' + (v === 'keep' ? ' selected' : '') + '>Keep as worn</option>' +
+          (lines ? '<option value="refill"' + (v === 'refill' ? ' selected' : '') + '>Keep, new lines</option>' : '') + '</select></label>';
+      }).join('') + '</div></details>';
+  }
   function gsItemLabel(it, rec) {
     if (!it) return '<span class="meta">empty</span>';
     const b = GD.bases[lc(it.base)], bn = b ? b.Name : it.base, word = planner.oathwordForItem(it, it.slot);
@@ -30576,7 +30752,7 @@ window.BOStartApp = function () {
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
 
 
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: (more.length ? 80 + 40 * Math.min(3, more.length) : 80) + (GS.set.prio > 0 || GS.set.maxRes ? 40 : 0) + (GS.set.idolAffixes ? 60 : 0) }, GS.set, { vowLines: planner.gear.vowAffixes, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget() }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: (more.length ? 80 + 40 * Math.min(3, more.length) : 80) + (GS.set.prio > 0 || GS.set.maxRes ? 40 : 0) + (GS.set.idolAffixes ? 60 : 0) }, GS.set, { vowLines: planner.gear.vowAffixes, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), locks: gsLocks() }));
     renderCompare();
     const step = () => {
       if (job !== GS.job) return;
@@ -30670,7 +30846,7 @@ window.BOStartApp = function () {
         const shown = s.changed || s.equipped;
         const act = s.equipped ? '<span class="meta">equipped</span>' : !s.changed || !s.item ? '' :
           '<button class="btn small" type="button" data-gs-one="' + si + '"' + (s.needsMain ? ' disabled title="Your main hand cannot hold this off hand: equip the new main hand first"' : s.dropsOff ? ' title="Your off hand comes off: it cannot be held with this weapon"' : '') + '>Equip</button>';
-        return '<tr class="' + (s.changed ? 'gs-changed' : '') + '"><td>' + esc(s.label || gsSlotName(s.slot)) + '</td><td' + (s.was ? ' class="gs-hov" data-gs-tip="was:' + si + '"' : '') + '>' + gsItemLabel(s.was) + '</td><td' + (s.item ? ' class="gs-hov" data-gs-tip="item:' + si + '"' : '') + '>' + (s.changed ? '' : '<span class="meta">' + (s.equipped ? 'equipped: ' : 'kept: ') + '</span>') + gsItemLabel(s.item, s.changed) + tip + req + '</td><td>' +
+        return '<tr class="' + (s.changed ? 'gs-changed' : '') + '"><td>' + esc(s.label || gsSlotName(s.slot)) + '</td><td' + (s.was ? ' class="gs-hov" data-gs-tip="was:' + si + '"' : '') + '>' + gsItemLabel(s.was) + '</td><td' + (s.item ? ' class="gs-hov" data-gs-tip="item:' + si + '"' : '') + '>' + (s.changed ? (s.locked ? '<span class="meta">locked, new lines: </span>' : '') : '<span class="meta">' + (s.equipped ? 'equipped: ' : s.locked ? 'locked: ' : 'kept: ') + '</span>') + gsItemLabel(s.item, s.changed) + tip + req + '</td><td>' +
           (shown ? '<span class="' + (s.gain >= 0 ? 'up' : 'down') + '">' + pct(s.gain) + '</span>' : '<span class="meta">–</span>') + '</td>' +
           (r.scored ? '<td>' + (shown && s.dpsGain != null ? '<span class="' + (s.dpsGain >= 0 ? 'up' : 'down') + '">' + pct(s.dpsGain) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') +
           '<td>' + (s.item ? num(s.worth * 100, 1) + '%' : '–') + '</td><td class="sbs-acts">' + act + '</td></tr>';
@@ -30700,7 +30876,7 @@ window.BOStartApp = function () {
     const chk = (f, label, tip) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] ? ' checked' : '') + (GS.running ? ' disabled' : '') + '><span>' + label + '</span></label>';
     const gsIntro = '<p class="hint">Finds the best gear for the selected skill' + (optExtra().length ? ' and the ' + optExtra().length + ' ticked under Also count (weighted)' : '') + ': every unique (with Vows), every Oathword, and rare items with the best prefixes and suffixes. Your passive tree, skills and supports stay as they are' + (S_.idolAffixes ? '; so do your red idols' : ', and so do your idols unless you pick idol lines below') + '.</p>';
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Gear Set Sim</h2>' + gsIntro + '</div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + (GS.running ? ' disabled' : '') + '>' + cmpSkillOptions() + '</select></label>' + (GS.running ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
-      bareItemsNote() + gsTopHtml(GS.running, true) +
+      bareItemsNote() + gsTopHtml(GS.running, true) + gsLocksHtml(GS.running) +
       '<div class="gs-controls"><label class="field inline" title="The most sockets a rare item is planned with. Rares roll at most 2 sockets; Oathwords keep their own number of sockets"><span>Sockets on rares</span><select id="gsRareSock"' + (GS.running || !S_.runes ? ' disabled' : '') + '>' +
         [[2, 'Up to 2 (default)'], [1, 'Up to 1'], [0, 'None']].map(([n, l]) => '<option value="' + n + '"' + (+S_.rareSockets === n ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
         '<label class="field inline" title="Also choose the idols: how many lines each idol carries. Keep my idols leaves the idols as they are"><span>Optimize idols with</span><select id="gsIdol"' + (GS.running ? ' disabled' : '') + '><option value=""' + (S_.idolAffixes === '' || S_.idolAffixes == null ? ' selected' : '') + '>Keep my idols</option>' +
@@ -31226,6 +31402,7 @@ window.BOStartApp = function () {
       if (t.id === 'cmpSkill') return selectSkill(t.value);
       if (t.dataset.gsLayer) { setGsLayer(t.dataset.gsLayer, t.checked); GS.msg = ''; return renderCompare(); }
       if (t.dataset.gsPen != null) { setGsPenalty(t.value); GS.msg = ''; return renderCompare(); }
+      if (t.dataset.gsLock) { setGsLock(t.dataset.gsLock, t.value); GS.msg = ''; return renderCompare(); }
       if (t.dataset.gsSet) { GS.set[t.dataset.gsSet] = t.checked; gsTierTouch(t.dataset.gsSet); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsPrio') { GS.set.prio = Math.max(0, Math.min(100, Math.round(+t.value / 10) * 10 || 0)); store.set('gearSim', GS.set); syncOptPrio(); if (T.opt) clearOpt(); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsResTarget') { const v = Math.max(1, Math.min(200, Math.round(+t.value) || 0)); GS.set.resTarget = v === gsResCap() ? 0 : v; store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
@@ -31966,7 +32143,7 @@ window.BOStartApp = function () {
   advancedTab = window.BOAdvanced({ $, esc, num, typeColor, gd: () => GD, current: () => st.ch, skillOptions: () => $('#skillSelect').innerHTML, selectSkill,
     info: () => ({ skill: st.skill, enemy: enemyLabel(), enemyLevel: +st.enemyLevel || (st.ch ? st.ch.level : 1), off: opts().off }),
     calc: () => S.calcSkill(GD, st.ch, st.skill, opts()), defence: () => gsDefence(st.ch, opts()), heroDefence: attr => { const o = opts(), mods = defenceMods(st.ch, S.collectMods(GD, st.ch, o).mods); if (!attr) return heroDefence(st.ch, o); const tot = k => { try { return S.defenceTotal(GD, st.ch, mods, attr, k) || 0; } catch (e) { return 0; } }; return Object.assign(defenceCore(st.ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion') }); },
-    defenceMods: () => defenceMods(st.ch, S.collectMods(GD, st.ch, opts()).mods), maxHits, ehpLessList, enemyBtn: () => enemyBtn(),
+    defenceMods: () => defenceMods(st.ch, S.collectMods(GD, st.ch, opts()).mods), esRecharge: (es, dm) => esRecharge(es, dm, S.collectMods(GD, st.ch, opts()).mods), maxHits, ehpLessList, enemyBtn: () => enemyBtn(),
 
     topCards: r => damageMixCard(r) + upgradeCard(S.statWeights(GD, st.ch, st.skill, opts(), r)), whereFrom: r => whereFromCard(r), bindPie: el => bindSourcePie(el) });
   vowsTab = window.BOVows({ $, esc, num, planner, gd: () => GD, current: () => st.ch, skillDot, sim: vowSim });

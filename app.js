@@ -5663,7 +5663,11 @@ window.BOCreator = function (ctx) {
 
 
       if (GD.treeVersion) setV(rec, 'TreeVersion', Math.max(GD.treeVersion, val(rec, 'TreeVersion', 0)));
-      syncQuartz(); // the build's bonus points already hold its quartz: mark what this map has earned as paid out
+
+
+      const ahead = quartzFor(bonus);
+      if (ahead) done.push(ahead + ' Inscribed Quartz marked as claimed for the bonus points (the game takes back points without one)');
+      if (bonus > QUARTZ_MAX) done.push('the game gives ' + QUARTZ_MAX + ' bonus passive points at most: it will take ' + (bonus - QUARTZ_MAX) + ' back, with the tree nodes over the total');
 
 
 
@@ -6482,7 +6486,11 @@ window.BOCreator = function (ctx) {
 
 
 
-  const QUARTZ_RL = [42, 45, 48, 52, 55, 58, 64, 67, 74, 77, 82, 84, 86, 89, 92, 95, 98];
+
+
+
+
+  const QUARTZ_RL = [42, 45, 48, 52, 55, 58, 64, 67, 74, 77, 82, 84, 86, 89, 92, 95, 98, 105, 115, 125, 135, 145];
   const QUARTZ_T = ['ArrayProperty', ['IntProperty']];
   function quartzWant() {
     const best = Math.max(mval('BestML', 0) || 0, mval('DeepBest', 0) || 0, mval('RivenOpen', 0) || 0);
@@ -6498,6 +6506,26 @@ window.BOCreator = function (ctx) {
     if (val(rec, 'BonusPassivePoints', 0) < have.length) setV(rec, 'BonusPassivePoints', have.length);
     return add.length;
   }
+
+
+
+
+
+
+
+
+
+
+
+  function quartzFor(bonus) {
+    const rec = R(); syncQuartz();
+    let p = getP(rec, 'QuartzClaimed'); if (!p) { p = field('QuartzClaimed', QUARTZ_T); rec.push(p); }
+    const have = p.v.items, start = have.length;
+    for (const q of [...Array.from({ length: 7 }, (_, i) => i + 1), ...QUARTZ_RL.map(l => 100 + l)]) { if (have.length >= bonus) break; if (!have.includes(q)) have.push(q); }
+    if (have.length > start && val(rec, 'QuartzVersion', null) == null) setV(rec, 'QuartzVersion', 1);
+    return have.length - start;
+  }
+  const QUARTZ_MAX = 7 + QUARTZ_RL.length; // every bonus passive point the game gives
   function setOpen(n) {
     n = Math.max(RU.riven.first, Math.round(+n) || RU.riven.first);
     mset('RivenOpen', n); mset('DeepBest', n - (RU.riven.raise || 1));
@@ -6737,7 +6765,7 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crName') { const n = t.value.trim().slice(0, 24); if (n) { setV(sumP(), 'Name', n); changed('Name: ' + n + '.'); } return render(); }
       if (t.id === 'crLevel') { const l = setLevel(t.value); changed('Level ' + l + '.'); return render(); }
       if (t.id === 'crGold') { const v = Math.max(0, Math.round(+t.value) || 0); setV(rec, 'gold', v); C.manual.gold = true; changed('Gold ' + v + '.'); return render(); }
-      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.'); return render(); }
+      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > QUARTZ_MAX ? ' The game gives ' + QUARTZ_MAX + ' at most and will take the rest back.' : '')); return render(); }
       if (t.dataset.gem) { const l = setGemLevel(t.dataset.gem, t.value); C.manual.gems[t.dataset.gem] = l; changed(((GD.skills[lc(t.dataset.gem)] || GD.supports[lc(t.dataset.gem)] || {}).Name || t.dataset.gem) + ' gem level ' + l + '.'); return render(); }
       if (t.id === 'crBuild') { C.buildId = t.value; return render(); }
       if (t.id === 'crBarMore') { if (t.value) { (C.barSeen = C.barSeen || new Set()).add(t.value); C.barPick = t.value; } return render(); }
@@ -20023,13 +20051,29 @@ window.BOCharacter = function (ctx) {
 
         const poolKinds = ruleNum(GD, 'r125.SPARKPOOL.bOn', 0) ? String((GD.rules || {})['r125.SPARKPOOL.Kinds'] || '').split(',').map(s => lc(s.trim())).filter(Boolean) : [];
         const poolK = o._noSparkPool || !poolKinds.includes(lc(skillId)) ? 1 : o.sparkSkills > 0 ? Math.min(Math.floor(o.sparkSkills), poolKinds.length) : new Set((ch.hotbar || []).map(lc).filter(id => poolKinds.includes(id)).concat(lc(skillId))).size;
-        const sparksFor = rate => (!(cap && dur) ? 1 : allAtOnce ? cap * Math.min(1, dur * rate) : Math.max(1, Math.min(cap, dur * rate))) / poolK;
+
+
+
+
+
+
+
+
+
+
+
+
+
+        let trogChord = false; for (const m of pickMods(mods, 'TrogChord100', 'Flat')) if (m.v > 0) { trogChord = true; use(m, 'every Spark its own body'); }
+        const totalBodies = trogChord && ruleNum(GD, 'r113.META.bSparkTotal25', 0) ? Math.floor(ruleNum(GD, 'r80.CAPS.Sparks', 27) / Math.max(1, ruleNum(GD, 'r87.SPARKS.PerBody', 3))) : Infinity;
+        const sparksFor = rate => Math.min(totalBodies, !(cap && dur) ? 1 : allAtOnce ? cap * Math.min(1, dur * rate) : Math.max(1, Math.min(cap, dur * rate))) / poolK;
         const sparks = sparksFor(throwsPerSec);
         usesPerSec = strikeRate(sparks); useTime = 1 / usesPerSec;
-        res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null };
+        res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null, total: isFinite(totalBodies) ? totalBodies : null };
         ownRate = casts => strikeRate(sparksFor(casts));
         if (allAtOnce && cap > 1) res.notes.push('One cast throws all ' + cap + ' Sparks (patch 0.56.5).' + (sparkRate ? ' Sparks strike ' + Math.round(sparkRate) + '% faster.' : ''));
         res.notes.push('Spark: ' + (sparks % 1 ? sparks.toFixed(1) : sparks) + ' on the target' + (cap ? ' (up to ' + cap + ', each lasting ' + dur.toFixed(1) + ' s, thrown ' + throwsPerSec.toFixed(2) + ' times a second)' : '') + ', each striking every ' + (gather ? strikeEvery.toFixed(2) : ev[1]) + ' s' + (gather ? ', every 3 gathered into one body (x0.85 per spark)' : '') + (poolKinds.includes(lc(skillId)) ? '.' : '. Different Spark skills stack on the same enemy.'));
+        if (cap > totalBodies) res.notes.push("Wild Trog's Thunderchord throws every Spark as a body of its own, and the game keeps " + totalBodies + ' Spark bodies in all: ' + totalBodies + ' of your ' + cap + ' Sparks stand (x' + (totalBodies / cap).toFixed(2) + ', on the character sheet too; game log, 29 Nov 2026).');
         if (poolK > 1) res.notes.push('Shared Spark maximum: you have ' + poolK + ' Spark skills on your bar, and from build 92 they share one maximum (a cast fades the oldest Spark of any kind). Counted as cast in turn, so ' + (sk.Name || skillId) + ' holds 1/' + poolK + ' of its ' + cap + '. If you only cast this one on the enemy, it holds them all.');
 
 
@@ -22051,15 +22095,18 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
       if (ascFlag('Asc71_Thunderclap') && byType.Lightning > 0 && hitsPerSec > 0 && hitDpsNow > 0 && !isSummon(sk)) {
         const tc = ((GD.dragon || {}).rules || {}).Thunderclap || {};
         const pct = tc.Pct > 0 ? tc.Pct : 0.3, cap = tc.PerSec > 0 ? tc.PerSec : 10;
-        const events = Math.min(hitsPerSec, cap), size = hitDpsNow / hitsPerSec * pct, mt = mitig.Lightning;
-        let dps = size * events;
-        if (mt) dps *= mt.k * mt.taken * shockFOf('Lightning');
-        byType.Lightning += dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
-        (res.triggers = res.triggers || []).push({ src: 'Dragonling · Thunderclap', when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Lightning', perSec: events, dps });
-        res.notes.push('Thunderclap: each Lightning hit also strikes around its target for ' + Math.round(pct * 100) + '% of the damage dealt as Lightning' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy. Best guess: counted on the struck enemy too, as the game log showed for Rain of Bolts (same wording); not checked in game.');
+        res.notes.push('Thunderclap: each Lightning hit also strikes the enemies around its target for ' + Math.round(pct * 100) + '% of the hit before their defences, as Lightning (at most ' + cap + ' a second). Not counted: it does not strike the target itself (game log, 29 Nov 2026).');
       }
 
 

@@ -12688,7 +12688,8 @@ window.BOAdvanced = function (ctx) {
 
   function manaCard(r) {
     const m = r.mana; if (!m) return '';
-    if (m.skip) return card('Mana use', note('Not counted: ' + esc(m.skip) + '.'), 'mana');
+    const L = r.lifeReserve; // Blood Magic: the bar holds life (sim.js calcSkill mana block)
+    if (m.skip) return card('Mana use', note('Not counted: ' + esc(m.skip) + '.') + (L ? row('Life reserved', num(L.reserved || 0, 0) + ' of ' + num(L.max, 0)) + row('Life left', num(Math.max(0, L.max - (L.reserved || 0)), 0), { strong: true }) : ''), 'mana');
     return card('Mana use',
       row('Cost per use', num(m.cost, 1) + (m.mult > 1.001 ? ' <small>×' + num(m.mult, 2) + ' from supports</small>' : '')) +
       row('Spent per second', '<span class="' + (m.sustained ? 'good' : m.ok ? '' : 'bad') + '">' + num(m.spend, 1) + '</span>') +
@@ -12744,6 +12745,9 @@ window.BOAdvanced = function (ctx) {
     const int = hd.attr.Int || 0, fromInt = (H.EsPerInt79 || 0) * int, intInc = (H.IntEsPctPer10 || 0) * int / 10;
     const gear = gearM.reduce((a, m) => a + m.v, 0), flat = flatM.reduce((a, m) => a + m.v, 0), incV = incM.reduce((a, m) => a + m.v, 0);
     const moreV = moreM.reduce((a, m) => a * (1 + m.v / 100), 1);
+
+
+    const noEs = dm.find(m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('NoEnergyShield113'));
     if (!hd.es && !gear && !flat) return card('Energy shield', row('Total', '0', { strong: true }), 'es');
     return card('Energy shield',
       row('From gear', num(gear, 0), { tip: srcTip('Energy shield from gear', gearM, { unit: '', note: 'Each item\'s base (with its Base Grade and quality) and its own lines' }) }) +
@@ -12751,6 +12755,7 @@ window.BOAdvanced = function (ctx) {
       (fromInt ? row('From Intelligence', num(fromInt, 0)) : '') +
       row('Increased', pct(incV + intInc, 0), { tip: srcTip('Increased energy shield', incM.concat(intInc ? [{ src: 'Intelligence ' + int, v: intInc }] : []), { shown: incV + intInc }) }) +
       (moreM.length ? row('More', times(moreV, 2), { tip: srcTip('More energy shield', moreM, { more: true }) }) : '') +
+      (noEs ? row('Set to 0 by', esc(noEs.src || 'a keystone')) : '') +
       row('Total', num(hd.es, 0), { strong: true }) + esRechargeRows(hd.es, dm), 'es');
   }
 
@@ -17933,6 +17938,112 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const isBloodMagic = mods => modsOf(mods, 'Keystone').some(m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('BloodMagic'));
+  function heroReservation(GD, ch, mods, o, max, use, notes) {
+    o = o || {};
+    const econ = is073(GD) && (GD.rules || {})['r98.META.bEcon74'] !== false && String(((GD.rules || {})['r98.META.bEcon74'] || {}).value || '').toLowerCase() !== 'false';
+    const inc = st => pickMods(mods, st, 'Inc').reduce((a, m) => a + m.v, 0);
+
+
+
+
+
+
+
+
+
+    let reserved = 0; const resInc = inc('Reservation');
+    let resMore = 1; for (const m of pickMods(mods, 'Reservation', 'More')) resMore *= Math.max(0, 1 + m.v / 100);
+    const resK = resMore / Math.max(0.01, 1 + resInc / 100);
+
+
+
+
+    const persistOf = tag => { let v = 0; for (const m of modsOf(mods, 'PersistReservation')) if (m.stat === 'PersistReservation' && m.mode === 'Inc' && (m.tags || []).some(t => lc(t) === tag)) { v += m.v; if (use) use(m, 'mana reservation'); } return v; };
+    const auraPersist = apiBuildAtLeast(GD, 96, '2026-11-28') ? persistOf('aura') : 0, orbitPersist = persistOf('orbit');
+    for (const b of Object.values(GD.blessings)) {
+      const tryLvl = b.Skill && !ch.hotbar.includes(b.Skill) && /herald/i.test(b.Id) && o.tryHeralds && o.tryHeralds[b.Id] > 0 ? +o.tryHeralds[b.Id] : 0;
+      if (!b.Skill || !(ch.hotbar.includes(b.Skill) || tryLvl) || (o.off && o.off.has('vow:' + b.Id))) continue;
+      if (!b.ReserveFlat && !b.ReservePct) continue;
+      const lvl = blessingGemLevel(GD, ch, b, mods, o, tryLvl);
+
+
+
+      const resDesc = /^woebringer/i.test(b.Id) ? (GD.supports.woebringer || {}).Description : (GD.skills[lc(b.Skill)] || {}).Description;
+      const resTxt = /reserves (\d+(?:\.\d+)?)% of your mana/i.exec(resDesc || '');
+
+      const resPct = resTxt && b.ReservePct ? +resTxt[1] : (b.ReservePct || 0) * 0.8;
+      const flatPart = ((b.ReserveFlat || 0) + (b.ReserveFlatPerLevel || 0) * (lvl - 1)) * (resTxt ? 1 : 0.8);
+      const sock = (ch.sockets || []).find(s => lc(s.skill || '') === lc(b.Skill));
+      let vowLess = 0;
+      for (const sid of (sock && sock.supports) || []) for (const m of ((GD.supports[lc(sid)] || GD.supports[sid] || {}).Mods || [])) if (m.Stat === 'VowReserveLess') vowLess += +m.Value || 0;
+      reserved += Math.round((flatPart + resPct / 100 * max) * Math.max(0, 1 - vowLess / 100) * resK / (1 + auraPersist / 100));
+    }
+
+
+    let toggleHeld = 0;
+    if (econ) for (const tid of ['orbiting_hammers', 'pyre_of_faith', 'unholy_void']) {
+      const ts = GD.skills[tid]; if (!ts || !ch.hotbar.some(h => lc(h) === tid) || (o.off && o.off.has('toggle:' + tid))) continue;
+      const home = (ts.StarterClasses || []).some(c => lc(c) === lc(ch.classId || ''));
+      toggleHeld += Math.round(max * ruleNum(GD, 'r98.META.fPersistPct74', 30) / 100 * (home ? ruleNum(GD, 'r98.META.fPersistHomeMult74', 0.35) : 1) / (tid === 'orbiting_hammers' ? 1 + orbitPersist / 100 : 1));
+    }
+    reserved += toggleHeld;
+
+
+
+
+
+    let woeHeld = 0;
+    const wbTxt = /reserves (\d+(?:\.\d+)?)% of your mana/i.exec((GD.supports.woebringer || {}).Description || '');
+    if (wbTxt) for (const s of ch.sockets || []) {
+      if (!(s.supports || []).some(x => lc(x) === 'woebringer') || !ch.hotbar.some(h => lc(h) === lc(s.skill))) continue;
+      const cs = Object.values(GD.curses).find(c => lc(c.Skill) === lc(s.skill));
+      if (!cs || cs.Kind !== 'Woe' || (o.off && o.off.has('vow:woebringer_aura'))) continue;
+      woeHeld += Math.round(+wbTxt[1] / 100 * max * resK); // efficiency divides, "more" multiplies (see resK)
+    }
+    reserved += woeHeld;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const minionEff = Math.max(0.01, 1 + (resInc + inc('MinionReservation')) / 100);
+    let minionHeld = 0;
+    if (ruleNum(GD, 'r95.META.bMinionReserve95', 1)) {
+
+
+
+
+      const seen = new Set(), holds = [];
+      for (const h of ch.hotbar) {
+        const ms = GD.skills[lc(h)], mi = ms && ms.Minion;
+        if (!mi || !mi.ReservePct || seen.has(lc(h)) || !isSummon(ms) || (o.off && o.off.has('minion:' + lc(h)))) continue;
+        seen.add(lc(h));
+        const home = mi.ReserveHomeClass && lc(mi.ReserveHomeClass) === lc(ch.classId || '');
+        holds.push(home ? max * mi.ReservePct / 100 * (mi.ReserveHomeMult || 1) * 0.8 : max * mi.ReservePct / 100 / minionEff);
+      }
+      const breadth = bSwitch(GD, 'r113.META.bArmyBreadth244', false) ? 1 + ruleNum(GD, 'r113.META.fArmyBreadth244', 0.25) * Math.max(0, holds.length - 2) : 1;
+      for (const v of holds) minionHeld += Math.round(v * breadth);
+      if (breadth > 1 && notes) notes.push('Minion mana: ' + holds.length + ' kinds of minion on your bar, so each holds x' + +breadth.toFixed(2) + ' mana (25% more for each kind past the second; patch 91, not checked in game).');
+      minionHeld = Math.round(Math.min(minionHeld, Math.max(0, max - reserved - max * 0.1)));
+    }
+    reserved += minionHeld;
+    return { reserved, toggleHeld, woeHeld, minionHeld };
+  }
+
+
+
 
 
 
@@ -20932,6 +21043,17 @@ window.BOCharacter = function (ctx) {
 
 
 
+        let panelTrig = 1;
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -20940,6 +21062,7 @@ window.BOCharacter = function (ctx) {
         const slamOther = flag('EntropySlam') && !ctx.tags.has('slam') ? [...bar].map(id => GD.skills[id]).find(s => s && (s.Tags || []).includes('Slam')) : null;
         if (flag('EntropySlam') && (ctx.tags.has('slam') || slamOther)) {
           trig = (1 + ruleNum(GD, 'r114.CHAOS.SlamImplodeMorePct', 20) / 100) * (1 + sumFlat('EntropySlamMore') / 100);
+          if (slamOther && flag('EntropySheathe')) panelTrig = 0; // "QuietSheet145: orbiting_hammers Quiet Ruin, 85% laid, drawn x0.0" (27 Nov, a Slam on the bar)
           why.push(slamOther ? 'your ' + slamOther.Name + ' implodes it at once (Blood Ledger, x' + trig.toFixed(2) + '; taken as used before it ' + (flag('EntropySheathe') ? 'fades' : 'implodes on its own') + ')' : 'your Slam implodes it at once (Blood Ledger, x' + trig.toFixed(2) + ')');
         }
         else if (flag('EntropySheathe')) {
@@ -20953,12 +21076,12 @@ window.BOCharacter = function (ctx) {
           const kc = 1.2 * (1 + sumFlat('EntropyCritMore') / 100);
           if (bar.has('sheathe')) { trig = 1.3; why.push('Sheathe implodes it at once for 30% more (Quiet Ruin; taken as cast before it fades)'); }
           else if (bar.has('iaido_thrust')) why.push('Iaido Thrust implodes it as it passes (Quiet Ruin)');
-          else if (crit) { trig = kc * pc; why.push('Quiet Ruin holds it, but your spell crits implode it at once for x' + kc.toFixed(2) + ' (Entropic Overload), ' + Math.round(pc * 100) + '% of it; the rest fades'); }
-          else { trig = 0; why.push('Quiet Ruin: your Entropy never implodes on its own and neither Sheathe nor Iaido Thrust is on your bar, so it only fades'); }
+          else if (crit) { trig = kc * pc; panelTrig = kc; why.push('Quiet Ruin holds it, but your spell crits implode it at once for x' + kc.toFixed(2) + ' (Entropic Overload), ' + Math.round(pc * 100) + '% of it; the rest fades'); }
+          else { trig = 0; panelTrig = 0; why.push('Quiet Ruin: your Entropy never implodes on its own and neither Sheathe nor Iaido Thrust is on your bar, so it only fades'); }
         } else if (flag('EntropyCrit') && isSpell && critChance > 0) {
           const p = 1 - Math.pow(1 - clamp(critChance, 0, 100) / 100, Math.max(0, hitsPerSec * perHitFactor) * 3);
           const k = 1.2 * (1 + sumFlat('EntropyCritMore') / 100);
-          trig = 1 + (k - 1) * p; why.push('spell crits implode it at once for x' + k.toFixed(2) + ' (Entropic Overload), ' + Math.round(p * 100) + '% of it');
+          trig = 1 + (k - 1) * p; panelTrig = k; why.push('spell crits implode it at once for x' + k.toFixed(2) + ' (Entropic Overload), ' + Math.round(p * 100) + '% of it');
         } else if (flag('EntropyMarks') && markPct > 0) { trig = 1.25; why.push('10 Hunter\'s Marks implode it at once for 25% more (Ruin Fletching)'); }
         const rl = guardianRL(GD, o, lvl);
         const chaosRes = Math.max(0, (+M.ChaosResPerRL || 0) * Math.max(0, rl || 0) - sumFlat('ChaosPen'));
@@ -20968,7 +21091,7 @@ window.BOCharacter = function (ctx) {
         res.hit = Object.assign({}, hit); // the page shows the full hit; the struck part below is what lands
         for (const d of Object.keys(hit)) { hit[d] = Object.assign({}, hit[d], { avg: hit[d].avg * keep, min: hit[d].min * keep, max: hit[d].max * keep }); byType[d] *= keep; }
         hitDpsVs *= keep;
-        res.entropy = { share, multi, more, trig, chaosRes, taken, dps, raw: raw * share, rl, why }; // rl, why: for the page's Stats panel
+        res.entropy = { share, multi, more, trig, panelTrig, chaosRes, taken, dps, raw: raw * share, rl, why }; // rl, why: for the page's Stats panel
         res.notes.push('Entropy (patch 88): ' + Math.round(share * 100) + '% of each hit is laid as Entropy instead of striking (no ailments from it) and implodes as Chaos damage, ignoring Armour and elemental resistance: x' + Math.max(0, 1 + multi / 100).toFixed(2) + ' Entropy multiplier' + (more !== 1 ? ', x' + more.toFixed(2) + ' more' : '') + (taken !== 1 ? ', enemy takes x' + taken.toFixed(2) : '') + ', ' + +chaosRes.toFixed(2) + '% chaos resistance (Rupture ' + rl + ')' + (why.length ? '; ' + why.join('; ') : '') + ' = ' + Math.round(dps).toLocaleString('en-US') + ' DPS. Every implosion counted (a lasting enemy); from the 88 texts and data, not checked in game.');
       }
     }
@@ -22322,7 +22445,7 @@ window.BOCharacter = function (ctx) {
 
     let panelAil = 1;
     if (res.entropy) {
-      const shown = 1 - res.entropy.share + res.entropy.share * Math.max(0, 1 + res.entropy.multi / 100) * res.entropy.more;
+      const shown = 1 - res.entropy.share + res.entropy.share * Math.max(0, 1 + res.entropy.multi / 100) * res.entropy.more * (res.entropy.panelTrig ?? 1);
       res.sheetHitDps *= shown;
       panelAil = res.entropy.share < 1 ? shown / (1 - res.entropy.share) : 0;
     }
@@ -22545,8 +22668,25 @@ window.BOCharacter = function (ctx) {
 
 
     res.mana = null;
-    const bloodMagic = modsOf(mods, 'BloodMagic').some(m => m.stat === 'BloodMagic');
-    const skipMana = bloodMagic ? 'paid with life (Blood Magic)' : !sk.ManaCost ? 'no mana cost' : res.conduit ? 'cast by the channel' : res.totem || shape === 'totem_support' || shape === 'trap_support' ? 'paid when placed' : sk.Channel ? 'a channel' : res.orbitRing ? 'a toggle' : '';
+
+
+
+
+
+
+    const bloodMagic = isBloodMagic(mods);
+    if (bloodMagic) {
+      const lifeMax = heroMaxLife(GD, ch, mods, attr);
+      res.lifeReserve = Object.assign({ max: lifeMax }, heroReservation(GD, ch, mods, o, lifeMax, use, o._barProbe ? null : res.notes));
+    }
+
+
+
+
+
+
+    const linkedLife = modsOf(mods, 'BloodMagic').some(m => m.stat === 'BloodMagic');
+    const skipMana = bloodMagic || linkedLife ? 'paid with life (Blood Magic)' : !sk.ManaCost ? 'no mana cost' : res.conduit ? 'cast by the channel' : res.totem || shape === 'totem_support' || shape === 'trap_support' ? 'paid when placed' : sk.Channel ? 'a channel' : res.orbitRing ? 'a toggle' : lc(sk.Id || '') === 'pyre_of_faith' ? 'a toggle (burns life)' : '';
     if (!skipMana) {
       const flat = st => pickMods(mods, st, 'Flat').reduce((a, m) => a + m.v, 0), inc = st => pickMods(mods, st, 'Inc').reduce((a, m) => a + m.v, 0);
       const max = heroMaxMana(H, ch, mods, attr);
@@ -22592,78 +22732,8 @@ window.BOCharacter = function (ctx) {
       const leechCap = econ ? ruleNum(GD, 'r98.META.fManaLeechRate98', 8) : (H.LeechRatePct || 20);
       const leechGain = Math.min(leech / 100 * hitDpsVs, max * leechCap / 100);
       const gain = regen + onHit * hitsPerSec + leechGain;
-      let reserved = 0; const resInc = inc('Reservation');
-
-
-
-
-      const persistOf = tag => { let v = 0; for (const m of modsOf(mods, 'PersistReservation')) if (m.stat === 'PersistReservation' && m.mode === 'Inc' && (m.tags || []).some(t => lc(t) === tag)) { v += m.v; use(m, 'mana reservation'); } return v; };
-      const auraPersist = apiBuildAtLeast(GD, 96, '2026-11-28') ? persistOf('aura') : 0, orbitPersist = persistOf('orbit');
-      for (const b of Object.values(GD.blessings)) {
-        const tryLvl = b.Skill && !ch.hotbar.includes(b.Skill) && /herald/i.test(b.Id) && o.tryHeralds && o.tryHeralds[b.Id] > 0 ? +o.tryHeralds[b.Id] : 0;
-        if (!b.Skill || !(ch.hotbar.includes(b.Skill) || tryLvl) || (o.off && o.off.has('vow:' + b.Id))) continue;
-        if (!b.ReserveFlat && !b.ReservePct) continue;
-        const lvl = blessingGemLevel(GD, ch, b, mods, o, tryLvl);
-
-
-
-        const resDesc = /^woebringer/i.test(b.Id) ? (GD.supports.woebringer || {}).Description : (GD.skills[lc(b.Skill)] || {}).Description;
-        const resTxt = /reserves (\d+(?:\.\d+)?)% of your mana/i.exec(resDesc || '');
-        const resPct = resTxt && b.ReservePct ? +resTxt[1] : (b.ReservePct || 0);
-        reserved += Math.round(((b.ReserveFlat || 0) + (b.ReserveFlatPerLevel || 0) * (lvl - 1) + resPct / 100 * max) * Math.max(0, 1 + resInc / 100) / (1 + auraPersist / 100));
-      }
-
-
-      let toggleHeld = 0;
-      if (econ) for (const tid of ['orbiting_hammers', 'pyre_of_faith', 'unholy_void']) {
-        const ts = GD.skills[tid]; if (!ts || !ch.hotbar.some(h => lc(h) === tid) || (o.off && o.off.has('toggle:' + tid))) continue;
-        const home = (ts.StarterClasses || []).some(c => lc(c) === lc(ch.classId || ''));
-        toggleHeld += Math.round(max * ruleNum(GD, 'r98.META.fPersistPct74', 30) / 100 * (home ? ruleNum(GD, 'r98.META.fPersistHomeMult74', 0.35) : 1) / (tid === 'orbiting_hammers' ? 1 + orbitPersist / 100 : 1));
-      }
-      reserved += toggleHeld;
-
-
-
-
-
-      let woeHeld = 0;
-      const wbTxt = /reserves (\d+(?:\.\d+)?)% of your mana/i.exec((GD.supports.woebringer || {}).Description || '');
-      if (wbTxt) for (const s of ch.sockets || []) {
-        if (!(s.supports || []).some(x => lc(x) === 'woebringer') || !ch.hotbar.some(h => lc(h) === lc(s.skill))) continue;
-        const cs = Object.values(GD.curses).find(c => lc(c.Skill) === lc(s.skill));
-        if (!cs || cs.Kind !== 'Woe' || (o.off && o.off.has('vow:woebringer_aura'))) continue;
-        woeHeld += Math.round(+wbTxt[1] / 100 * max * Math.max(0, 1 + resInc / 100));
-      }
-      reserved += woeHeld;
-
-
-
-
-
-
-
-
-
-      let minionHeld = 0;
-      if (ruleNum(GD, 'r95.META.bMinionReserve95', 1)) {
-
-
-
-
-        const seen = new Set(), holds = [];
-        for (const h of ch.hotbar) {
-          const ms = GD.skills[lc(h)], mi = ms && ms.Minion;
-          if (!mi || !mi.ReservePct || seen.has(lc(h)) || !isSummon(ms) || (o.off && o.off.has('minion:' + lc(h)))) continue;
-          seen.add(lc(h));
-          const home = mi.ReserveHomeClass && lc(mi.ReserveHomeClass) === lc(ch.classId || '');
-          holds.push(max * mi.ReservePct / 100 * (home ? (mi.ReserveHomeMult || 1) : 1) * 0.8);
-        }
-        const breadth = bSwitch(GD, 'r113.META.bArmyBreadth244', false) ? 1 + ruleNum(GD, 'r113.META.fArmyBreadth244', 0.25) * Math.max(0, holds.length - 2) : 1;
-        for (const v of holds) minionHeld += Math.round(v * breadth);
-        if (breadth > 1 && !o._barProbe) res.notes.push('Minion mana: ' + holds.length + ' kinds of minion on your bar, so each holds x' + +breadth.toFixed(2) + ' mana (25% more for each kind past the second; patch 91, not checked in game).');
-        minionHeld = Math.round(Math.min(minionHeld, Math.max(0, max - reserved - max * 0.1)));
-      }
-      reserved += minionHeld;
+      const R = heroReservation(GD, ch, mods, o, max, use, o._barProbe ? null : res.notes);
+      const { reserved, toggleHeld, woeHeld, minionHeld } = R;
       const pool = Math.max(0, max - reserved), deficit = spend - gain;
       const lasts = deficit > 0 ? pool / deficit : Infinity;
       res.mana = { max, reserved, toggleHeld, woeHeld, minionHeld, offClassCost, leechCap, pool, regen, cost, listed: refund < 100 ? cost / (1 - refund / 100) : cost, mult, costInc, cut, refund, spend, onHit: onHit * hitsPerSec, leech: leechGain, gain, sustained: deficit <= 0, lasts, ok: lasts >= 60 };
@@ -24620,7 +24690,7 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { curseBossK, socketedRunes, runeSeats, dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, gemLevelGrowth, rampEff, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { curseBossK, socketedRunes, runeSeats, dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -26555,7 +26625,8 @@ window.BOStartApp = function () {
 
         const mx = r.mana && r.mana.max != null ? r.mana.max : S.heroMaxMana(GD.scaling.Hero || {}, st.ch, mods, r.attr || {});
 
-        mana = num(Math.round(mx), 0);
+
+        mana = S.isBloodMagic(mods) ? '0' : num(Math.round(mx), 0);
         res = resParts.map(x => x[1]).join(' / ');
         resTip = 'Fire / Cold / Lightning / Poison resistance, added up from gear and tree lines (all-elemental counted in each). Not capped.';
       } catch (e) { /* leave the dashes */ }
@@ -26578,17 +26649,20 @@ window.BOStartApp = function () {
     if (main && (String(main.Class || '').toLowerCase() === 'staff' || (main.Tags || []).includes('Staff'))) g.add('wieldingstaff');
     return g;
   }
+
+
+
   function defenceMods(ch, mods) {
     const g = wieldGear(ch), out = [];
     for (const m of mods) {
       const c = S.splitTags(m.tags).conds;
-      if (!c.length) { out.push(m); continue; }
+      if (!c.length || (m.stat === 'Keystone' && m.mode === 'Flag')) { out.push(m); continue; }
       if (c.every(t => WIELD_CONDS.has(t.toLowerCase()) && g.has(t.toLowerCase()))) out.push(Object.assign({}, m, { tags: (m.tags || []).filter(t => !WIELD_CONDS.has(String(t).toLowerCase())) }));
     }
     return out;
   }
   function heroDefence(ch, o) {
-    const mods = defenceMods(ch, S.collectMods(GD, ch, o || {}).mods);
+    const raw = S.collectMods(GD, ch, o || {}).mods, mods = defenceMods(ch, raw);
     const cls = GD.classes[String(ch.classId || '').toLowerCase()] || {}, attr = {};
     for (const a of ['Str', 'Dex', 'Int']) {
       let flat = (cls[a] || 0) + (cls[a + 'PerLevel'] || 0) * Math.max(0, ch.level - 1), inc = 0;
@@ -26608,7 +26682,11 @@ window.BOStartApp = function () {
 
 
     const lifeReservedPct = (ch.passives || []).includes('r114_chaos_warr_bloodledger') && !((GD.apiBuild || 0) >= 96) ? 15 : 0;
-    return Object.assign(defenceCore(ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion'), block: tot('Block'), manaFirst, mana, lifeReservedPct }, defenceLess(ch, mods));
+
+
+    let lifeReserved = 0;
+    if (S.isBloodMagic(raw)) { try { lifeReserved = S.heroReservation(GD, ch, raw, o || {}, S.heroMaxLife(GD, ch, raw, attr), null, null).reserved; } catch (e) { lifeReserved = 0; } }
+    return Object.assign(defenceCore(ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion'), block: tot('Block'), manaFirst, mana, lifeReservedPct, lifeReserved }, defenceLess(ch, mods));
   }
 
 
@@ -26953,6 +27031,8 @@ window.BOStartApp = function () {
       const capOf = k => (D.caps || {})[k];
       let d = spRow('Life', num(D.life, 0), spTip('Maximum life', 'From level, Strength and life lines', null, pick(dmods, ['Life', 'DexLife']))) +
         (D.lifeReservedPct ? spRow('Life you can use', num(D.lifeUse, 0), spTip('Life you can use', 'Blood Ledger reserves ' + D.lifeReservedPct + '% of your maximum life. The EHP and max hit count this life.', null, [])) : '') +
+        (D.lifeReserved ? spRow('Life reserved', num(D.lifeReserved, 0) + '<small> (' + num(D.lifeReserved / Math.max(1, D.life) * 100, 0) + '%)</small>', spTip('Life reserved', 'Blood Magic: your Vows, Heralds and minions hold life instead of mana', [['Maximum life', num(D.life, 0)], ['Reserved', num(D.lifeReserved, 0)]], dmods.filter(m => m.stat === 'Reservation' || m.stat === 'MinionReservation'))) +
+          spRow('Life you can use', num(D.lifeUse, 0), spTip('Life you can use', 'Maximum life less what Blood Magic reserves. The EHP and max hit count this life.', null, [])) : '') +
         spRow('Energy shield', num(D.es, 0), spTip('Energy shield', 'Item bases and lines, Intelligence', null, pick(dmods, ['EnergyShield', 'EvasionAsEnergyShield113']))) +
         (ds ? spRow('Mana', ds.mana, spTip('Maximum mana', 'From level, Intelligence and mana lines', null, pick(dmods, ['Mana']))) : '') +
         spManaRows(ok ? r : null, dmods) + spEsRecharge(D.es, dmods, rawMods) +
@@ -30668,10 +30748,10 @@ window.BOStartApp = function () {
 
     const taken = mix * (1 - 0.5 * (L.evasion ? evade : 0)) * (1 - (L.block ? block * blockCut : 0));
 
-    const s = (d.manaFirst || 0) / 100, lifeUse = Math.floor(d.life * (1 - (d.lifeReservedPct || 0) / 100) + 0.5), lifePool = s > 0 ? Math.min(s < 1 ? lifeUse / (1 - s) : Infinity, lifeUse + (d.mana || 0)) : lifeUse;
+    const s = (d.manaFirst || 0) / 100, lifeUse = Math.max(1, Math.floor(d.life * (1 - (d.lifeReservedPct || 0) / 100) + 0.5) - (d.lifeReserved || 0)), lifePool = s > 0 ? Math.min(s < 1 ? lifeUse / (1 - s) : Infinity, lifeUse + (d.mana || 0)) : lifeUse;
     const resCapped = {}; for (const [k, v] of d.resParts) resCapped[k] = Math.min(capOf(k), v - pen);
     const gl = R['r80.BIGHIT.fEvasionGlance'], glance = L.evasion ? Math.min(0.95, evade * (gl != null && isFinite(+gl) ? +gl : 1)) : 0;
-    return { life: d.life, lifeUse, lifeReservedPct: d.lifeReservedPct || 0, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armHit, armour: d.armour, armDR, evasion: d.evasion, evade, glance, block, manaFirst: d.manaFirst || 0, less, physAsEle: d.physAsEle || 0, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fortify: fortOn ? d.fortify : null, falter, fight: fightEl ? { el: fightEl, share: fightShare } : null, ehp:Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
+    return { life: d.life, lifeUse, lifeReservedPct: d.lifeReservedPct || 0, lifeReserved: d.lifeReserved || 0, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armHit, armour: d.armour, armDR, evasion: d.evasion, evade, glance, block, manaFirst: d.manaFirst || 0, less, physAsEle: d.physAsEle || 0, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fortify: fortOn ? d.fortify : null, falter, fight: fightEl ? { el: fightEl, share: fightShare } : null, ehp:Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
   }
 
 

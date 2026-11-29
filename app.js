@@ -25682,7 +25682,7 @@ window.BOStartApp = function () {
 
   const st = {
     ch: null, skill: null, gemLevel: null, supports: null, off: new Set(), vowbreak: new Set(), tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, // gatherFury: Fury charges counted while Gather Fury is linked (owner, 19 Nov 2026: default 2)
-    enemyLevel: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, hallowCG: false, enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
+    enemyLevel: null, enemyRL: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, hallowCG: false, enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
     penFloor: false, potionsOn: store.get('potionsOn', true) !== false,
 
     temperAllOn: store.get('temperAllOn', true) !== false, temperAllLvl: Math.max(1, Math.min(5, Math.floor(+store.get('temperAllLvl', 5)) || 5)),
@@ -25969,7 +25969,7 @@ window.BOStartApp = function () {
   const ENEMY_KEYS = ['rarity', 'gElem', 'gWho', 'gStrong', 'gWeak', 'res', 'extraTaken', 'enemyLife', 'leechUptime', 'projOnTarget'];
   const ENEMY_DEF = { rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
   const FIGHT_OFF = /^(vow|potion|barshock|barfreeze|charge|companion):/; // st.off keys that are fight settings (not supports, items or granted gems)
-  const FIGHT_DEF = () => ({ enemyLevel: null, vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '' });
+  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '' });
 
 
   function defaultDread(ch, c) { return 0; }
@@ -25984,6 +25984,7 @@ window.BOStartApp = function () {
     const f = Object.assign(FIGHT_DEF(), store.get('fight:' + ch.id, null) || {});
     const bar = new Set((ch.hotbar || []).filter(Boolean).map(h => String(h).toLowerCase()));
     st.enemyLevel = +f.enemyLevel > 0 ? +f.enemyLevel : null;
+    st.enemyRL = +f.enemyRL > 0 ? +f.enemyRL : null;
     st.curses = {};
     for (const c of Object.values(GD.curses)) {
       const onBar = curseOnBar(ch, c), kept = (f.curses || {})[c.Id];
@@ -26006,7 +26007,7 @@ window.BOStartApp = function () {
     fillEnemyInputs(ch);
   }
   function fightNow(ch) {
-    const f = { enemyLevel: st.enemyLevel || null, curses: {}, off: [...st.off].filter(k => FIGHT_OFF.test(k)).sort(), vowbreak: [...st.vowbreak].sort(), tryHeralds: st.tryHeralds, charges: st.charges };
+    const f = { enemyLevel: st.enemyLevel || null, enemyRL: st.enemyRL || null, curses: {}, off: [...st.off].filter(k => FIGHT_OFF.test(k)).sort(), vowbreak: [...st.vowbreak].sort(), tryHeralds: st.tryHeralds, charges: st.charges };
     for (const c of Object.values(GD.curses)) {
       const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseOnBar(ch, c);
       if (!!cs.on !== onBar || (+cs.dread || 0) !== (onBar ? defaultDread(ch, c) : 0)) f.curses[c.Id] = { on: !!cs.on, dread: +cs.dread || 0, bar: onBar };
@@ -26025,7 +26026,7 @@ window.BOStartApp = function () {
   }
 
   function fillEnemyInputs(ch) {
-    $('#enemyLevel').value = st.enemyLevel || ''; if (ch) $('#enemyLevel').placeholder = ch.level;
+    $('#enemyLevel').value = st.enemyLevel || ''; $('#enemyRL').value = st.enemyRL || ''; if (ch) enemyHints();
     $('#enemyRarity').value = st.rarity;
     $('#extraTaken').value = st.extraTaken == null ? 0 : st.extraTaken;
     $('#enemyLife').value = st.enemyLife == null ? '' : st.enemyLife;
@@ -26037,6 +26038,14 @@ window.BOStartApp = function () {
     $('#flashfire').checked = !!st.flashfire;
     resGrid.querySelectorAll('[data-res]').forEach(i => { const v = st.res[i.dataset.res]; i.value = v == null ? '' : v; });
     document.querySelectorAll('[data-charge]').forEach(i => { const v = st.charges[i.dataset.charge]; i.value = v == null ? 0 : v; });
+  }
+
+  function enemyHints() {
+    const ch = st.ch; if (!ch) return;
+    const own = st.rarity === 'boss' && !st.enemyLevel && +ch.rupture > 0 ? +ch.rupture : 0;
+    $('#enemyRL').placeholder = own ? own : 'auto';
+    $('#enemyLevel').placeholder = enemyLevelNow();
+    $('#enemyRLRow').hidden = st.rarity !== 'boss';
   }
 
   function resetFight() {
@@ -26062,6 +26071,25 @@ window.BOStartApp = function () {
     return ((st.ch && st.ch.hotbar) || []).some(h => String(h || '').toLowerCase() === p) || /golem/.test(p) ? p : '';
   }
   const legionKept = () => { const p = legionPick(); return p ? esc(sName(p)) : 'the strongest summon'; };
+
+
+
+
+
+
+
+
+
+  const rlMonsterLevel = rl => { const D = GD.deep || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || []; return rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]; };
+  function enemyRL() {
+    if (st.rarity !== 'boss') return null;
+    if (+st.enemyRL > 0) return +st.enemyRL;
+    return !st.enemyLevel && st.ch && +st.ch.rupture > 0 ? +st.ch.rupture : null;
+  }
+  const enemyLevelNow = () => { const rl = enemyRL(); return +st.enemyLevel || (rl ? rlMonsterLevel(rl) : (st.ch ? st.ch.level : 1)); };
+
+  const enemyOwn = extra => !!extra && ('enemyLevel' in extra || 'ruptureLevel' in extra || 'enemyRarity' in extra);
+  function enemyAuto() { const rl = enemyRL(); return rl ? { ruptureLevel: rl, enemyLevel: st.enemyLevel || rlMonsterLevel(rl) } : {}; }
   function opts(extra) {
     syncCurseBar();
     const res = {};
@@ -26074,7 +26102,7 @@ window.BOStartApp = function () {
       coc: st.coc === false ? false : undefined, cocSource: typeof st.coc === 'string' ? st.coc : undefined,
       potions: brewery && st.potionsOn ? brewery.simPotions() : [],
       temperAll: temperAllNow() || undefined, // sim.js temperLevel: every support counts at least at this Tempering level
-    }, extra || {});
+    }, enemyOwn(extra) ? {} : enemyAuto(), extra || {});
   }
 
 
@@ -26319,7 +26347,7 @@ window.BOStartApp = function () {
     if (what.cls) treeReset(); // a new class: the tree is drawn again from its own start
     ch.savedAt = new Date().toISOString();
     keepChars(); fillChars(ch.id);
-    $('#enemyLevel').placeholder = ch.level;
+    enemyHints();
     const { skills, pickable } = fillSkills(ch);
     if (what.select) { selectSkill(what.select); return; }
 
@@ -26447,7 +26475,7 @@ window.BOStartApp = function () {
     $('#otherBleed').value = st.otherBleed || '';
 
     const isBoss = st.rarity === 'boss';
-    $('#guardianRow').hidden = !isBoss; $('#guardianElement').value = st.gElem || '';
+    $('#guardianRow').hidden = !isBoss; $('#guardianElement').value = st.gElem || ''; enemyHints();
 
     $('#guardianIdRow').hidden = !isBoss;
     const who = $('#guardianWho');
@@ -27276,7 +27304,7 @@ window.BOStartApp = function () {
   }
 
 
-  const enemyLabel = () => 'level ' + (st.enemyLevel || (st.ch ? st.ch.level : '')) + ' ' + ({ normal: 'Normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' + (st.gElem ? ' (' + st.gElem + ')' : '') }[st.rarity] || 'enemy');
+  const enemyLabel = () => (enemyRL() ? 'Rupture ' + enemyRL() + ' ' : 'level ' + enemyLevelNow() + ' ') + ({ normal: 'Normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' + (st.gElem ? ' (' + st.gElem + ')' : '') }[st.rarity] || 'enemy');
   const enemyRow = () => '<div class="enemy-cfg-row"><span class="hint">Against a ' + esc(enemyLabel()) + '</span>' + enemyBtn() + '</div>';
   const enemyBtn = cls => '<button class="btn small enemy-cfg' + (cls ? ' ' + cls : '') + '" type="button" data-enemy-cfg title="Now: ' + esc(enemyLabel()) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3zM9.5 11.5h.01M14.5 11.5h.01M10 19v2M14 19v2"/></svg>Configure Enemy</button>';
   function resultsHeading(r) {
@@ -27949,7 +27977,7 @@ window.BOStartApp = function () {
   const supName = id => (GD.supports[String(id).toLowerCase()] || { Name: id }).Name;
   function optSig() {
     const o = opts();
-    return JSON.stringify({ e: [o.enemyLevel, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.hallowedCG, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.legionKind, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll],
+    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.hallowedCG, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.legionKind, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll],
       off: [...st.off].filter(k => !k.startsWith('support:')).sort(), vb: [...st.vowbreak].sort(), th: o.tryHeralds, ch: o.charges, po: o.potions });
   }
   function runSearch() {
@@ -28285,7 +28313,8 @@ window.BOStartApp = function () {
   });
   $('#skillSelect').addEventListener('change', e => selectSkill(e.target.value));
   $('#gemLevel').addEventListener('input', e => { st.gemLevel = +e.target.value || null; if (st.gemLevel) planSync(); render(); });
-  $('#enemyLevel').addEventListener('input', e => { st.enemyLevel = +e.target.value || null; render(); });
+  $('#enemyLevel').addEventListener('input', e => { st.enemyLevel = +e.target.value || null; enemyHints(); render(); });
+  $('#enemyRL').addEventListener('input', e => { st.enemyRL = +e.target.value > 0 ? Math.round(+e.target.value) : null; enemyHints(); render(); });
   $('#enemyRarity').addEventListener('change', e => { st.rarity = e.target.value; render(); });
   $('#guardianElement').addEventListener('change', e => { st.gElem = e.target.value; render(); });
   $('#guardianWho').addEventListener('change', e => {
@@ -30113,7 +30142,7 @@ window.BOStartApp = function () {
       }
       while (i >= ids.length && j < mids.length && performance.now() - t0 < 25) oathScore(GD.masteries[mids[j++]]);
       if (i < ids.length || j < mids.length) { $('#treeStatus').textContent = 'Scoring nodes for ' + skillName + '… ' + Math.round(i / ids.length * 100) + '%'; if (i < ids.length && i % 200 < 30) paintTree(); soon(step); }
-      else { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (st.rarity || 'rare') + ' (level ' + (st.enemyLevel || st.ch.level) + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; cocBtn(); paintTree(); bestList(); }
+      else { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (st.rarity || 'rare') + ' (level ' + enemyLevelNow() + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; cocBtn(); paintTree(); bestList(); }
     };
     step();
   }
@@ -30783,7 +30812,7 @@ window.BOStartApp = function () {
     const esArm = +(R['r85.DEFENCE59.EsAsArmourPct'] != null ? R['r85.DEFENCE59.EsAsArmourPct'] : 50) || 0;
     const armHit = d.armour + d.es * esArm / 100, hit = H.ArmourBigHitRef || 1000, af = H.ArmourFactor75 || H.ArmourFactor || 5;
     const armDR = armHit > 0 ? Math.min((H.ArmourMaxReduction || 80) / 100, armHit / (armHit + af * hit)) : 0;
-    const lvl = +st.enemyLevel || (Array.isArray(items) ? st.ch : items).level || 1;
+    const lvl = +st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 0) || (Array.isArray(items) ? st.ch : items).level || 1;
     const eff = d.evasion * (H.EvasionScale || 0) / (1 + lvl * (H.EvasionMlvlFactor || 0));
     const evade = H.EvasionBase && eff > 0 ? Math.min((H.EvasionMax || 75) / 100, 1 - H.EvasionBase / (H.EvasionBase + eff)) : 0;
     const block = Math.min(H.BlockMax || 75, d.block) / 100, blockCut = (H.BlockReduction || 0) / 100;
@@ -30944,7 +30973,7 @@ window.BOStartApp = function () {
 
   function gsKey() {
     if (!st.ch) return '';
-    const s = JSON.stringify([st.ch.id || st.ch.name, st.skill, optExtra(), st.ch.items, st.ch.passives, st.ch.level, st.supports, st.rarity, st.enemyLevel, st.res, st.curses, st.charges, [...st.off], GS.set]);
+    const s = JSON.stringify([st.ch.id || st.ch.name, st.skill, optExtra(), st.ch.items, st.ch.passives, st.ch.level, st.supports, st.rarity, st.enemyLevel, enemyRL(), st.res, st.curses, st.charges, [...st.off], GS.set]);
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return s.length + ':' + h;
   }
@@ -32436,7 +32465,7 @@ window.BOStartApp = function () {
   atlas = window.BOAtlas({ $, esc, current: () => st.ch });
 
   advancedTab = window.BOAdvanced({ $, esc, num, typeColor, gd: () => GD, current: () => st.ch, skillOptions: () => $('#skillSelect').innerHTML, selectSkill,
-    info: () => ({ skill: st.skill, enemy: enemyLabel(), enemyLevel: +st.enemyLevel || (st.ch ? st.ch.level : 1), off: opts().off }),
+    info: () => ({ skill: st.skill, enemy: enemyLabel(), enemyLevel: enemyLevelNow(), off: opts().off }),
     calc: () => S.calcSkill(GD, st.ch, st.skill, opts()), defence: () => gsDefence(st.ch, opts()), heroDefence: attr => { const o = opts(), mods = defenceMods(st.ch, S.collectMods(GD, st.ch, o).mods); if (!attr) return heroDefence(st.ch, o); const tot = k => { try { return S.defenceTotal(GD, st.ch, mods, attr, k) || 0; } catch (e) { return 0; } }; return Object.assign(defenceCore(st.ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion') }); },
     defenceMods: () => defenceMods(st.ch, S.collectMods(GD, st.ch, opts()).mods), esRecharge: (es, dm) => esRecharge(es, dm, S.collectMods(GD, st.ch, opts()).mods), maxHits, ehpLessList, enemyBtn: () => enemyBtn(),
 
@@ -32628,7 +32657,7 @@ window.BOStartApp = function () {
   chatbox = window.BOChat({ $, esc, gd: () => GD, current: () => st.ch, tip: saveTip,
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(), api: () => cloud.api,
     commentsBlanked: [...document.scripts].some(s => /\/app\.js(\?|$)/.test(s.src || '')),
-    settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: st.enemyLevel || 'same as the character', enemy_rarity: st.rarity,
+    settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 'same as the character'), enemy_rupture_level: enemyRL() || undefined, enemy_rarity: st.rarity,
       guardian_element: st.gElem || undefined, curses: st.curses, charges: st.charges, switched_off: [...(st.off || [])], potions_on: !!st.potionsOn }),
     sim: (id, o) => {
       if (!st.ch) return null;

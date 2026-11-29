@@ -17034,7 +17034,7 @@ window.BOCharacter = function (ctx) {
     gravetithe: { 2: 2, 3: 2.5 }, the_last_petal: { 1: 2 }, rimewrit: { 0: 4, 2: 2 },
     templars_troth: { 0: 2, 1: 2 }, the_gate_that_answers: { 0: 1.5 }, overclock_coil: { 1: 1.5 },
     kingbreaker_primal: { 0: 0.3, 1: 0.3, 3: 1.5 }, gravesong_primal: { 0: 1.5, 1: 1.5, 2: 1.5 }, gravecleaver_primal: { 1: 1.5, 2: 2 },
-    stormfang_primal: { 0: 1.75, 1: 1.75, 2: 1.75, 4: 1.75 }, rimecrown_staff_primal: { 0: 1.5, 1: 0.35 }, heart_of_the_white_silence: { 4: 0.25 },
+    stormfang_primal: { 0: 1.75, 1: 1.75, 2: 1.75, 4: 1.75 }, rimecrown_staff_primal: { 0: 1.5, 1: 0.35 }, heart_of_the_white_silence: { 4: 0.15 },
     wintercall_orb_primal: { 1: 2 }, charnel_bell_primal: { 2: 0.4 }, the_thousand_sparks_primal: { 0: 0.667 },
     twinscar: { 0: 0.7, 6: 0.7, 7: 0.3334 }, community_sleepy_cats_coil: { 0: 0.8 }, stormstring: { 0: 0.34, 4: 0.6, 6: 0.6 },
     veinwrit_grips: { 0: 0.8 }, reliquary_of_the_second_dawn: { 5: 1.15 } };

@@ -19314,9 +19314,20 @@ window.BOCharacter = function (ctx) {
           let f = r.from(p.type); if (f && p.type === 'Poison') f = Math.min(f, 0.5);
           return r.pct * f / 100;
         });
-        const tot = shares.reduce((a, b) => a + b, 0);
+
+
+
+
+
+
+
+
+        const selfTot = convRules.reduce((a, r) => a + (!r.own && r.to === p.type ? r.pct * r.from(p.type) / 100 : 0), 0);
+        const tot0 = shares.reduce((a, b) => a + b, 0);
+        const tot = tot0 + selfTot > 1 ? tot0 + selfTot : tot0; // the own-type share only matters once the pool is over 100%
         const scale = tot > 1 ? 1 / tot : 1;
-        const kept = 1 - Math.min(1, tot);
+        const kept = tot0 + selfTot > 1 ? selfTot / tot : 1 - Math.min(1, tot0);
+        if (tot0 > 0 && tot0 + selfTot > 1 && selfTot > 0 && res.notes) { const self = convRules.filter(r => !r.own && r.to === p.type && r.from(p.type) > 0).map(r => String(r.src || 'a line').replace(' · ', ' ')); const msg = 'Conversion: the lines on your ' + p.type + ' damage add up to ' + Math.round((tot0 + selfTot) * 100) + '%. ' + self.join(', ') + ' converts to ' + p.type + ' itself and still holds its share, so all are scaled down and ' + Math.round(kept * 100) + '% stays ' + p.type + ' (Copy stats, 29 Nov 2026).'; if (!res.notes.includes(msg)) res.notes.push(msg); }
         if (kept > 0) out.push({ type: p.type, scales: p.scales, min: p.min * kept, max: p.max * kept, own: p.own, orig: p.orig || p.type });
         const byTo = {};
 

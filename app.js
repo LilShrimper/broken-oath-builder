@@ -17373,6 +17373,31 @@ window.BOCharacter = function (ctx) {
         if (!n) { notes.push('Passive node not in current tree: ' + id); continue; }
         for (const m of n.Mods || []) add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives');
       }
+
+
+
+
+      if (apiBuildAtLeast(GD, 97, '2026-11-29T02')) {
+        const nc = [];
+        for (const id of ch.passives) {
+          const n = GD.nodes[id] || GD.nodes[GD.moved[id]] || GD.nodes[lc(id)];
+          if (!n || !(n.Mods || []).some(m => m.Stat === 'NeverCrit')) continue;
+          const dm = (n.Mods || []).find(m => m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0);
+          if (dm) nc.push({ name: n.Name, v: dm.Value / 100, tags: dm.Tags || [] });
+        }
+        const subsets = [];
+        for (let a = 0; a < nc.length; a++) for (let b = a + 1; b < nc.length; b++) {
+          subsets.push([nc[a], nc[b]]);
+          for (let c = b + 1; c < nc.length; c++) subsets.push([nc[a], nc[b], nc[c]]);
+        }
+        const kOf = set => set.reduce((s, x) => s + x.v, 1) / set.reduce((p, x) => p * (1 + x.v), 1);
+        for (const set of subsets) {
+
+          const k = set.length === 2 ? kOf(set) : kOf(set) / subsets.filter(s => s.length === 2 && s.every(x => set.includes(x))).reduce((p, s) => p * kOf(s), 1);
+          const tags = [...new Set(set.flatMap(x => x.tags))];
+          add({ Stat: 'Damage', Mode: 'More', Tags: tags }, (k - 1) * 100, 0, 'Passive · ' + set.map(x => x.name).join(' + ') + ' (patch 97: "cannot crit" notables add)', 'passives');
+        }
+      }
     }
 
 
@@ -18346,10 +18371,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     if (shapeIds.includes('trap_support') && (totemAttack || shapeIds.some(id => TRAP_HOSTS.includes(id)))) {
       for (let i = mods.length - 1; i >= 0; i--) {
         const m = mods[i];
-        if (m.key === 'support:trap_support' && m.stat === 'Damage' && m.mode === 'More' && m.v < 0 && (m.tags || []).some(t => lc(t) === 'trap')) mods.splice(i, 1);
+        if (m.key === 'support:trap_support' && m.stat === 'Damage' && m.mode === 'More' && (m.tags || []).some(t => lc(t) === 'trap')) mods.splice(i, 1);
       }
     }
 
@@ -20920,6 +20949,24 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+    const shockOther = bSwitch(GD, 'r113.META.bShockType119', false) ? ruleNum(GD, 'r113.META.fShockOtherShare119', 0.5) : 1;
+    const shockW = d => (d === 'Lightning' ? 1 : shockOther);
+    let shockRaw = 0, shockMean = 0; // shock counted (full size, %) and its part of shockF
+    const shockFOf = d => shockF - shockMean + shockRaw / 100 * shockW(d);
+    const addShock = (pct, byType) => { // pct: % more taken in full; returns the hit's raise
+      const before = Object.values(byType).reduce((a, v) => a + v, 0);
+      for (const d of Object.keys(byType)) byType[d] *= (shockFOf(d) + pct / 100 * shockW(d)) / shockFOf(d);
+      const after = Object.values(byType).reduce((a, v) => a + v, 0);
+      const k = before > 0 ? after / before : 1 + pct / 100 * shockOther;
+      const meanAdd = shockF * (k - 1);
+      shockF += meanAdd; shockMean += meanAdd; shockRaw += pct; dotShockF += pct / 100 * shockOther;
+      return k;
+    };
+
+
+
+
     const dteOn = o.dotElementTaken !== false;
     const dotTakenFor = d => (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf(d, false, true) : dteOn ? mitig[d].taken * takenOf(undefined, false, true) / takenOf(undefined, false) : takenOf(undefined, false, true)) * dotShockF;
     let dotMulti = 0;
@@ -21026,11 +21073,11 @@ window.BOCharacter = function (ctx) {
         const up = stacks === 1 && staticAvg > 0 ? mu / (1 + mu) : up1; // share of the time at least one shock is on it
         const avg = stacks > 1 ? many : up; // shocks on it on average
         const pct = Math.min(allCap, size * avg + staticAvg * up);
-        shockF = 1 + pct / 100;
-        ail.shock = { chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg };
+        const kShock = addShock(pct, byType);
+        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg };
         if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each up to its ' + Math.round(cap) + '% cap, about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
-        for (const d of Object.keys(byType)) byType[d] *= shockF;
-        hitDpsVs *= shockF; res.hitDps = hitDpsVs;
+        hitDpsVs *= kShock; res.hitDps = hitDpsVs;
+        if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119): this hit x' + kShock.toFixed(3) + '.');
         res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? A.ShockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : A.ShockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (isBoss ? (stackLines > 1 ? (stacks > 1 ? ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).' : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.') : ' Not checked against the game yet.'));
       }
     }
@@ -21135,14 +21182,13 @@ window.BOCharacter = function (ctx) {
         }
         ail.barShockPct = Math.max(0, pct - ownPct);
         if (pct > ownPct) {
-          const k = (1 + pct / 100) / shockF;
-          for (const d of Object.keys(byType)) byType[d] *= k;
-          hitDpsVs *= k; res.hitDps = hitDpsVs; shockF = 1 + pct / 100;
+          const k = addShock(pct - shockRaw, byType);
+          hitDpsVs *= k; res.hitDps = hitDpsVs;
           res.notes.push('Shock from your other skills: ' + helpers.map(b => b.name + ' ' + b.size.toFixed(1) + '% up ' + Math.round(b.uptime * 100) + '% of the time').join(', ') + ' -> the enemy takes ' + pct.toFixed(1) + '% more' + (own ? ' (your own shock alone: ' + ownPct.toFixed(1) + '%)' : '') + ', ' + (slots > 1 ? 'up to ' + slots + ' shocks on it at once from all your skills, their sizes added, Static Build growing the strongest (game log 26 Nov 2026)' : 'the strongest shock counting (game logs 17 and 26 Nov 2026)') + '. Helpers are taken as kept up; pick which skill shocks the enemy in Configure Enemy (Vows, Heralds & charges).');
         }
       }
     }
-    dotShockF = shockF;
+
 
 
 
@@ -21208,11 +21254,10 @@ window.BOCharacter = function (ctx) {
       {
         let sfc = 0; for (const m of pickMods(mods, 'ShockFromChillPct113', 'Flat')) if (applies(ctx, m)) { sfc += m.v; use(m, 'shock from chill'); }
         if (sfc > 0) {
-          const size = Math.min(A.ShockMax || 20, chill * sfc / 100), pct = size * up, had = (dotShockF - 1) * 100;
+          const size = Math.min(A.ShockMax || 20, chill * sfc / 100), pct = size * up, had = shockRaw;
           if (pct > had) {
-            const add = (pct - had) / 100, k = (shockF + add) / shockF;
-            for (const d of Object.keys(byType)) byType[d] *= k;
-            hitDpsVs *= k; res.hitDps = hitDpsVs; shockF += add; dotShockF += add;
+            const k = addShock(pct - had, byType);
+            hitDpsVs *= k; res.hitDps = hitDpsVs;
             ail.chillShock = { size, uptime: up, pct, replaced: had };
             res.notes.push('The Prismatic Codex: your ' + Math.round(chill) + '% chill also Shocks for ' + sfc + '% of its value = ' + size.toFixed(1) + '% more damage taken, up ' + Math.round(up * 100) + '% of the time' + (had > 0 ? ' (in place of the ' + had.toFixed(1) + '% shock counted before: the stronger shock counts)' : '') + '. Best guess from the line\'s text; not checked in game.');
           }
@@ -21262,7 +21307,7 @@ window.BOCharacter = function (ctx) {
 
 
     {
-      const takenK = (mitig.Cold ? mitig.Cold.taken : 1) * groundTaken * shockF;
+      const takenK = (mitig.Cold ? mitig.Cold.taken : 1) * groundTaken * shockFOf('Cold');
       let fdBar = 0; for (const m of pickMods(mods, 'FreezeDuration', 'Inc')) if (applies(ctx, m)) { fdBar += m.v; use(m, 'freeze bar'); }
       res.freeze = { buildUp: Math.max(0, 1 + fdBar / 100), coldPerSec: takenK > 0 && !pyreNoAil ? Math.max(0, 1 + fdBar / 100) * Math.max(0, (byType.Cold || 0) - (ail.crack ? ail.crack.dps : 0)) / takenK : 0, coldHitsPerSec: byType.Cold > 0 ? hitsPerSec * perHitFactor * hitFactor : 0 };
     }
@@ -21369,7 +21414,13 @@ window.BOCharacter = function (ctx) {
 
 
         const kindle = is079(GD) ? feedsOnTop(mu, ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
-        igniteDps = dps1 * (burning + kindle) * dotTakenFor('Fire');
+
+
+
+
+        const fireTaken = bSwitch(GD, 'r113.META.bFireTaken120', false) ?ruleNum(GD, 'r113.META.fFireTakenIgnite120', 0) : 0;
+        igniteDps = dps1 * (burning + kindle) * dotTakenFor('Fire') * (dotShockF + fireTaken) / dotShockF;
+        if (fireTaken > 0) res.notes.push('Ignite (patch 97): the ignited enemy takes ' + Math.round(fireTaken * 100) + '% more damage from Ignite ticks, added with shock (switch r113.META fFireTakenIgnite120).');
         if (kindle > 0) res.notes.push('Kindle (patch 79): ignites on a burning enemy feed the fire ' + p80(GD, 'r103.AILMENTS.KindlePct103', 25) + '% of their own burn, ' + (kindle / (p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100)).toFixed(1) + ' feedings on average = x' + ((burning + kindle) / Math.max(burning, 1e-9)).toFixed(2) + ' ignite (the game log shows the same rule).');
 
 
@@ -21687,7 +21738,7 @@ window.BOCharacter = function (ctx) {
 
 
       const rawBy = {};
-      for (const d of Object.keys(byType)) { const q = mitig[d] ? mitig[d].k * mitig[d].taken * shockF : 0; rawBy[d] = q > 0 ? byType[d] / q : 0; }
+      for (const d of Object.keys(byType)) { const q = mitig[d] ? mitig[d].k * mitig[d].taken * shockFOf(d) : 0; rawBy[d] = q > 0 ? byType[d] / q : 0; }
       const rawPerSec = Object.values(rawBy).reduce((a, v) => a + v, 0);
       const hitDpsNow = Object.values(byType).reduce((a, v) => a + v, 0);
 
@@ -21721,7 +21772,7 @@ window.BOCharacter = function (ctx) {
           const d = t.element, mt = mitig[d];
           let k = mt.k;
           if (d === 'Physical') { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); k = (1 - dr / 100) * (1 - mt.effRes / 100); }
-          dps = size * events * k * mt.taken * shockF;
+          dps = size * events * k * mt.taken * shockFOf(d);
           byType[d] = (byType[d] || 0) + dps;
         } else {
 
@@ -21760,7 +21811,7 @@ window.BOCharacter = function (ctx) {
         else if (hitsPerSec > 0 && hitDpsNow > 0) {
           const stored = hitDpsNow / hitsPerSec, size = stored * pct, events = moves / every, mt = mitig.Physical;
           let dps = size * events;
-          if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockF; }
+          if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
           byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
           (res.triggers = res.triggers || []).push({ src: 'Dragonling · Windburst', when: 'Move', nth: every, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
           res.notes.push('Windburst: every ' + nth + ' movement skill (' + moves + ' a second) bursts for ' + (+pct * 100) + '% of your last Bow hit (' + Math.round(stored).toLocaleString('en-US') + ' dealt, the average hit) as Physical, ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy. The game stores the hit\'s number when it lands and keeps it even with the bow taken off (game log, 17 Nov 2026).');
@@ -21780,7 +21831,7 @@ window.BOCharacter = function (ctx) {
         const pct = rb.Pct > 0 ? rb.Pct : 0.25, cap = rb.PerSec > 0 ? rb.PerSec : 10;
         const events = Math.min(hitsPerSec, cap), size = hitDpsNow / hitsPerSec * pct, mt = mitig.Physical;
         let dps = size * events;
-        if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockF; }
+        if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
         byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
         (res.triggers = res.triggers || []).push({ src: 'Dragonling · Rain of Bolts', when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
         res.notes.push('Rain of Bolts: each Ballista bolt also strikes its own target for ' + Math.round(pct * 100) + '% of the damage dealt as Physical' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov 2026.');
@@ -21797,7 +21848,7 @@ window.BOCharacter = function (ctx) {
         const pct = tc.Pct > 0 ? tc.Pct : 0.3, cap = tc.PerSec > 0 ? tc.PerSec : 10;
         const events = Math.min(hitsPerSec, cap), size = hitDpsNow / hitsPerSec * pct, mt = mitig.Lightning;
         let dps = size * events;
-        if (mt) dps *= mt.k * mt.taken * shockF;
+        if (mt) dps *= mt.k * mt.taken * shockFOf('Lightning');
         byType.Lightning += dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
         (res.triggers = res.triggers || []).push({ src: 'Dragonling · Thunderclap', when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Lightning', perSec: events, dps });
         res.notes.push('Thunderclap: each Lightning hit also strikes around its target for ' + Math.round(pct * 100) + '% of the damage dealt as Lightning' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy. Best guess: counted on the struck enemy too, as the game log showed for Rain of Bolts (same wording); not checked in game.');
@@ -21822,7 +21873,7 @@ window.BOCharacter = function (ctx) {
           const mt = mitig[d]; if (!mt) return size;
           let k = mt.k;
           if (d === 'Physical') { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); k = (1 - dr / 100) * (1 - mt.effRes / 100); }
-          return size * k * mt.taken * shockF;
+          return size * k * mt.taken * shockFOf(d);
         };
         const where = c => 'Rupture Level ' + c.rl + (rl > c.rl ? ' (corpse life stops growing there)' : '') + (isBoss ? ', pack life left out against a Guardian' : c.pack > 1 ? ', pack life x' + +c.pack.toFixed(2) + ' counted' : '');
         if (sk.Delivery === 'CorpseBurst') {
@@ -22156,9 +22207,8 @@ window.BOCharacter = function (ctx) {
             const u0 = 1 - Math.exp(-s.rate * s.duration), u1 = 1 - Math.exp(-s.rate * p2 / p * s.duration);
             const add = u0 > 0 ? s.pct * (u1 / u0 - 1) / 100 : 0;
             if (add > 0) {
-              const k = (shockF + add) / shockF, kd = (dotShockF + add) / dotShockF;
-              for (const d of Object.keys(byType)) byType[d] *= k;
-              hitDpsVs *= k; res.hitDps = hitDpsVs; if (res.entropy) res.entropy.dps *= k;
+              const dot0 = dotShockF, k = addShock(add * 100, byType), kd = dotShockF / dot0;
+              hitDpsVs *= k; res.hitDps = hitDpsVs; if (res.entropy) res.entropy.dps *= shockOther < 1 ? kd : k; // patch 97: Chaos implosions take shock at the ticks' share
               poisonDps *= kd; igniteDps *= kd; bleedDps *= kd;
               if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
               done.push('Shock up ' + Math.round(u0 * 100) + '% -> ' + Math.round(u1 * 100) + '% of the time (x' + k.toFixed(3) + ' on hits)');

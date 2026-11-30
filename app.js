@@ -6876,9 +6876,16 @@ window.BOCreator = function (ctx) {
 
 
 
+
+
+
+
+
+
 window.BOFossil = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
+  const S = () => window.BOSim;
   const lc = s => String(s == null ? '' : s).toLowerCase();
   const N = 5;
   const inGrid = (x, y) => x >= 0 && y >= 0 && x < N && y < N && !((x === 0 || x === N - 1) && (y === 0 || y === N - 1));
@@ -6893,15 +6900,17 @@ window.BOFossil = function (ctx) {
     .sort((a, b) => b.w * b.h - a.w * a.h || b.w - a.w);
   const shape = id => shapes().find(s => s.id === id);
   const sizeText = s => s.w + 'x' + s.h;
+  const short = s => s.name.replace(/ Idol$/, '');
 
 
-  const F = { idols: [], sel: null, msg: '', alt: null, charId: '' }; // idol: { uid, base, label, x, y, uniq } (uniq: the unique's id, for its own picture)
+  const F = { idols: [], sel: null, msg: '', alt: null, charId: '', pool: '', q: '' }; // idol: { uid, base, label, x, y, uniq } (uniq: the unique's id, for its own picture)
   let nextUid = 1;
   try {
     const s = JSON.parse(localStorage.getItem('bods:fossil') || 'null');
     if (s && Array.isArray(s.idols)) F.idols = s.idols.filter(i => i && i.base && Number.isInteger(i.x) && Number.isInteger(i.y)).map(i => ({ uid: nextUid++, base: i.base, label: i.label || '', x: i.x, y: i.y, uniq: typeof i.uniq === 'string' ? i.uniq : '' }));
+    if (s && typeof s.pool === 'string') F.pool = s.pool;
   } catch (e) { /* storage off or damaged */ }
-  const keep = () => { try { localStorage.setItem('bods:fossil', JSON.stringify({ idols: F.idols.map(({ base, label, x, y, uniq }) => (uniq ? { base, label, x, y, uniq } : { base, label, x, y })) })); } catch (e) { /* storage off */ } };
+  const keep = () => { try { localStorage.setItem('bods:fossil', JSON.stringify({ pool: F.pool, idols: F.idols.map(({ base, label, x, y, uniq }) => (uniq ? { base, label, x, y, uniq } : { base, label, x, y })) })); } catch (e) { /* storage off */ } };
 
   const dims = it => { const s = shape(it.base); return s ? [s.w, s.h] : [1, 1]; };
   const cellsOf = (x, y, w, h) => { const out = []; for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) out.push([x + dx, y + dy]); return out; };
@@ -6956,6 +6965,73 @@ window.BOFossil = function (ctx) {
   }
 
 
+  function canDrop(it, s, x, y, copy) {
+    const [w, h] = it ? dims(it) : [s.w, s.h];
+    if (!it || copy) return fitsAt(usedBy(null), x, y, w, h) ? 'ok' : '';
+    if (it.x === x && it.y === y) return 'same';
+    if (fitsAt(usedBy(it), x, y, w, h)) return 'ok';
+    const o = usedBy(it).get(key(x, y)); if (!o) return '';
+    const [ow, oh] = dims(o);
+    return ow === w && oh === h && o.x === x && o.y === y ? 'swap' : '';
+  }
+
+
+
+  const sizeTag = b => ((b && b.Tags) || []).find(t => /^Idol./.test(t)) || '';
+  const tagsOf = b => [b.Class, b.Slot, ...(b.Tags || [])].filter(Boolean);
+  const fitsTags = (a, t) => (a.BaseTags || []).some(y => t.includes(y)) && !(a.ExcludeTags || []).some(y => t.includes(y));
+  let memo = { gd: null, groups: [], pools: {} };
+  function groups() {
+    const gd = ctx.gd(); if (memo.gd === gd) return memo.groups;
+    const m = new Map();
+    for (const s of shapes()) {
+      const b = gd.bases[s.id] || Object.values(gd.bases).find(x => lc(x.Id) === s.id), t = sizeTag(b); if (!t) continue;
+      if (!m.has(t)) m.set(t, { tag: t, base: b, shapes: [] });
+      m.get(t).shapes.push(s);
+    }
+    const list = [...m.values()];
+    for (const g of list) { g.shapes.sort((a, b) => a.w - b.w); g.area = g.shapes[0].w * g.shapes[0].h; g.square = g.shapes.some(s => s.w === s.h && s.w > 1); g.label = g.shapes.map(sizeText).join(' / '); g.names = g.shapes.map(short).join(', '); }
+    list.sort((a, b) => a.area - b.area || a.square - b.square);
+    memo = { gd, groups: list, pools: {} };
+    return list;
+  }
+  const groupOfBase = base => { const b = ctx.gd().bases[base]; return groups().find(g => g.tag === sizeTag(b)) || null; };
+
+
+  function shownTier(g, a, ti) {
+    const t = a.Tiers[ti], x = { id: a.Id, tier: ti, v: t.Max, v2: t.Max2 || 0 }, it = { slot: 'Idol', base: lc(g.base.Id), level: 84, rarity: 'Magic', affixes: [x] };
+    try { const gs = S().affixLineShown(ctx.gd(), it, x); return { k: gs.k, t: gs.tier(Object.assign({}, t)) }; } catch (e) { return { k: 1, t }; }
+  }
+
+  const range = (lo, hi) => lo === hi ? String(hi) : '(' + lo + '–' + hi + ')';
+  function lineText(m, t) {
+    const P1 = 918273, P2 = 827364, two = t.Min2 != null && t.Max2 != null;
+    try {
+      const s = S().modText(ctx.gd(), { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: P1, v2: two ? P2 : 0 });
+      if (s.includes(String(P1)) && (!two || s.includes(String(P2)))) return s.replace(String(P1), range(t.Min, t.Max)).replace(String(P2), two ? range(t.Min2, t.Max2) : '');
+      return S().modText(ctx.gd(), { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: t.Max, v2: t.Max2 || 0 }) + ' [' + t.Min + '–' + t.Max + ']';
+    } catch (e) { return m.Stat; }
+  }
+  const pct = p => (p >= 10 ? p.toFixed(0) : p >= 1 ? p.toFixed(1) : p.toFixed(2)) + '%';
+  function poolOf(g) {
+    if (memo.pools[g.tag]) return memo.pools[g.tag];
+    const gd = ctx.gd(), t = tagsOf(g.base), all = groups();
+    const lines = Object.values(gd.affixes || {}).filter(a => a.Mod && (a.Tiers || []).length && fitsTags(a, t));
+    const tot = {}; for (const a of lines) if (!a.Kind && a.Weight > 0) tot[a.Type] = (tot[a.Type] || 0) + a.Weight;
+    const rows = lines.map(a => {
+      const tiers = a.Tiers.map((_, ti) => shownTier(g, a, ti)), tw = a.Tiers.reduce((n, x) => n + (x.Weight || 0), 0);
+      const text = lineText(a.Mod, tiers[0].t);
+      return {
+        a, text, k: a.Tiers.some((x, ti) => tiers[ti].t.Max !== x.Max || tiers[ti].t.Min !== x.Min) ? tiers[0].k : 1, tiers: tiers.map((x, ti) => ({ t: x.t, name: a.Tiers[ti].Name || '', ilvl: a.Tiers[ti].ILvl, w: tw ? (a.Tiers[ti].Weight || 0) / tw * 100 : null })),
+        chance: !a.Kind && a.Weight > 0 && tot[a.Type] ? a.Weight / tot[a.Type] * 100 : null, of: a.Weight + '/' + (tot[a.Type] || 0),
+        also: all.filter(o => o !== g && fitsTags(a, tagsOf(o.base))).map(o => o.label),
+        find: lc(text + ' ' + (a.Group || '') + ' ' + a.Tiers.map(x => x.Name || '').join(' '))
+      };
+    }).sort((x, y) => x.text.localeCompare(y.text));
+    return (memo.pools[g.tag] = rows);
+  }
+
+
   const colorOf = s => s.w === s.h && s.w > 1 ? 4 : Math.min(3, s.w * s.h - 1);
 
 
@@ -6965,39 +7041,68 @@ window.BOFossil = function (ctx) {
   const miniArt = (s, uniq) => { const a = artImg(artFile(s.id || '', uniq)); return a ? '<span class="fo-thumb has-art">' + a + mini(s) + '</span>' : mini(s); };
   const mini = s => '<span class="fo-mini" style="--w:' + s.w + ';--h:' + s.h + '" aria-hidden="true">' + '<i></i>'.repeat(s.w * s.h) + '</span>';
   const ROOM = { here: ['fits', 'Fits in the free cells'], move: ['fits if moved', 'Fits if the other idols move'], '': ['no room', 'No layout has room for it'] };
+  const tileInner = (s, it) => artImg(artFile(s.id, it && it.uniq)) + '<b>' + sizeText(s) + '</b><span>' + esc((it && it.label) || short(s)) + '</span>';
 
   function gridHtml() {
     const used = usedBy(null);
     let h = '<div class="fo-grid" role="group" aria-label="Fossil grid, 5 by 5 without corners">';
     for (const [x, y] of CELLS) h += '<button type="button" class="fo-cell' + (used.has(key(x, y)) ? ' taken' : '') + '" data-x="' + x + '" data-y="' + y + '" style="grid-column:' + (x + 1) + ';grid-row:' + (y + 1) + '" aria-label="Cell ' + (x + 1) + ', row ' + (y + 1) + (used.has(key(x, y)) ? ', taken' : ', empty') + '"><span aria-hidden="true">' + runeAt(x, y) + '</span></button>';
     for (const it of F.idols) {
-      const s = shape(it.base) || { name: it.base, w: 1, h: 1 }, a = artImg(artFile(it.base, it.uniq));
-      h += '<button type="button" class="fo-idol c' + colorOf(s) + (F.sel === it.uid ? ' sel' : '') + (s.w * s.h === 1 ? ' tiny' : '') + (a ? ' has-art' : '') + '" data-uid="' + it.uid + '" style="grid-column:' + (it.x + 1) + ' / span ' + s.w + ';grid-row:' + (it.y + 1) + ' / span ' + s.h + '" title="' + esc((it.label || s.name) + ' (' + sizeText(s) + ')') + '" aria-label="' + esc((it.label || s.name) + ', ' + sizeText(s)) + '">' + a +
-        '<b>' + sizeText(s) + '</b><span>' + esc(it.label || s.name.replace(/ Idol$/, '')) + '</span></button>';
+      const s = shape(it.base) || { id: it.base, name: it.base, w: 1, h: 1 }, a = artFile(it.base, it.uniq);
+      h += '<button type="button" class="fo-idol c' + colorOf(s) + (F.sel === it.uid ? ' sel' : '') + (s.w * s.h === 1 ? ' tiny' : '') + (a ? ' has-art' : '') + '" data-uid="' + it.uid + '" style="grid-column:' + (it.x + 1) + ' / span ' + s.w + ';grid-row:' + (it.y + 1) + ' / span ' + s.h + '" title="' + esc((it.label || s.name) + ' (' + sizeText(s) + ')') + '" aria-label="' + esc((it.label || s.name) + ', ' + sizeText(s) + ', column ' + (it.x + 1) + ', row ' + (it.y + 1)) + '">' + tileInner(s, it) + '</button>';
     }
-    return h + '</div>';
+    return h + '<div class="ch-fdrop" hidden></div></div>';
+  }
+
+  function poolBody(g) {
+    const q = lc(F.q).trim(), rows = poolOf(g).filter(r => !q || q.split(/\s+/).every(w => r.find.includes(w)));
+    const col = T => {
+      const list = rows.filter(r => r.a.Type === T);
+      return '<section class="fo-pool-col"><h3>' + T + 'es <small>' + list.length + '</small></h3>' + (list.length ? '<ul class="fo-lines">' + list.map(r => {
+        const low = r.tiers[r.tiers.length - 1];
+        return '<li><details><summary><span class="fo-line">' + esc(r.text) + (r.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +r.k.toFixed(2) + '; the numbers here are what the game shows">(x' + +r.k.toFixed(2) + ')</span>' : '') + (r.a.Kind ? ' <span class="meta">(' + esc(r.a.Kind) + ')</span>' : '') + '</span>' +
+          '<span class="fo-line-meta">' + r.tiers.length + ' tier' + (r.tiers.length === 1 ? '' : 's') + ' · item level ' + low.ilvl + '+' + (r.chance != null ? ' · <b title="Roll chance: the line\'s weight over the weights of every ' + lc(T) + ' this idol can roll (' + r.of + ')">' + pct(r.chance) + '</b>' : '') +
+          (r.also.length ? ' · also ' + esc(r.also.join(', ')) : ' · <span class="fo-only">only this size</span>') + '</span></summary>' +
+          '<table class="fo-tiers"><thead><tr><th>Tier</th><th>Name</th><th>Roll</th><th>Item level</th><th title="This tier\'s weight over the weights of all its tiers">Weight</th></tr></thead><tbody>' +
+          r.tiers.map((x, ti) => '<tr><td>T' + (ti + 1) + '</td><td>' + esc(x.name) + '</td><td>' + esc(range(x.t.Min, x.t.Max)) + (x.t.Min2 != null ? ' / ' + esc(range(x.t.Min2, x.t.Max2)) : '') + '</td><td>' + x.ilvl + '</td><td>' + (x.w != null ? pct(x.w) : '') + '</td></tr>').join('') +
+          '</tbody></table></details></li>';
+      }).join('') + '</ul>' : '<p class="hint">' + (q ? 'No line matches.' : 'None.') + '</p>') + '</section>';
+    };
+    return '<div class="fo-pool-cols">' + col('Prefix') + col('Suffix') + '</div>';
+  }
+  function poolHtml() {
+    const gs = groups(); if (!gs.length) return '';
+    let g = gs.find(x => x.tag === F.pool); if (!g) { g = gs[0]; F.pool = g.tag; }
+    let h = '<div class="card fo-pool"><h2>Idol lines <span class="hint">what each idol size can roll</span></h2>' +
+      '<div class="cmp-modes fo-pool-modes" role="tablist" aria-label="Idol size">' + gs.map(x => '<button type="button" class="cmp-mode' + (x === g ? ' on' : '') + '" role="tab" aria-selected="' + (x === g) + '" data-pool="' + x.tag + '">' +
+        mini(x.shapes[x.shapes.length - 1]) + '<span>' + esc(x.label) + ' <small>' + esc(x.names) + '</small></span></button>').join('') + '</div>';
+    const rows = poolOf(g), nP = rows.filter(r => r.a.Type === 'Prefix').length;
+    h += '<div class="fo-pool-bar"><label class="field inline grow"><span>Filter</span><input type="search" id="foPoolQ" value="' + esc(F.q) + '" placeholder="Life, Fire, Minion ..." autocomplete="off"></label>' +
+      '<span class="hint">' + esc(g.shapes.map(s => s.name + ' (' + sizeText(s) + ')').join(' and ')) + ': ' + nP + ' prefixes, ' + (rows.length - nP) + ' suffixes</span></div>';
+    h += '<p class="hint">A magic idol has 1 prefix and 1 suffix, a rare idol up to 3 of each. Numbers are what the game shows on an item level 84 idol (the game scales most idol lines; the factor is in brackets). Click a line for its tiers. Roll chances come from the game data weights and are not checked in game.</p>';
+    return h + '<div class="fo-pool-body">' + poolBody(g) + '</div></div>';
   }
 
   function render() {
     const el = $('#fossilPane'); if (!el || el.hidden) return;
     const all = shapes();
-    let h = '<div class="cmp-intro"><div class="eyebrow">BUILD TOOLS</div><h2>Fossil Planner</h2><p>Pick idols and see how they fit in the Dwarven Fossil: 21 cells, a 5 by 5 square without its corners. Idols don\'t turn, so a 1x2 and a 2x1 are different idols.</p></div>';
+    let h = '<div class="cmp-intro"><div class="eyebrow">BUILD TOOLS</div><h2>Idol Planner</h2><p>Lay out idols in the Dwarven Fossil (21 cells, a 5 by 5 square without its corners) and see the lines each idol size can roll. Idols don\'t turn, so a 1x2 and a 2x1 are different idols.</p></div>';
     if (!all.length) { el.innerHTML = h + '<div class="card"><p class="hint">The game data has no idols. Load the game files first.</p></div>'; return; }
     const usedCells = F.idols.reduce((n, it) => { const [w, hh] = dims(it); return n + w * hh; }, 0);
-    h += '<div class="fo-wrap"><div class="card fo-side"><h2>Add idols</h2><div class="fo-shapes">';
+    h += '<div class="fo-wrap"><div class="card fo-side"><h2>Idols</h2><p class="hint fo-side-hint">Drag an idol onto the Fossil, or click it to put it in the first free place.</p><div class="fo-shapes">';
     for (const s of all) {
       const room = roomFor(s), have = F.idols.filter(i => i.base === s.id).length;
       h += '<button type="button" class="fo-shape' + (room ? '' : ' full') + '" data-add="' + s.id + '"' + (room ? '' : ' disabled') + ' title="' + ROOM[room][1] + '">' + miniArt(s) +
         '<span class="fo-sname">' + esc(s.name) + '<small>' + sizeText(s) + (have ? ' · ' + have + ' placed' : '') + '</small></span>' +
         '<span class="fo-room ' + (room || 'none') + '">' + ROOM[room][0] + '</span><span class="fo-plus" aria-hidden="true">+</span></button>';
     }
-    h += '</div>';
+    h += '</div><div class="fo-outdrop" aria-hidden="true">Drop here to remove</div>';
     const chars = (ctx.chars() || []).filter(c => (c.items || []).some(i => i.slot === 'Idol'));
     if (chars.length) {
       if (!chars.some(c => c.id === F.charId)) F.charId = chars[0].id;
       h += '<h3>From a character</h3><div class="fo-charrow"><label class="field inline grow"><span>Character</span><select id="foChar">' +
         chars.map(c => '<option value="' + esc(c.id) + '"' + (c.id === F.charId ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.items.filter(i => i.slot === 'Idol').length + ' idols)</option>').join('') +
-        '</select></label><button class="btn small" type="button" data-fo="char">Use their idols</button></div><p class="hint">Replaces the idols here. Saves keep which idols a character has, not where they sit, so this lays them out again.</p>';
+        '</select></label><button class="btn small" type="button" data-fo="char">Use their idols</button></div><p class="hint">Replaces the idols here, each in the cell it has in the save.</p>';
     }
     h += '</div>';
 
@@ -7010,7 +7115,7 @@ window.BOFossil = function (ctx) {
     const sel = F.idols.find(i => i.uid === F.sel), ss = sel && shape(sel.base);
     if (sel && ss) h += '<div class="fo-selbar"><span><b>' + esc(sel.label || ss.name) + '</b> ' + sizeText(ss) + ' selected. Click an empty cell to move its top-left corner there, or use the arrow keys.</span>' +
       '<button class="btn small ghost" type="button" data-fo="remove">Remove</button><button class="btn small ghost" type="button" data-fo="unsel">Done</button></div>';
-    else h += '<p class="hint">' + (F.idols.length ? 'Click an idol to move or remove it.' : 'Add idols from the list; each one goes in the first place it fits.') + '</p>';
+    else h += '<p class="hint">' + (F.idols.length ? 'Drag an idol to move it, or onto one of the same size to swap them; hold Ctrl while dragging to copy it. Drag one back onto the idol list to remove it. Click an idol to select it and see its lines.' : 'Drag idols from the list onto the Fossil, or click one to put it in the first place it fits.') + '</p>';
     if (F.msg) h += '<p class="hint pl-status">' + esc(F.msg) + '</p>';
     if (F.idols.length) {
       h += '<h3>Placed idols</h3><ul class="fo-list">' + F.idols.map(it => {
@@ -7019,24 +7124,124 @@ window.BOFossil = function (ctx) {
           '<button type="button" class="fo-x" data-del="' + it.uid + '" aria-label="Remove ' + esc(it.label || s.name) + '">✕</button></li>';
       }).join('') + '</ul>';
     }
-    h += '</div></div>';
+    h += '</div></div>' + poolHtml();
     el.innerHTML = h;
   }
 
   function done(msg) { F.msg = msg || ''; keep(); render(); }
+  const focusIdol = uid => { const b = $('#fossilPane').querySelector('.fo-idol[data-uid="' + uid + '"]'); if (b) b.focus({ preventScroll: true }); };
+  const showPool = base => { const g = groupOfBase(base); if (g) F.pool = g.tag; };
+
+
+
+  let DR = null, dragJust = false;
+  const pane = () => $('#fossilPane');
+  const gridEl = () => pane() && pane().querySelector('.fo-grid');
+
+  function geom(grid) {
+    const a = grid.querySelector('.fo-cell[data-x="1"][data-y="0"]').getBoundingClientRect(), b = grid.querySelector('.fo-cell[data-x="2"][data-y="1"]').getBoundingClientRect();
+    const pw = b.left - a.left, ph = b.top - a.top;
+    return { pw, ph, gx: pw - a.width, gy: ph - a.height, x0: a.left - pw, y0: a.top };
+  }
+  function dragDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target.closest && e.target.closest('.fo-grid .fo-idol, .fo-shape:not(:disabled)'); if (!t) return;
+    const it = t.dataset.uid ? F.idols.find(i => i.uid === +t.dataset.uid) : null, s = it ? shape(it.base) : shape(t.dataset.add); if (!s) return;
+    const r = t.getBoundingClientRect();
+    DR = { it, s, el: t, pid: e.pointerId, x0: e.clientX, y0: e.clientY, ox: e.clientX - r.left, oy: e.clientY - r.top, gw: r.width, gh: r.height, on: false, ghost: null, at: null, out: false, copy: false, px: e.clientX, py: e.clientY };
+  }
+  function dragMove(e) {
+    if (!DR || e.pointerId !== DR.pid) return;
+    if (!DR.on) {
+      if (Math.hypot(e.clientX - DR.x0, e.clientY - DR.y0) < 5) return;
+      const grid = gridEl(); if (!grid || !DR.el.isConnected) { DR = null; return; }
+      DR.on = true;
+      if (!DR.it) { const g = geom(grid); DR.gw = DR.s.w * g.pw - g.gx; DR.gh = DR.s.h * g.ph - g.gy; DR.ox = DR.gw / 2; DR.oy = DR.gh / 2; } // a shape from the list: an idol-sized tile under the pointer
+      const a = artFile(DR.s.id, DR.it && DR.it.uniq), gh = document.createElement('div');
+      gh.className = 'fo-idol fo-ghost c' + colorOf(DR.s) + (DR.s.w * DR.s.h === 1 ? ' tiny' : '') + (a ? ' has-art' : '');
+      gh.innerHTML = tileInner(DR.s, DR.it); gh.style.width = DR.gw + 'px'; gh.style.height = DR.gh + 'px';
+      document.body.appendChild(gh); DR.ghost = gh;
+      if (DR.it) { DR.el.classList.add('dragging'); document.body.classList.add('fo-drag-idol'); }
+      document.body.classList.add('ch-dragging');
+    }
+    e.preventDefault();
+    DR.px = e.clientX; DR.py = e.clientY; DR.copy = !!DR.it && (e.ctrlKey || e.metaKey);
+    dragShow();
+  }
+  function dragShow() {
+    const d = DR, grid = gridEl(); if (!d || !d.on || !grid) return;
+    const left = d.px - d.ox, top = d.py - d.oy;
+    d.ghost.style.left = left + 'px'; d.ghost.style.top = top + 'px';
+    d.ghost.classList.toggle('copy', d.copy); if (d.it) d.el.classList.toggle('dragging', !d.copy);
+    const box = grid.querySelector('.ch-fdrop'), side = pane().querySelector('.fo-side');
+
+    const sr = side && side.getBoundingClientRect();
+    d.out = !!d.it && !d.copy && !!sr && d.px >= sr.left && d.px <= sr.right && d.py >= sr.top && d.py <= sr.bottom;
+    if (side) side.classList.toggle('drop-out', d.out);
+    if (d.out) { d.at = null; box.hidden = true; return; }
+
+    const g = geom(grid), cx = Math.floor((left + (g.pw - g.gx) / 2 - g.x0 + g.gx / 2) / g.pw), cy = Math.floor((top + (g.ph - g.gy) / 2 - g.y0 + g.gy / 2) / g.ph);
+    const w = d.s.w, h = d.s.h, x1 = Math.max(0, cx), x2 = Math.min(N, cx + w), y1 = Math.max(0, cy), y2 = Math.min(N, cy + h);
+    d.at = x1 < x2 && y1 < y2 ? [cx, cy] : null;
+    if (!d.at) { box.hidden = true; return; }
+    const how = canDrop(d.it, d.s, cx, cy, d.copy);
+    box.hidden = how === 'same'; box.classList.toggle('no', !how);
+    box.style.gridColumn = (x1 + 1) + ' / ' + (x2 + 1); box.style.gridRow = (y1 + 1) + ' / ' + (y2 + 1);
+  }
+  function dragEnd(e, cancel) {
+    if (!DR || (e && e.pointerId != null && e.pointerId !== DR.pid)) return;
+    const d = DR; DR = null;
+    if (!d.on) return;
+    if (e && e.ctrlKey != null && !cancel && d.it) d.copy = e.ctrlKey || e.metaKey;
+    d.ghost.remove(); d.el.classList.remove('dragging'); document.body.classList.remove('ch-dragging', 'fo-drag-idol');
+    const grid = gridEl(), box = grid && grid.querySelector('.ch-fdrop'); if (box) box.hidden = true;
+    const side = pane() && pane().querySelector('.fo-side'); if (side) side.classList.remove('drop-out');
+    dragJust = true; setTimeout(() => { dragJust = false; }, 0); // the click that follows a drag does nothing
+    if (cancel) return;
+    if (d.out) { F.idols = F.idols.filter(i => i !== d.it); if (F.sel === d.it.uid) F.sel = null; F.alt = null; return done('Removed the ' + (d.it.label || d.s.name) + '.'); }
+    if (!d.at) return;
+    const [x, y] = d.at, how = canDrop(d.it, d.s, x, y, d.copy);
+    if (!how) { if (!d.it || d.copy) return done('No room there for the ' + d.s.name + ' (' + sizeText(d.s) + ').'); return done('No room there for the ' + d.s.name + ' (' + sizeText(d.s) + '). Drop it on an idol of the same size to swap them.'); }
+    if (how === 'same') return;
+    F.alt = null;
+    if (!d.it || d.copy) {
+      const n = { uid: nextUid++, base: d.s.id, label: d.it ? d.it.label : '', uniq: d.it ? d.it.uniq || '' : '', x, y };
+      F.idols.push(n); showPool(n.base); done(); return focusIdol(n.uid);
+    }
+    if (how === 'swap') { const o = usedBy(d.it).get(key(x, y)); o.x = d.it.x; o.y = d.it.y; }
+    d.it.x = x; d.it.y = y; done(); focusIdol(d.it.uid);
+  }
+  function dragKey(e) {
+    if (!DR || !DR.on) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return dragEnd(null, true); }
+    if ((e.key === 'Control' || e.key === 'Meta') && DR.it) { DR.copy = e.type === 'keydown'; dragShow(); }
+  }
 
   function bind() {
     const el = $('#fossilPane'); if (!el || el.dataset.bound) return; el.dataset.bound = '1';
+    el.addEventListener('pointerdown', dragDown);
+    document.addEventListener('pointermove', dragMove, { passive: false });
+    document.addEventListener('pointerup', e => dragEnd(e, false));
+    document.addEventListener('pointercancel', e => dragEnd(e, true));
+    document.addEventListener('keydown', dragKey, true); document.addEventListener('keyup', dragKey, true);
+    el.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.fo-grid, .fo-shapes')) e.preventDefault(); });
     el.addEventListener('click', e => {
+      if (dragJust) return;
       const t = e.target.closest('button'); if (!t || !el.contains(t)) return;
+      if (t.dataset.pool) { F.pool = t.dataset.pool; keep(); return render(); }
       if (t.dataset.add) {
         F.alt = null; F.msg = '';
         const s = shape(t.dataset.add);
         if (!add(t.dataset.add)) return done('No room for the ' + s.name + '.');
+        showPool(t.dataset.add);
         return done(F.msg);
       }
       if (t.dataset.del) { F.idols = F.idols.filter(i => i.uid !== +t.dataset.del); if (F.sel === +t.dataset.del) F.sel = null; F.alt = null; return done(); }
-      if (t.dataset.uid) { F.sel = F.sel === +t.dataset.uid ? null : +t.dataset.uid; F.msg = ''; render(); const b = el.querySelector('.fo-idol[data-uid="' + F.sel + '"]'); if (b) b.focus(); return; }
+      if (t.dataset.uid) {
+        F.sel = F.sel === +t.dataset.uid ? null : +t.dataset.uid; F.msg = '';
+        const it = F.idols.find(i => i.uid === F.sel); if (it) showPool(it.base);
+        keep(); render(); return focusIdol(F.sel);
+      }
       if (t.classList.contains('fo-cell')) {
         const it = F.idols.find(i => i.uid === F.sel); if (!it) return;
         const s = shape(it.base);
@@ -7063,25 +7268,40 @@ window.BOFossil = function (ctx) {
         const its = ch.items.filter(i => i.slot === 'Idol' && shape(lc(i.base)));
         F.idols = []; F.sel = null; F.alt = null;
         const u = it => it.rarity === 'Unique' && (ctx.gd().uniques || {})[lc(it.unique)];
-        const list = its.map(i => ({ base: lc(i.base), label: (u(i) || {}).Name || i.name || '', uniq: u(i) ? lc(i.unique) : '' }));
+        const list = its.map(i => ({ base: lc(i.base), label: (u(i) || {}).Name || i.name || '', uniq: u(i) ? lc(i.unique) : '', gx: i.gx, gy: i.gy }));
+
+        for (const i of list) {
+          const s = shape(i.base);
+          if (Number.isInteger(i.gx) && Number.isInteger(i.gy) && fitsAt(usedBy(null), i.gx, i.gy, s.w, s.h)) F.idols.push({ uid: nextUid++, base: i.base, label: i.label, uniq: i.uniq, x: i.gx, y: i.gy });
+          else { F.idols = []; break; }
+        }
+        if (F.idols.length === list.length) return done('Loaded ' + list.length + ' idols from ' + ch.name + ', as they sit in the save.');
         const pos = firstLayout(list.map(i => { const s = shape(i.base); return [s.w, s.h]; }));
         if (!pos) return done(ch.name + '\'s idols do not fit together.');
         F.idols = list.map((i, k) => ({ uid: nextUid++, base: i.base, label: i.label, uniq: i.uniq, x: pos[k][0], y: pos[k][1] }));
-        return done('Loaded ' + list.length + ' idols from ' + ch.name + '.');
+        return done('Loaded ' + list.length + ' idols from ' + ch.name + ' (laid out again: the save has no place for some).');
       }
     });
     el.addEventListener('change', e => { if (e.target.id === 'foChar') F.charId = e.target.value; });
 
+    el.addEventListener('input', e => {
+      if (e.target.id !== 'foPoolQ') return;
+      F.q = e.target.value;
+      const g = groups().find(x => x.tag === F.pool), b = el.querySelector('.fo-pool-body'); if (g && b) b.innerHTML = poolBody(g);
+    });
+
     el.addEventListener('keydown', e => {
-      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      const it = F.idols.find(i => i.uid === F.sel); if (!d || !it || !e.target.closest('.fo-grid')) return;
+      const it = F.idols.find(i => i.uid === F.sel); if (!it || !e.target.closest('.fo-grid')) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); F.idols = F.idols.filter(i => i !== it); F.sel = null; F.alt = null; return done(); }
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
       e.preventDefault();
-      if (moveTo(it, it.x + d[0], it.y + d[1])) { done(); const b = el.querySelector('.fo-idol[data-uid="' + it.uid + '"]'); if (b) b.focus(); }
+      if (moveTo(it, it.x + d[0], it.y + d[1])) { done(); focusIdol(it.uid); }
     });
 
     const clearHint = () => el.querySelectorAll('.fo-cell.ok, .fo-cell.no').forEach(c => c.classList.remove('ok', 'no'));
     el.addEventListener('mouseover', e => {
       clearHint();
+      if (DR && DR.on) return;
       const c = e.target.closest('.fo-cell'), it = F.idols.find(i => i.uid === F.sel); if (!c || !it) return;
       const [w, h] = dims(it), x = +c.dataset.x, y = +c.dataset.y, ok = fitsAt(usedBy(it), x, y, w, h);
       for (const [cx, cy] of cellsOf(x, y, w, h)) { const q = el.querySelector('.fo-cell[data-x="' + cx + '"][data-y="' + cy + '"]'); if (q) q.classList.add(ok ? 'ok' : 'no'); }
@@ -14768,7 +14988,7 @@ window.BONewPlayers = function (ctx) {
     ['lootfilter', 'Loot Filter', 'Make a loot filter and copy its code into the game.'],
     ['grail', 'Grail', 'Track which uniques you have found.'],
     ['brewery', "Brewmaw's Brewery", 'Potions and their recipes.'],
-    ['fossil', 'Fossil Planner', 'Plan fossil crafting.'],
+    ['fossil', 'Idol Planner', 'Lay out idols and see what each idol can roll.'],
     ['skillscaling', 'Skill Scaling', 'How each skill grows with level, minions, and when gems and sockets unlock.'],
     ['patch', 'Recent Patch', 'What the latest game patch changed.'],
     ['faq', 'FAQ / Game Mechanics', 'How damage, defences, ailments and the endgame work, in detail.'],
@@ -20675,6 +20895,15 @@ window.BOCharacter = function (ctx) {
 
       const ob = sk.Orbit;
       let count = (ob.Count || 0) + (ob.CountPerLevels || []).filter(l => own >= l).length;
+
+
+
+
+      const fullRing = ob.Max > (ob.Count || 0) && !(ob.CountPerLevels || []).length;
+      if (fullRing) {
+        count = ob.Max;
+        for (const m of pickMods(mods, 'OrbitMax', 'Flat')) if (applies(ctx, m)) { count += m.v; use(m, 'blades in the ring'); }
+      }
       for (const m of pickMods(mods, 'OrbitCount', 'Flat')) if (applies(ctx, m)) { count += m.v; use(m); }
 
 
@@ -20707,9 +20936,17 @@ window.BOCharacter = function (ctx) {
         for (const m of pickMods(mods, 'StormLonger', 'Flat')) use(m, 'Hammerstorm already counted as always up');
         if (sm > 0) { hitFactor *= 1 + sm / 100; res.notes.push('Mainspring Maul: your hammers deal ' + sm + '% more during Hammerstorm (counted as always up). Best guess from the line\'s text; not checked in game.'); }
       }
-      usesPerSec = count * turns; useTime = 1 / usesPerSec;
-      res.orbitRing = { count, turnsPerSec: turns };
-      res.notes.push(sk.Name + ': ' + count + ' in the ring, turning ' + turns.toFixed(2) + ' times a second, so a target is struck ' + usesPerSec.toFixed(2) + ' times a second (cast speed does not change it).');
+
+
+
+
+
+
+
+      const passStrikes = lc(skillId) === 'blade_vortex' ? 1.4 : 1;
+      usesPerSec = count * turns * passStrikes; useTime = 1 / usesPerSec;
+      res.orbitRing = { count, turnsPerSec: turns, passStrikes };
+      res.notes.push(sk.Name + ': ' + count + ' in the ring, turning ' + turns.toFixed(2) + ' times a second' + (passStrikes !== 1 ? ', each blade striking ' + passStrikes + ' times a pass (the game\'s skill panel)' : '') + ', so a target is struck ' + usesPerSec.toFixed(2) + ' times a second (cast speed does not change it).');
 
 
 
@@ -26521,7 +26758,7 @@ window.BOStartApp = function () {
   let planner = null; // the Build tab (planner.js), made at the start
   let cloud = null; // plans saved to a Discord account (cloud.js), made at the start
   let creator = null; // the Save Creator tab (creator.js)
-  let fossil = null; // the Fossil Planner tab (fossil.js)
+  let fossil = null; // the Idol Planner tab (fossil.js; the Fossil Planner until 30 Nov 2026)
   let lootFilter = null; // the Loot Filter tab (lootfilter.js)
   let scaling = null; // the Skills tab (scaling.js)
   let faq = null; // the FAQ / Game Mechanics tab (faq.js)
@@ -32658,10 +32895,10 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'fossilplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', ladder: 'Ladder', market: 'Market', patch: 'Recent Patch', supports: 'Support Gem Simulator', fossil: 'Fossil Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', ladder: 'Ladder', market: 'Market', patch: 'Recent Patch', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
@@ -32693,6 +32930,7 @@ window.BOStartApp = function () {
     if (rel === 'build/gear' || rel === 'build/skills') return 'character'; // the old Gear and Skills sub-tabs: gear and skills are edited on the Character tab now (Skills sub-tab removed, owner, 20 Nov 2026: the Character tab's skill list and Add skill cover it)
     if (rel === 'faq/minions') return 'minions'; // FAQ sections for a day (30 Nov 2026), the Skills tab's views again
     if (rel === 'faq/gemlevels') return 'gemlevels';
+    if (rel === 'fossilplanner') return 'fossil'; // the Idol Planner's old address (Fossil Planner until 30 Nov 2026)
     const fq = rel.match(/^faq\/([a-z0-9]+)$/); if (fq && faq && faq.label(fq[1])) return 'faq:' + fq[1]; // one FAQ section (/faq/ailments/)
     return Object.keys(ROUTES).find(k => ROUTES[k] === rel) || null;
   }
@@ -33433,7 +33671,7 @@ window.BOStartApp = function () {
     ['Game reference', { ladder: 'Public ladders and the top builds per class. Open any build in the planner.', market: 'Search the Wagon Market: every item listed in the trade leagues, with the seller code to copy.', items: 'Every item, unique, base type, item mod, rune and gem, newest first.',
       skillscaling: 'How each skill and minion scales with level and quality.', patch: 'What the latest patch changed, with the history of each skill and item.',
       faq: 'How damage, defences, ailments, minions and rewards work.', grail: 'Track which uniques you have found.' }],
-    ['Crafting and utilities', { lootfilter: 'Make a loot filter and copy its code into the game.', fossil: 'Plan your fossil crafting.',
+    ['Crafting and utilities', { lootfilter: 'Make a loot filter and copy its code into the game.', fossil: 'Lay out your idols and see what each idol can roll.',
       brewery: "Potions and Brewmaw's recipes.", creator: 'Edit an offline character save in your browser.' }]];
   (function landing() {
     const num = v => Number(v).toLocaleString(), count = o => Object.keys(o || {}).length;

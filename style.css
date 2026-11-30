@@ -1665,7 +1665,7 @@ button.cr-cell:hover::after, button.cr-cell:focus-visible::after { opacity: 1; }
 .cr-runeadd .field { margin: 0 0 8px; }
 .cr-runeadd .field input { width: 100%; }
 
-/* Fossil Planner tab (fossil.js) */
+/* Idol Planner tab (fossil.js; the Fossil Planner until 30 Nov 2026) */
 /* Loot Filter tab (lootfilter.js): rule list and code on the left, the picked rule on the right. */
 /* Desktop: rules, code and notes on the left, the rule on the right (its extra height goes to the last row). Narrow: one column, the rule right under the list. */
 .lf-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); grid-template-rows: auto auto auto auto auto 1fr; grid-template-areas: "r s" "p s" "t s" "d s" "c s" "n s"; gap: 14px; align-items: start; }
@@ -1807,6 +1807,47 @@ body.lootfilter-page #buildSummary { display: none !important; } /* the characte
 .fo-pick { flex: 1; display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .fo-x { background: none; border: 0; color: var(--faint); cursor: pointer; padding: 6px 10px; font-size: 13px; }
 .fo-x:hover { color: var(--bad); }
+/* Dragging on the Idol Planner (fossil.js dragDown ...): as the Character tab's Fossil, plus drag in from the list and out to remove */
+.fo-grid .fo-idol { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fo-grid { position: relative; }
+.fo-idol.dragging { opacity: .3; }
+.fo-idol.fo-ghost { position: fixed; z-index: 1000; margin: 0; box-sizing: border-box; pointer-events: none; opacity: .95; box-shadow: 0 8px 22px rgba(0,0,0,.45); }
+.fo-idol.fo-ghost.copy::after { content: "+ copy"; position: absolute; top: 2px; right: 2px; padding: 2px 6px; border-radius: 999px; background: var(--dashboard-gold); color: #14161f; font: 700 10px/1.2 system-ui, sans-serif; white-space: nowrap; }
+.fo-shape:not(:disabled) { cursor: grab; }
+.fo-outdrop { display: none; margin-top: 8px; padding: 10px; border: 1px dashed var(--bad); border-radius: 8px; color: var(--bad); font-size: 12.5px; font-weight: 600; text-align: center; }
+body.fo-drag-idol .fo-outdrop { display: block; }
+.fo-side.drop-out { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--panel)); }
+.fo-side.drop-out .fo-outdrop { border-style: solid; background: color-mix(in srgb, var(--bad) 14%, transparent); }
+/* The lines each idol size can roll */
+.fo-pool { margin-top: 14px; }
+.cmp-modes.fo-pool-modes { flex-wrap: wrap; width: auto; gap: 4px; margin: 4px 0 12px; }
+.fo-pool-modes .cmp-mode { flex: 1 1 96px; min-width: 0; min-height: 40px; padding: 6px 10px; gap: 9px; justify-content: flex-start; white-space: normal; text-align: left; }
+.fo-pool-modes .cmp-mode > span:last-child { display: flex; flex-direction: column; line-height: 1.2; }
+.fo-pool-modes .cmp-mode small { font-weight: 400; font-size: 11px; color: var(--faint); }
+.fo-pool-modes .cmp-mode > span:last-child > * , .fo-pool-modes .cmp-mode > span:last-child { white-space: nowrap; }
+@media (max-width: 560px) { .fo-pool-modes .cmp-mode { flex-basis: 130px; } }
+.fo-pool-modes .fo-mini { grid-template-columns: repeat(var(--w), 7px); grid-auto-rows: 7px; gap: 2px; flex: none; }
+.fo-pool-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-bottom: 4px; }
+.fo-pool-bar .grow { flex: 0 1 280px; }
+.fo-pool-bar input { width: 100%; }
+.fo-pool-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 860px) { .fo-pool-cols { grid-template-columns: minmax(0, 1fr); } }
+.fo-pool-col h3 { margin: 6px 0; }
+.fo-pool-col h3 small { color: var(--faint); font-weight: 400; }
+.fo-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fo-lines li { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.fo-lines summary { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; cursor: pointer; list-style: none; }
+.fo-lines summary::-webkit-details-marker { display: none; }
+.fo-lines summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 8px; }
+.fo-lines details[open] { border-radius: 8px; box-shadow: inset 3px 0 0 var(--dashboard-gold); }
+.fo-line { font-weight: 600; font-size: 13px; color: var(--text); }
+.fo-line-meta { font-size: 11.5px; color: var(--faint); }
+.fo-line-meta b { color: var(--dashboard-gold); font-weight: 700; }
+.fo-only { color: var(--dashboard-gold); }
+.fo-tiers { margin: 0 0 8px; font-size: 12px; }
+.fo-tiers th, .fo-tiers td { padding: 3px 6px; text-align: left; border-top: 1px solid var(--line); }
+.fo-tiers th:first-child, .fo-tiers td:first-child { padding-left: 10px; }
+.fo-tiers th { color: var(--faint); font-weight: 600; font-size: 11px; }
 
 /* Brewmaw's Brewery tab (brewery.js) */
 .bw-top .bw-row { align-items: center; }

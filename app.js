@@ -20066,7 +20066,7 @@ window.BOCharacter = function (ctx) {
 
 
         const convOn = ruleNum(GD, 'r99.META.bConverge99', (GD.rules || {})['r99.META.fConvergeMax99'] != null ? 1 : 0);
-        if (!host && convOn && o.convergence !== false && ['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
+        if (!host && convOn && o.convergence !== false && (['rare', 'boss'].includes(o.enemyRarity || 'rare') || o._convPanel)) {
           const isSparkSk = id => { const k = GD.skills[lc(id)]; return k && k.Delivery === 'Brand'; };
           const kinds = o.sparkSkills > 0 ? Math.floor(o.sparkSkills) : new Set((ch.hotbar || []).map(lc).filter(isSparkSk).concat(lc(skillId))).size;
           const cMax = ruleNum(GD, 'r99.META.fConvergeMax99', 0.5), cPer = ruleNum(GD, 'r99.META.fConvergePerSec99', 0.02);
@@ -22902,23 +22902,36 @@ window.BOCharacter = function (ctx) {
 
 
 
+    const postRamp = !!ruleNum(GD, 'r113.META.bPostRamp247', 0);
     if (res.coc && !o._panelPass) {
-      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: false, _noSparkPool: true }));
+      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: postRamp ? o.convergence : false, _convPanel: postRamp, _noSparkPool: true }));
       if (p && isFinite(p.panelDps)) { res.cocPanel = { triggered: res.panelDps }; res.panelDps = p.panelDps; }
     }
 
 
 
 
-    else if (res.convergence && !o._panelPass && o.convergence !== false) {
+
+
+
+
+
+
+    else if (res.convergence && !o._panelPass && o.convergence !== false && !postRamp) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, convergence: false }));
       if (p && isFinite(p.panelDps)) res.panelDps = p.panelDps;
     }
 
 
     else if (res.brand && res.brand.pool && !o._panelPass) {
-      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _noSparkPool: true }));
+      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _noSparkPool: true, _convPanel: postRamp }));
       if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; res.brand.panelSparks = p.brand ? p.brand.sparks : null; }
+    }
+
+
+    if (postRamp && !o._panelPass && !res.coc && !(res.brand && res.brand.pool) && !res.convergence && res.brand && o.convergence !== false && !['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
+      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _convPanel: true, barShock: false }));
+      if (p && p.convergence && isFinite(p.panelDps)) res.panelDps = p.panelDps;
     }
 
 

@@ -634,13 +634,16 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
     {
       const mons = (J('Gameplay/monsters.json').monsters || []), monArr = Array.isArray(mons) ? mons : Object.values(mons);
       const have = new Set((B.guardians || []).map(gd => gd.Monster || 'g_' + gd.Id));
       for (const [k, rune] of Object.entries(sigRunes)) {
         const id = k.replace(/^g_/, ''), m = monArr.find(x => x.Id === k && x.bGuardian);
         if (!m || have.has(k) || guardians[id] || Object.keys(guardians).some(g => ('g_' + g).startsWith(k + '_'))) continue;
-        guardians[id] = { sigRune: rune, name: m.Name, variants: [], sig: [], chase: '', chaseChance: 0, added: true };
+        guardians[id] = { sigRune: rune, name: m.Name, variants: [], sig: [], chase: '', chaseChance: 0, added: true, baseResist: m.Resist || {} };
       }
     }
     const ward = (B.Tiers || []).filter(t => t.Id === 'ward').map(t => ({ fromRL: t.FromRL, gateFromRL: t.GateFromRL, resist: t.Resist })).sort((a, b) => a.fromRL - b.fromRL);
@@ -13715,8 +13718,7 @@ window.BOFaq = function (ctx) {
     h += card('Guardian mods', affixTable(gu.filter(a => a.Mild).concat(gu.filter(a => !a.Mild))), gu.length + ' in the file');
     h += card('Elite affixes', affixTable(elite) + hint('Rupture level is the Rift level; it equals the monster level from 1 to 80. Greyed rows are in the file but not rolled in the game yet.'), 'rare and elite monsters in Rifts');
     const gs = Object.values(GD.guardians || {});
-    if (gs.length) h += card('Guardian colour variants', hint('A Guardian spawns as a colour with one element and extra resistance to it' + ((GD.ward || []).length ? '. On top of that, Ward adds resistance to that element: ' + GD.ward.map(w => w.resist + '% from Rupture ' + w.fromRL).join(', ') : '') + '.') +
-      table(['Guardian', 'Variants (element, resistance)'], gs.map(g => ['<b>' + esc(g.name) + '</b>', g.variants.map(v => esc(v.name) + ' (' + esc(v.element) + ' ' + v.resist + '%)').join(' · ') || 'New in patch 87: colours not known yet'])), 'the sim uses these');
+
 
     const idn = gs.filter(g => g.identity), side = (g, f) => Object.entries(g.identity).filter(([, v]) => f(v)).map(([el, v]) => esc(el) + ' ' + (v > 0 ? '+' : '') + v + '%').join(', ') || 'none';
     if (idn.length) h += card('Guardian strong and weak elements', hint('Every Guardian resists one element more and another less, whatever colour it spawns as. It adds to the colour and level resistance (checked in the game, 12 Nov 2026). The sim counts it when you set it under Configure Enemy.') +
@@ -13728,6 +13730,13 @@ window.BOFaq = function (ctx) {
   function guardians(GD) {
     const F = GD.fights;
     let h = intro('Guardian Fights', 'Phases, enrage, the harder tiers at higher Rupture levels, Gate rallies and what a kill gives you.');
+
+    const gs = Object.values(GD.guardians || {});
+
+    const newGuardianRes = g => { const r = Object.entries(g.baseResist || {}).filter(([, v]) => v);
+      return r.length ? 'Colours not known yet; its game data lists ' + r.map(([el, v]) => esc(el) + ' ' + v + '%').join(', ') : 'Colours not known yet; its game data lists no resistance'; };
+    if (gs.length) h += card('Guardian colour variants', hint('A Guardian spawns as a colour with one element and extra resistance to it' + ((GD.ward || []).length ? '. On top of that, Ward adds resistance to that element: ' + GD.ward.map(w => w.resist + '% from Rupture ' + w.fromRL).join(', ') : '') + '.') +
+      table(['Guardian', 'Variants (element, resistance)'], gs.map(g => ['<b>' + esc(g.name) + '</b>', g.variants.map(v => esc(v.name) + ' (' + esc(v.element) + ' ' + v.resist + '%)').join(' · ') || newGuardianRes(g)])), 'the sim uses these');
     if (!F) return needData(h);
     const E = F.enrage || {}, A = F.arena || {}, X = A.escalation || {};
     h += card('Phases and arena breaks', list([

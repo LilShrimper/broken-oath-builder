@@ -17783,6 +17783,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+      if (it.rarity === 'Unique' && lc(it.unique || '') === 'heart_of_the_white_silence' && apiBuildAtLeast(GD, 99, '2026-11-30T15'))
+        add({ Stat: 'ShockChance', Mode: 'Flat', Tags: [] }, -100, undefined, label + ' (your hits cannot Shock, patch 99)', key, { text: 'Your hits cannot Shock', noShock: true });
+
+
+
+
       const weaponSlot = (it.slot === 'MainHand' || it.slot === 'OffHand') && !!base && (base.Tags || []).includes('Weapon');
       const halfLevels = {};
       for (const r of it.runes) {
@@ -19662,9 +19668,17 @@ window.BOCharacter = function (ctx) {
     for (const m of pickMods(mods, 'Convert', 'Flat')) {
       const tags = m.tags || [];
       const to = tags.find(t => DT.includes(t)); if (!to) continue;
-      const rest = tags.filter(t => t !== to);
-      if (!condsOk(ctx, rest)) continue;
+      let rest = tags.filter(t => t !== to);
       const fromSupport = /^Support/.test(m.src);
+
+
+
+
+
+
+
+      if (apiBuildAtLeast(GD, 99, '2026-11-30T15') && !fromSupport && !/^Passive/.test(m.src) && rest.includes('Physical') && sk.DamageType === 'Physical') rest = rest.filter(t => t !== 'Physical');
+      if (!condsOk(ctx, rest)) continue;
       let from;
 
 
@@ -19675,7 +19689,7 @@ window.BOCharacter = function (ctx) {
 
 
       const fromTree = /^Passive/.test(m.src);
-      if (rest.length) from = t => 1;
+      if (tags.length > 1) from = t => 1; // any skill condition, the Physical one too (also when patch 99 dropped it above)
       else if (fromSupport || fromTree) from = t => 1;
       else from = t => (t === 'Physical' ? 1 : 0);
       convRules.push({ to, pct: m.v, from, src: m.src }); use(m, 'conversion');
@@ -21001,10 +21015,16 @@ window.BOCharacter = function (ctx) {
 
 
     if (sk.Delivery === 'Brand' && res.brand && res.brand.rate && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
-      const sp = Math.min(ruleNum(GD, 'r80.CAPS.Sparks', 27), res.brand.sparks + 3 * repeats * (res.brand.pool ? res.brand.pool.share : 1)); // the Echo body is part of this kind's max, so the shared pool splits it too
+
+
+
+
+      const echoAdd = res.brand.total != null && apiBuildAtLeast(GD, 99, '2026-11-30T15') ? 1 : 3;
+      const sp = Math.min(res.brand.total != null && echoAdd === 1 ? (res.brand.total + repeats) / (res.brand.pool ? res.brand.pool.kinds : 1) : ruleNum(GD, 'r80.CAPS.Sparks', 27), res.brand.sparks + echoAdd * repeats * (res.brand.pool ? res.brand.pool.share : 1)); // the Echo body is part of this kind's max, so the shared pool splits it too
       usesPerSec = res.brand.rate(sp); useTime = 1 / usesPerSec; hitsPerUse = projOnTarget * strikes * falls;
       res.brand.sparks = sp;
-      res.notes.push('Spell Echo adds ' + repeats + ' more body of 3 Sparks: ' + sp + ' Sparks in all (the cast is not repeated).');
+      const spTxt = sp % 1 ? sp.toFixed(1) : sp;
+      res.notes.push(echoAdd === 1 ? "Spell Echo adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with Spell Echo): " + spTxt + ' Sparks in all (patch 99).' : 'Spell Echo adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
     }
     if (!(o.hitsPerSecOverride > 0)) perHitFactor *= repeatWeight;
 
@@ -21323,6 +21343,21 @@ window.BOCharacter = function (ctx) {
 
     if (bSwitch(GD, 'r113.ATTACK3.bTollSentence126', false) && (ch.hotbar || []).some(id => lc(id) === 'toll_of_dread') && activeCurses.some(r => r.kind === 'Sentence'))
       res.notes.push('Toll of Dread ends your Sentence on the enemies it hits and gives you its charge (game build 92). The Sentence is counted as cast again right away; if you leave it off after a Toll, its bonus is lost for that time.');
+
+
+
+
+    if (lc(sk.Id || skillId) === 'toll_of_dread' && apiBuildAtLeast(GD, 99, '2026-11-30T15')) {
+      const per = +((/(\d+(?:\.\d+)?)% more per Dread/.exec(sk.Description || '') || [])[1] || 10);
+      const woes = activeCurses.filter(r => r.kind === 'Woe').map(r => r.dread || 0).sort((a, b) => b - a).slice(0, 2);
+      const dreadSum = woes.reduce((a, b) => a + b, 0);
+      if (dreadSum > 0) {
+        const k = 1 + per / 100 * dreadSum;
+        hitAvg = 0; for (const d of Object.keys(hit)) { hit[d].min *= k; hit[d].max *= k; hit[d].avg *= k; hitAvg += hit[d].avg; }
+        res.tollDread = { dread: dreadSum, more: k };
+        res.notes.push('Toll of Dread: ' + per + '% more per Dread on the enemy\'s Woes, ' + +dreadSum.toFixed(1) + ' Dread on ' + woes.length + ' Woe' + (woes.length === 1 ? '' : 's') + ' = x' + k.toFixed(2) + ' against the enemy (gem text, game data 99; three or more Woes count as two). The Toll then removes those Woes; they are counted as cast again.');
+      } else res.notes.push('Toll of Dread deals ' + per + '% more per Dread on the enemy\'s Woes (game data 99): tick your Woes in the enemy setup to count it.');
+    }
 
 
 
@@ -21703,7 +21738,11 @@ window.BOCharacter = function (ctx) {
     if (pyreNoAil) res.notes.push('Pyre of Faith: its burn lays no ailment (no shock, chill, freeze, Ignite, Bleed or Poison: game log, build 95); shocks from your other skills still count.');
     else if (pyreNoIgnite) res.notes.push('Pyre of Faith: its burn no longer ignites (patch notes, 25 Nov 2026).');
     if (A.bEnabled && hit.Lightning && A.ShockCoef && !pyreNoAil) {
-      const chance = clamp(A.ShockChance + sumMod('ShockChance', 'Flat'), 0, 100);
+
+
+      const noShockLine = pickMods(mods, 'ShockChance', 'Flat').find(m => m.noShock);
+      const chance = noShockLine ? 0 : clamp(A.ShockChance + sumMod('ShockChance', 'Flat'), 0, 100);
+      if (noShockLine && res.notes) res.notes.push(noShockLine.src.replace(' (your hits cannot Shock, patch 99)', '') + ': your hits cannot Shock (patch 99), even with an "always Shock" line.');
       if (chance > 0) {
         const ML = M.Life || { Base: 20, K: 0.225, P: 0.7 };
         const rar = (M.Rarity || {})[{ normal: 0, magic: 1, rare: 2 }[rarity]] || {};
@@ -22979,6 +23018,7 @@ window.BOCharacter = function (ctx) {
       panelAil = res.entropy.share < 1 ? shown / (1 - res.entropy.share) : 0;
     }
     const panelHitDps = res.sheetHitDps * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPct / 100);
+    if (res.tollDread) panelAil /= res.tollDread.more; // Toll of Dread's Dread more is the enemy's (its Woes), like the sheet's hit: not on the panel
 
 
 

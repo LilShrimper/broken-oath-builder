@@ -11779,6 +11779,18 @@ window.BOScaling = function (ctx) {
 
   let sort = 'name', sortLv = 20;
 
+
+
+
+
+  let addedOwn = null;
+  const charAdded = () => (ctx.added && ctx.added()) || null;
+  function addedFor(k) {
+    if (addedOwn != null) return addedOwn;
+    const c = charAdded();
+    return c ? (k === 'attack' ? c.attack : k === 'spell' ? c.spell : 0) : 0;
+  }
+
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const isSummon = s => s.Delivery === 'Summon' || (!!s.Minion && !(s.Tags || []).includes('Attack'));
   const kindOf = s => isSummon(s) ? 'summon' : (s.Tags || []).includes('Attack') ? 'attack' : s.SpellMin > 0 ? 'spell' : 'other';
@@ -11814,13 +11826,31 @@ window.BOScaling = function (ctx) {
     return '';
   }
 
-  function sortVal(sk, G, L, what) {
+
+  function multAt(sk, G, L) {
     const k = kindOf(sk), max = G.MaxLevel || 20, GD = ctx.gd();
-    if (what === 'eff' ? k !== 'attack' : k !== 'spell') return null;
-    let own = L, grow;
+    let grow;
     if (L <= max) grow = k === 'attack' ? 1 + (G.AttackEffectivenessPerLevel || 0) * (L - 1) : Math.pow(G.DamageGrowth || 1.19, L - 1);
-    else { if (!window.BOSim || !window.BOSim.gemLevelGrowth) return null; own = max; grow = window.BOSim.gemLevelGrowth(GD, k, max, L - max); }
-    return k === 'attack' ? effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * grow * 100 : (sk.SpellMin + sk.SpellMax) / 2 * grow * effAt(sk, 1, L);
+    else { if (!window.BOSim || !window.BOSim.gemLevelGrowth) return null; grow = window.BOSim.gemLevelGrowth(GD, k, max, L - max); }
+    return k === 'attack' ? effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * grow : grow * effAt(sk, 1, L);
+  }
+  function sortVal(sk, G, L, what) {
+    const k = kindOf(sk);
+    if (what === 'eff' ? k !== 'attack' : k !== 'spell') return null;
+    const m = multAt(sk, G, L);
+    if (m == null) return null;
+    return k === 'attack' ? m * 100 : (sk.SpellMin + sk.SpellMax) / 2 * m + addedFor('spell');
+  }
+
+  function cellAt(sk, G, L, id) {
+    const k = kindOf(sk), max = G.MaxLevel || 20, a = addedFor(k);
+    const plain = L <= max ? at(sk, G, L) : atBonus(sk, G, L - max);
+    if (!(a > 0) || !plain) return plain;
+    const m = multAt(sk, G, L);
+    if (m == null) return plain;
+    if (k === 'spell') return num(sk.SpellMin * m + a) + '–' + num(sk.SpellMax * m + a);
+    const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
+    return plain + '<small class="sc-addv">+' + num(a * m * f) + '</small>';
   }
   const SORTS = [['name', 'Name'], ['flat', 'Flat damage'], ['eff', 'Damage effectiveness']];
   const mana = (sk, G, L) => sk.ManaCost ? num(sk.ManaCost * ((G.ManaCostAtGemLevel || [])[L - 1] || 1)) : '';
@@ -12005,8 +12035,9 @@ window.BOScaling = function (ctx) {
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
     if (k === 'summon') h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
     else if (k === 'attack' || k === 'spell') {
-      h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
-      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.</p>';
+      const a = addedFor(k), withAdd = a > 0 ? ' sc-withadd' : '';
+      h +='<div class="sc-row' + withAdd + '">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + cellAt(sk, G, L, id) + '</b></div>').join('') + '</div>';
+      h += '<div class="sc-row sc-ext' + withAdd + '">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + cellAt(sk, G, max + b, id) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (a > 0 ? (k === 'spell' ? ', with ' + num(a) + ' added damage' : '; "+" is what ' + num(a) + ' added damage adds to the hit') : '') + '. Second row: levels past ' + max + ' come from gear.</p>';
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
@@ -12016,7 +12047,15 @@ window.BOScaling = function (ctx) {
     if (sk.ManaCost) meta.push('Mana ' + mana(sk, G, 1) + ' → ' + mana(sk, G, max));
     if (meta.length) h += '<p class="sc-meta">' + esc(meta.join(' · ')) + '</p>';
     const ad = addedShare(sk, id);
-    if (ad && ad.pct != null) h += '<p class="sc-meta sc-added' + (ad.known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + ad.pct + '%' + (ad.known ? '' : ' <small>(not confirmed)</small>') + '</p>';
+
+
+    let adAt = '';
+    const aAdd = addedFor(k), adLv = sort !== 'name' ? sortLv : max;
+    if (ad && ad.pct != null && aAdd > 0) { const m = multAt(sk, G, adLv), f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1; if (m != null) adAt = ' <span class="sc-added-at">(+' + num(aAdd * m * f) + ' at LV ' + adLv + ')</span>'; }
+    if (ad && ad.pct != null) h += '<p class="sc-meta sc-added' + (ad.known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + ad.pct + '%' + (ad.known ? '' : ' <small>(not confirmed)</small>') + adAt + '</p>';
+
+
+    else if (ad && k === 'spell' && aAdd > 0) h += '<p class="sc-meta sc-added known" title="' + esc(ad.text) + '"><b>Added damage:</b> 100% <span class="sc-added-at">(+' + num(aAdd) + ' at LV ' + adLv + ')</span></p>';
     if (x.after) h += x.after;
     h += '<button type="button" class="btn ghost small sc-dt-open" data-detail="' + esc(id) + '">Full details</button>';
     return h + (x.foot || '') + '</article>';
@@ -12037,6 +12076,15 @@ window.BOScaling = function (ctx) {
 
 
   let last = null;
+
+
+  function addedBox() {
+    const c = charAdded();
+    const shown = addedOwn != null ? addedOwn : c ? Math.round(c.main === 'attack' ? c.attack : c.spell) : 0;
+    const note = addedOwn != null ? '<button type="button" class="btn ghost small" id="scAddReset">' + (c ? 'From character' : 'Clear') + '</button>'
+      : c ? '<small>From ' + esc(c.name || 'your character') + ': attacks ' + num(c.attack) + ', spells ' + num(c.spell) + '</small>' : '<small>No character loaded</small>';
+    return '<div class="sc-added-box"><label for="scAdd">Added damage</label><input type="number" id="scAdd" min="0" step="1" inputmode="numeric" value="' + shown + '" title="Average flat added damage per hit (&quot;Adds X to Y&quot; lines, the middle of the range). Spells take it at face value; attacks take it x the card\'s % of weapon damage x the skill\'s added damage share.">' + note + '</div>';
+  }
   function renderList(host, items, opt) {
     if (!host) return;
     last = [host, items, opt];
@@ -12049,6 +12097,7 @@ window.BOScaling = function (ctx) {
     let h = howto(G, max);
     const chips = [['', 'All']].concat((opt.colours || ['Red', 'Green', 'Blue']).map(c => [c, c]));
     h += '<div class="sc-bar"><div class="sc-chips" id="scColour" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (colour === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (colour === c[0]) + '">' + c[1] + '</button>').join('') + '</div>' +
+      addedBox() +
       '<div class="sc-sort"><div class="sc-chips" id="scSort" role="group" aria-label="Sort">' + SORTS.map(o => '<button type="button" class="chip sc-chip' + (sort === o[0] ? ' active' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (sort === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
       '<label class="sc-lv"' + (sort === 'name' ? ' hidden' : '') + '><span>at</span><select id="scLv" aria-label="Level to sort by">' + Array.from({ length: max + BONUS_ALL }, (_, i) => i + 1).map(L => '<option value="' + L + '"' + (L === sortLv ? ' selected' : '') + '>LV ' + L + (L > max ? ' (gem ' + max + ' +' + (L - max) + ')' : '') + '</option>').join('') + '</select></label></div></div>';
     const ORDER = ['Str', 'Dex', 'Int', ''], GROUP = { Str: ['red', 'Red · Strength'], Dex: ['green', 'Green · Dexterity'], Int: ['blue', 'Blue · Intelligence'], '': ['none', 'No colour'] };
@@ -12075,6 +12124,15 @@ window.BOScaling = function (ctx) {
     host.querySelector('#scColour').onclick = e => { const b = e.target.closest('[data-f]'); if (b && b.dataset.f !== colour && opt.set) opt.set({ colour: b.dataset.f }); };
     host.querySelector('#scSort').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== sort && opt.set) opt.set({ sort: b.dataset.s }); };
     host.querySelector('#scLv').onchange = e => { sortLv = +e.target.value; renderList.apply(null, last); };
+
+    host.querySelector('#scAdd').oninput = e => {
+      const raw = e.target.value.trim(), v = raw === '' ? 0 : Math.max(0, +raw);
+      if (!isFinite(v)) return;
+      addedOwn = v; renderList.apply(null, last);
+      const box = host.querySelector('#scAdd'); if (box) { box.value = raw; box.focus(); }
+    };
+    const reset = host.querySelector('#scAddReset');
+    if (reset) reset.onclick = () => { addedOwn = null; renderList.apply(null, last); };
     host.querySelector('#scGrid').onclick = e => {
       const b = e.target.closest('[data-histgo]'); if (b) { if (ctx.openHistory) ctx.openHistory(b.dataset.histgo); return; }
       const d = e.target.closest('[data-detail]') || e.target.closest('.sc-card > header[data-skill]'); if (!d) return;
@@ -12230,7 +12288,7 @@ window.BOScaling = function (ctx) {
     const all = ctx.cards ? ctx.cards() : [];
     const colours = ['Red', 'Green', 'Blue'].filter(c => all.some(it => COLOUR_OF[it.sk.Attribute] === c));
     if (tabColour && !colours.includes(tabColour)) tabColour = '';
-    const words = query.split(/s+/).filter(Boolean);
+    const words = query.split(/\s+/).filter(Boolean);
     const hay = it => [it.sk.Name, ...(it.sk.Tags || []), it.sk.DamageType || '', ...(it.sk.HomeClasses || [])].join(' ').toLowerCase();
     const items = all.filter(it => (!tabColour || COLOUR_OF[it.sk.Attribute] === tabColour) && words.every(w => hay(it).includes(w)));
     renderList(host, items, { colour: tabColour, colours, sort: tabSort, dialogHost: $('#skillsTabPane'),
@@ -19726,6 +19784,7 @@ window.BOCharacter = function (ctx) {
       const to = tags.find(t => DT.includes(t)); if (!to) continue;
       let rest = tags.filter(t => t !== to);
       const fromSupport = /^Support/.test(m.src);
+
 
 
 
@@ -32929,7 +32988,27 @@ window.BOStartApp = function () {
     skillName: () => st.skill ? ((GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill) : '', onChange: () => { breweryDirty = true; },
     redraw: () => { if (character) character.render(); if (planner) planner.render(); } }); // the belt cards behind the slot overlay
   const skillIcon = id => (window.GEM_ICONS && window.GEM_ICONS.idx[String(id).toLowerCase()] != null ? skillDot(id) : ''); // the icon only, no colour dot fallback
-  scaling = window.BOScaling({ $, esc, gd: () => GD, skillIcon, tip: id => planner.skillTip(null, id, false, true), convRule: id => planner.convRule(id), cards: () => itemSearch && itemSearch.skillCards ? itemSearch.skillCards() : [],
+
+
+
+
+  const addedOfChar = () => {
+    if (!st.ch) return null;
+    try {
+      let attack = 0, spell = 0;
+      for (const m of S.collectMods(GD, st.ch, { off: st.off }).mods) {
+        if (m.stat !== 'AddedDamage' || m.mode !== 'Flat' || m.local) continue;
+        const t = S.splitTags(m.tags || []);
+        if (t.gemScaled || !t.types.length) continue;
+        const avg = ((m.v || 0) + (m.v2 != null ? m.v2 : m.v || 0)) / 2, c = t.conds.map(x => String(x).toLowerCase());
+        if (c.every(x => x === 'attack')) attack += avg;
+        if (c.every(x => x === 'spell')) spell += avg;
+      }
+      const sk = GD.skills[String(st.skill || '').toLowerCase()];
+      return { attack, spell, name: st.ch.name, main: sk && (sk.Tags || []).includes('Attack') ? 'attack' : 'spell' };
+    } catch (e) { return null; }
+  };
+  scaling = window.BOScaling({ $, esc, gd: () => GD, added: addedOfChar, skillIcon, tip: id => planner.skillTip(null, id, false, true), convRule: id => planner.convRule(id), cards: () => itemSearch && itemSearch.skillCards ? itemSearch.skillCards() : [],
     patches: () => patches, openHistory: id => { patches.openHistory('skills', id); showTab('patch'); } }); // hover tooltip on a card's title (the Build tab's skill tooltip, game data only)
 
   grail = window.BOGrail({ $, esc, gd: () => GD, current: () => st.ch, icons: () => itemSearch,

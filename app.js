@@ -11300,7 +11300,8 @@ window.BOPatches = function (ctx) {
   const lc = s => String(s == null ? '' : s).toLowerCase();
   let LOG = window.PATCH_LOG || null, loading = null, failed = false;
 
-  const V = { view: 'patch', b: 0, sec: '', q: '', hq: '', pick: null };
+
+  const V = { view: 'patch', b: 0, sec: '', q: '', hq: '', pick: null, tone: 'both' };
 
   function load() {
     if (LOG) return Promise.resolve(LOG);
@@ -11404,10 +11405,59 @@ window.BOPatches = function (ctx) {
       return '<li>' + (o ? '<span class="pt-old">' + kw(esc(o)) + '</span>' : '') + (o && n ? '<span class="pt-arrow" aria-label="becomes">→</span>' : '') + (n ? '<span class="pt-new">' + (o ? '' : '<b>New line:</b> ') + kw(esc(n)) + trend(o, n, done) + '</span>' : '<span class="pt-new pt-gone">line removed</span>') + '</li>';
     }).join('') + '</ul>';
   }
+
+
+
+
+
+  const SNUM = /(?<![\d)])-?\d+(?:\.\d+)?/g;
+  const LOW_GOOD = /\b(less|reduced|cost|costs|cooldown|reserves?|reservation|slower|every|once per|delay|penalty|lose|loses|lost)\b/i;
+  const HIGH_GOOD = /\b(more|increased|added|extra|chance|maximum|faster|damage|effect|leech|regenerat\w*|gain|grants?)\b/i;
+  const sgn = v => v > 0 ? 1 : v < 0 ? -1 : 0;
+  function judgeLine(o, n) {
+    if (!o || !n) return 0;
+    const e = EFF.exec(o), f = EFF.exec(n);
+    if (e && f && e[1] === f[1]) {
+      const x = +e[2], y = +f[2];
+      if (/^Effectiveness(?: Late| Early)?$/.test(e[1])) return x > 0 ? sgn(y - x) : 0;
+      if (/Late (?:From|At)$/.test(e[1])) return sgn(x - y);
+      return 0;
+    }
+    const da = DM.exec(o), db = DM.exec(n);
+    if (da && db && da[1] === db[1]) return sgn(+db[2] - +da[2]);
+    if (WEIGHT.test(o) || WEIGHT.test(n)) return 0;
+    const fa = /^([^:]{1,40}): (-?[\d.]+)$/.exec(o), fb = /^([^:]{1,40}): (-?[\d.]+)$/.exec(n);
+    if (fa && fb && fa[1] === fb[1]) {
+      const d = sgn(+fb[2] - +fa[2]);
+      if (/cooldown|cost|reserv|delay|cast time/i.test(fa[1])) return -d;
+      if (/damage|effect|chance|crit|speed|more|increased|radius|area|count|max|projectile|chain|leech/i.test(fa[1])) return d;
+      return 0;
+    }
+    const a = o.match(SNUM) || [], b = n.match(SNUM) || [];
+    if (!a.length || a.length !== b.length || o.replace(SNUM, '#') !== n.replace(SNUM, '#')) return 0;
+    let s = 0, i = 0, m; const re = new RegExp(SNUM.source, 'g');
+    while ((m = re.exec(n))) {
+      const x = +a[i++], y = +m[0];
+      if (x === y) continue;
+      const after = (n.slice(m.index + m[0].length).match(/^\S*(?:\s+[^\s.,;:()]+){0,5}/) || [''])[0], before = (n.slice(0, m.index).match(/(?:[^\s.,;:()]+\s+){0,3}$/) || [''])[0];
+      const ctxt = before + ' ' + after; let d = sgn(y - x);
+      if (/\byou take\b|\btaken by you\b/i.test(ctxt)) d = -d;
+      s += LOW_GOOD.test(ctxt) ? -d : HIGH_GOOD.test(ctxt) ? d : 0;
+    }
+    return sgn(s);
+  }
+  function judge(c) {
+    if (c._j !== undefined) return c._j;
+    let s = 0;
+    if (c.kind === 'changed' && c.lines) for (const [o, n] of c.lines) s += judgeLine(o, n);
+    return (c._j = sgn(s));
+  }
+  const toneOk = c => V.tone === 'both' || (V.tone === 'buffs' ? judge(c) > 0 : judge(c) < 0);
   const KIND = { added: 'New', removed: 'Removed', changed: 'Changed' };
   function entryHtml(c, withBuild, compact) {
-    const b = withBuild && buildOf(c.b);
-    return '<div class="pt-entry pt-' + c.kind + (compact ? ' pt-compact' : '') + '"><div class="pt-head">' + icon(c) + '<b' + tipAttr(c) + '>' + esc(c.name) + '</b><span class="pt-kind">' + KIND[c.kind] + '</span>' +
+    const b = withBuild && buildOf(c.b), j = judge(c);
+    return '<div class="pt-entry pt-' + c.kind + (j > 0 ? ' pt-up' : j < 0 ? ' pt-down' : '') + (compact ? ' pt-compact' : '') + '"><div class="pt-head">' + icon(c) + '<b' + tipAttr(c) + '>' + esc(c.name) + '</b><span class="pt-kind">' + KIND[c.kind] + '</span>' +
+      (j ? '<span class="pt-kind pt-tone">' + (j > 0 ? 'Buff' : 'Nerf') + '</span>' : '') +
       (withBuild && b ? '<span class="meta">' + esc(b.label) + ' · ' + esc(day(b.day)) + '</span>' + (b.src === 'game' ? SRC_TAG : '') : '<span class="meta">' + esc(secName(c.sec).replace(/s$/, '')) + '</span>') + baseTrend(c).html +
       (!withBuild ? '<button type="button" class="btn small ghost pt-hist" data-pt="hist" data-sec="' + esc(c.sec) + '" data-id="' + esc(c.id) + '">History</button>' : '') + '</div>' + linesHtml(c, compact) + '</div>';
   }
@@ -11418,14 +11468,18 @@ window.BOPatches = function (ctx) {
     if (!V.b || !buildOf(V.b)) V.b = (list[list.length - 1] || {}).b;
     const cur = buildOf(V.b), prev = prevOf(V.b);
     if (!cur) return '<div class="card"><p class="hint">No patch history yet.</p></div>';
-    const all = LOG.changes.filter(c => c.b === V.b), q = lc(V.q.trim());
+    const every = LOG.changes.filter(c => c.b === V.b), all = every.filter(toneOk), q = lc(V.q.trim());
     const counts = {}; for (const c of all) counts[c.sec] = (counts[c.sec] || 0) + 1;
+    const nUp = every.filter(c => judge(c) > 0).length, nDown = every.filter(c => judge(c) < 0).length;
     let h = '<div class="card pt-controls"><div class="pt-row"><label class="field inline"><span>Patch</span><select id="ptBuild">' +
       list.slice().reverse().map(x => { const p = prevOf(x.b); return '<option value="' + x.b + '"' + (x.b === V.b ? ' selected' : '') + '>' + esc(x.label + ' (' + day(x.day) + ')' + (p ? ' vs ' + p.label : '') + (x.src === 'game' ? ' · from game files' : '')) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field inline grow pt-search"><input type="search" id="ptSearch" placeholder="Find a skill, item or word in this patch" autocomplete="off" value="' + esc(V.q) + '"></label></div>' +
       '<div class="cmp-modes pt-secs" role="group" aria-label="Sections">' + [['', 'All', all.length]].concat((LOG.sections || []).filter(s => counts[s[0]]).map(s => [s[0], s[1], counts[s[0]]]))
         .map(s => '<button type="button" class="cmp-mode' + (V.sec === s[0] ? ' on' : '') + '" data-pt="sec" data-v="' + esc(s[0]) + '" aria-pressed="' + (V.sec === s[0]) + '">' + esc(s[1]) + ' <small>' + s[2] + '</small></button>').join('') + '</div>' +
-      '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ': ' + all.filter(c => c.kind === 'changed').length + ' changed, ' + all.filter(c => c.kind === 'added').length + ' new, ' + all.filter(c => c.kind === 'removed').length + ' removed. Old text is struck through, new text is marked.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>';
+      '<div class="cmp-modes pt-tones" role="group" aria-label="Buffs and nerfs">' + [['buffs', 'Buffs only', nUp], ['both', 'Both', every.length], ['nerfs', 'Nerfs only', nDown]]
+        .map(t => '<button type="button" class="cmp-mode pt-tone-' + t[0] + (V.tone === t[0] ? ' on' : '') + '" data-pt="tone" data-v="' + t[0] + '" aria-pressed="' + (V.tone === t[0]) + '">' + t[1] + ' <small>' + t[2] + '</small></button>').join('') + '</div>' +
+      '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ': ' + every.filter(c => c.kind === 'changed').length + ' changed, ' + every.filter(c => c.kind === 'added').length + ' new, ' + every.filter(c => c.kind === 'removed').length + ' removed. Old text is struck through, new text is marked. ' +
+      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>';
     for (const s of LOG.sections || []) {
       if (V.sec && V.sec !== s[0]) continue;
       const rows = all.filter(c => c.sec === s[0] && match(c, q)); if (!rows.length) continue;
@@ -11452,6 +11506,7 @@ window.BOPatches = function (ctx) {
       } else body = rows.map(c => entryHtml(c, false)).join('');
       h += '<div class="card pt-sec"><h2>' + esc(s[1]) + ' <small>' + rows.length + '</small></h2>' + body + '</div>';
     }
+    if (!q && !all.length) h += '<div class="card"><p class="hint">No ' + (V.tone === 'buffs' ? 'buffs' : 'nerfs') + ' we can judge in this patch.</p></div>';
     if (q && !all.some(c => match(c, q))) h += '<div class="card"><p class="hint">Nothing in this patch matches "' + esc(V.q) + '".</p></div>';
     return h;
   }
@@ -11657,6 +11712,7 @@ window.BOPatches = function (ctx) {
       const a = b.dataset.pt;
       if (a === 'view') { V.view = b.dataset.v; return render(); }
       if (a === 'sec') { V.sec = b.dataset.v; return render(); }
+      if (a === 'tone') { V.tone = b.dataset.v; return render(); }
       if (a === 'full') { V.view = 'patch'; V.sec = b.dataset.v; V.q = ''; render(); return el.scrollIntoView({ block: 'start' }); }
       if (a === 'hist' || a === 'pick') { V.view = 'history'; V.pick = b.dataset.sec + ':' + b.dataset.id; if (a === 'hist') V.hq = (LOG.changes.find(c => c.sec === b.dataset.sec && c.id === b.dataset.id) || {}).name || ''; render(); if (a === 'hist') el.scrollIntoView({ block: 'start' }); }
     });

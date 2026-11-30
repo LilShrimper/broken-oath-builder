@@ -2915,6 +2915,17 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .pt-secs { margin-top: 10px; flex-wrap: wrap; }
 .pt-secs small { color: var(--faint); margin-left: 4px; }
 .pt-sec h2 small { color: var(--faint); font-weight: 400; }
+.pt-tones { margin-top: 8px; display: inline-flex; flex-wrap: wrap; }
+.pt-tones small { color: var(--faint); margin-left: 4px; }
+.pt-tones .pt-tone-buffs { color: var(--good); }
+.pt-tones .pt-tone-nerfs { color: var(--bad); }
+.pt-entry.pt-up, .pt-entry.pt-down { border-left: 3px solid; padding-left: 10px; }
+.pt-entry.pt-up { border-left-color: var(--good); }
+.pt-entry.pt-down { border-left-color: var(--bad); }
+.pt-up > .pt-head > b { color: var(--good); }
+.pt-down > .pt-head > b { color: var(--bad); }
+.pt-up .pt-tone { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+.pt-down .pt-tone { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 .pt-entry { border-top: 1px solid var(--line); padding: 10px 0; }
 .pt-entry:first-of-type { border-top: 0; }
 .pt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

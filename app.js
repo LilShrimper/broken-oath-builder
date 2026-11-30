@@ -11783,6 +11783,7 @@ window.BOScaling = function (ctx) {
 
 
 
+
   let addedOwn = null;
   const charAdded = () => (ctx.added && ctx.added()) || null;
   function addedFor(k) {
@@ -11839,7 +11840,7 @@ window.BOScaling = function (ctx) {
     if (what === 'eff' ? k !== 'attack' : k !== 'spell') return null;
     const m = multAt(sk, G, L);
     if (m == null) return null;
-    return k === 'attack' ? m * 100 : (sk.SpellMin + sk.SpellMax) / 2 * m + addedFor('spell');
+    return k === 'attack' ? m * 100 : (sk.SpellMin + sk.SpellMax) / 2 * m;
   }
 
   function cellAt(sk, G, L, id) {
@@ -12035,9 +12036,8 @@ window.BOScaling = function (ctx) {
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
     if (k === 'summon') h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
     else if (k === 'attack' || k === 'spell') {
-      const a = addedFor(k), withAdd = a > 0 ? ' sc-withadd' : '';
-      h +='<div class="sc-row' + withAdd + '">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + cellAt(sk, G, L, id) + '</b></div>').join('') + '</div>';
-      h += '<div class="sc-row sc-ext' + withAdd + '">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + cellAt(sk, G, max + b, id) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (a > 0 ? (k === 'spell' ? ', with ' + num(a) + ' added damage' : '; "+" is what ' + num(a) + ' added damage adds to the hit') : '') + '. Second row: levels past ' + max + ' come from gear.</p>';
+      h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
+      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.</p>';
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
@@ -12049,13 +12049,15 @@ window.BOScaling = function (ctx) {
     const ad = addedShare(sk, id);
 
 
-    let adAt = '';
-    const aAdd = addedFor(k), adLv = sort !== 'name' ? sortLv : max;
-    if (ad && ad.pct != null && aAdd > 0) { const m = multAt(sk, G, adLv), f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1; if (m != null) adAt = ' <span class="sc-added-at">(+' + num(aAdd * m * f) + ' at LV ' + adLv + ')</span>'; }
-    if (ad && ad.pct != null) h += '<p class="sc-meta sc-added' + (ad.known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + ad.pct + '%' + (ad.known ? '' : ' <small>(not confirmed)</small>') + adAt + '</p>';
 
 
-    else if (ad && k === 'spell' && aAdd > 0) h += '<p class="sc-meta sc-added known" title="' + esc(ad.text) + '"><b>Added damage:</b> 100% <span class="sc-added-at">(+' + num(aAdd) + ' at LV ' + adLv + ')</span></p>';
+    const aAdd = addedFor(k), adLv = sort !== 'name' ? sortLv : max, adPct = ad ? (ad.pct != null ? ad.pct : k === 'spell' ? 100 : null) : null;
+    if (adPct != null) {
+      const m = aAdd > 0 ? multAt(sk, G, adLv) : null, f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
+      const plus = m == null ? null : k === 'spell' ? aAdd : aAdd * m * f, known = ad.known || k === 'spell';
+      h += '<p class="sc-meta sc-added' + (known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + adPct + '%' + (known ? '' : ' <small>(not confirmed)</small>') + (plus != null ? ' <span class="sc-added-at">(+' + num(plus) + ' at LV ' + adLv + ')</span>' : '') + '</p>';
+      if (plus != null) h += '<div class="sc-row sc-added-row" title="LV ' + adLv + ' with ' + esc(num(aAdd)) + ' added damage"><div class="on"><span>LV ' + adLv + '</span><b>' + cellAt(sk, G, adLv, id) + '</b></div></div>';
+    }
     if (x.after) h += x.after;
     h += '<button type="button" class="btn ghost small sc-dt-open" data-detail="' + esc(id) + '">Full details</button>';
     return h + (x.foot || '') + '</article>';

@@ -2082,6 +2082,7 @@ body.lootfilter-page #buildSummary { display: none !important; } /* the characte
 .sc-added-box input { width: 92px; height: 38px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .sc-added-box input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sc-added-box small { color: var(--faint); font-size: 12px; }
+.sc-added-row { display: inline-grid; grid-template-columns: auto; min-width: 84px; margin: 10px 0 12px; }
 .sc-row .sc-addv { display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .sc-rank { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--dashboard-gold) 45%, var(--line)); border-left: 3px solid var(--dashboard-gold); border-radius: 8px; background: color-mix(in srgb, var(--dashboard-gold) 11%, var(--panel)); font-variant-numeric: tabular-nums; }
 .sc-rank-n { flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; background: var(--dashboard-gold); color: #1a1405; font-size: 12px; font-weight: 800; }

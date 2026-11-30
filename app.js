@@ -20570,10 +20570,19 @@ window.BOCharacter = function (ctx) {
 
         const convOn = ruleNum(GD, 'r99.META.bConverge99', (GD.rules || {})['r99.META.fConvergeMax99'] != null ? 1 : 0);
         if (!host && convOn && o.convergence !== false && (['rare', 'boss'].includes(o.enemyRarity || 'rare') || o._convPanel)) {
+          if (apiBuildAtLeast(GD, 99, '2026-11-30T15') && ruleNum(GD, 'r113.META.bPostRamp247', 0)) res.convSheetK = 1 + ruleNum(GD, 'r99.META.fConvergeMax99', 0.5) / 2; // the panel's half ramp, also with other Spark skills on the bar (set again below when the fight counts it)
           const isSparkSk = id => { const k = GD.skills[lc(id)]; return k && k.Delivery === 'Brand'; };
           const kinds = o.sparkSkills > 0 ? Math.floor(o.sparkSkills) : new Set((ch.hotbar || []).map(lc).filter(isSparkSk).concat(lc(skillId))).size;
           const cMax = ruleNum(GD, 'r99.META.fConvergeMax99', 0.5), cPer = ruleNum(GD, 'r99.META.fConvergePerSec99', 0.02);
+
+
+
+
+
+
+          const halfPanel = apiBuildAtLeast(GD, 99, '2026-11-30T15');
           if (kinds === 1 && cMax > 0) {
+            if (halfPanel) res.convSheetK = (1 + cMax / 2) / (1 + cMax);
             strikeEvery /= 1 + cMax; res.convergence = { max: cMax, perSec: cPer };
             res.notes.push('Convergence: ' + (sk.Name || skillId) + ' is your only Spark skill, so on a Rare or Guardian its Sparks strike ' + Math.round(cPer * 100) + '% faster every second, counted at the full ' + Math.round(cMax * 100) + '% (reached after ' + Math.round(cMax / cPer) + ' s). Packs do not get it.');
           }
@@ -20650,7 +20659,10 @@ window.BOCharacter = function (ctx) {
           const f = ruleNum(GD, 'r96.META.fSparkHost70', 0.6);
           const isSpark = id => { const k = GD.skills[lc(id)]; return k && k.Delivery === 'Brand'; }; // Wayward Orb included (log above)
           const K = o.sparkSkills > 0 ? Math.floor(o.sparkSkills) : isSpark(skillId) ? new Set((ch.hotbar || []).map(lc).filter(isSpark).concat(lc(skillId))).size : 1;
-          if (K > 1 && f < 1) {
+
+
+
+          if (K > 1 && f < 1 && !o._sheetPass) {
             const share = (1 + (K - 1) * f) / K;
             hitFactor *= share; res.sparkHost = { skills: K, share };
             res.notes.push('You have ' + K + ' Spark skills on your bar: on an enemy that carries Sparks of all ' + K + ', each strike deals ' + Math.round(share * 1000) / 10 + '% (the game\'s rule for several Spark skills on one enemy). With only this one on the enemy it strikes in full.');
@@ -21284,7 +21296,7 @@ window.BOCharacter = function (ctx) {
     for (const d of Object.keys(scaled)) { const a = scaled[d][0] * hitFactor * speedOverK, b = scaled[d][1] * hitFactor * speedOverK; hit[d] = { min: a, max: b, avg: (a + b) / 2 }; hitAvg += hit[d].avg; }
     res.hit = hit;
     res.hitAvg = hitAvg; res.hitAvgCrit = hitAvg * critFactor;
-    res.sheetHitDps = hitAvg * critFactor * hitsPerSec * perHitFactor;
+    res.sheetHitDps = hitAvg * critFactor * hitsPerSec * perHitFactor * (res.convSheetK || 1); // convSheetK: the panel's half Convergence (see Convergence)
 
 
 
@@ -23550,7 +23562,7 @@ window.BOCharacter = function (ctx) {
 
     if (postRamp && !o._panelPass && !res.coc && !(res.brand && res.brand.pool) && !res.convergence && res.brand && o.convergence !== false && !['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _convPanel: true, barShock: false }));
-      if (p && p.convergence && isFinite(p.panelDps)) res.panelDps = p.panelDps;
+      if (p && (p.convergence || p.convSheetK > 1) && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; }
     }
 
 
@@ -23601,9 +23613,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+    if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
     if (!o._sheetPass && !o._barProbe && !res.echoFight && res.hit && fightStates.length) {
-      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false }));
+      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false, _noSparkPool: true }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
         for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];

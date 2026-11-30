@@ -19183,7 +19183,9 @@ window.BOCharacter = function (ctx) {
       if (ascFlag('Asc71_AncestralEcho') && isSpell && ctx.tags.has('totem')) asc('AncestralEcho', (R.AncestralEcho || {}).Share ?? 30, [], 'Ancestral Echo: your Spell Totems cast each spell once more at ' + ((R.AncestralEcho || {}).Share ?? 30) + '% damage');
       if (ascFlag('Asc71_SheathedFury') && lc(skillId) === 'sheathe') asc('SheathedFury', (R.SheathedFury || {}).More ?? 25, [], 'Sheathed Fury: Sheathe bursts deal more damage');
       if (ascFlag('Asc71_Shaper112') && ctx.tags.has('fire')) {
-        mods.push({ stat: 'IgniteChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (Fire skills always Ignite)', key: 'dragon:Shaper112' });
+
+
+        if (!((dnode('Asc71_Shaper112') || {}).Mods || []).some(m => m.Stat === 'IgniteChance')) mods.push({ stat: 'IgniteChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (Fire skills always Ignite)', key: 'dragon:Shaper112' });
         asc('Shaper112', dnum('Asc71_Shaper112', /deal (\d+(?:\.\d+)?)% more damage to Ignited/i, 15), [], 'Shaper of Flames: your Fire skills always Ignite, and their hits deal more to the Ignited enemy');
       }
       if (ascFlag('Asc71_DeepChill')) deepChillLonger = dnum('Asc71_DeepChill', /lasts (\d+(?:\.\d+)?)% longer/i, 50);
@@ -22206,6 +22208,23 @@ window.BOCharacter = function (ctx) {
       const I = si && si.inc != null ? si.inc : 0;
       return Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100);
     };
+
+
+
+
+
+
+
+
+    const SPARK_AIL_KINDS = ['ember_spark', 'rime_spark', 'venom_spark', 'storm_brand'];
+    let sparkAilK = 1;
+    if (res.brand && res.brand.sparks > 0 && SPARK_AIL_KINDS.includes(lc(skillId)) && is0562(GD) && apiBuildAtLeast(GD, 96, '2026-11-27')) {
+      const sp = res.brand.sparks, per = Math.max(1, ruleNum(GD, 'r87.SPARKS.PerBody', 3));
+      const bodies = res.brand.total != null ? Math.max(1, sp) : Math.max(1, Math.ceil(sp / per - 1e-9));
+      sparkAilK = sp * ruleNum(GD, 'r87.SPARKS.DamageMult', 0.85) / bodies;
+      res.sparkAil = { bodies, sparks: sp, strike: sparkAilK };
+      res.notes.push('Spark ailments (game build 96 on): each body strike rolls its ailments from the whole strike, ' + +sp.toFixed(1) + ' Sparks in ' + bodies + (bodies === 1 ? ' body' : ' bodies') + ' = x' + sparkAilK.toFixed(2) + ' a strike, ' + (hitsPerSec / sparkAilK).toFixed(2) + ' ailment strikes a second (game log "SparkAil28", 30 Nov 2026).');
+    }
     if (A.bEnabled && !pyreNoAil) {
       const poisonChanceStat = sumMod('PoisonChance', 'Flat');
       const hasPoison = !!hit.Poison;
@@ -22238,9 +22257,9 @@ window.BOCharacter = function (ctx) {
         if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
         const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : A.PoisonMaxStacks;
-        const perStack = eligible * A.PoisonFracPerSec * ailIncK(pInc, hit.Poison ? 'Poison' : 'Physical') * pMore * Math.max(0, 1 + dotMulti / 100);
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc, hit.Poison ? 'Poison' : 'Physical') * pMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
 
-        const rolls = hitsPerSec * perHitFactor / arrowShare * hitFactor * pChance / 100;
+        const rolls = hitsPerSec / sparkAilK * perHitFactor / arrowShare * hitFactor * pChance / 100;
         const rate = rolls * arrowShare;
         const stackAvg = perStack * arrowShare; // a weaker arrow lays a smaller stack
         const stacksRaw = rolls * dur;
@@ -22277,8 +22296,8 @@ window.BOCharacter = function (ctx) {
       if (hit.Fire && igChance > 0) {
         const iInc = sumMod('IgniteDamage', 'Inc') + ailSpill(igChanceRaw, 'Ignite'), iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
-        const dps1 = hit.Fire.avg * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc, 'Fire') * iMore * Math.max(0, 1 + dotMulti / 100);
-        const mu = hitsPerSec * igChance / 100 * dur;
+        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc, 'Fire') * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
+        const mu = hitsPerSec / sparkAilK * igChance / 100 * dur;
         const uptime = 1 - Math.exp(-mu);
 
 
@@ -22293,21 +22312,46 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+        let igTop = 1;
+        if (apiBuildAtLeast(GD, 96, '2026-11-27') && mu > stacks && hit.Fire.max > 0) {
+          const r = clamp((hit.Fire.min || 0) / hit.Fire.max, 0, 1);
+          igTop = (r + (1 - r) * (1 - (stacks + 1) / (2 * (mu + 1)))) / ((1 + r) / 2);
+          if (igTop > 1.001) res.notes.push('Ignites kept (game build 96 on): the ' + stacks + ' strongest of ' + mu.toFixed(1) + ' ignites rolled in a burn\'s life = x' + igTop.toFixed(3) + ' the average ignite (game log "IgniteTop262"; the hit\'s roll range taken as even, crits left out).');
+        }
         const kindle = is079(GD) ? feedsOnTop(mu, ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
 
 
 
 
         const fireTaken = bSwitch(GD, 'r113.META.bFireTaken120', false) ?ruleNum(GD, 'r113.META.fFireTakenIgnite120', 0) : 0;
-        igniteDps = dps1 * (burning + kindle) * dotTakenFor('Fire') * (dotShockF + fireTaken) / dotShockF;
+
+
+
+
+
+
+
+
+
+        const igDealtK = apiBuildAtLeast(GD, 99, '2026-11-30T15') && mitig.Fire ? mitig.Fire.k * mitig.Fire.taken * groundTaken : 1;
+        if (igDealtK !== 1) res.notes.push('Ignite (game build 99): rolled from the hit as dealt, after the enemy resistance and the takes-more effects (x' + igDealtK.toFixed(2) + '), and its ticks take the damage-over-time effects again (game log, 30 Nov 2026).');
+        igniteDps = dps1 * igDealtK * (burning * igTop + kindle) * dotTakenFor('Fire') * (dotShockF + fireTaken) / dotShockF;
         if (fireTaken > 0) res.notes.push('Ignite (patch 97): the ignited enemy takes ' + Math.round(fireTaken * 100) + '% more damage from Ignite ticks, added with shock (switch r113.META fFireTakenIgnite120).');
-        if (kindle > 0) res.notes.push('Kindle (patch 79): ignites on a burning enemy feed the fire ' + p80(GD, 'r103.AILMENTS.KindlePct103', 25) + '% of their own burn, ' + (kindle / (p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100)).toFixed(1) + ' feedings on average = x' + ((burning + kindle) / Math.max(burning, 1e-9)).toFixed(2) + ' ignite (the game log shows the same rule).');
+        if (kindle > 0) res.notes.push('Kindle (patch 79): ignites on a burning enemy feed the fire ' + p80(GD, 'r103.AILMENTS.KindlePct103', 25) + '% of their own burn, ' + (kindle / (p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100)).toFixed(1) + ' feedings on average = x' + ((burning * igTop + kindle) / Math.max(burning * igTop, 1e-9)).toFixed(2) + ' ignite (the game log shows the same rule).');
 
 
 
 
 
-        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, panelBurning: Math.min(stacks, mu) };
+        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelBurning: Math.min(stacks, mu) };
         if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). Not checked against the game yet.');
 
 
@@ -22371,7 +22415,7 @@ window.BOCharacter = function (ctx) {
         let baseDur = 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
-        const coef = (A.BleedFracPerSec || 0.5) * ailIncK(bInc, 'Physical') * bMore * Math.max(0, 1 + dotMulti / 100);
+        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc, 'Physical') * bMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's bleed is the body strike's
         const dps1 = hit.Physical.avg / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
@@ -22379,7 +22423,7 @@ window.BOCharacter = function (ctx) {
 
 
         const bleedShare = bSwitch(GD, 'r113.META.bTrapAil113', false) && countFactor > 0 && countFactor < 1 && (shape === 'trap_support' || res.totem) ? countFactor : 1;
-        const rollsPerSec = hitsPerSec * perHitFactor / bleedShare / arrowShare * hitFactor * bleedChance / 100;
+        const rollsPerSec = hitsPerSec / sparkAilK * perHitFactor / bleedShare / arrowShare * hitFactor * bleedChance / 100;
         const uptime = 1 - Math.exp(-rollsPerSec * dur);
 
 
@@ -23153,7 +23197,7 @@ window.BOCharacter = function (ctx) {
     const igPanelCrit = ail.ignite ? critFactor / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
-    res.panelDps = panelHitDps + panelCrack + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * ail.ignite.panelBurning : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
+    res.panelDps = panelHitDps + panelCrack + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * ail.ignite.panelBurning * (ail.ignite.top || 1) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
 
 
 

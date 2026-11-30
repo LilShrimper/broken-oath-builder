@@ -6014,12 +6014,11 @@ window.BOCreator = function (ctx) {
   }
 
 
-  const ART_DIR = window.SITE_VERSION && window.SITE_VERSION.local ? 'data/game-icons/site/' : (window.SITE_BASE || '') + 'ic/';
   const BIG_SLOTS = { MainHand: 1, OffHand: 1, Chest: 1 };
   const ART_SCALE = { OneHandSword: .8, OneHandAxe: .8, OneHandMace: .8, Dagger: .65, Wand: .65, Claw: .65, Fist: .65, Shield: .8, Quiver: .75, Tome: .6 };
   const artImg = (f, big) => { if (!f) return '';
-    const lg = big && ((GD.itemIcons || {}).lg || []).includes(f), small = ART_DIR + esc(f) + '.webp';
-    return '<span class="is-ico art"><img src="' + (lg ? ART_DIR + 'lg/' + esc(f) + '.webp' : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
+    const lg = big && ((GD.itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f));
+    return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
 
   function jewelIcon(r) {
     const c = r.Color, col = c && c.R != null ? 'rgb(' + [c.R, c.G, c.B].map(v => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(',') + ')' : 'currentColor';
@@ -6957,9 +6956,8 @@ window.BOFossil = function (ctx) {
 
 
 
-  const ART_DIR = window.SITE_VERSION && window.SITE_VERSION.local ? 'data/game-icons/site/' : (window.SITE_BASE || '') + 'ic/';
   const artFile = (base, uniq) => { const m = ctx.gd().itemIcons || {}; return (uniq && (m.uniq || {})[lc(uniq)]) || (m.base || {})[lc(base)] || ''; };
-  const artImg = f => f ? '<span class="fo-art"><img src="' + ART_DIR + esc(f) + '.webp" alt="" draggable="false" loading="lazy" decoding="async" onerror="var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>' : '';
+  const artImg = f => f ? '<span class="fo-art"><img src="' + window.BO_ART(esc(f)) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>' : '';
   const miniArt = (s, uniq) => { const a = artImg(artFile(s.id || '', uniq)); return a ? '<span class="fo-thumb has-art">' + a + mini(s) + '</span>' : mini(s); };
   const mini = s => '<span class="fo-mini" style="--w:' + s.w + ';--h:' + s.h + '" aria-hidden="true">' + '<i></i>'.repeat(s.w * s.h) + '</span>';
   const ROOM = { here: ['fits', 'Fits in the free cells'], move: ['fits if moved', 'Fits if the other idols move'], '': ['no room', 'No layout has room for it'] };
@@ -8780,10 +8778,9 @@ window.BOItemSearch = function (ctx) {
   const icon = (key, cls, style) => '<span class="is-ico ' + (cls || '') + '"' + (style ? ' style="' + style + '"' : '') + ' title="' + esc(ICON_NAMES[key] || '') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#is-i-' + key + '"/></svg></span>';
 
 
-  const ART_DIR = window.SITE_VERSION && window.SITE_VERSION.local ? 'data/game-icons/site/' : (window.SITE_BASE || '') + 'ic/';
   function art(cat, id, cls, title) {
     const m = (ctx.gd() || {}).itemIcons, f = m && m[cat] && m[cat][lc(id)];
-    return f ? '<span class="is-ico art ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><img src="' + ART_DIR + esc(f) + '.webp" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(&quot;gone&quot;)"></span>' : '';
+    return f ? '<span class="is-ico art ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><img src="' + window.BO_ART(esc(f)) + '" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(&quot;gone&quot;)"></span>' : '';
   }
 
 
@@ -14608,9 +14605,9 @@ window.BOFaq = function (ctx) {
     const sups = Object.values(GD.supports || {}).filter(s => s.Level != null && !s.NotInGame); // NotInGame: gamedata.js NOT_IN_GAME, not dropping yet
     if (sups.length) {
 
-      const ART = window.SITE_VERSION && window.SITE_VERSION.local ? (location.protocol === 'file:' ? '' : '/') + 'data/game-icons/site/' : (window.SITE_BASE || '') + 'ic/';
+      const ART_ROOT = location.protocol === 'file:' ? '' : '/';
       const icons = (GD.itemIcons || {}).sup || {}, COL = { Str: 'red', Dex: 'green', Int: 'purple' };
-      const supIco = s => { const f = icons[lc(s.Id)]; return f ? '<span class="gem-art"><img src="' + ART + esc(f) + '.webp" alt="" loading="lazy" decoding="async"></span>' : '<i class="gem gem-' + (COL[s.Attribute] || 'none') + '"></i>'; };
+      const supIco = s => { const f = icons[lc(s.Id)]; return f ? '<span class="gem-art"><img src="' + window.BO_ART(esc(f), false, ART_ROOT) + '" alt="" loading="lazy" decoding="async"></span>' : '<i class="gem gem-' + (COL[s.Attribute] || 'none') + '"></i>'; };
       const levels = [...new Set(sups.map(s => +s.Level))].sort((a, b) => a - b);
       h += card('Support gems by level', '<ol class="gem-ladder">' + levels.map(L => {
         const at = sups.filter(s => +s.Level === L).sort(byName);
@@ -14875,7 +14872,6 @@ window.BOCharacter = function (ctx) {
   }
 
 
-  const ART_DIR = window.SITE_VERSION && window.SITE_VERSION.local ? 'data/game-icons/site/' : (window.SITE_BASE || '') + 'ic/';
 
 
   const BIG_SLOTS = { MainHand: 1, OffHand: 1, Chest: 1 };
@@ -14884,8 +14880,8 @@ window.BOCharacter = function (ctx) {
   const ART_SCALE = { OneHandSword: .8, OneHandAxe: .8, OneHandMace: .8, Dagger: .65, Wand: .65, Claw: .65, Fist: .65, Shield: .8, Quiver: .75, Tome: .6 };
   const artScale = (it, slot) => { const b = BIG_SLOTS[slot] && ctx.gd().bases[lc(it.base)], k = b && ART_SCALE[b.Class]; return k ? ' style="--art:' + k + '"' : ''; };
   const artImg = (f, big) => { if (!f) return '';
-    const lg = big && ((ctx.gd().itemIcons || {}).lg || []).includes(f), small = ART_DIR + esc(f) + '.webp';
-    return '<span class="is-ico art"><img src="' + (lg ? ART_DIR + 'lg/' + esc(f) + '.webp' : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
+    const lg = big && ((ctx.gd().itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f));
+    return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
   const baseArt = id => artImg(((ctx.gd().itemIcons || {}).base || {})[lc(id)]);
   const uniqArt = u => artImg(((ctx.gd().itemIcons || {}).uniq || {})[lc(u.Id)] || ((ctx.gd().itemIcons || {}).base || {})[lc(u.BaseId)]);
   const itemArt = (it, big) => { const m = ctx.gd().itemIcons || {}; return artImg((it.rarity === 'Unique' && (m.uniq || {})[lc(it.unique)]) || (m.base || {})[lc(it.base)], big); };
@@ -26272,16 +26268,21 @@ window.BOStartApp = function () {
   const DT = S.DT;
 
 
+
+  window.BO_ART = (f, lg, root) => { const m = (window.GD && window.GD.itemIcons) || {}, local = window.SITE_VERSION && window.SITE_VERSION.local;
+    return (local ? (root || '') + (m.localDir || 'data/game-icons/site/') : (window.SITE_BASE || '') + 'ic/') + (lg ? 'lg/' : '') + f + (m.ext || '.webp'); };
+
+
   const TI = window.TREE_ICONS;
   if (TI && /^data:/.test(TI.src)) {
-    try { const b64 = TI.src.slice(TI.src.indexOf(',') + 1), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); TI.src = URL.createObjectURL(new Blob([u], { type: 'image/webp' })); }
+    try { const b64 = TI.src.slice(TI.src.indexOf(',') + 1), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); TI.src = URL.createObjectURL(new Blob([u], { type: TI.src.slice(5, TI.src.indexOf(';')) })); }
     catch (e) { window.TREE_ICONS = null; }
   }
 
   const GI = window.GEM_ICONS;
   if (GI) {
     try {
-      if (/^data:/.test(GI.src)) { const bin = atob(GI.src.slice(GI.src.indexOf(',') + 1)), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); GI.src = URL.createObjectURL(new Blob([u], { type: 'image/webp' })); }
+      if (/^data:/.test(GI.src)) { const bin = atob(GI.src.slice(GI.src.indexOf(',') + 1)), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); GI.src = URL.createObjectURL(new Blob([u], { type: GI.src.slice(5, GI.src.indexOf(';')) })); }
       document.documentElement.style.setProperty('--gem-sheet', 'url("' + GI.src + '")');
     } catch (e) { window.GEM_ICONS = null; }
   }

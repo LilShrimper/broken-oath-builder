@@ -20307,15 +20307,16 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
       let link = 0; for (const m of pickMods(mods, 'TrapChainLink', 'Flat')) if (applies(ctx, m)) { link += m.v; use(m); }
       if (link > 0 && traps > 1) {
-        const t68 = is0568(GD) ? /each Trap past the first adds (\d+)%/i.exec(d) : null;
-        const extra = is0565(GD) ? (t68 ? +t68[1] / 100 : ruleNum(GD, 'r86.ARROWFIX.fTrapExtraShare86', 0.2)) : 1 - extraLess / 100;
-        let w = 0, wm = 0;
-        for (let k = 0; k < traps; k++) { const s = k === 0 ? 1 : extra; w += s; wm += s * Math.pow(1 + link / 100, k); }
-        const chainMore = wm / w;
-        countFactor *= chainMore;
-        res.notes.push('Chain Detonation: your ' + traps + ' traps go off one after another, each ' + link + '% more than the one before (x' + chainMore.toFixed(3) + ', weighted by each trap\'s share; assumes all stand by the enemy). From the support\'s text, not yet checked in game.');
+        res.notes.push('Chain Detonation: on one enemy standing on your traps each trap goes off on its own, so the ' + link + '% more per trap down the chain never applies (game log, 30 Nov 2026: no chain waves with the traps at the Guardian, "link 0" otherwise). It only helps traps that are out of reach of the enemy.');
       }
 
 

@@ -1567,11 +1567,11 @@ body.compare-page #controls { display: none; }
 .cr-mem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
 .cr-mem > .hint { margin: 0; }
 .cr-mem-one { display: inline-flex; align-items: center; gap: 4px; }
-/* Save Creator: gear and idols as on the Character tab, the bag as the game's own window (12 x 5 and the pouch row). */
+/* Save Creator: gear and idols as on the Character tab, the bag as the game's own window (12 x 7 and the pouch row). */
 .cr-panels { display: grid; gap: 14px; min-width: 0; }
 .creator-pane .cr-panels > .card { margin-bottom: 0; }
 .cr-gear .ch-slot.on, .cr-tile.on { border-color: var(--dashboard-gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dashboard-gold) 40%, transparent); }
-.cr-bag { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); aspect-ratio: 2 / 1; width: min(100%, 640px); gap: 4px; padding: 8px; border: 1px solid color-mix(in srgb, var(--dashboard-gold) 30%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--bg) 70%, var(--panel)); }
+.cr-bag { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); aspect-ratio: 3 / 2; width: min(100%, 640px); gap: 4px; padding: 8px; border: 1px solid color-mix(in srgb, var(--dashboard-gold) 30%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--bg) 70%, var(--panel)); }
 .cr-bag.more { grid-template-rows: none; grid-auto-rows: auto; aspect-ratio: auto; width: min(100%, 390px); gap: 2px; padding: 5px; }
 /* The bag card (owner's mock-up, 19 Nov 2026): the bag on the left, the pouch count, the how-to and the stacks past the pouch beside it; one column when narrow. */
 .cr-bagrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; }

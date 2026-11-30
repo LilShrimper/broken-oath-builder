@@ -5540,7 +5540,10 @@ window.BOCreator = function (ctx) {
 
 
 
-  const BAG_W = 12, BAG_ROWS = 5, POUCH = 12;
+
+
+
+  const BAG_W = 12, BAG_ROWS = 7, POUCH = 12;
 
 
 
@@ -5833,7 +5836,8 @@ window.BOCreator = function (ctx) {
   const opt = (v, label, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>';
 
 
-  const RUNE_ROW = 5, RUNE_MAX = 99;
+
+  const RUNE_ROW = BAG_ROWS, RUNE_MAX = 99;
   const runeOf = base => /^rune_/i.test(base || '') ? GD.runes[lc(base).slice(5)] : null;
   const isRune = s => isBag(s) && !!runeOf(iget(s, 'BaseID'));
   const itemName = it => { const u = it.rarity === 'Unique' && GD.uniques[lc(it.unique)], b = baseOf(it.base), r = runeOf(it.base); return u ? u.Name : r ? r.Name : (it.name ? it.name + ' · ' : '') + (b ? b.Name : it.base); };

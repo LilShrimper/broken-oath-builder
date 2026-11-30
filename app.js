@@ -19186,7 +19186,7 @@ window.BOCharacter = function (ctx) {
 
 
         if (!((dnode('Asc71_Shaper112') || {}).Mods || []).some(m => m.Stat === 'IgniteChance')) mods.push({ stat: 'IgniteChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (Fire skills always Ignite)', key: 'dragon:Shaper112' });
-        asc('Shaper112', dnum('Asc71_Shaper112', /deal (\d+(?:\.\d+)?)% more damage to Ignited/i, 15), [], 'Shaper of Flames: your Fire skills always Ignite, and their hits deal more to the Ignited enemy');
+        if (!o._sheetPass) asc('Shaper112', dnum('Asc71_Shaper112', /deal (\d+(?:\.\d+)?)% more damage to Ignited/i, 15), [], 'Shaper of Flames: your Fire skills always Ignite, and their hits deal more to the Ignited enemy');
       }
       if (ascFlag('Asc71_DeepChill')) deepChillLonger = dnum('Asc71_DeepChill', /lasts (\d+(?:\.\d+)?)% longer/i, 50);
       if (ascFlag('Asc71_DeepChill')) mods.push({ stat: 'ChillEffect', mode: 'Inc', tags: [], v: dnum('Asc71_DeepChill', /slows (\d+(?:\.\d+)?)% more/i, 10), v2: 0, local: false, src: 'Dragonling · Deep Chill (chill slows more)', key: 'dragon:DeepChill' });
@@ -23579,6 +23579,11 @@ window.BOCharacter = function (ctx) {
     if ([...res.used.keys()].some(m => m.key === 'charge:fury' && /Gather Fury|Defiant Roar|kept up/.test(m.src || ''))) fightStates.push('Fury you build in a fight');
     if ([...res.used.keys()].some(m => m.stat === 'ElementCadence' && /counting/.test(String(res.used.get(m) || '')))) fightStates.push(((GD.nodes || {}).r113_persona_mage_cadence || {}).Name || 'Elemental Cadence');
     if ([...res.used.keys()].some(m => m.stat === 'ItemOath114')) fightStates.push('your item Oath');
+
+
+
+
+    if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
     if (!o._sheetPass && !o._barProbe && !res.echoFight && res.hit && fightStates.length) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
@@ -26340,14 +26345,46 @@ window.BOStartApp = function () {
 
 
   const TI = window.TREE_ICONS;
+  const TI_SVG = !!TI && /^data:image\/svg|\.svg(\?|$)/.test(TI.src);
   if (TI && /^data:/.test(TI.src)) {
     try { const b64 = TI.src.slice(TI.src.indexOf(',') + 1), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); TI.src = URL.createObjectURL(new Blob([u], { type: TI.src.slice(5, TI.src.indexOf(';')) })); }
     catch (e) { window.TREE_ICONS = null; }
   }
 
+
+
+
+  if (window.TREE_ICONS && TI_SVG) {
+    const I = window.TREE_ICONS, old = I.src, im = new Image();
+    im.onload = () => {
+      try {
+        const k = 2, c = document.createElement('canvas'); c.width = I.cols * I.T * k; c.height = I.rows * I.T * k;
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        c.toBlob(b => { if (!b) return;
+          I.src = URL.createObjectURL(b);
+          for (const e of document.querySelectorAll('svg.ti > image')) if (e.getAttribute('href') === old) e.setAttribute('href', I.src);
+        }, 'image/png');
+      } catch (e) {}
+    };
+    im.src = old;
+  }
+
   const GI = window.GEM_ICONS;
   if (GI) {
     try {
+
+
+      if (/^data:image\/svg|\.svg(\?|$)/.test(GI.src)) {
+        const im = new Image();
+        im.onload = () => {
+          try {
+            const k = 3, c = document.createElement('canvas'); c.width = GI.cols * GI.T * k; c.height = GI.rows * GI.T * k;
+            c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+            c.toBlob(b => { if (!b) return; GI.src = URL.createObjectURL(b); document.documentElement.style.setProperty('--gem-sheet', 'url("' + GI.src + '")'); }, 'image/png');
+          } catch (e) {}
+        };
+        im.src = GI.src;
+      }
       if (/^data:/.test(GI.src)) { const bin = atob(GI.src.slice(GI.src.indexOf(',') + 1)), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); GI.src = URL.createObjectURL(new Blob([u], { type: GI.src.slice(5, GI.src.indexOf(';')) })); }
       document.documentElement.style.setProperty('--gem-sheet', 'url("' + GI.src + '")');
     } catch (e) { window.GEM_ICONS = null; }

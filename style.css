@@ -808,6 +808,8 @@ tr.cmp-counted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .dl-aspect b { color: var(--accent); }
 /* Tree icons (the game's own tree art) under their node rings */
 .ti { pointer-events: none; overflow: hidden; }
+#treeView svg { user-select: none; -webkit-user-select: none; }
+#treeView svg image { -webkit-user-drag: none; }
 .tn.ic { fill: var(--panel-2); fill-opacity: 0; }
 .tn.ic.alloc { fill-opacity: 0; stroke: var(--accent); }
 /* Dwarven Rune Socket: the game's pale disc with a gold rune; dim while untaken, a brighter disc while a rune sits in it. */

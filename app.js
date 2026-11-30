@@ -22202,11 +22202,20 @@ window.BOCharacter = function (ctx) {
 
 
     const ailPool = bSwitch(GD, 'mo29.META.bAilPool29', false);
-    const ailIncK = (ia, type) => {
-      if (!ailPool) return Math.max(0, 1 + ia / 100);
+
+
+
+
+
+
+
+
+    const ailIncK = (ia, type, spill) => {
+      spill = spill || 0;
+      if (!ailPool) return Math.max(0, 1 + (ia + spill) / 100);
       const si = (res.scaleInfo || {})[type] || (res.scaleInfo || {}).Physical;
       const I = si && si.inc != null ? si.inc : 0;
-      return Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100);
+      return Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100) + (apiBuildAtLeast(GD, 99, '2026-11-30T15') ? spill / 100 : spill / 100 / Math.max(0.01, 1 + I / 100));
     };
 
 
@@ -22243,7 +22252,7 @@ window.BOCharacter = function (ctx) {
       const eligible = ((hit.Poison ? hit.Poison.avg : 0) + (poisonChanceStat > 0 && hit.Physical ? hit.Physical.avg / ruthK : 0)) * ailCrit('Poison') / hitFactor; // ruthK: Ruthless does not raise the poison (its text, build 85)
       if (!hasPoison && !(poisonChanceStat > 0 && hit.Physical)) pChance = 0;
       if (pChance > 0 && eligible > 0) {
-        const pInc = sumMod('PoisonDamage', 'Inc') + ailSpill(pChanceRaw, 'Poison'), pMore = sumMod('PoisonDamage', 'More');
+        const pSpill = ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pSpill, pMore = sumMod('PoisonDamage', 'More');
 
 
 
@@ -22257,7 +22266,7 @@ window.BOCharacter = function (ctx) {
         if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
         const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : A.PoisonMaxStacks;
-        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc, hit.Poison ? 'Poison' : 'Physical') * pMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, hit.Poison ? 'Poison' : 'Physical', pSpill) * pMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
 
         const rolls = hitsPerSec / sparkAilK * perHitFactor / arrowShare * hitFactor * pChance / 100;
         const rate = rolls * arrowShare;
@@ -22294,9 +22303,9 @@ window.BOCharacter = function (ctx) {
       const igChanceRaw = pyreNoIgnite ? 0 : (hit.Fire ? A.IgniteChance : 0) + sumMod('IgniteChance', 'Flat');
       const igChance = clamp(igChanceRaw, 0, 100);
       if (hit.Fire && igChance > 0) {
-        const iInc = sumMod('IgniteDamage', 'Inc') + ailSpill(igChanceRaw, 'Ignite'), iMore = sumMod('IgniteDamage', 'More');
+        const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + iSpill, iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
-        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc, 'Fire') * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
+        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
         const mu = hitsPerSec / sparkAilK * igChance / 100 * dur;
         const uptime = 1 - Math.exp(-mu);
 
@@ -22320,10 +22329,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-        let igTop = 1;
+        let igTop = 1, igTop1 = 1;
         if (apiBuildAtLeast(GD, 96, '2026-11-27') && mu > stacks && hit.Fire.max > 0) {
           const r = clamp((hit.Fire.min || 0) / hit.Fire.max, 0, 1);
           igTop = (r + (1 - r) * (1 - (stacks + 1) / (2 * (mu + 1)))) / ((1 + r) / 2);
+          igTop1 = (r + (1 - r) * (1 - 1 / (mu + 1))) / ((1 + r) / 2); // the strongest one roll of the burn's life (KindleStrong36 below)
           if (igTop > 1.001) res.notes.push('Ignites kept (game build 96 on): the ' + stacks + ' strongest of ' + mu.toFixed(1) + ' ignites rolled in a burn\'s life = x' + igTop.toFixed(3) + ' the average ignite (game log "IgniteTop262"; the hit\'s roll range taken as even, crits left out).');
         }
         const kindle = is079(GD) ? feedsOnTop(mu, ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
@@ -22351,7 +22361,15 @@ window.BOCharacter = function (ctx) {
 
 
 
-        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelBurning: Math.min(stacks, mu) };
+
+
+
+
+
+
+
+        const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20), Math.max(0, mu - 1)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 * igTop1 : 0;
+        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu) };
         if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). Not checked against the game yet.');
 
 
@@ -22411,11 +22429,11 @@ window.BOCharacter = function (ctx) {
       }
       const bleedChance = clamp(bleedChanceRaw, 0, 100);
       if (bleedChance > 0 && hit.Physical) {
-        const bInc = sumMod('BleedDamage', 'Inc') + ailSpill(bleedChanceRaw, 'Bleed'), bMore = sumMod('BleedDamage', 'More') * wheelMore;
+        const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + bSpill, bMore = sumMod('BleedDamage', 'More') * wheelMore;
         let baseDur = 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
-        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc, 'Physical') * bMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's bleed is the body strike's
+        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's bleed is the body strike's
         const dps1 = hit.Physical.avg / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
@@ -23197,7 +23215,7 @@ window.BOCharacter = function (ctx) {
     const igPanelCrit = ail.ignite ? critFactor / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
-    res.panelDps = panelHitDps + panelCrack + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * ail.ignite.panelBurning * (ail.ignite.top || 1) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
+    res.panelDps = panelHitDps + panelCrack + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
 
 
 
@@ -32799,6 +32817,9 @@ window.BOStartApp = function () {
 
   const pts = new Map();
   const pinchInfo = () => { const [a, b] = [...pts.values()]; return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+
+
+  view.addEventListener('dragstart', e => e.preventDefault());
   view.addEventListener('pointerdown', e => {
     if (e.target.closest('.tree-zoom, .tree-sheet, .tree-legend, .tree-seats') || inDragon(e) || !T.vb) return;
     if (e.button === 2) return; // right-click marks a node never take (contextmenu below); it never takes or drags

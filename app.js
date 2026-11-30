@@ -8882,6 +8882,8 @@ window.BOItemSearch = function (ctx) {
   const LABELS = { unique: ['Slot', 'Any slot', 'Type', 'Any type', 'Kind', 'Any kind'], skill: ['Class', 'Any class', 'Tag', 'Any tag', 'Colour', 'Any colour'], support: ['Works with', 'Any skill', 'Excludes', 'Any', 'Colour', 'Any colour'] };
   const skillKind = sk => sk.Kind === 'Weapon' ? 'Weapon skill' : 'Skill gem';
   const skillTags = sk => (sk.Tags || []).concat(sk.DamageType && !(sk.Tags || []).includes(sk.DamageType) ? [sk.DamageType] : []);
+
+  const SKILL_SORTS = [['name', 'Name, by colour'], ['flat', 'Flat damage (spells)'], ['eff', 'Damage effectiveness (attacks)']];
   const gemIcon = col => icon('jewel', 'gemstone', '--ic:' + (COLOR_VAR[col] || 'var(--muted)'));
 
 
@@ -8952,10 +8954,10 @@ window.BOItemSearch = function (ctx) {
         tiers: ['Tier ' + (r.Tier || 1)], tierSort: r.Tier || 1, icon: jewel ? 'jewel' : 'rune', r, jewel, text: [r.Name, jewel ? 'Jewel' : 'Rune', ...lines, ...sigGuardians(GD, r).map(n => n + ' signature')].join(' ') });
     }
 
-    for (const sk of Object.values(GD.skills || {})) {
+    for (const [key, sk] of Object.entries(GD.skills || {})) {
       if (!['Gem', 'Weapon'].includes(sk.Kind)) continue;
       const col = SKILL_COLOR[sk.Attribute];
-      ALL.push({ cat: 'skill', id: sk.Id, name: sk.Name, level: 0, slots: uniqSorted(sk.HomeClasses || []), types: uniqSorted(skillTags(sk)),
+      ALL.push({ cat: 'skill', id: sk.Id, key, name: sk.Name, level: 0, slots: uniqSorted(sk.HomeClasses || []), types: uniqSorted(skillTags(sk)),
         tiers: col ? [col] : [], tierSort: 0, sk, color: col,
         text: [sk.Name, skillKind(sk), sk.Description, ...skillTags(sk), ...(sk.HomeClasses || [])].join(' ') });
     }
@@ -9305,7 +9307,7 @@ window.BOItemSearch = function (ctx) {
 
     const kindOk = ['base', 'unique', 'all'].includes(F.cat), BKINDS = ['Plain', 'Core Touched', 'Ashen', 'Gnome-made'];
     if (!kindOk || !BKINDS.includes(F.bkind)) F.bkind = '';
-    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes']] : F.cat === 'all' ? [['cat', 'Category']] : []);
+    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(F.cat === 'skill' && ctx.scaling ? SKILL_SORTS : GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes']] : F.cat === 'all' ? [['cat', 'Category']] : []);
     if (!sorts.some(s => s[0] === F.sort)) F.sort = sorts[0][0];
 
 
@@ -9332,6 +9334,8 @@ window.BOItemSearch = function (ctx) {
     const list = sorted(pick());
     const head = '<p class="is-count">' + list.length + ' result' + (list.length === 1 ? '' : 's') + (F.cat === 'mod' && F.tier ? ' · item level shown for ' + F.tier : '') +
       (F.newFirst && NEWEST ? ' · ' + list.filter(e => e.added === NEWEST).length + ' new this patch (' + buildName(NEWEST) + (dayText(NEWEST) ? ', ' + dayText(NEWEST) : '') + ')' : '') + '</p>';
+
+    if (F.cat === 'skill' && ctx.scaling && ctx.scaling()) { skillList = list; return head + '<div id="isSkills"></div>'; }
     if (!list.length) return head + '<div class="card"><p class="hint">Nothing matches. Clear a filter or try other words.</p></div>';
     const n = F.cat === 'mod' ? shown * 3 : shown, page = list.slice(0, n);
     let body;
@@ -9340,6 +9344,118 @@ window.BOItemSearch = function (ctx) {
     else body = ['Prefix', 'Suffix'].map(t => { const g = page.filter(e => e.affixType === t); return g.length ? '<div class="is-modlist"><h3 class="is-modhead ' + lc(t) + '">' + t + 'es <small>' + list.filter(e => e.affixType === t).length + '</small></h3>' + g.map(modRow).join('') + '</div>' : ''; }).join('');
     return head + body + (list.length > n ? '<div class="is-more"><button type="button" class="btn ghost" id="isMore">Show more (' + (list.length - n) + ' left)</button></div>' : '');
   }
+
+  function skillParts(e) {
+    const sk = e.sk, info = [];
+    if (sk.Projectiles) info.push('Projectiles ' + sk.Projectiles);
+    if (sk.Chains) info.push('Chains ' + sk.Chains);
+    if (sk.Strikes) info.push('Strikes ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
+    if (sk.ActionSpeed && !sk.CastTime) info.push('Attack speed ' + sk.ActionSpeed + ' per second');
+    if (sk.WeaponKinds && sk.WeaponKinds.length) info.push('Weapons: ' + sk.WeaponKinds.map(w => w.replace(/([a-z])([A-Z])/g, '$1 $2')).join(', '));
+    const after = e.slots.length ? '<p class="is-into is-chips sc-home"><span>' + (e.slots.length > 1 ? 'Home classes:' : 'Home class:') + '</span>' + e.slots.map(c => '<span class="is-tag">' + esc(c) + '</span>').join('') + '</p>' : '';
+    const desc = sk.Description ? (ctx.skillDesc ? ctx.skillDesc(sk, 1) : sk.Description) : '';
+    return { badges: addedBadge(e), desc, info, after, foot: histBox(e), home: e.slots, kind: skillKind(sk), detail: () => scaleFor(sk, e.key || e.id) };
+  }
+
+
+
+
+
+
+
+  const SCALE_GROUPS = [['damage', 'Damage'], ['speed', 'Speed'], ['crit', 'Critical strikes'], ['area', 'Area'], ['proj', 'Projectiles, chains and counts'],
+    ['dur', 'Duration and cooldown'], ['rep', 'Repeats'], ['gem', 'Gem levels'], ['ail', 'Ailments'], ['mana', 'Mana'], ['minion', 'Minions']];
+  const STAT_GROUP = {};
+  [['damage', 'Damage AddedDamage DamageAsExtra Penetration Convert DotMulti ChaosPen DamageVsFullLife'],
+    ['speed', 'AttackSpeed CastSpeed SpeedMore CastSpeedMore TickRate SparkRate OrbRate OrbitRate TotemSpeed ConduitInterval TrapRearm'],
+    ['crit', 'CritChance CritMulti'], ['area', 'Area'],
+    ['proj', 'Projectiles Chains Pierce Fork ChainJumpMore OrbitCount OrbitMax OrbCount BrandCount TotemCount TrapCount WaveCount'],
+    ['dur', 'SkillDuration Cooldown CooldownRecovery'], ['rep', 'Repeats SkyfallRepeat Afterimages AfterimageDamage'], ['gem', 'SkillLevel'],
+    ['ail', 'BleedDamage BleedChance IgniteDamage IgniteChance PoisonDamage PoisonChance ShockChance ShockEffect ChillEffect FreezeDuration AilmentDuration IgniteStacks BleedStacks ShockStacks PoisonRate'],
+    ['mana', 'ManaCost ChannelCostLess Reservation'], ['minion', 'MinionDamage MinionSpeed MinionLife MinionCap MinionKindMore']]
+    .forEach(([g, list]) => list.split(' ').forEach(s => { STAT_GROUP[s] = g; }));
+  const HERO_ONLY = { damage: 1, speed: 1, crit: 1, ail: 1 }; // groups a minion skill takes only from lines that say Minion
+
+
+
+  const need = (ok, text) => ok ? true : text;
+  const STAT_RULE = {
+    AttackSpeed: s => s.atk, CastSpeed: s => !s.atk, CastSpeedMore: s => !s.atk,
+    TotemSpeed: s => need(s.tags.has('totem'), 'a Totem support'), TotemCount: s => need(s.tags.has('totem'), 'a Totem support'),
+    SparkRate: s => s.del === 'Brand', BrandCount: s => s.del === 'Brand', OrbRate: s => s.del === 'Orb', OrbCount: s => s.del === 'Orb',
+    OrbitRate: s => need(s.del === 'Orbit', 'the Orbit support'), OrbitCount: s => need(s.del === 'Orbit', 'the Orbit support'), OrbitMax: s => need(s.del === 'Orbit', 'the Orbit support'),
+    TrapRearm: () => 'the Trap support', TrapCount: () => 'the Trap support', WaveCount: s => need(s.del === 'Rain', 'the Rain support'),
+    SkyfallRepeat: s => need(s.del === 'Skyfall', 'the Skyfall support'), ConduitInterval: () => 'a Conduit',
+    Projectiles: s => s.tags.has('projectile'), Pierce: s => s.tags.has('projectile'), Fork: s => s.tags.has('projectile'),
+    Chains: s => s.tags.has('chain'), ChainJumpMore: s => s.tags.has('chain'), Area: s => s.tags.has('area'), SkillDuration: s => s.tags.has('duration'),
+    Cooldown: s => s.sk.Cooldown > 0, CooldownRecovery: s => s.sk.Cooldown > 0, ManaCost: s => s.sk.ManaCost > 0, ChannelCostLess: s => s.tags.has('channelling'),
+    Reservation: s => ['vow', 'aura', 'herald'].some(t => s.tags.has(t)) || s.del === 'Aura',
+    BleedDamage: s => s.atk, BleedChance: s => s.atk, BleedStacks: s => s.atk,
+    IgniteDamage: s => need(s.deals.has('Fire'), 'Fire damage (gear or a support)'), IgniteChance: s => need(s.deals.has('Fire'), 'Fire damage (gear or a support)'), IgniteStacks: s => need(s.deals.has('Fire'), 'Fire damage (gear or a support)'),
+    ShockChance: s => need(s.deals.has('Lightning'), 'Lightning damage (gear or a support)'), ShockEffect: s => need(s.deals.has('Lightning'), 'Lightning damage (gear or a support)'), ShockStacks: s => need(s.deals.has('Lightning'), 'Lightning damage (gear or a support)'),
+    ChillEffect: s => need(s.deals.has('Cold'), 'Cold damage (gear or a support)'), FreezeDuration: s => need(s.deals.has('Cold'), 'Cold damage (gear or a support)'),
+  };
+  let lineIx = null, lineIxFor = null;
+  function allLines() {
+    const GD = ctx.gd(); if (lineIxFor === GD) return lineIx;
+    entries(); lineIxFor = GD; lineIx = [];
+    const push = (m, text, src) => { if (m && STAT_GROUP[m.Stat] && text) lineIx.push({ m, g: STAT_GROUP[m.Stat], text, src }); };
+    const modLine = m => S.modText(GD, { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: m.Value || 0, v2: m.Value2 || 0 }).replace(/\+-/g, '-');
+    for (const e of ALL) {
+      if (e.cat === 'mod') push(e.a.Mod, e.name, 'Item mod · ' + (e.a.Kind ? e.a.Kind + ' · ' : '') + (e.slots.join(', ') || 'no slot'));
+      else if (e.cat === 'unique') (e.u.Mods || []).forEach((um, i) => { if (!um.Gone) push(um.Mod, uniqueLine(GD, S.uniqueLineShown(e.u.Id, i, um)), 'Unique · ' + e.name); });
+      else if (e.cat === 'oathword' && !e.secret) [...(e.w.Mods || []), ...(e.w.PowerMods || [])].forEach(mm => push(mm.Mod, wordLine(GD, mm), 'Oathword · ' + e.name));
+      else if (e.cat === 'rune') { (e.r.Weapon || []).forEach(m => push(m, plain(GD, m), (e.jewel ? 'Jewel · ' : 'Rune · ') + e.name + ' in a weapon')); (e.r.Armour || []).forEach(m => push(m, plain(GD, m), (e.jewel ? 'Jewel · ' : 'Rune · ') + e.name + ' in armour')); }
+    }
+    for (const n of Object.values(GD.nodes || {})) for (const m of n.Mods || []) push(m, modLine(m), 'Passive tree · ' + (n.Name || n.Id) + (n.Kind && n.Kind !== 'Small' ? ' (' + n.Kind + ')' : ''));
+    for (const o of Object.values(GD.oaths || {})) for (const m of o.Mods || []) push(m, modLine(m), 'Oath · ' + (o.Name || o.Id));
+    return lineIx;
+  }
+  const spaced = t => String(t).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  let skTagsFor = null, skTags = null;
+  function scaleFor(sk, id) {
+    const GD = ctx.gd();
+    if (skTagsFor !== GD) { skTagsFor = GD; skTags = new Set(); Object.values(GD.skills || {}).forEach(s => (s.Tags || []).forEach(t => skTags.add(lc(t)))); }
+    const own = new Set([...(sk.Tags || []), sk.DamageType].filter(Boolean).map(lc)), lid = lc(id || sk.Id);
+    const atk = own.has('attack'), minion = own.has('minion') && (sk.Delivery === 'Summon' || !!sk.Minion);
+    const deals = new Set([sk.DamageType, ...(sk.Tags || [])]); if (atk || sk.ConvertShare) deals.add('Physical');
+    const ruleOf = { atk, tags: own, del: sk.Delivery, deals, sk };
+    const fit = m => {
+      const rule = STAT_RULE[m.Stat] ? STAT_RULE[m.Stat](ruleOf) : true; if (!rule) return null;
+      const { types, conds } = S.splitTags(m.Tags || []), need = typeof rule === 'string' ? [rule] : [];
+      for (const c of conds) {
+        const t = lc(c);
+        if (own.has(t) || t === lid) continue;
+        if (GD.skills[t] || t === 'melee' || skTags.has(t)) return null; // another skill's line, or a kind of skill this is not
+        need.push(GD.supports[t] ? 'the ' + (GD.supports[t].Name || t) + ' support' : spaced(c));
+      }
+
+      if (types.length && m.Stat !== 'AddedDamage' && !types.some(t => deals.has(t))) need.push([...new Set(types)].join(' / ') + ' damage (gear or a support)');
+      return need;
+    };
+    const groups = {};
+    for (const L of allLines()) {
+      if (L.g === 'minion' ? !minion : minion && HERO_ONLY[L.g] && !(L.m.Tags || []).includes('Minion')) continue;
+      const need = fit(L.m); if (!need) continue;
+      const k = L.text + '|' + L.src + '|' + need.join(','), list = groups[L.g] = groups[L.g] || { rows: [], at: {} };
+      if (list.at[k]) list.at[k].n++; else list.rows.push(list.at[k] = { text: L.text, src: L.src, need, n: 1 });
+    }
+    for (const g of Object.values(groups)) g.rows.sort((a, b) => (a.need.length > 0) - (b.need.length > 0)); // lines that work as they are first
+
+    const supports = ALL.filter(e => e.cat === 'support' && !e.sd.NotInGame && (!(e.sd.RequiresAnyTag || []).length || e.sd.RequiresAnyTag.some(t => own.has(lc(t)))) && !(e.exShown || []).some(t => own.has(lc(t))))
+      .map(e => ({ id: e.id, name: e.name, color: e.color })).sort((a, b) => a.name.localeCompare(b.name));
+    return { groups: SCALE_GROUPS.map(([g, label]) => ({ g, label, rows: (groups[g] || { rows: [] }).rows })).filter(x => x.rows.length || x.g !== 'minion' || minion), supports, tags: [...new Set([...(sk.Tags || []), sk.DamageType].filter(Boolean))] };
+  }
+  let skillList = null;
+  function fillSkills() {
+    const host = $('#isSkills'), sc = ctx.scaling && ctx.scaling(); if (!host || !sc || !skillList) return;
+    const colours = uniqSorted(entries().filter(e => e.cat === 'skill').flatMap(e => e.tiers), ['Red', 'Green', 'Blue']);
+    sc.renderList(host, skillList.map(e => ({ id: e.key || lc(e.id), sk: e.sk, x: skillParts(e) })), {
+      colour: F.tier, colours, sort: F.sort, dialogHost: $('#itemSearchPane'),
+      set: o => { if (o.colour != null) F.tier = o.colour; if (o.sort) { F.sort = o.sort; F.sortBy.skill = o.sort; } refresh(); } });
+  }
+
+  function showSkills() { F.cat = 'skill'; F.slot = ''; F.type = ''; F.tier = ''; F.sort = sortFor('skill'); shown = PAGE; keep(); }
   function render() {
     const el = $('#itemSearchPane'); if (!el || el.hidden) return;
     const GD = ctx.gd();
@@ -9348,6 +9464,7 @@ window.BOItemSearch = function (ctx) {
     entries();
     h += '<div class="card is-top" id="isControls">' + controls() + '</div><div id="isResults">' + results() + '</div>';
     el.innerHTML = h;
+    fillSkills();
   }
 
   function refresh(keepFocus) {
@@ -9355,6 +9472,7 @@ window.BOItemSearch = function (ctx) {
     const c = $('#isControls'), r = $('#isResults'); if (!c || !r) return render();
     if (!keepFocus) c.innerHTML = controls(); else controls();
     r.innerHTML = results();
+    fillSkills();
   }
   let timer = 0;
   function bind() {
@@ -9393,7 +9511,7 @@ window.BOItemSearch = function (ctx) {
     if (u.Flavour) h += '<span class="pl-tip-desc pl-tip-flavour">' + esc(u.Flavour) + '</span>';
     return h;
   }
-  return Object.assign({ render: () => { bind(); render(); }, uniqueTip, art }, forGrail);
+  return Object.assign({ render: () => { bind(); render(); }, uniqueTip, art, showSkills }, forGrail);
 };
 
 
@@ -11604,13 +11722,15 @@ window.BOPatches = function (ctx) {
 
 
 
+
+
+
 window.BOScaling = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
   const COLOR = { Str: 'red', Dex: 'green', Int: 'blue' }, ATTR = { Str: 'Strength', Dex: 'Dexterity', Int: 'Intelligence' };
   const SHOWN = [1, 5, 10, 15, 20];
   const BONUS = [1, 5, 10, 15, 20], BONUS_ALL = 20;
-  let filter = 'all', query = '';
 
 
   let sort = 'name', sortLv = 20;
@@ -11666,6 +11786,17 @@ window.BOScaling = function (ctx) {
 
 
 
+  function addedShare(sk, id) {
+    const k = kindOf(sk);
+    if (k === 'spell') return { pct: null, text: 'Flat added damage ("Adds X to Spells") counts at face value: gem level does not raise it.' };
+    if (k !== 'attack') return null;
+    const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
+    return { pct: Math.round(f * 100), known: f !== 1, text: 'Flat added damage ("Adds X to Attacks") counts at ' + Math.round(f * 100) + '% of the weapon\'s share' + (f !== 1 ? ' (the game\'s own number for this skill).' : ' (as far as we know: the game\'s per-skill list is not public, so this can be lower).') };
+  }
+
+
+
+
   function extras(sk) {
     const out = [];
 
@@ -11712,6 +11843,7 @@ window.BOScaling = function (ctx) {
     if (['Fire', 'Cold', 'Lightning'].includes(dt)) names.push('Elemental');
     if (sk.ConvertShare && dt && dt !== 'Physical' && !names.includes('Physical')) names.push('Physical');
     add('Damage', 'increased and more damage lines for ' + names.join(', ') + ', and plain damage lines' + (sk.ConvertShare && dt !== 'Physical' ? ' (its damage starts Physical, so Physical lines count too)' : '') + '.');
+    const ad = addedShare(sk, id); if (ad) add('Added damage', ad.text);
 
     if (k === 'spell') add('Attribute', '+' + (H.IntSpellDamagePer10 || 2) + '% increased spell damage per 10 ' + (sk.Attribute === 'Str' ? 'Strength' : 'Intelligence') + '.');
     else if (atk && tags.has('Melee') && H.StrMeleePhysPer10) add('Attribute', '+' + H.StrMeleePhysPer10 + '% increased melee physical damage per 10 Strength; +' + (H.DexAttackSpeedPer10 || 1) + '% attack speed per 10 Dexterity.');
@@ -11810,16 +11942,20 @@ window.BOScaling = function (ctx) {
     const f = n => +n.toFixed(2);
     return 'Stays on until switched off: ticks ' + f(tps) + ' times a second, each tick deals ' + Math.round(scale * 100) + '% of the hit above (' + f(tps * scale) + '× of it each second). Cast speed does not change the tick rate.';
   }
-  function card(sk, G, max, id, rank) {
-    const k = kindOf(sk), col = COLOR[sk.Attribute];
+
+  function card(sk, G, max, id, rank, x) {
+    x = x || {};
+    const k = kindOf(sk), col = COLOR[sk.Attribute] || 'none';
     const tags = [ATTR[sk.Attribute] ? sk.Attribute : '', sk.Kind === 'Basic' ? 'Basic' : sk.Kind === 'Weapon' ? 'Weapon' : '', ...(sk.Tags || []), sk.DamageType && sk.DamageType !== 'Physical' ? sk.DamageType : ''].filter(Boolean);
-    let h = '<article class="sc-card sc-' + col + '" data-name="' + esc((sk.Name + ' ' + (sk.Tags || []).join(' ') + ' ' + (sk.DamageType || '')).toLowerCase()) + '">' +
-      '<header data-skill="' + esc(id) + '">' + (ctx.skillIcon ? ctx.skillIcon(id) : '') + '<div><h3>' + esc(sk.Name) + '</h3><span class="sc-tags">' + esc(tags.join(' · ')) + '</span></div></header>';
+    let h = '<article class="sc-card sc-' + col + '">' +
+      '<header data-skill="' + esc(id) + '">' + (ctx.skillIcon ? ctx.skillIcon(id) : '') + '<div><h3>' + esc(sk.Name) + '</h3><span class="sc-tags">' + esc(tags.join(' · ')) + '</span>' + (x.badges || '') + '</div></header>';
     if (rank) h += '<p class="sc-rank"><b class="sc-rank-n">#' + rank.n + '</b><strong>' + esc(rank.val) + '</strong><span>' + esc(rank.text) + '</span></p>';
+    if (x.desc) h += '<p class="sc-desc">' + esc(x.desc) + '</p>';
 
     const conv = ctx.convRule ? ctx.convRule(id) : '';
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
-    {
+    if (k === 'summon') h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
+    else if (k === 'attack' || k === 'spell') {
       h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
       if (ext) h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past 20 come from gear; past LV 25 is estimated (0.56 curve).</p>';
       else h += '<p class="sc-unit">' + unitOf(k) + ', gem level only (gear levels add more)</p>';
@@ -11831,6 +11967,10 @@ window.BOScaling = function (ctx) {
     if (sk.Cooldown) meta.push('Cooldown ' + sk.Cooldown + 's');
     if (sk.ManaCost) meta.push('Mana ' + mana(sk, G, 1) + ' → ' + mana(sk, G, max));
     if (meta.length) h += '<p class="sc-meta">' + esc(meta.join(' · ')) + '</p>';
+    const ad = addedShare(sk, id);
+    if (ad && ad.pct != null) h += '<p class="sc-meta sc-added' + (ad.known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + ad.pct + '%' + (ad.known ? '' : ' <small>(not confirmed)</small>') + '</p>';
+    if (x.info && x.info.length) h += '<p class="sc-meta">' + x.info.map(esc).join(' · ') + '</p>';
+    if (x.after) h += x.after;
     const sc = scalers(sk, id);
 
 
@@ -11842,58 +11982,157 @@ window.BOScaling = function (ctx) {
       if (ext) for (let b = 1; b <= BONUS_ALL; b++) rows += '<tr class="sc-bonus"><td>' + (max + b) + '</td><td>' + atBonus(sk, G, b) + '</td><td>–</td></tr>';
       h += '<details><summary>All levels 1-' + (max + (ext ? BONUS_ALL : 0)) + '</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Level</th><th>' + (k === 'attack' ? '% weapon' : 'Hit') + '</th><th>Mana</th></tr></thead><tbody>' + rows + '</tbody></table></div></details>';
     }
-    return h + '</article>';
+    h += '<button type="button" class="btn ghost small sc-dt-open" data-detail="' + esc(id) + '">Full details</button>';
+    return h + (x.foot || '') + '</article>';
   }
 
-  function render() {
-    const el = $('#scalingPane'); if (!el || el.hidden) return;
-    const GD = ctx.gd();
-    let h = '<div class="cmp-intro"><div class="eyebrow">REFERENCE</div><h2>Skill Scaling</h2><p>What each skill does as its gem levels up. The colour is the gem\'s: red Strength, green Dexterity, blue Intelligence.</p></div>';
-    if (!GD || !GD.skills || !GD.scaling || !GD.scaling.Gem) { el.innerHTML = h + '<div class="card"><p class="hint">Load the game data first.</p></div>'; return; }
-    const G = GD.scaling.Gem, max = G.MaxLevel || 20;
 
-    h += '<details class="card faq-card sc-howto"><summary><b>How gem levels work</b></summary><ul class="faq-list">' +
+  function howto(G, max) {
+    return '<details class="card faq-card sc-howto"><summary><b>How gem levels work</b></summary><ul class="faq-list">' +
       '<li>A gem levels up to <b>' + max + '</b>. Levels past that come from gear and the passive tree.</li>' +
       '<li><b>Spells</b>: the hit grows <b>×' + (G.DamageGrowth || 1.19) + '</b> per gem level.</li>' +
       '<li><b>Attacks</b>: each gem level adds <b>' + Math.round((G.AttackEffectivenessPerLevel || 0) * 100) + '%</b> to the share of weapon damage the skill deals. Some skills also ramp up early or late levels.</li>' +
       '<li>The first <b>5</b> gear levels count like gem levels: spells ×' + (G.DamageGrowth || 1.19) + ', attacks <b>×' + (G.BonusLevelAttackMore || 1.06) + '</b> more each.</li>' +
       '<li>Past +5: spells and minion gems grow ×1.16, ×1.13, ×1.10, then ×1.08 a level (patch notes 6 Nov, unchanged in 0.56.7); attacks only ×1.01 a level. So stacking gear levels pays off most for spells and minions.</li>' +
+      '<li><b>Added damage</b>: flat "Adds X to Attacks" lines grow with an attack\'s share of weapon damage, but some attacks take only part of them (the card\'s <b>Added damage</b> line). "Adds X to Spells" lines count at face value.</li>' +
       '<li>Mana cost goes up with gem level too. Each card\'s second row shows levels ' + (max + 1) + '–' + (max + 20) + '; past ' + (max + 5) + ' it is the sim\'s reading of the patch notes, not yet checked against the game.</li>' +
       '</ul></details>';
+  }
 
-    const ORDER = ['Str', 'Dex', 'Int'], GROUP = { Str: ['red', 'Red · Strength'], Dex: ['green', 'Green · Dexterity'], Int: ['blue', 'Blue · Intelligence'] };
-    const list = Object.values(GD.skills).filter(s => ORDER.includes(s.Attribute) && ['attack', 'spell'].includes(kindOf(s))).sort((a, b) => a.Name.localeCompare(b.Name));
-    const ids = new Map(Object.entries(GD.skills).map(([key, s]) => [s, key]));
-    const groups = ORDER.map(a => ({ a, skills: list.filter(s => s.Attribute === a) })).filter(g => g.skills.length);
-    if (filter !== 'all' && !groups.some(g => GROUP[g.a][0] === filter)) filter = 'all';
-    const chips = [['all', 'All']].concat(groups.map(g => [GROUP[g.a][0], GROUP[g.a][0][0].toUpperCase() + GROUP[g.a][0].slice(1)]));
-    h += '<div class="sc-bar"><div class="sc-chips" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (filter === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + '</button>').join('') + '</div>' +
-      '<div class="sc-sort"><div class="sc-chips" id="scSort" role="group" aria-label="Sort">' + SORTS.map(o => '<button type="button" class="chip sc-chip' + (sort === o[0] ? ' active' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (sort === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
-      '<label class="sc-lv"' + (sort === 'name' ? ' hidden' : '') + '><span>at</span><select id="scLv" aria-label="Level to sort by">' + Array.from({ length: max + BONUS_ALL }, (_, i) => i + 1).map(L => '<option value="' + L + '"' + (L === sortLv ? ' selected' : '') + '>LV ' + L + (L > max ? ' (gem ' + max + ' +' + (L - max) + ')' : '') + '</option>').join('') + '</select></label></div>' +
-      '<input type="search" id="scSearch" placeholder="Search skills" aria-label="Search skills" value="' + esc(query) + '"></div>';
+
+  let last = null;
+  function renderList(host, items, opt) {
+    if (!host) return;
+    last = [host, items, opt];
+    const GD = ctx.gd();
+    if (!GD || !GD.skills || !GD.scaling || !GD.scaling.Gem) { host.innerHTML = '<div class="card"><p class="hint">Game data is still loading.</p></div>'; return; }
+    const G = GD.scaling.Gem, max = G.MaxLevel || 20;
+    sort = SORTS.some(s => s[0] === opt.sort) ? opt.sort : 'name';
     if (sortLv > max + BONUS_ALL) sortLv = max + BONUS_ALL;
+    const colour = opt.colour || '';
+    let h = howto(G, max);
+    const chips = [['', 'All']].concat((opt.colours || ['Red', 'Green', 'Blue']).map(c => [c, c]));
+    h += '<div class="sc-bar"><div class="sc-chips" id="scColour" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (colour === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (colour === c[0]) + '">' + c[1] + '</button>').join('') + '</div>' +
+      '<div class="sc-sort"><div class="sc-chips" id="scSort" role="group" aria-label="Sort">' + SORTS.map(o => '<button type="button" class="chip sc-chip' + (sort === o[0] ? ' active' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (sort === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
+      '<label class="sc-lv"' + (sort === 'name' ? ' hidden' : '') + '><span>at</span><select id="scLv" aria-label="Level to sort by">' + Array.from({ length: max + BONUS_ALL }, (_, i) => i + 1).map(L => '<option value="' + L + '"' + (L === sortLv ? ' selected' : '') + '>LV ' + L + (L > max ? ' (gem ' + max + ' +' + (L - max) + ')' : '') + '</option>').join('') + '</select></label></div></div>';
+    const ORDER = ['Str', 'Dex', 'Int', ''], GROUP = { Str: ['red', 'Red · Strength'], Dex: ['green', 'Green · Dexterity'], Int: ['blue', 'Blue · Intelligence'], '': ['none', 'No colour'] };
+    const attrOf = it => ORDER.includes(it.sk.Attribute) ? it.sk.Attribute : '';
+    const cardOf = (it, rank) => card(it.sk, G, max, it.id, rank, it.x);
     let grid;
-    if (sort === 'name') grid = groups.map(g => '<section class="sc-group sc-' + GROUP[g.a][0] + '"><h2 class="sc-sep"><span>' + GROUP[g.a][1] + '</span></h2><div class="sc-grid">' + g.skills.map(s => card(s, G, max, ids.get(s))).join('') + '</div></section>').join('');
+    if (!items.length) grid = '';
+    else if (sort === 'name') grid = ORDER.map(a => ({ a, list: items.filter(it => attrOf(it) === a) })).filter(g => g.list.length)
+      .map(g => '<section class="sc-group sc-' + GROUP[g.a][0] + '"><h2 class="sc-sep"><span>' + GROUP[g.a][1] + ' <small>' + g.list.length + '</small></span></h2><div class="sc-grid">' + g.list.map(it => cardOf(it)).join('') + '</div></section>').join('');
     else {
 
-      const v = new Map(list.map(s => [s, sortVal(s, G, sortLv, sort)]));
-      const ranked = list.filter(s => v.get(s) != null).sort((a, b) => v.get(b) - v.get(a) || a.Name.localeCompare(b.Name)), rest = list.filter(s => v.get(s) == null);
+
+      const v = new Map(items.map(it => [it, sortVal(it.sk, G, sortLv, sort)]));
+      const ranked = items.filter(it => v.get(it) != null).sort((a, b) => v.get(b) - v.get(a) || a.sk.Name.localeCompare(b.sk.Name)), rest = items.filter(it => v.get(it) == null);
       const what = sort === 'flat' ? 'average hit' : 'of weapon damage', fmt = x => sort === 'flat' ? num(x) : Math.round(x) + '%';
-      grid = '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Spells by flat damage' : 'Attacks by damage effectiveness') + ' at LV ' + sortLv + '</span></h2><div class="sc-grid">' +
-        ranked.map((s, i) => card(s, G, max, ids.get(s), { n: i + 1, val: fmt(v.get(s)), text: what + ' at LV ' + sortLv })).join('') + '</div></section>' +
-        (rest.length ? '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Attacks (no flat hit: a share of weapon damage)' : 'Spells (a flat hit, no weapon share)') + '</span></h2><div class="sc-grid">' + rest.map(s => card(s, G, max, ids.get(s))).join('') + '</div></section>' : '');
+      grid = (ranked.length ? '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Spells by flat damage' : 'Attacks by damage effectiveness') + ' at LV ' + sortLv + '</span></h2><div class="sc-grid">' +
+        ranked.map((it, i) => cardOf(it, { n: i + 1, val: fmt(v.get(it)), text: what + ' at LV ' + sortLv })).join('') + '</div></section>' : '') +
+        (rest.length ? '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Attacks and other skills (no flat hit of their own)' : 'Spells and other skills (no weapon share)') + '</span></h2><div class="sc-grid">' + rest.map(it => cardOf(it)).join('') + '</div></section>' : '');
     }
-    h += '<div id="scGrid">' + grid + '</div><p class="hint sc-empty" id="scEmpty" hidden>No skill matches.</p>';
+    h += '<div id="scGrid">' + grid + '</div>' + (items.length ? '' : '<div class="card"><p class="hint">Nothing matches. Clear a filter or try other words.</p></div>');
     hideTip();
-    el.innerHTML = h;
-    el.onmousemove = showTip; el.onmouseleave = hideTip;
-    apply();
-    el.querySelector('#scSort').onclick = e => { const b = e.target.closest('[data-s]'); if (!b || b.dataset.s === sort) return; sort = b.dataset.s; render(); };
-    $('#scLv').onchange = e => { sortLv = +e.target.value; render(); };
-    el.querySelector('#scGrid').onclick = e => { const b = e.target.closest('[data-hist]'); if (b && ctx.openHistory) ctx.openHistory(b.dataset.hist); };
+    host.innerHTML = h;
+    host.onmousemove = showTip; host.onmouseleave = hideTip;
+    host.querySelector('#scColour').onclick = e => { const b = e.target.closest('[data-f]'); if (b && b.dataset.f !== colour && opt.set) opt.set({ colour: b.dataset.f }); };
+    host.querySelector('#scSort').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== sort && opt.set) opt.set({ sort: b.dataset.s }); };
+    host.querySelector('#scLv').onchange = e => { sortLv = +e.target.value; renderList.apply(null, last); };
+    host.querySelector('#scGrid').onclick = e => {
+      const b = e.target.closest('[data-histgo]'); if (b) { if (ctx.openHistory) ctx.openHistory(b.dataset.histgo); return; }
+      const d = e.target.closest('[data-detail]') || e.target.closest('.sc-card > header[data-skill]'); if (!d) return;
+      const key = d.dataset.detail || d.dataset.skill; hideTip(); openDetail(items.find(it => it.id === key));
+    };
     patchTiles();
-    el.querySelector('.sc-chips').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; el.querySelectorAll('.sc-chip[data-f]').forEach(x => { const on = x.dataset.f === filter; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); }); apply(); };
-    $('#scSearch').oninput = e => { query = e.target.value.trim().toLowerCase(); apply(); };
+  }
+
+
+  let dlg = null, dlgItem = null;
+  function detailStats(sk, G, max, id, x) {
+    const k = kindOf(sk), rows = [];
+    const row = (a, b) => { if (b !== '' && b != null) rows.push([a, b]); };
+    row('Kind', (x.kind || '') + (sk.Delivery ? ' · ' + spacedWord(sk.Delivery) : ''));
+    if (k === 'attack') row('Weapon damage', at(sk, G, 1) + ' at gem level 1, ' + at(sk, G, max) + ' at ' + max + ', ' + atBonus(sk, G, BONUS_ALL) + ' at ' + (max + BONUS_ALL));
+    if (k === 'spell') row('Hit', at(sk, G, 1) + ' at gem level 1, ' + at(sk, G, max) + ' at ' + max + ', ' + atBonus(sk, G, BONUS_ALL) + ' at ' + (max + BONUS_ALL));
+    row('Damage type', sk.DamageType || '');
+    const conv = ctx.convRule ? ctx.convRule(id) : ''; row('Conversion', conv);
+    const ad = addedShare(sk, id); if (ad && ad.pct != null) row('Added damage', ad.pct + '%' + (ad.known ? '' : ' (not confirmed)'));
+    if (sk.CastTime) row('Cast time', sk.CastTime + ' s');
+    if (sk.ActionSpeed && sk.ActionSpeed !== 1) row('Speed', 'x' + sk.ActionSpeed);
+    if (sk.Cooldown) row('Cooldown', sk.Cooldown + ' s' + (sk.CooldownLate > 0 && sk.CooldownLateAt > 1 ? ', ' + sk.CooldownLate + ' s by gem level ' + sk.CooldownLateAt : ''));
+    if (sk.ManaCost) row('Mana cost', mana(sk, G, 1) + ' at gem level 1, ' + mana(sk, G, max) + ' at ' + max);
+    if (sk.Projectiles) row('Projectiles', sk.Projectiles);
+    if (sk.Chains) row('Chains', sk.Chains);
+    if (sk.Strikes) row('Strikes', typeof sk.Strikes === 'object' ? sk.Strikes.Count + (sk.Strikes.Interval ? ', ' + sk.Strikes.Interval + ' s apart' : '') : sk.Strikes);
+    if (sk.WeaponKinds && sk.WeaponKinds.length) row('Weapons', sk.WeaponKinds.map(spacedWord).join(', '));
+    row('Gem colour', ATTR[sk.Attribute] ? ATTR[sk.Attribute] + ' (' + COLOR[sk.Attribute] + ')' : 'None');
+    row('Home class', (x.home || []).join(', ') || 'Any class');
+    return '<table class="tbl sc-dt-stats"><tbody>' + rows.map(([a, b]) => '<tr><th scope="row">' + esc(a) + '</th><td>' + esc(String(b)) + '</td></tr>').join('') + '</tbody></table>';
+  }
+  const spacedWord = t => String(t).replace(/([a-z])([A-Z])/g, '$1 $2');
+
+  function rawValues(sk) {
+    const val = v => typeof v === 'object' && v ? JSON.stringify(v).replace(/,"/g, ', "').replace(/":/g, '": ') : String(v);
+    return '<div class="table-wrap"><table class="tbl sc-dt-raw"><tbody>' + Object.keys(sk).filter(k => !['Name', 'Description'].includes(k) && sk[k] != null && sk[k] !== '')
+      .map(k => '<tr><th scope="row">' + esc(k) + '</th><td>' + esc(val(sk[k])) + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  function openDetail(it) {
+    const GD = ctx.gd(), opt = (last || [])[2] || {}, host = opt.dialogHost || document.body;
+    if (!GD || !GD.scaling || !it) return;
+    const sk = it.sk, id = it.id, x = it.x || {}, G = GD.scaling.Gem, max = G.MaxLevel || 20, k = kindOf(sk);
+    const info = x.detail ? x.detail() : { groups: [], supports: [], tags: sk.Tags || [] };
+    if (!dlg || !host.contains(dlg)) {
+      dlg = document.createElement('dialog'); dlg.className = 'sc-detail'; dlg.setAttribute('aria-labelledby', 'scDtTitle');
+      host.appendChild(dlg);
+      dlg.addEventListener('click', e => {
+        if (e.target === dlg || e.target.closest('[data-dt-close]')) { dlg.close(); return; }
+        const g = e.target.closest('[data-dt-g]'); if (g) showGroup(g.dataset.dtG);
+        const h = e.target.closest('[data-histgo]'); if (h && ctx.openHistory) { dlg.close(); ctx.openHistory(h.dataset.histgo); }
+      });
+    }
+    dlgItem = { it, info };
+    const col = COLOR[sk.Attribute] || 'none';
+    const lv = (k === 'attack' || k === 'spell') ? '<div class="sc-row sc-dt-lv">' + [1, 10, 20].map(L => [L, at(sk, G, L)]).concat([10, 20].map(b => [max + b, atBonus(sk, G, b)])).map(([L, v]) => '<div><span>LV ' + L + '</span><b>' + v + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (k === 'attack' ? '' : '') + '. LV 30 and 40: gem ' + max + ' plus gear levels.</p>' : '';
+    const sentences = t => t.split(/(?<=\.) (?=\S)/).map(s => '<span>' + esc(s) + '</span>').join(' ');
+    const sc = scalers(sk, id);
+    const tn = tickNote(sk);
+    const total = info.groups.reduce((a, g) => a + g.rows.length, 0);
+    let rows = '';
+    if (k === 'attack' || k === 'spell') {
+      for (let L = 1; L <= max; L++) rows += '<tr><td>' + L + '</td><td>' + at(sk, G, L) + '</td><td>' + (mana(sk, G, L) || '–') + '</td></tr>';
+      for (let b = 1; b <= BONUS_ALL; b++) rows += '<tr class="sc-bonus"><td>' + (max + b) + '</td><td>' + atBonus(sk, G, b) + '</td><td>–</td></tr>';
+    }
+    dlg.innerHTML = '<div class="sc-dt sc-' + col + '"><button type="button" class="sc-dt-x" data-dt-close aria-label="Close">×</button>' +
+      '<header>' + (ctx.skillIcon ? ctx.skillIcon(id) : '') + '<div><h2 id="scDtTitle">' + esc(sk.Name) + '</h2><span class="sc-tags">' + esc([(x.home || []).length ? (x.home.length > 1 ? 'Home classes: ' : 'Home class: ') + x.home.join(', ') : 'Any class', x.kind || ''].concat(sk.Tags || []).filter(Boolean).join(' · ')) + '</span>' + (x.badges || '') + '</div></header>' +
+      (x.desc ? '<p class="sc-desc">' + esc(x.desc) + '</p>' : '') + lv + (tn ? '<p class="sc-unit sc-tick">' + esc(tn) + '</p>' : '') +
+      '<div class="sc-dt-cols"><section><h3 class="sc-dt-h">Stats</h3>' + detailStats(sk, G, max, id, x) + '</section>' +
+      '<section><h3 class="sc-dt-h">Scaling</h3><ul class="sc-dt-scale">' + sc.map(([l, t]) => '<li><b>' + esc(l === 'Also' ? 'Also scales' : l) + ':</b> ' + sentences(t) + '</li>').join('') + '</ul>' +
+      '<h3 class="sc-dt-h">Scaling tags</h3><p class="is-chips">' + info.tags.map(t => '<span class="is-tag">' + esc(t) + '</span>').join('') + '</p>' +
+      '<p class="sc-unit">A line works on this skill when every tag it names is one of these (and its element is one the skill deals). Lines that also need gear, a support or a state show what they need.</p></section></div>' +
+      '<h3 class="sc-dt-h">What scales it <small>' + total + ' lines in the game data</small></h3>' +
+      '<div class="sc-dt-groups">' + info.groups.map(g => { const ifs = g.rows.filter(r => r.need.length).length; return '<button type="button" class="sc-dt-g" data-dt-g="' + g.g + '"' + (g.rows.length ? '' : ' disabled') + '><b>' + esc(g.label) + '</b><span>' + (g.rows.length - ifs) + (ifs ? '<small> +' + ifs + '</small>' : '') + '</span></button>'; }).join('') + '</div>' +
+      '<p class="sc-unit">Item mods, uniques, Oathwords, runes, the passive tree and Oaths. First number: lines that work on this skill as they are; +N: lines that need something first (gear, a support, a state). Click a group to see its lines. Read from the lines\' tags, not run through the sim.</p>' +
+      '<div class="sc-dt-list" id="scDtList" hidden></div>' +
+      '<details class="sc-dt-more"><summary>' + info.supports.length + ' support' + (info.supports.length === 1 ? '' : 's') + ' fit this gem</summary><p class="is-chips">' + info.supports.map(s => '<span class="is-tag">' + esc(s.name) + '</span>').join('') + '</p><p class="sc-unit">By the gem\'s tags. The Character tab\'s support picker checks your own skill exactly.</p></details>' +
+      '<details class="sc-dt-more"><summary>Raw game values</summary>' + rawValues(sk) + '</details>' +
+      (rows ? '<details class="sc-dt-more"><summary>All levels 1-' + (max + BONUS_ALL) + '</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Level</th><th>' + (k === 'attack' ? '% weapon' : 'Hit') + '</th><th>Mana</th></tr></thead><tbody>' + rows + '</tbody></table></div></details>' : '') +
+      (x.foot || '') + '</div>';
+    if (!dlg.open) dlg.showModal();
+    dlg.scrollTop = 0;
+  }
+
+
+  function showGroup(g) {
+    const box = dlg && dlg.querySelector('#scDtList'); if (!box || !dlgItem) return;
+    const grp = dlgItem.info.groups.find(x => x.g === g); if (!grp) return;
+    dlg.querySelectorAll('[data-dt-g]').forEach(b => b.classList.toggle('on', b.dataset.dtG === g && box.dataset.g !== g));
+    if (box.dataset.g === g && !box.hidden) { box.hidden = true; box.dataset.g = ''; return; }
+    const kinds = new Map();
+    for (const r of grp.rows) { const kd = r.src.split(' · ')[0]; if (!kinds.has(kd)) kinds.set(kd, []); kinds.get(kd).push(r); }
+    box.innerHTML = '<h4>' + esc(grp.label) + ' <small>' + grp.rows.length + '</small></h4>' + [...kinds].map(([kd, list]) => '<details class="sc-dt-kind"' + (kinds.size === 1 || list.length <= 25 ? ' open' : '') + '><summary>' + esc(kd) + ' <small>' + list.length + '</small></summary><ul>' +
+      list.map(r => '<li><span class="sc-dt-line">' + esc(r.text) + (r.n > 1 ? ' <small>×' + r.n + '</small>' : '') + '</span><small class="sc-dt-src">' + esc(r.src.split(' · ').slice(1).join(' · ')) + '</small>' + (r.need.length ? '<small class="sc-dt-need">needs ' + esc(r.need.join(', ')) + '</small>' : '') + '</li>').join('') + '</ul></details>').join('');
+    box.hidden = false; box.dataset.g = g;
   }
 
 
@@ -11919,17 +12158,6 @@ window.BOScaling = function (ctx) {
     tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
   }
 
-  function apply() {
-    let shown = 0;
-    document.querySelectorAll('#scGrid .sc-card').forEach(c => {
-      const col = (c.className.match(/sc-(red|green|blue)/) || [])[1];
-      const ok = (filter === 'all' || filter === col) && (!query || c.dataset.name.includes(query));
-      c.hidden = !ok; if (ok) shown++;
-    });
-    document.querySelectorAll('#scGrid .sc-group').forEach(g => { g.hidden = !g.querySelector('.sc-card:not([hidden])'); });
-    const e = $('#scEmpty'); if (e) e.hidden = shown > 0;
-  }
-
 
 
   let patchWait = false;
@@ -11939,7 +12167,7 @@ window.BOScaling = function (ctx) {
     const L = P.latestIn('skills'); if (!L || !L.ids.size) return;
     document.querySelectorAll('#scGrid .sc-card > header[data-skill]').forEach(hd => {
       const kind = L.ids.get(hd.dataset.skill); if (!kind || hd.querySelector('.sc-patch')) return;
-      (hd.querySelector('h3').parentElement || hd).insertAdjacentHTML('beforeend', '<button type="button" class="sc-patch' + (kind === 'added' ? ' new' : '') + '" data-hist="' + esc(hd.dataset.skill) + '">' + (kind === 'added' ? 'New' : 'Changed') + ' in ' + esc(L.label) + '</button>');
+      (hd.querySelector('h3').parentElement || hd).insertAdjacentHTML('beforeend', '<button type="button" class="sc-patch' + (kind === 'added' ? ' new' : '') + '" data-histgo="' + esc(hd.dataset.skill) + '">' + (kind === 'added' ? 'New' : 'Changed') + ' in ' + esc(L.label) + '</button>');
     });
   }
 
@@ -11951,7 +12179,7 @@ window.BOScaling = function (ctx) {
     const rows = [1, 10, 20].map(L => [L, at(sk, G, L)]).concat([10, 20].map(b => [max + b, atBonus(sk, G, b)]));
     return { unit: unitOf(k), rows };
   }
-  return { render, levels, extras: id => { const sk = (ctx.gd() || { skills: {} }).skills[String(id).toLowerCase()]; return sk ? extras(sk) : []; } };
+  return { renderList, openDetail, levels, extras: id => { const sk = (ctx.gd() || { skills: {} }).skills[String(id).toLowerCase()]; return sk ? extras(sk) : []; } };
 };
 
 ;
@@ -12911,6 +13139,7 @@ window.BOAdvanced = function (ctx) {
 
 
 
+
 window.BOFaq = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -12918,6 +13147,7 @@ window.BOFaq = function (ctx) {
   const GROUPS = [
     ['Game mechanics', [['ailments', 'Ailments'], ['multipliers', 'Damage Multipliers'], ['defences', 'Enemy Defences'], ['monsters', 'Monster Level & Rarity'],
       ['affixes', 'Monster Affixes'], ['guardians', 'Guardian Fights'], ['curses', 'Curses & Marks'], ['xp', 'XP'], ['deep', 'Rupture & the Deep'], ['atlas', 'Riven Atlas'], ['tundra', 'Tundra Desert'], ['items', 'Item Quality, Riven & Mythic'], ['attrs', 'Attributes'], ['forge', 'Forge & Crafting'], ['cube', 'Cube, Vows & Runes'], ['drops', 'Drop Chances'], ['leagues', 'Custom Leagues']]],
+    ['Skills and gems', [['minions', 'Minion Scaling'], ['gemlevels', 'Gem Levels']]],
     ['About this site', [['tips', 'Tips for the site'], ['dummy', 'Training Dummy vs the Sim'], ['sim', 'Sim vs the Game Panel'], ['data', 'Game Data & Patches'], ['history', 'Site Change History'], ['privacy', 'Privacy']]],
   ];
   const ALL = GROUPS.flatMap(g => g[1]);
@@ -13234,7 +13464,7 @@ window.BOFaq = function (ctx) {
           : +GD.apiBuild >= 82
           ? '<b>Crit multiplier</b>, shock, and all the "takes more damage" effects together: curses, Marks and the rest add into one bonus, which then multiplies (since Patch 82; see <b>Curses &amp; Marks</b>).'
           : '<b>Crit multiplier</b>, and anything that makes the enemy take more damage: curses, Marks, shock. On a Guardian only the strongest plain "takes more damage" counts; typed ones (more Physical, more damage from ailments) still multiply (see <b>Curses &amp; Marks</b>).',
-        '<b>For minions:</b> the summon skill\'s own increased damage, affinity, near you and zone level (see the Skills tab, Minion Scaling).',
+        '<b>For minions:</b> the summon skill\'s own increased damage, affinity, near you and zone level (see Minion Scaling in this FAQ).',
         'The Rampart Strike support pays "more damage for each 1% chance to Block" but its text does not put it in the engine; the sim counts it separately. Not checked in the game.',
         'Checked on the character panel: Glass Cannon gave the same ×1.165 with Runic Ward on and off (11 Nov 2026), and the same ×1.181 with Boundless Mind on and off (12 Nov 2026). In the engine it would have given less with the other node on. Both poison groups: game log, 11 Nov 2026.',
       ]), 'each its own multiplier');
@@ -14004,7 +14234,7 @@ window.BOFaq = function (ctx) {
     if (more) more.onclick = () => { histShown += 50; show(); };
   }
 
-  const RENDER = { minions, ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
+  const RENDER = { minions, gemlevels: GD => gemLevels(GD), ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
   function show() {
     const nav = $('#faqNav'), GD = ctx.gd() || {};
     nav.innerHTML = GROUPS.map(g => '<div class="faq-group"><span class="faq-group-label">' + g[0] + '</span><div class="sc-chips">' +
@@ -14193,7 +14423,6 @@ window.BOFaq = function (ctx) {
     endNumber.onchange = () => update(endNumber, false);
     update();
   }
-  function renderMinions() { const p = $('#minionsPane'); if (p) fill(p, minions(ctx.gd() || {})); }
 
 
 
@@ -14282,7 +14511,6 @@ window.BOFaq = function (ctx) {
     return h;
   }
   const lc = s => String(s || '').toLowerCase();
-  function renderGemLevels() { const p = $('#gemLevelsPane'); if (p) fill(p, gemLevels(ctx.gd() || {})); }
   function render() {
     const nav = $('#faqNav'); if (!nav) return;
     nav.onclick = async e => {
@@ -14301,7 +14529,7 @@ window.BOFaq = function (ctx) {
   const sections = () => ALL.filter(x => x[0] !== 'history').map(([id, label]) => { let html = ''; try { html = RENDER[id](ctx.gd() || {}); } catch (e) { /* a section that needs the page */ } return { id, label, html }; });
 
   const open = id => { if (!ALL.some(x => x[0] === id)) return; section = id; try { localStorage.setItem('bo_faq_section', id); } catch (x) { /* storage blocked */ } };
-  return { render, renderMinions, renderGemLevels, sections, open, current: () => section, label: id => (ALL.find(x => x[0] === id) || [])[1] };
+  return { render, sections, open, current: () => section, label: id => (ALL.find(x => x[0] === id) || [])[1] };
 };
 
 ;
@@ -14377,7 +14605,7 @@ window.BONewPlayers = function (ctx) {
         '</div>';
     }).join('');
     return card('np-classes', 'The classes', '<div class="np-class-grid">' + cards + '</div>' +
-      '<p class="faq-note">Any class can use any skill gem: other classes\' gems are bought from the Gemwright and need more of their attribute. The main attribute is the one that grows fastest per level. See <b>Skill Scaling → Gem Levels</b> for every class\'s gems.</p>');
+      '<p class="faq-note">Any class can use any skill gem: other classes\' gems are bought from the Gemwright and need more of their attribute. The main attribute is the one that grows fastest per level. See <b>FAQ → Gem Levels</b> for every class\'s gems.</p>');
   }
 
 
@@ -14408,13 +14636,12 @@ window.BONewPlayers = function (ctx) {
     ['ladder', 'Ladder', 'Top heroes per class from the game\'s public ladder. Open any of them in the planner.'],
     ['compare', 'Item Simulator', 'Try an item on your build and see what it does to your damage.'],
     ['supports', 'Support Gem Simulator', 'Which support adds the most to a skill.'],
-    ['items', 'Database', 'Every item, unique, base, mod, rune and gem.'],
+    ['items', 'Database', 'Every item, unique, base, mod, rune and gem, and how each skill gem scales with level.'],
     ['market', 'Market', 'Search the in-game Wagon Market listings and find upgrades for your build.'],
     ['lootfilter', 'Loot Filter', 'Make a loot filter and copy its code into the game.'],
     ['grail', 'Grail', 'Track which uniques you have found.'],
     ['brewery', "Brewmaw's Brewery", 'Potions and their recipes.'],
     ['fossil', 'Fossil Planner', 'Plan fossil crafting.'],
-    ['skillscaling', 'Skill Scaling', 'How each skill grows with level, minions, and when gems and sockets unlock.'],
     ['patch', 'Recent Patch', 'What the latest game patch changed.'],
     ['faq', 'FAQ / Game Mechanics', 'How damage, defences, ailments and the endgame work, in detail.'],
   ];
@@ -24453,13 +24680,16 @@ window.BOCharacter = function (ctx) {
 
 
   const signWords = t => t.replace(/(^|\s)-(\d[\d.]*%) increased\b/g, '$1$2 reduced').replace(/(^|\s)-(\d[\d.]*%) more\b/g, '$1$2 less').replace(/\+-/g, '-');
+
+
+  const oneWord = t => t.replace(/\b([A-Z][a-z]+) \1\b/g, '$1');
   function modText(GD, m) {
     const tags = m.tags || [], w = tags.find(t => WHILE_TEXT[t]);
     if (w && tags.length > 1 && !GD.statText[m.stat + '.' + m.mode + '+' + tags.join('+')]) {
-      const t = modTextOne(GD, Object.assign({}, m, { tags: tags.filter(x => x !== w) }));
+      const t = oneWord(modTextOne(GD, Object.assign({}, m, { tags: tags.filter(x => x !== w) })));
       return t.includes(WHILE_TEXT[w]) ? t : t + ' ' + WHILE_TEXT[w];
     }
-    return signWords(modTextOne(GD, m));
+    return oneWord(signWords(modTextOne(GD, m)));
   }
   function modTextOne(GD, m) {
     const { types, conds, gemScaled } = splitTags(m.tags);
@@ -24920,7 +25150,7 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { curseBossK, socketedRunes, runeSeats, dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { curseBossK, socketedRunes, runeSeats, dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -25868,7 +26098,7 @@ window.BOStartApp = function () {
   let creator = null; // the Save Creator tab (creator.js)
   let fossil = null; // the Fossil Planner tab (fossil.js)
   let lootFilter = null; // the Loot Filter tab (lootfilter.js)
-  let scaling = null; // the Skills tab (scaling.js)
+  let scaling = null; // skill scaling cards (scaling.js), drawn in the Database's Skill gems list
   let faq = null; // the FAQ / Game Mechanics tab (faq.js)
   let newPlayers = null; // the New Players tab (newplayers.js)
   let atlas = null; // the Riven Atlas tab (atlas.js), a Build Planner view
@@ -32004,21 +32234,12 @@ window.BOStartApp = function () {
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
     compare: 'itemsim', items: 'itemsearch', grail: 'grail', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'fossilplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
-    skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
+    creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
     compare: 'Item Simulator', items: 'Database', grail: 'Grail', ladder: 'Ladder', market: 'Market', patch: 'Recent Patch', supports: 'Support Gem Simulator', fossil: 'Fossil Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
-    faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
+    faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
-  let skillsView = 'scaling';
-  function renderSkillsTab() {
-
-    $('#skillsNav').innerHTML = '<div class="cmp-modes" role="tablist">' + [['scaling', 'Skill Scaling', 'M12 3l2.4 5.6L20 9.3l-4.2 3.9 1.2 5.8-5-3-5 3 1.2-5.8L4 9.3l5.6-.7z'], ['minions', 'Minion Scaling', 'M12 3a6 6 0 0 0-6 6v3l-1.5 3H8v3h2v-2h4v2h2v-3h3.5L18 12V9a6 6 0 0 0-6-6'], ['gemlevels', 'Gem Levels', 'M4 20h4v-5H4zM10 20h4V10h-4zM16 20h4V4h-4z']].map(v =>
-      '<button type="button" class="cmp-mode' + (skillsView === v[0] ? ' on' : '') + '" role="tab" aria-selected="' + (skillsView === v[0]) + '" data-v="' + v[0] + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + v[2] + '"/></svg>' + v[1] + '</button>').join('') + '</div>';
-    $('#scalingPane').hidden = skillsView !== 'scaling'; $('#minionsPane').hidden = skillsView !== 'minions'; $('#gemLevelsPane').hidden = skillsView !== 'gemlevels';
-    if (skillsView === 'scaling') scaling.render(); else if (skillsView === 'gemlevels') faq.renderGemLevels(); else faq.renderMinions();
-  }
-  $('#skillsNav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; skillsView = b.dataset.v; renderSkillsTab(); syncUrl('skillscaling'); });
   const ROUTING = typeof window.SITE_BASE === 'string';
   let routingReady = false, noPush = false;
 
@@ -32029,6 +32250,10 @@ window.BOStartApp = function () {
     let p = location.pathname; try { p = decodeURIComponent(p); } catch (e) { /* keep as is */ }
     const rel = p.slice(siteRoot().length).toLowerCase().replace(/\/+$/, '').replace(new RegExp('^(' + Object.keys(window.PAGE_LANGS || {}).join('|') + ')(/|$)'), ''); // zh/, es/, de/...: the translated pages (src/i18n.js PAGE_LANGS)
     if (rel === 'build/gear' || rel === 'build/skills') return 'character'; // the old Gear and Skills sub-tabs: gear and skills are edited on the Character tab now (Skills sub-tab removed, owner, 20 Nov 2026: the Character tab's skill list and Add skill cover it)
+
+    if (rel === 'skills') { if (itemSearch && itemSearch.showSkills) itemSearch.showSkills(); return 'items'; }
+    if (rel === 'skills/minions') return 'faq:minions';
+    if (rel === 'skills/levels') return 'faq:gemlevels';
     const fq = rel.match(/^faq\/([a-z0-9]+)$/); if (fq && faq && faq.label(fq[1])) return 'faq:' + fq[1]; // one FAQ section (/faq/ailments/)
     return Object.keys(ROUTES).find(k => ROUTES[k] === rel) || null;
   }
@@ -32037,14 +32262,13 @@ window.BOStartApp = function () {
   const titleOf = key => ROUTE_TITLES[key] || (/^faq:/.test(key) ? faq.label(key.slice(4)) + ' · FAQ' : '');
 
   function openRoute(key) {
-    if (key === 'skillscaling' || key === 'minions' || key === 'gemlevels') { skillsView = key === 'skillscaling' ? 'scaling' : key; return 'skillscaling'; }
     const [tab, sub] = key.split(':');
     if (tab === 'build') planner.setSubTab(sub);
     if (tab === 'faq' && sub) faq.open(sub);
     return tab;
   }
   function syncUrl(tab) {
-    const key = tab === 'build' ? 'build:' + planner.subTab() : tab === 'skillscaling' && skillsView !== 'scaling' ? skillsView : tab === 'faq' ? 'faq:' + faq.current() : tab, route = routeOf(key); if (!route) return;
+    const key = tab === 'build' ? 'build:' + planner.subTab() : tab === 'faq' ? 'faq:' + faq.current() : tab, route = routeOf(key); if (!route) return;
     document.title = titleOf(key) + ' · Broken Oath Builder';
     if (!ROUTING || !routingReady || noPush) return;
     const url = siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + route + '/';
@@ -32099,7 +32323,7 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
@@ -32117,7 +32341,7 @@ window.BOStartApp = function () {
 
     document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced'].includes(tab) && b.dataset.tab === 'build'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -32135,7 +32359,6 @@ window.BOStartApp = function () {
     if (tab === 'patch') patches.render();
     if (tab === 'faq') faq.render();
     if (tab === 'newplayers') newPlayers.render();
-    if (tab === 'skillscaling') renderSkillsTab();
     if (tab === 'character') character.render();
     if (tab === 'atlas') atlas.render();
     if (tab === 'vows') vowsTab.render();
@@ -32150,7 +32373,6 @@ window.BOStartApp = function () {
     if (b.dataset.tab === 'plan') { if (await planner.startNewPlan()) showTab('plan'); }
     else if (b.dataset.tab === 'build' && st.ch) showTab('character'); // a section's button always opens its home view, nothing remembered (owner, 23 Nov 2026)
     else if (b.dataset.tab === 'compare') { CMP.mode = 'item'; showTab('compare'); }
-    else if (b.dataset.tab === 'skillscaling') { skillsView = 'scaling'; showTab('skillscaling'); }
     else showTab(b.dataset.tab);
   }));
 
@@ -32464,7 +32686,7 @@ window.BOStartApp = function () {
 
   grail = window.BOGrail({ $, esc, gd: () => GD, current: () => st.ch, icons: () => itemSearch,
     onChange: () => { if (!$('#itemSearchPane').hidden) itemSearch.render(); } });
-  itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv) });
+  itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, scaling: () => scaling, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv) });
 
 
 
@@ -32741,8 +32963,8 @@ window.BOStartApp = function () {
   const LAND_TOOLS = [
     ['Your build', { build: 'Gear, passive tree, skills and a full damage breakdown for one character.', compare: 'Try an item or a whole gear set and see what it does to your damage.',
       supports: 'Find the strongest support gems for a skill.', builds: 'Your saved builds: open, copy, share or delete them.' }],
-    ['Game reference', { ladder: 'Public ladders and the top builds per class. Open any build in the planner.', market: 'Search the Wagon Market: every item listed in the trade leagues, with the seller code to copy.', items: 'Every item, unique, base type, item mod, rune and gem, newest first.',
-      skillscaling: 'How each skill and minion scales with level and quality.', patch: 'What the latest patch changed, with the history of each skill and item.',
+    ['Game reference', { ladder: 'Public ladders and the top builds per class. Open any build in the planner.', market: 'Search the Wagon Market: every item listed in the trade leagues, with the seller code to copy.', items: 'Every item, unique, base type, item mod, rune and gem, with how each skill scales by level.',
+      patch: 'What the latest patch changed, with the history of each skill and item.',
       faq: 'How damage, defences, ailments, minions and rewards work.', grail: 'Track which uniques you have found.' }],
     ['Crafting and utilities', { lootfilter: 'Make a loot filter and copy its code into the game.', fossil: 'Plan your fossil crafting.',
       brewery: "Potions and Brewmaw's recipes.", creator: 'Edit an offline character save in your browser.' }]];
@@ -32869,7 +33091,7 @@ window.BOStartApp = function () {
   chatbox.check(); // the question chat's button, for an account it is open to
 
   const routeKey0 = routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'ladder', 'market', 'patch', 'faq', 'newplayers'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; // from here on, switching tabs changes the address
 

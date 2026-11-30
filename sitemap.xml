@@ -16,9 +16,6 @@
   <url><loc>https://builder.lilshrimper.dev/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -42,6 +39,8 @@
   <url><loc>https://builder.lilshrimper.dev/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -68,9 +67,6 @@
   <url><loc>https://builder.lilshrimper.dev/zh/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/zh/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/zh/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/zh/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -94,6 +90,8 @@
   <url><loc>https://builder.lilshrimper.dev/zh/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/zh/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/zh/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/zh/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -116,9 +114,6 @@
   <url><loc>https://builder.lilshrimper.dev/es/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/es/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/es/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/es/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -142,6 +137,8 @@
   <url><loc>https://builder.lilshrimper.dev/es/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/es/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/es/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/es/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -164,9 +161,6 @@
   <url><loc>https://builder.lilshrimper.dev/ru/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ru/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ru/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ru/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -190,6 +184,8 @@
   <url><loc>https://builder.lilshrimper.dev/ru/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/ru/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/ru/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ru/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -212,9 +208,6 @@
   <url><loc>https://builder.lilshrimper.dev/de/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/de/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/de/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/de/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -238,6 +231,8 @@
   <url><loc>https://builder.lilshrimper.dev/de/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/de/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/de/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/de/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -260,9 +255,6 @@
   <url><loc>https://builder.lilshrimper.dev/fr/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/fr/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/fr/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/fr/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -286,6 +278,8 @@
   <url><loc>https://builder.lilshrimper.dev/fr/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/fr/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/fr/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/fr/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -308,9 +302,6 @@
   <url><loc>https://builder.lilshrimper.dev/ja/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ja/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ja/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ja/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -334,6 +325,8 @@
   <url><loc>https://builder.lilshrimper.dev/ja/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/ja/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/ja/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ja/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -356,9 +349,6 @@
   <url><loc>https://builder.lilshrimper.dev/ko/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ko/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ko/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/ko/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -382,6 +372,8 @@
   <url><loc>https://builder.lilshrimper.dev/ko/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/ko/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/ko/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/ko/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -404,9 +396,6 @@
   <url><loc>https://builder.lilshrimper.dev/pl/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/pl/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/pl/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/pl/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -430,6 +419,8 @@
   <url><loc>https://builder.lilshrimper.dev/pl/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/pl/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/pl/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pl/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -452,9 +443,6 @@
   <url><loc>https://builder.lilshrimper.dev/pt/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/pt/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/pt/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/pt/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -478,6 +466,8 @@
   <url><loc>https://builder.lilshrimper.dev/pt/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/pt/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/pt/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/pt/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>
@@ -500,9 +490,6 @@
   <url><loc>https://builder.lilshrimper.dev/uk/fossilplanner/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/brewery/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/lootfilter/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/uk/skills/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/uk/skills/minions/</loc><lastmod>2026-11-30</lastmod></url>
-  <url><loc>https://builder.lilshrimper.dev/uk/skills/levels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/patch/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/newplayers/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/faq/</loc><lastmod>2026-11-30</lastmod></url>
@@ -526,6 +513,8 @@
   <url><loc>https://builder.lilshrimper.dev/uk/faq/cube/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/faq/drops/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/faq/leagues/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/uk/faq/minions/</loc><lastmod>2026-11-30</lastmod></url>
+  <url><loc>https://builder.lilshrimper.dev/uk/faq/gemlevels/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/faq/tips/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/faq/dummy/</loc><lastmod>2026-11-30</lastmod></url>
   <url><loc>https://builder.lilshrimper.dev/uk/faq/sim/</loc><lastmod>2026-11-30</lastmod></url>

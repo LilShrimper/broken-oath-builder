@@ -1877,14 +1877,9 @@ body.lootfilter-page #buildSummary { display: none !important; } /* the characte
 .bw-best-pot { display: grid; gap: 2px; min-width: 0; }
 .bw-best-pot .bw-name { margin: 0; font-size: 14px; }
 
-/* Skill Scaling tab (scaling.js): a square per skill, coloured like its gem */
+/* Skill scaling cards (scaling.js): a square per skill, coloured like its gem; the Database's Skill gems list since 30 Nov 2026 */
 .sc-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 14px 0; }
 .sc-chips { display: flex; gap: 6px; width: fit-content; max-width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.sc-bar input[type="search"] { flex: 1 1 280px; max-width: 420px; min-width: 0; box-sizing: border-box; height: 40px; padding: 8px 12px; border: 1px solid var(--dashboard-gold); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 15px; }
-.sc-bar input[type="search"]::placeholder { color: var(--muted); }
-.sc-bar input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-:root[data-theme="light"] .sc-bar input[type="search"] { border-color: #8a6a1e; }
-@media (max-width: 600px) { .sc-bar input[type="search"] { flex-basis: 100%; max-width: none; } }
 .card.sc-howto { padding: 12px 16px; margin-top: 0; border-top: 1px solid var(--line); }
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
 .sc-card { --sc-c: var(--faint); background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--sc-c); border-radius: var(--radius); padding: 14px; min-width: 0; box-shadow: var(--shadow); }
@@ -2076,6 +2071,15 @@ body.lootfilter-page #buildSummary { display: none !important; } /* the characte
 .sc-patch.new { color: #b48cff; border-color: color-mix(in srgb, #b48cff 55%, var(--line)); background: color-mix(in srgb, #b48cff 12%, var(--panel)); }
 :root[data-theme="light"] .sc-patch.new { color: #6a3fc0; }
 .sc-bonus td { color: var(--muted); }
+/* The Database's parts of a card (itemsearch.js skillParts): New badge, description, added damage, home class, patch history. */
+.sc-card header .is-badge { display: inline-block; margin: 6px 6px 0 0; }
+.sc-desc { margin: 0 0 10px; color: var(--text); font-size: 13px; line-height: 1.45; }
+.sc-added b { color: var(--text); font-weight: 600; }
+.sc-added.known { color: var(--dashboard-gold); }
+.sc-added small { color: var(--faint); }
+.sc-card .sc-home { margin-top: 8px; }
+.sc-none { --sc-c: var(--faint); }
+#isSkills .sc-bar { margin-top: 10px; }
 
 /* Character tab (character.js), laid out like a pobb.in build page */
 .character-pane { display: grid; gap: 16px; align-content: start; }
@@ -3497,3 +3501,51 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .np-kind-boss { background: color-mix(in srgb, var(--bad) 30%, transparent); }
 @media (max-width: 640px) { .np-class-grid, .np-basic-grid, .np-guide-grid, .np-tab-grid { grid-template-columns: 1fr; } .np-k { flex-basis: 84px; } }
 .np-why { grid-column: 2; margin: 2px 0 0 !important; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+/* A skill's full details (scaling.js openDetail; TheUnknown's skill detail layout, 30 Nov 2026): a dialog over the Database. */
+.sc-card > header[data-skill] { cursor: pointer; }
+.sc-dt-open { margin-top: 10px; }
+.sc-detail { width: min(1100px, calc(100% - 24px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow), 0 24px 80px rgba(0, 0, 0, .45); overflow: auto; }
+.sc-detail::backdrop { background: rgba(5, 8, 20, .68); backdrop-filter: blur(3px); }
+.sc-dt { --sc-c: var(--faint); position: relative; padding: 20px 22px 22px; border-top: 3px solid var(--sc-c); }
+.sc-dt header { display: flex; gap: 12px; align-items: center; margin: 0 36px 10px 0; }
+.sc-dt header .gem-ico { width: 52px; height: 52px; margin: 0; border-radius: 7px; }
+.sc-dt header > div { min-width: 0; }
+.sc-dt h2 { margin: 0; font: 600 22px/1.2 Georgia, "Times New Roman", serif; color: var(--text); }
+.sc-dt-x { position: absolute; top: 12px; right: 14px; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.sc-dt-x:hover { color: var(--text); border-color: var(--dashboard-gold); }
+.sc-dt-lv { margin-top: 4px; }
+.sc-dt-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+@media (max-width: 760px) { .sc-dt-cols { grid-template-columns: minmax(0, 1fr); gap: 0; } .sc-dt { padding: 16px 14px; } }
+.sc-dt-h { margin: 18px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.sc-dt-h small { margin-left: 6px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.sc-dt-stats { width: 100%; }
+.sc-dt-stats th, .sc-dt-stats td { white-space: normal; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.sc-dt-stats th { width: 36%; color: var(--muted); font-weight: 600; }
+.sc-dt-scale { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.sc-dt-scale li + li { margin-top: 5px; }
+.sc-dt-scale li b { color: var(--text); font-weight: 600; }
+.sc-dt-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.sc-dt-g { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sc-dt-g span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sc-dt-g:hover:not(:disabled) { border-color: var(--dashboard-gold); }
+.sc-dt-g.on { border-color: var(--dashboard-gold); box-shadow: inset 3px 0 0 var(--dashboard-gold); }
+.sc-dt-g:disabled { opacity: .45; cursor: default; }
+.sc-dt-list { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); max-height: 440px; overflow: auto; }
+.sc-dt-list[hidden] { display: none; }
+.sc-dt-list h4 { margin: 0 0 6px; font-size: 14px; }
+.sc-dt-list h4 small, .sc-dt-kind summary small { color: var(--faint); font-weight: 500; }
+.sc-dt-kind summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 4px; }
+.sc-dt-kind ul { list-style: none; margin: 4px 0 8px; padding: 0; }
+.sc-dt-kind li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.sc-dt-line { flex: 1 1 260px; min-width: 0; }
+.sc-dt-line small { color: var(--faint); }
+.sc-dt-src { color: var(--faint); }
+.sc-dt-need { color: var(--dashboard-gold); }
+:root[data-theme="light"] .sc-dt-need { color: #8a6412; }
+.sc-dt-more { margin-top: 10px; }
+.sc-dt-more > summary, .sc-dt .is-hist > summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.sc-dt .is-hist { margin-top: 10px; }
+.sc-dt-raw th { text-align: left; color: var(--muted); white-space: nowrap; vertical-align: top; }
+.sc-dt-raw td { white-space: normal; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.sc-dt .table-wrap { max-height: 320px; overflow: auto; margin-top: 6px; }
+.sc-dt-g span small { color: var(--dashboard-gold); }

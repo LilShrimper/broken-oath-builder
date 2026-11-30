@@ -16691,6 +16691,29 @@ window.BOCharacter = function (ctx) {
   const temperLessLine = m => TEMPER_LESS.has(m.Stat) && m.Mode === 'More' && (m.Value || 0) < 0;
 
   const temperCost = (sd, n) => sd && sd.ManaMultiplier ? (n > 0 && sd.ManaMultiplier > 1 ? Math.max(1, sd.ManaMultiplier - TEMPER[n].cost) : sd.ManaMultiplier) : 1;
+
+
+
+
+
+  const DRAGON_FLAG_NAMES = new WeakMap();
+  function dragonFlagName(GD, flag, fallback) {
+    let map = DRAGON_FLAG_NAMES.get(GD);
+    if (!map) {
+      map = {};
+      const walk = o => {
+        if (!o || typeof o !== 'object') return;
+        if (o.Id && o.Name && o.Kind) {
+          const lines = (o.Mods || []).concat(...Object.values(o.AspectMods || {}));
+          for (const m of lines) if (m && m.Stat === 'Dragonling') for (const t of m.Tags || []) if (!map[t]) map[t] = o.Name;
+        }
+        for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v);
+      };
+      walk(GD.dragon);
+      DRAGON_FLAG_NAMES.set(GD, map);
+    }
+    return map[flag] || fallback || String(flag).replace(/^Asc71_/, '');
+  }
   const VOW_BUILT_IN = 0.15; // every Vow gem's lines x1.15 since patch 82 (gem texts, API game data build 85; see the Vow block)
 
 
@@ -18432,7 +18455,7 @@ window.BOCharacter = function (ctx) {
 
       const want = col.fury ? col.fury.want : 2, have = col.fury ? col.fury.have : 0;
       furyHeldN = have;
-      if (fb && want > have) {
+      if (fb && want > have && !o._sheetPass) {
         const here = o._gfHeld || res.supports.some(s => isGF(s.id) && s.ok && !s.hostOnly && !(o.off && o.off.has(s.key)));
         const other = here ? null : (ch.sockets || []).find(s => lc(s.skill) !== lc(skillId) && GD.skills[lc(s.skill)] && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isGF));
         if (here || other) {
@@ -18453,7 +18476,7 @@ window.BOCharacter = function (ctx) {
       const fb = GD.blessings.fury, FURY_MAX = 5;
       const isCryFury = y => ((GD.supports[lc(String(y).replace('@granted', ''))] || {}).Mods || []).some(m => m.Stat === 'CryFury' && m.Value > 0);
       const cry = (ch.sockets || []).find(s => { const k = GD.skills[lc(s.skill)]; return k && (k.Delivery === 'Cry' || (k.Tags || []).includes('Cry')) && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isCryFury); });
-      if (fb && cry && furyHeldN < FURY_MAX && !(o.off && o.off.has('charge:cryfury'))) {
+      if (fb && cry && furyHeldN < FURY_MAX && !(o.off && o.off.has('charge:cryfury')) && !o._sheetPass) {
         const n = FURY_MAX - furyHeldN; furyHeldN = FURY_MAX;
         for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? n : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + n + ' (Defiant Roar on ' + GD.skills[lc(cry.skill)].Name + ')', key: 'charge:fury' });
         if (!o._gfHeld) res.notes.push('Defiant Roar on ' + GD.skills[lc(cry.skill)].Name + ': counted as ' + FURY_MAX + ' Fury charges held (one per roar, game log 23 Nov 2026).');
@@ -18478,7 +18501,7 @@ window.BOCharacter = function (ctx) {
         }
         const moon = modsOf(mods, 'FuryOnMoonfallHit113').find(m => m.stat === 'FuryOnMoonfallHit113' && m.v > 0);
         if (moon && onBar('moonfall')) { givers.push((moon.src || 'Moon-Leap Greaves') + ' on Moonfall'); res.used.set(moon, 'Fury kept up'); }
-        if (fb && givers.length && furyHeldN < FURY_MAX && !(o.off && o.off.has('charge:cryfury'))) {
+        if (fb && givers.length && furyHeldN < FURY_MAX && !(o.off && o.off.has('charge:cryfury')) && !o._sheetPass) {
           const n = FURY_MAX - furyHeldN; furyHeldN = FURY_MAX;
           for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? n : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + n + ' (' + givers[0] + ')', key: 'charge:fury' });
           if (!o._gfHeld) res.notes.push(givers.join(', ') + ': counted as ' + FURY_MAX + ' Fury charges held (it gives Fury on a hit, so a lone enemy feeds it; counted like Defiant Roar, which the game log showed building to 5 and holding). From the line text; not checked in game.');
@@ -18627,7 +18650,7 @@ window.BOCharacter = function (ctx) {
 
     if (ascFlag('Asc71_MarkOfSiege') && sk.Totem && sk.Totem.Kind === 'Ballista' && o.markOfSiege !== false) {
       const ms = (GD.dragon.rules || {}).MarkOfSiege || { More: 30 };
-      mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ms.More || 30, v2: 0, local: false, src: 'Dragonling · Mark of the Siege', key: 'dragon:mark_of_siege' });
+      mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ms.More || 30, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_MarkOfSiege', 'Mark of the Siege'), key: 'dragon:mark_of_siege' });
       res.notes.push('Mark of the Siege: Ballistas deal ' + (ms.More || 30) + '% more to the enemy you last hit yourself (counted as if you keep hitting it).');
     }
 
@@ -18637,7 +18660,7 @@ window.BOCharacter = function (ctx) {
 
     if (ascFlag('Asc71_Flashfire') && o.flashfire) {
       const ff = (GD.dragon.rules || {}).Flashfire || { Window: 2, More: 40 };
-      mods.push({ stat: 'Damage', mode: 'More', tags: ['Fire'], v: ff.More || 40, v2: 0, local: false, src: 'Dragonling · Flashfire', key: 'dragon:flashfire' });
+      mods.push({ stat: 'Damage', mode: 'More', tags: ['Fire'], v: ff.More || 40, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Flashfire', 'Flashfire'), key: 'dragon:flashfire' });
       res.notes.push('Flashfire: Fire hits in the ' + (ff.Window || 2) + ' s after a Flame Dash deal ' + (ff.More || 40) + '% more (counted as if you dash every ' + (ff.Window || 2) + ' s).');
     }
 
@@ -18656,7 +18679,9 @@ window.BOCharacter = function (ctx) {
       const dist = o.enemyDistance != null ? +o.enemyDistance : proj ? 6 : 2;
       const asc = (flag, v, tags, why) => {
         if (!(v > 0)) return;
-        mods.push({ stat: 'Damage', mode: 'More', tags: tags || [], v, v2: 0, local: false, src: 'Dragonling · ' + why.split(':')[0], key: 'dragon:' + flag });
+        const name = dragonFlagName(GD, 'Asc71_' + flag, why.split(':')[0]);
+        why = name + why.slice(why.indexOf(':'));
+        mods.push({ stat: 'Damage', mode: 'More', tags: tags || [], v, v2: 0, local: false, src: 'Dragonling · ' + name, key: 'dragon:' + flag });
         res.notes.push(why + ' (+' + +v.toFixed(1) + '%; from the node text and the game\'s rule file, not checked in game).');
       };
       if (ascFlag('Asc71_MountainsWeight') && slam && big) asc('MountainsWeight', (R.MountainsWeight || {}).BigMore ?? 35, [], "Mountain's Weight: your Slams deal more to Rare, Unique and Guardian enemies");
@@ -18673,7 +18698,7 @@ window.BOCharacter = function (ctx) {
       if (ascFlag('Asc71_StillWater') && !o.moving) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
 
-      if (ascFlag('Asc71_ArcaneOverflow') && isSpell && own) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
+      if (ascFlag('Asc71_ArcaneOverflow') && isSpell && own && !o._sheetPass) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
       if (ascFlag('Asc71_Hurricane') && sk.Channel) asc('Hurricane', (R.Hurricane || {}).Cap ?? 25, [], 'Eye of the Hurricane: your channelling hits after 10 s of channelling (counted at the cap)');
       if (ascFlag('Asc71_EndlessHunger') && sk.Channel) asc('EndlessHunger', 20, [], 'Endless Hunger: your channelling skills');
       if (ascFlag('Asc71_HammerAndAnvil') && melee && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && (k.Delivery === 'Orbit' || (k.Tags || []).includes('Orbit')); }))
@@ -18686,9 +18711,10 @@ window.BOCharacter = function (ctx) {
       }
 
 
+
       if (ascFlag('Asc71_Tempest')) {
-        mods.push({ stat: 'ShockChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · Eye of the Tempest (always Shock)', key: 'dragon:Tempest' });
-        mods.push({ stat: 'ShockEffect', mode: 'More', tags: [], v: (R.Tempest || {}).ShockMore ?? 50, v2: 0, local: false, src: 'Dragonling · Eye of the Tempest (Shocks stronger)', key: 'dragon:Tempest' });
+        mods.push({ stat: 'ShockChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Tempest') + ' (always Shock)', key: 'dragon:Tempest' });
+        mods.push({ stat: 'ShockEffect', mode: 'More', tags: [], v: (R.Tempest || {}).ShockMore ?? 50, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Tempest') + ' (Shocks stronger)', key: 'dragon:Tempest' });
       }
 
 
@@ -18710,7 +18736,7 @@ window.BOCharacter = function (ctx) {
       if (ascFlag('Asc71_AncestralEcho') && isSpell && ctx.tags.has('totem')) asc('AncestralEcho', (R.AncestralEcho || {}).Share ?? 30, [], 'Ancestral Echo: your Spell Totems cast each spell once more at ' + ((R.AncestralEcho || {}).Share ?? 30) + '% damage');
       if (ascFlag('Asc71_SheathedFury') && lc(skillId) === 'sheathe') asc('SheathedFury', (R.SheathedFury || {}).More ?? 25, [], 'Sheathed Fury: Sheathe bursts deal more damage');
       if (ascFlag('Asc71_Shaper112') && ctx.tags.has('fire')) {
-        mods.push({ stat: 'IgniteChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · Shaper of Flames (Fire skills always Ignite)', key: 'dragon:Shaper112' });
+        mods.push({ stat: 'IgniteChance', mode: 'Flat', tags: [], v: 100, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (Fire skills always Ignite)', key: 'dragon:Shaper112' });
         asc('Shaper112', dnum('Asc71_Shaper112', /deal (\d+(?:\.\d+)?)% more damage to Ignited/i, 15), [], 'Shaper of Flames: your Fire skills always Ignite, and their hits deal more to the Ignited enemy');
       }
       if (ascFlag('Asc71_DeepChill')) deepChillLonger = dnum('Asc71_DeepChill', /lasts (\d+(?:\.\d+)?)% longer/i, 50);
@@ -18747,6 +18773,7 @@ window.BOCharacter = function (ctx) {
 
       for (const m of flag('ElementCadence')) {
         if (!isSpell) { use(m, 'Elemental Cadence: spells only'); continue; }
+        if (o._sheetPass) continue; // a fight state: not on the character sheet (see the sheet pass)
         const els = new Set();
         for (const id of ch.hotbar || []) { const k = GD.skills[lc(id)]; if (k && (k.Tags || []).includes('Spell')) for (const e of ELEMENTS) if ((k.Tags || []).includes(e)) els.add(e); }
 
@@ -18957,7 +18984,7 @@ window.BOCharacter = function (ctx) {
         use(m, 'more per totem');
         engine.push({ v: m.v * Math.max(1, n), types: [], src: m.src + ' (' + Math.max(1, n) + ' totems or ballistas)' });
       }
-      for (const m of modsOf(mods, 'ItemOath114')) if (m.stat === 'ItemOath114') {
+      for (const m of modsOf(mods, 'ItemOath114')) if (m.stat === 'ItemOath114' && !o._sheetPass) {
         use(m, 'item Oath, counted held');
         engine.push({ v: m.v, types: [], src: m.src + ' (item Oath counted held at its ' + m.v + '%)' });
       }
@@ -19263,7 +19290,11 @@ window.BOCharacter = function (ctx) {
     for (const m of pickMods(mods, 'AddedDamage', 'Flat')) {
       const { types, conds, gemScaled } = splitTags(m.tags);
       if (!condsOk(ctx, conds) || !types.length) continue;
-      const k = isAttack ? attackMult * (gemScaled ? gemGrowth : addEff) : (gemScaled ? spellGrowth : effAt(1));
+
+
+
+
+      const k = isAttack ? attackMult * (gemScaled ? gemGrowth : addEff) : (gemScaled ? spellGrowth : 1);
       addPart(types[0], m.v * k, m.v2 * k); use(m, 'adds ' + types[0]);
     }
     res.baseParts = clone(parts);
@@ -20082,6 +20113,7 @@ window.BOCharacter = function (ctx) {
 
         const poolKinds = ruleNum(GD, 'r125.SPARKPOOL.bOn', 0) ? String((GD.rules || {})['r125.SPARKPOOL.Kinds'] || '').split(',').map(s => lc(s.trim())).filter(Boolean) : [];
         const poolK = o._noSparkPool || !poolKinds.includes(lc(skillId)) ? 1 : o.sparkSkills > 0 ? Math.min(Math.floor(o.sparkSkills), poolKinds.length) : new Set((ch.hotbar || []).map(lc).filter(id => poolKinds.includes(id)).concat(lc(skillId))).size;
+
 
 
 
@@ -22144,7 +22176,7 @@ window.BOCharacter = function (ctx) {
         let dps = size * events;
         if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
         byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
-        (res.triggers = res.triggers || []).push({ src: 'Dragonling · Rain of Bolts', when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
+        (res.triggers = res.triggers || []).push({ src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_RainOfBolts', 'Rain of Bolts'), when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
         res.notes.push('Rain of Bolts: each Ballista bolt also strikes its own target for ' + Math.round(pct * 100) + '% of the damage dealt as Physical' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov 2026.');
       }
 
@@ -22324,7 +22356,7 @@ window.BOCharacter = function (ctx) {
         const k = 1 + csPct / 100;
         for (const d of Object.keys(byType)) byType[d] *= k;
         hitDpsVs *= k; res.hitDps = hitDpsVs; res.calledShot = { pct: csPct, marks: markHeld };
-        res.notes.push('Called Shot: the enemy holds all ' + markHeld + ' of your Hunter\'s Marks and this skill has no Hunter\'s Mark support, so its hits deal ' + csPct + '% more (game build 92; game log: "called 10 of 10 Marks ... +15%"). Hits only.');
+        res.notes.push('Fully Marked enemy: it holds all ' + markHeld + ' of your Hunter\'s Marks and this skill has no Hunter\'s Mark support, so its hits deal ' + csPct + '% more (game build 92; game log: "called 10 of 10 Marks ... +15%"). Hits only.');
       }
     }
 
@@ -22915,6 +22947,32 @@ window.BOCharacter = function (ctx) {
         for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];
       }
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const fightStates = [];
+    if ([...res.used.keys()].some(m => m.key === 'dragon:ArcaneOverflow')) fightStates.push(dragonFlagName(GD, 'Asc71_ArcaneOverflow'));
+    if ([...res.used.keys()].some(m => m.key === 'charge:fury' && /Gather Fury|Defiant Roar|kept up/.test(m.src || ''))) fightStates.push('Fury you build in a fight');
+    if ([...res.used.keys()].some(m => m.stat === 'ElementCadence' && /counting/.test(String(res.used.get(m) || '')))) fightStates.push(((GD.nodes || {}).r113_persona_mage_cadence || {}).Name || 'Elemental Cadence');
+    if ([...res.used.keys()].some(m => m.stat === 'ItemOath114')) fightStates.push('your item Oath');
+    if (!o._sheetPass && !o._barProbe && !res.echoFight && res.hit && fightStates.length) {
+      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false }));
+      if (p && p.hit && isFinite(p.panelDps)) {
+        res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];
+      }
+    }
+    if (fightStates.length && !o._sheetPass) res.notes.push('Counted in the vs-enemy DPS only: ' + fightStates.join(', ') + '. The hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 29 Nov 2026).');
 
 
 
@@ -27321,7 +27379,7 @@ window.BOStartApp = function () {
       '<li>Effectiveness ("of added damage" in the tooltip) moves linearly from its base (1 for spells) to <code>EffectivenessLate</code> between <code>EffectivenessLateFrom</code> and <code>EffectivenessLateAt</code>, at the level the gem plays at.</li>' +
       '<li>All increased lines of a kind add up; each more line multiplies. Converted damage keeps its old type\'s modifiers and gains the new type\'s. An item line "X% … converted to Physical" with a skill tag converts that kind of skill\'s damage. Extra damage (Heralds) comes from the unscaled hit.</li>' +
       '<li>Crit: attacks use the weapon\'s chance; spells 6%, or a staff\'s own chance when you hold one; capped at 95%; base multiplier 150%.</li>' +
-      '<li>Dragonling Ascendancy: on your chosen path some nodes are replaced by their Ascended version (Plague Wyrm becomes Virulence, Slow Death becomes Contagion of the Oath). Virulence makes poisons last 25% shorter in combat, which the game\'s tooltip leaves out, and lets Rares and Guardians hold 60 stacks.</li>' +
+      '<li>Dragonling · Virulence: Rare, Unique and Guardian enemies hold up to 60 of your Poisons instead of 40 (the node\'s own text; since Ascension 2.0 no node replaces another).</li>' +
       '<li>Orbit: every projectile strikes; each one after the first on the same enemy deals 75% less (attacks 90% less), and its poison counts as part of a stack.</li>' +
       '<li>Poison: each stack deals 20% of the whole hit per second for 2 s × (1 + ailment duration + 1% per 10 Intelligence), as the skill tooltip shows; raised by increased poison damage and the damage over time multiplier; up to 40 stacks. Ticks are not reduced by resistance; curses\' general damage taken raises them. The skill panel uses that tooltip duration; DPS against an enemy uses the combat duration (shorter with Virulence).</li>' +
       '<li>Curses: a curse\'s damage taken and its element taken add up (its element part counts on hits); increased curse effect raises both, Intelligence does not. Different curses multiply; an enemy holds one Sentence and up to two Woes at a time, Guardians too. Woes build Dread to +30% by themselves on Rares and Guardians.</li>' +

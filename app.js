@@ -17586,6 +17586,7 @@ window.BOCharacter = function (ctx) {
 
 
     const tryH = o.tryHeralds || {};
+    let echoVowEff = 1; // Elemental Echo's own Vow effect, for its automatic echo below
     for (const b of Object.values(GD.blessings)) {
       const trying = /herald/i.test(b.Id) && tryH[b.Id] > 0 && b.Skill && !ch.hotbar.includes(b.Skill);
       if (b.Kind !== 'Vow' || !b.Skill || !(ch.hotbar.includes(b.Skill) || trying)) continue;
@@ -17645,6 +17646,7 @@ window.BOCharacter = function (ctx) {
         const vowAdd = is082(GD) && bSwitch(GD, 'r113.META.bVowAdd131', false);
         eff = vowAdd ? 1 + VOW_BUILT_IN + (inc + linked) / 100 : (1 + inc / 100) * (is082(GD) ? 1 + VOW_BUILT_IN + linked / 100 : 1 + linked / 100);
       }
+      if (echoVow) echoVowEff = eff;
       const effOn = m => herald ? m.Stat === 'DamageAsExtra' : true;
       for (const m of b.Mods || []) add(m, ((m.Value || 0) + (m.PerLevel || 0) * (lvl - 1)) * brk * (m.Stat === 'DamageAsExtra' ? lone : 1) * (effOn(m) ? eff : 1), m.Value2, b.Name + (brk > 1 ? ' (Vowbreak x' + brk + ')' : '') + (lone > 1 ? ' (Lone Herald x' + +lone.toFixed(2) + ')' : '') + (eff !== 1 ? ' (' + (herald ? 'Herald' : 'Vow') + ' effect x' + +eff.toFixed(2) + ')' : ''), key);
     }
@@ -17714,11 +17716,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
     if (bSwitch(GD, 'r113.ATTACK3.bEchoTough124', false)) {
       const vow = GD.blessings.ns103_elemental_echo;
       if (vow && (ch.hotbar || []).includes(vow.Skill) && !off.has('vow:' + vow.Id) && !(o.vowbreak && o.vowbreak.has(vow.Id)))
         for (const b of Object.values(GD.blessings)) if (/^ns103_echo_/.test(b.Id) && (o.charges || {})[b.Id] == null)
-          for (const m of b.Mods || []) add(m, m.Value || 0, m.Value2, vow.Name + ' · ' + b.Name + ' (left by your hits on a Rare or Guardian)', 'charge:' + b.Id, { echoAuto: (m.Tags || [])[0] || 'all', echoId: b.Id });
+          for (const m of b.Mods || []) add(m, (m.Value || 0) * echoVowEff, m.Value2, vow.Name + ' · ' + b.Name + ' (left by your hits on a Rare or Guardian' + (echoVowEff !== 1 ? ', Vow effect x' + +echoVowEff.toFixed(2) : '') + ')', 'charge:' + b.Id, { echoAuto: (m.Tags || [])[0] || 'all', echoId: b.Id });
     }
 
 
@@ -18258,6 +18261,17 @@ window.BOCharacter = function (ctx) {
 
 
     if (mods.some(m => m.echoAuto) && (o._noEchoAuto || !['rare', 'boss'].includes(o.enemyRarity || 'rare') || isSummon(sk))) mods = mods.filter(m => !m.echoAuto);
+
+
+
+
+    let echoSheet = null;
+    if (mods.some(m => m.echoAuto) && !o._barProbe) {
+      echoSheet = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
+      const ph = (echoSheet && echoSheet.hit) || {};
+      const mainEl = Object.keys(ph).filter(d => ph[d].avg > 0).sort((a, b) => ph[b].avg - ph[a].avg)[0];
+      mods = mods.filter(m => !m.echoAuto || m.echoAuto === mainEl);
+    }
 
 
 
@@ -20715,12 +20729,17 @@ window.BOCharacter = function (ctx) {
     res.sheetHitDps = hitAvg * critFactor * hitsPerSec * perHitFactor;
 
 
+
+
+
+
     if (mods.some(m => m.echoAuto)) {
       const kept = new Set();
-      mods = mods.filter(m => !m.echoAuto || (hit[m.echoAuto] && hit[m.echoAuto].avg > 0 && (kept.add(m.echoId), true)));
+      const mainEl = Object.keys(hit).filter(d => hit[d].avg > 0).sort((a, b) => hit[b].avg - hit[a].avg)[0];
+      mods = mods.filter(m => !m.echoAuto || (m.echoAuto === mainEl && (kept.add(m.echoId), true)));
       if (kept.size) {
         res.echoAuto = [...kept];
-        res.notes.push('Elemental Echo: your hits on a Rare or Guardian leave an echo of each element they deal (' + [...kept].map(id => (GD.blessings[id] || {}).Name || id).join(', ') + '), counted as up: 12% more damage of that element (game build 92; untick an echo in the Damage settings to leave it out). The hit and the panel DPS shown are without it, as on the character sheet out of combat.');
+        res.notes.push('Elemental Echo: your hits on a Rare or Guardian leave an echo of their main element (' + [...kept].map(id => (GD.blessings[id] || {}).Name || id).join(', ') + '), counted as up: 12% more damage of that element, grown by the Vow\'s effect (game log, 29 Nov 2026) (game build 92; untick an echo in the Damage settings to leave it out). The hit and the panel DPS shown are without it, as on the character sheet out of combat.');
       }
     }
 
@@ -22019,6 +22038,24 @@ window.BOCharacter = function (ctx) {
 
 
       const avgHit = hitsPerSec > 0 ? rawPerSec / hitsPerSec : 0; // an average hit (part-hits counted as parts)
+
+
+
+
+
+
+
+
+      const TRIG_CAP = 12;
+      const trigEvents = ({ t, share }) => {
+        let e = t.when === 'Hit' ? hitsPerSec * share / t.nth : t.when === 'Crit' ? hitsPerSec * share * critChance / 100 / t.nth : usesPerSec * share / t.nth;
+        const g = Math.max(t.cooldown, t.perTarget); if (g > 0 && e > 1 / g) e = 1 / g;
+        return e > 0 ? e : 0;
+      };
+      const capped0 = x => !/^Dragonling/.test(String(x.m.src || '')) && x.t.shape !== 'StormWolf';
+      const trigWant = trig.filter(capped0).reduce((a, x) => a + trigEvents(x), 0);
+      const trigK = trigWant > TRIG_CAP ? TRIG_CAP / trigWant : 1;
+      if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second; the game lets a hero fire at most 6 every half second, so they fire ' + TRIG_CAP + ' a second in all (developer\'s rule file; game log, 29 Nov 2026). Your other skills\' triggers would share it too.');
       for (const { m, t, share } of trig) {
 
         let events, size;
@@ -22039,6 +22076,7 @@ window.BOCharacter = function (ctx) {
         }
         const gap = t.shape === 'StormWolf' ? 0 : Math.max(t.cooldown, t.perTarget);
         if (gap > 0 && events > 1 / gap) { events = 1 / gap; capped = ' (at most once every ' + gap + ' s)'; }
+        if (trigK < 1 && capped0({ m, t })) { events *= trigK; capped += ' (held by the 12-a-second trigger cap)'; }
         if (!(events > 0) || !(size > 0)) continue;
         let dps;
         if (t.element && mitig[t.element]) {
@@ -22871,7 +22909,7 @@ window.BOCharacter = function (ctx) {
 
 
     if (res.echoAuto && !o._noEchoAuto && !o._barProbe && res.hit) {
-      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
+      const p = echoSheet || calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.echoFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
         for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];

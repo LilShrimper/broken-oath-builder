@@ -13717,12 +13717,7 @@ window.BOFaq = function (ctx) {
       hint('<b>Mild</b> mods are the small ones (speed, added element, summons). <b>Strong</b> mods change the fight (extra life, less damage taken, hazards).'));
     h += card('Guardian mods', affixTable(gu.filter(a => a.Mild).concat(gu.filter(a => !a.Mild))), gu.length + ' in the file');
     h += card('Elite affixes', affixTable(elite) + hint('Rupture level is the Rift level; it equals the monster level from 1 to 80. Greyed rows are in the file but not rolled in the game yet.'), 'rare and elite monsters in Rifts');
-    const gs = Object.values(GD.guardians || {});
 
-
-    const idn = gs.filter(g => g.identity), side = (g, f) => Object.entries(g.identity).filter(([, v]) => f(v)).map(([el, v]) => esc(el) + ' ' + (v > 0 ? '+' : '') + v + '%').join(', ') || 'none';
-    if (idn.length) h += card('Guardian strong and weak elements', hint('Every Guardian resists one element more and another less, whatever colour it spawns as. It adds to the colour and level resistance (checked in the game, 12 Nov 2026). The sim counts it when you set it under Configure Enemy.') +
-      table(['Guardian', 'Resists more', 'Resists less (use this)'], idn.slice().sort((a, b) => a.name.localeCompare(b.name)).map(g => ['<b>' + esc(g.name) + '</b>', side(g, v => v > 0), side(g, v => v < 0)])), 'set it in Configure Enemy');
     return h;
   }
 
@@ -13731,12 +13726,15 @@ window.BOFaq = function (ctx) {
     const F = GD.fights;
     let h = intro('Guardian Fights', 'Phases, enrage, the harder tiers at higher Rupture levels, Gate rallies and what a kill gives you.');
 
-    const gs = Object.values(GD.guardians || {});
+
+
+    const gs = Object.values(GD.guardians || {}).slice().sort((a, b) => a.name.localeCompare(b.name));
 
     const newGuardianRes = g => { const r = Object.entries(g.baseResist || {}).filter(([, v]) => v);
-      return r.length ? 'Colours not known yet; its game data lists ' + r.map(([el, v]) => esc(el) + ' ' + v + '%').join(', ') : 'Colours not known yet; its game data lists no resistance'; };
-    if (gs.length) h += card('Guardian colour variants', hint('A Guardian spawns as a colour with one element and extra resistance to it' + ((GD.ward || []).length ? '. On top of that, Ward adds resistance to that element: ' + GD.ward.map(w => w.resist + '% from Rupture ' + w.fromRL).join(', ') : '') + '.') +
-      table(['Guardian', 'Variants (element, resistance)'], gs.map(g => ['<b>' + esc(g.name) + '</b>', g.variants.map(v => esc(v.name) + ' (' + esc(v.element) + ' ' + v.resist + '%)').join(' · ') || newGuardianRes(g)])), 'the sim uses these');
+      return r.length ? 'Not known yet; its game data lists ' + r.map(([el, v]) => esc(el) + ' ' + v + '%').join(', ') : 'Not known yet; its game data lists no resistance'; };
+    const side = (g, f) => g.identity ? Object.entries(g.identity).filter(([, v]) => f(v)).map(([el, v]) => esc(el) + ' ' + (v > 0 ? '+' : '') + v + '%').join(', ') || 'none' : '–';
+    if (gs.length) h += card('Guardian resistances', hint('Two things add up. <b>Colour:</b> a Guardian spawns as one of its colours, with extra resistance to that colour\'s element' + ((GD.ward || []).length ? '; Ward adds more to that element: ' + GD.ward.map(w => w.resist + '% from Rupture ' + w.fromRL).join(', ') : '') + '. <b>Strong and weak:</b> every Guardian also resists one element more and another less, whatever colour it spawns as. Both add to the level resistance (checked in the game, 12 Nov 2026). Example: a Red Mire Colossus has Fire 40% from its colour and −20% from its weak element. The sim counts the strong and weak element when you set it under Configure Enemy.') +
+      table(['Guardian', 'Colours (element, resistance)', 'Resists more', 'Resists less (use this)'], gs.map(g => ['<b>' + esc(g.name) + '</b>', g.variants.map(v => esc(v.name) + ' (' + esc(v.element) + ' ' + v.resist + '%)').join(' · ') || newGuardianRes(g), side(g, v => v > 0), side(g, v => v < 0)])), 'the sim uses these');
     if (!F) return needData(h);
     const E = F.enrage || {}, A = F.arena || {}, X = A.escalation || {};
     h += card('Phases and arena breaks', list([

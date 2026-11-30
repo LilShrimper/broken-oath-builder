@@ -11734,7 +11734,6 @@ window.BOScaling = function (ctx) {
 
 
   let sort = 'name', sortLv = 20;
-  const ext = true; // levels 21-40 always shown (they used to sit behind a button)
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const isSummon = s => s.Delivery === 'Summon' || (!!s.Minion && !(s.Tags || []).includes('Attack'));
@@ -11943,22 +11942,26 @@ window.BOScaling = function (ctx) {
     return 'Stays on until switched off: ticks ' + f(tps) + ' times a second, each tick deals ' + Math.round(scale * 100) + '% of the hit above (' + f(tps * scale) + '× of it each second). Cast speed does not change the tick rate.';
   }
 
+
+
+
   function card(sk, G, max, id, rank, x) {
     x = x || {};
     const k = kindOf(sk), col = COLOR[sk.Attribute] || 'none';
-    const tags = [ATTR[sk.Attribute] ? sk.Attribute : '', sk.Kind === 'Basic' ? 'Basic' : sk.Kind === 'Weapon' ? 'Weapon' : '', ...(sk.Tags || []), sk.DamageType && sk.DamageType !== 'Physical' ? sk.DamageType : ''].filter(Boolean);
+    const tags = [...new Set([ATTR[sk.Attribute] ? sk.Attribute : '', sk.Kind === 'Basic' ? 'Basic' : sk.Kind === 'Weapon' ? 'Weapon' : '', ...(sk.Tags || []), sk.DamageType && sk.DamageType !== 'Physical' ? sk.DamageType : ''].filter(Boolean))];
     let h = '<article class="sc-card sc-' + col + '">' +
       '<header data-skill="' + esc(id) + '">' + (ctx.skillIcon ? ctx.skillIcon(id) : '') + '<div><h3>' + esc(sk.Name) + '</h3><span class="sc-tags">' + esc(tags.join(' · ')) + '</span>' + (x.badges || '') + '</div></header>';
+
+    if (x.info && x.info.length) h += '<p class="sc-meta sc-info">' + x.info.map(esc).join(' · ') + '</p>';
     if (rank) h += '<p class="sc-rank"><b class="sc-rank-n">#' + rank.n + '</b><strong>' + esc(rank.val) + '</strong><span>' + esc(rank.text) + '</span></p>';
     if (x.desc) h += '<p class="sc-desc">' + esc(x.desc) + '</p>';
 
-    const conv = ctx.convRule ? ctx.convRule(id) : '';
+    const conv = ctx.convRule ? String(ctx.convRule(id) || '').split(/(?<=\.) (?=\S)/)[0] : '';
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
     if (k === 'summon') h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
     else if (k === 'attack' || k === 'spell') {
       h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
-      if (ext) h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past 20 come from gear; past LV 25 is estimated (0.56 curve).</p>';
-      else h += '<p class="sc-unit">' + unitOf(k) + ', gem level only (gear levels add more)</p>';
+      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.</p>';
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
@@ -11969,19 +11972,7 @@ window.BOScaling = function (ctx) {
     if (meta.length) h += '<p class="sc-meta">' + esc(meta.join(' · ')) + '</p>';
     const ad = addedShare(sk, id);
     if (ad && ad.pct != null) h += '<p class="sc-meta sc-added' + (ad.known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + ad.pct + '%' + (ad.known ? '' : ' <small>(not confirmed)</small>') + '</p>';
-    if (x.info && x.info.length) h += '<p class="sc-meta">' + x.info.map(esc).join(' · ') + '</p>';
     if (x.after) h += x.after;
-    const sc = scalers(sk, id);
-
-
-    const sentences = t => t.split(/(?<=\.) (?=\S)/).map(x => '<span>' + esc(x) + '</span>').join(' ');
-    if (sc.length) h += '<details class="sc-scale"><summary class="sc-scale-h">How to make it stronger</summary><ul>' + sc.map(([l, t]) => '<li><b>' + esc(l === 'Also' ? 'Also scales' : l) + ':</b> ' + sentences(t) + '</li>').join('') + '</ul></details>';
-    if (k === 'attack' || k === 'spell') {
-      let rows = '';
-      for (let L = 1; L <= max; L++) rows += '<tr><td>' + L + '</td><td>' + at(sk, G, L) + '</td><td>' + (mana(sk, G, L) || '–') + '</td></tr>';
-      if (ext) for (let b = 1; b <= BONUS_ALL; b++) rows += '<tr class="sc-bonus"><td>' + (max + b) + '</td><td>' + atBonus(sk, G, b) + '</td><td>–</td></tr>';
-      h += '<details><summary>All levels 1-' + (max + (ext ? BONUS_ALL : 0)) + '</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Level</th><th>' + (k === 'attack' ? '% weapon' : 'Hit') + '</th><th>Mana</th></tr></thead><tbody>' + rows + '</tbody></table></div></details>';
-    }
     h += '<button type="button" class="btn ghost small sc-dt-open" data-detail="' + esc(id) + '">Full details</button>';
     return h + (x.foot || '') + '</article>';
   }

@@ -19026,7 +19026,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-    if (is079(GD) && sk.Kind === 'Gem' && !o.noLinkRule) {
+
+
+
+
+
+
+    if (is079(GD) && (sk.Kind === 'Gem' || (sk.Kind === 'Weapon' && ctx.tags.has('gem'))) && !o.noLinkRule) {
       const from = ruleNum(GD, 'r103.MAIN-SKILL.fLinkFrom103', 9);
 
 
@@ -20868,6 +20874,10 @@ window.BOCharacter = function (ctx) {
 
       const held = hitsPerSec * marks >= 1 / 3 ? cap : 0;
       markHeld = held; markAll = cap;
+
+
+
+
       markPct = held * per * (1 + eff / 100);
     }
     if (!markPct) { const am = armyMarkPct(GD, ch); if (am > 0) { markPct = am; markHeld = 10; markAll = 10; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at 10 Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }

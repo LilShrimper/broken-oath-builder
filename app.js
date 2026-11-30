@@ -11907,9 +11907,10 @@ window.BOScaling = function (ctx) {
     if (sk.Channel && sk.Channel.bStrike && sk.Channel.StrikeScale > 0) hits.push('every turn it also strikes one enemy for ' + pct(sk.Channel.StrikeScale) + ' of the hit');
     if (hits.length) add('Hits', hits.map(h => h[0].toUpperCase() + h.slice(1)).join('. ') + '.');
 
+    const critText = (ctx.gd().rules || {})['mo29.META.bCrit29'] === true ? 'crits deal ' + ((ctx.gd().rules || {})['mo29.META.fCritBase29'] || 175) + '% of the hit, and multiplier lines count 2.5x as increased damage on crits (patch 98)' : 'critical strike multiplier from ' + (H.CritMultiBase || 150) + '%';
 
-    if (k === 'spell') add('Crit', (H.SpellCritBase || 6) + '% base chance, or your staff\'s or wand\'s own crit chance (its local crit line counts); critical strike multiplier from ' + (H.CritMultiBase || 150) + '%.');
-    else if (atk) add('Crit', 'your weapon\'s crit chance (its local crit line applies first); critical strike multiplier from ' + (H.CritMultiBase || 150) + '%.');
+    if (k === 'spell') add('Crit', (H.SpellCritBase || 6) + '% base chance, or your staff\'s or wand\'s own crit chance (its local crit line counts); ' + critText + '.');
+    else if (atk) add('Crit', 'your weapon\'s crit chance (its local crit line applies first); ' + critText + '.');
 
 
     const pre = rule('r114.META.AilPreCrit114', 0), noCrit = bit => (pre & bit) ? ' Crits do not make it bigger.' : '';
@@ -12869,7 +12870,7 @@ window.BOAdvanced = function (ctx) {
       row('Base crit chance', num(cr.base, 1) + '%', { tip: textTip('Base crit chance', r.base.kind === 'attack' ? 'The weapon\'s own chance with its local crit lines.' : 'Spells: 6%, or the chance of the staff or wand you hold.') }) +
       row('Increased crit chance', pct(cr.inc, 0), { tip: srcTip('Increased crit chance', used.filter(m => m.stat === 'CritChance' && m.mode === 'Inc' && !m.local), { shown: cr.inc, note: r.base.kind === 'attack' ? "The weapon's local crit lines are in its base chance" : '' }) }) +
       row('Crit chance', num(cr.chance, 1) + '%', { strong: true }) +
-      row('Crit multiplier', num(cr.multi, 0) + '%', { tip: srcTip('Crit multiplier', [{ src: 'Base', v: 150 }].concat(used.filter(m => m.stat === 'CritMulti' && m.mode === 'Flat')), { shown: cr.multi }) }) +
+      row('Crit multiplier', num(cr.multi, 0) + '%', { tip: cr.crit29 ? srcTip('Crit multiplier', [{ src: 'Base (patch 98)', v: cr.crit29.base }].concat(used.filter(m => (m.stat === 'CritMulti' && m.mode === 'Flat') || m.stat === 'CritMore29' || m.stat === 'DexCritMultiPer10')), { shown: cr.multi, note: 'Your multiplier lines (+' + num(cr.crit29.lines, 0) + '%) count 2.5x as increased damage on crits, added to the increased damage of the hit: x' + num(cr.crit29.poolK, 3) + ' on the crit' + (cr.crit29.more !== 1 ? ', crit more lines x' + num(cr.crit29.more, 2) : '') + (cr.crit29.noBonus ? '. Crits of this skill deal no extra damage' : '') }) : srcTip('Crit multiplier', [{ src: 'Base', v: 150 }].concat(used.filter(m => m.stat === 'CritMulti' && m.mode === 'Flat')), { shown: cr.multi }) }) +
       row('Crit effect on damage', times(cr.factor, 2), { strong: true }), 'crit');
   }
 
@@ -16554,7 +16555,7 @@ window.BOCharacter = function (ctx) {
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield']);
 
-  const HANDLED = new Set(['MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
+  const HANDLED = new Set(['CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
     'DotMulti', 'AilmentDuration', 'CurseEffect', 'Str', 'Dex', 'Int', 'Attributes', 'GrantSupport', 'SkyfallRepeat', 'OrbitCount',
     'ShockChance', 'ShockEffect', 'ShockStacks', 'ArmourMore', 'LowLifeMore', 'CullingStrike', 'Keystone', 'BrandCount', 'IntSpellMore',
@@ -17122,8 +17123,15 @@ window.BOCharacter = function (ctx) {
 
 
   const ADDED_EFF_SEEN = { leap_slam: 1.5 };
+
+
+
+
+
+  const ADDED_EFF_98 = { cyclone: 0.41, rending_slam: 0.86, lightning_arrow: 1.27, flurry: 1.12, thousand_cuts: 0.93, caustic_arrow: 0.26 };
   const addedEffOf = (GD, id) => {
     id = lc(id);
+    if (ADDED_EFF_98[id] != null && apiBuildAtLeast(GD, 98, '2026-11-30')) return ADDED_EFF_98[id];
     const s = (GD.rules || {})['r99.META.sAddedEff99'], txt = s && typeof s === 'object' ? s.value : s;
     for (const kv of String(txt || '').split(',')) { const [k, v] = kv.split('='); if (k && lc(k.trim()) === id && isFinite(+v)) return +v; }
     return bSwitch(GD, 'r100.META.bAddedEff100', false) && ADDED_EFF_SEEN[id] ? ADDED_EFF_SEEN[id] : 1;
@@ -17445,10 +17453,9 @@ window.BOCharacter = function (ctx) {
     gravetithe: { 2: 2, 3: 2.5 }, the_last_petal: { 1: 2 }, rimewrit: { 0: 4, 2: 2 },
     templars_troth: { 0: 2, 1: 2 }, the_gate_that_answers: { 0: 1.5 }, overclock_coil: { 1: 1.5 },
     kingbreaker_primal: { 0: 0.3, 1: 0.3, 3: 1.5 }, gravesong_primal: { 0: 1.5, 1: 1.5, 2: 1.5 }, gravecleaver_primal: { 1: 1.5, 2: 2 },
-    stormfang_primal: { 0: 1.75, 1: 1.75, 2: 1.75, 4: 1.75 }, rimecrown_staff_primal: { 0: 1.5, 1: 0.35 }, heart_of_the_white_silence: { 4: 0.15 },
-    wintercall_orb_primal: { 1: 2 }, charnel_bell_primal: { 2: 0.4 }, the_thousand_sparks_primal: { 0: 0.667 },
-    twinscar: { 0: 0.7, 6: 0.7, 7: 0.3334 }, community_sleepy_cats_coil: { 0: 0.8 }, stormstring: { 0: 0.34, 4: 0.6, 6: 0.6 },
-    veinwrit_grips: { 0: 0.8 }, reliquary_of_the_second_dawn: { 5: 1.15 } };
+    stormfang_primal: { 0: 1.75, 1: 1.75, 2: 1.75, 4: 1.75 }, rimecrown_staff_primal: { 0: 1.5, 1: 0.35 }, wintercall_orb_primal: { 1: 2 },
+    charnel_bell_primal: { 2: 0.4 }, the_thousand_sparks_primal: { 0: 0.667 }, twinscar: { 0: 0.7, 6: 0.7, 7: 0.3334 },
+    community_sleepy_cats_coil: { 0: 0.8 }, stormstring: { 0: 0.34, 4: 0.6, 6: 0.6 }, veinwrit_grips: { 0: 0.8 } };
 
 
 
@@ -17683,7 +17690,7 @@ window.BOCharacter = function (ctx) {
 
       const rareKind = topLines >= 4 && topLines === graded.length ? 'Flawless Rare' : topLines >= 4 ? 'Great Rare' : '';
       const rareBoost = rareBoostOf(GD, rareKind);
-      for (const a of it.affixes) {
+      for (let a of it.affixes) { // let: RollClamp98 below may swap in a clamped copy
         if (a.id.startsWith('unique:')) {
           const u = GD.uniques[lc(it.unique)]; const ui = +a.id.slice(7), um = u && u.Mods[ui];
           if (um && um.Gone) continue; // a line the game took off this red: counts 0 (src/gamedata.js goneLine)
@@ -17695,10 +17702,15 @@ window.BOCharacter = function (ctx) {
           const fit = (x, lo, hi) => flag || typeof x !== 'number' || lo == null || hi == null || !(+GD.apiBuild >= 83) ? x : clamp(x, Math.min(lo, hi), Math.max(lo, hi));
           const rk = um && !flag && relOn(um.Mod) ? relK : 1; // Gloomsilver Reliquary's rune (see relicRune)
           const rkv = x => rk !== 1 && typeof x === 'number' ? x * rk : x;
-          if (um) add(um.Mod, rkv(uniqueLineValue(it.unique, ui, fit(a.v, um.Min, um.Max), GD)), rkv(uniqueLineValue(it.unique, ui, fit(a.v2, um.Min2, um.Max2), GD)), label + (rk !== 1 ? ' (rune effect x' + rk + ')' : ''), key, { text: um.Text }); else notes.push('Unknown unique line ' + a.id + ' on ' + label);
+          if (um) add(um.Mod, rkv(uniqueLineValue(it.unique, ui, fit(a.v, um.Min, um.Max), GD)), rkv(uniqueLineValue(it.unique, ui, fit(a.v2, um.Min2, um.Max2), GD)), label + (rk !== 1 ? ' (rune effect x' + rk + ')' : ''), key, { text: um.Text, uline: lc(it.unique) + ':' + ui }); else notes.push('Unknown unique line ' + a.id + ' on ' + label);
         } else {
           const af = GD.affixes[lc(a.id)];
           if (!af) { notes.push('Unknown affix ' + a.id + ' on ' + label); continue; }
+
+
+          { const cl = String((GD.rules || {})['r98.META.RollClamp98'] || '').split(',').map(s => lc(s.trim()));
+            const T = (af.Tiers || [])[a.tier || 0];
+            if (T && cl.includes(lc(a.id)) && typeof a.v === 'number' && T.Max != null && a.v > T.Max) a = Object.assign({}, a, { v: T.Max }); }
 
 
 
@@ -17733,6 +17745,28 @@ window.BOCharacter = function (ctx) {
           const lineV = (x, lo) => { const y = idolRound(cnt(x), ik); return rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; };
           const rkA = relOn(af.Mod) ? relK : 1;
           add(af.Mod, lineV(a.v, rf && rf[0]) * rkA, lineV(a.v2, rf && rf[1]) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key);
+        }
+      }
+
+
+
+
+
+
+
+      if (it.rarity === 'Unique' && it.unique && apiBuildAtLeast(GD, 98, '2026-11-30')) {
+        const u = GD.uniques[lc(it.unique)];
+        if (u) {
+          const have = new Set(it.affixes.filter(a => a.id.startsWith('unique:')).map(a => +a.id.slice(7)));
+          const moved = u.Mods.some(m => m.Gone);
+          u.Mods.forEach((um, ui) => {
+            if (have.has(ui) || um.Gone || !um.Mod || ['Flag', 'Trigger', 'Keystone'].includes(um.Mod.Mode) || um.Min == null) return;
+            const fixed = um.Min === um.Max && (um.Min2 == null || um.Min2 === um.Max2);
+            if (!fixed && !moved) return;
+            const mid = (a, b) => a == null ? undefined : (a + b) / 2;
+            add(um.Mod, uniqueLineValue(it.unique, ui, mid(um.Min, um.Max), GD), uniqueLineValue(it.unique, ui, mid(um.Min2, um.Max2), GD), label + (fixed ? ' (line added since this item dropped)' : ' (moved line, middle roll)'), key, { text: um.Text, uline: lc(it.unique) + ':' + ui });
+            if (!fixed) notes.push(label + ': the line "' + (um.Text || um.Mod.Stat) + '" replaced one the game emptied (patch 98) and this save has no roll for it, so it counts at the middle of its range (' + um.Min + '-' + um.Max + '). Best guess; not checked in game.');
+          });
         }
       }
 
@@ -18193,6 +18227,7 @@ window.BOCharacter = function (ctx) {
     if (cls(mainBase) === 'wand') gear.add('wieldingwand');
     if (cls(mainBase) === 'scythe') gear.add('wieldingscythe');
     if (cls(mainBase) === 'onehandsword') gear.add('wieldingonehandsword');
+    if (cls(mainBase) === 'dagger') gear.add('wieldingdagger'); // Knife Work (Patch 98 notable): "While wielding a Dagger: ..."
     if (!offBase) gear.add('freehand');
     if (!mainBase) gear.add('unarmed');
     if (sk.bBothHands && mainBase && (gear.has('dualwielding') || cls(mainBase) === 'dualblades')) gear.add('bothhands');
@@ -19244,16 +19279,27 @@ window.BOCharacter = function (ctx) {
         engine.push({ v: m.v * Math.max(0, csInc) / 10, types: [], src: m.src + ' (' + Math.round(csInc) + '% increased Cast Speed)' });
       }
       const totemish = !!sk.Totem || supportList.some(s => ['totem_support', 'arrow_totem'].includes(lc(s)));
-      for (const m of pickMods(mods, 'TotemCountMore', 'Flat')) if (totemish) {
+      const totemsStanding = () => {
         let n = o.totemCount > 0 ? Math.floor(o.totemCount) : (sk.Totem ? (sk.Totem.Max || 1) : 1);
         if (!(o.totemCount > 0)) for (const t of pickMods(mods, 'TotemCount', 'Flat')) if (applies(ctx, t)) n += t.v;
 
 
 
         const bowEng = (sk.Totem && sk.Totem.Kind === 'Ballista') || (!sk.Totem && supportList.some(s => lc(s) === 'arrow_totem'));
-        n = Math.min(n, (bowEng ? ruleNum(GD, 'r80.CAPS.Ballistas', 7) : ruleNum(GD, 'r80.CAPS.Totems', 10)) + siegeLift(GD, mods));
+        return Math.max(1, Math.min(n, (bowEng ? ruleNum(GD, 'r80.CAPS.Ballistas', 7) : ruleNum(GD, 'r80.CAPS.Totems', 10)) + siegeLift(GD, mods)));
+      };
+      for (const m of pickMods(mods, 'TotemCountMore', 'Flat')) if (totemish) {
+        const n = totemsStanding();
         use(m, 'more per totem');
-        engine.push({ v: m.v * Math.max(1, n), types: [], src: m.src + ' (' + Math.max(1, n) + ' totems or ballistas)' });
+        engine.push({ v: m.v * n, types: [], src: m.src + ' (' + n + ' totems or ballistas)' });
+      }
+
+
+
+      for (const m of pickMods(mods, 'TotemCountInc29', 'Flat')) if (totemish) {
+        const n = totemsStanding();
+        use(m, 'increased per totem');
+        mods.push({ stat: 'Damage', mode: 'Inc', tags: [], v: m.v * n, v2: 0, local: false, src: m.src + ' (' + n + ' totems or ballistas)', key: m.key });
       }
       for (const m of modsOf(mods, 'ItemOath114')) if (m.stat === 'ItemOath114' && !o._sheetPass) {
         use(m, 'item Oath, counted held');
@@ -19823,15 +19869,23 @@ window.BOCharacter = function (ctx) {
 
     const dmgLines = mode => pickMods(mods, 'Damage', mode).map(m => { const { types, conds } = splitTags(m.tags); return condsOk(ctx, conds) ? { m, types } : null; }).filter(Boolean);
     const dmgInc = dmgLines('Inc'), dmgMore = dmgLines('More');
+    const critPool = [];
+    const redMoreAdd = apiBuildAtLeast(GD, 98, '2026-11-30');
     for (const p of pieces) {
       let inc = intSpell + shieldInc, more = intMore;
       for (const e of dmgInc) if (!e.types.length || e.types.some(t => p.scales.has(t))) { inc += e.m.v; use(e.m); }
-      for (const e of dmgMore) if (!e.types.length || e.types.some(t => p.scales.has(t))) { more *= 1 + e.m.v / 100; use(e.m); }
+
+
+
+      const redAdd = redMoreAdd ? {} : null;
+      for (const e of dmgMore) if (!e.types.length || e.types.some(t => p.scales.has(t))) { if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; use(e.m); }
+      if (redAdd) for (const v of Object.values(redAdd)) more *= 1 + v / 100;
 
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
       more *= early * heroDamage(GD);
       if (p.scales.has('Physical') && ctx.tags.has('melee')) inc += per10('Str', 'StrMeleePhysPer10');
       const k = Math.max(0, 1 + inc / 100) * more;
+      critPool.push({ w: (p.min + p.max) / 2 * more, inc, type: p.type }); // Patch 98 crit rule (below): a crit adds into this pool
       const s = scaled[p.type] || (scaled[p.type] = [0, 0]);
       s[0] += p.min * k; s[1] += p.max * k;
       const si = scaleInfo[p.type] || (scaleInfo[p.type] = { base: 0, scaledAvg: 0 });
@@ -19850,6 +19904,11 @@ window.BOCharacter = function (ctx) {
       if (m.mode === 'Flat') critFlat += m.v; else if (m.mode === 'Inc') critInc += m.v; else if (m.mode === 'More') critMore *= 1 + m.v / 100; use(m);
     }
     for (const m of pickMods(mods, 'CritMulti', 'Flat')) if (applies(ctx, m)) { multi += m.v; use(m); }
+
+
+
+    if (['dagger', 'claw', 'fist'].includes(lc((mainBase || {}).Class || ''))) for (const m of pickMods(mods, 'DexCritMultiPer10', 'Flat')) if (applies(ctx, m)) { multi += m.v * attr.Dex / 10; use(m, 'Still Blade'); }
+    const multiLines = multi - H.CritMultiBase; // the Critical Strike Multiplier lines alone (Patch 98 reads them as increased crit damage)
 
 
 
@@ -19880,6 +19939,25 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+    let crit29 = null;
+    if (bSwitch(GD, 'mo29.META.bCrit29', false)) {
+      const base29 = ruleNum(GD, 'mo29.META.fCritBase29', 175);
+      let W = 0, Wc = 0;
+      for (const x of critPool) { W += x.w * Math.max(0, 1 + x.inc / 100); Wc += x.w * Math.max(0, 1 + x.inc / 100 + 2.5 * multiLines / 100); }
+      const poolK = W > 0 ? Wc / W : 1;
+      let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; use(m, 'crit'); }
+      let noBonus = overload; for (const m of pickMods(mods, 'NoCritBonus29', 'Flat')) if (applies(ctx, m) && m.v > 0) { noBonus = true; use(m, 'crit'); }
+      multi = noBonus ? 100 : Math.max(100, base29 * poolK * cMore);
+      crit29 = { base: base29, lines: multiLines, poolK, more: cMore, noBonus };
+    }
+
+
+
+
+
     const ijRule = ((GD.dragon || {}).rules || {}).InevitableJudgement || {};
     const ijBonus = ijRule.CritBonusMult != null ? +ijRule.CritBonusMult : 1.5, ijNonCrit = 1 - (ijRule.NonCritLess != null ? +ijRule.NonCritLess : 10) / 100;
 
@@ -19903,7 +19981,8 @@ window.BOCharacter = function (ctx) {
 
 
     const layCritFactor = hallowedCritBonus ? (1 - critChance / 100) + critChance / 100 * (effectiveMulti * multi / (100 + (multi - 100) * ijBonus)) / 100 : critFactor;
-    res.crit = { base: baseCrit, chance: critChance, multi: effectiveMulti, factor: critFactor, inc: critInc };
+    res.crit = { base: baseCrit, chance: critChance, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29 };
+    if (crit29 && critChance > 0) res.notes.push('Critical strikes (patch 98): ' + (crit29.noBonus ? 'no extra damage (100%)' : crit29.base + '% of the hit' + (crit29.lines ? ', your +' + +crit29.lines.toFixed(1) + '% multiplier lines read as ' + +(crit29.lines * 2.5).toFixed(1) + '% increased damage on crits (x' + crit29.poolK.toFixed(3) + ' on the crit)' : '') + (crit29.more !== 1 ? ', x' + crit29.more.toFixed(2) + ' from crit more lines' : '') + ' = ' + Math.round(multi) + '%') + '. Rule from the patch notes and rules.json, checked against the game log.');
 
 
 
@@ -20435,6 +20514,13 @@ window.BOCharacter = function (ctx) {
 
 
 
+      if (lc(skillId) === 'blade_vortex' && !(o.off && o.off.has('flaskblades'))) {
+        let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades while a flask runs'); }
+        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' Blade Vortex blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
+      }
+
+
+
 
 
       for (const m of pickMods(mods, 'Projectiles', 'Flat')) if (applies(ctx, m)) { count += m.v; use(m, 'hammers in the ring'); }
@@ -20815,6 +20901,16 @@ window.BOCharacter = function (ctx) {
       const fin = hopper.FinalScale || 1;
       perHitFactor *= (hops - 1 + fin) / hops;
       res.notes.push(sk.Name + (mirage ? ' cuts ' : ' bursts ') + hops + ' times per use; the last ' + (mirage ? 'cut' : 'burst') + ' deals ' + Math.round(fin * 100) + '% (' + (hops - 1 + fin).toFixed(1) + ' full hits per use).');
+
+
+
+      let ramp = 0; if (lc(skillId) === 'thousand_cuts') for (const m of pickMods(mods, 'CutRamp_SR29', 'Flat')) { ramp += m.v; use(m, 'flight ramp'); }
+      if (ramp > 0 && hops > 1) {
+        let s = 0; for (let k = 0; k < hops; k++) s += (k === hops - 1 ? fin : 1) * (1 + ramp * k / 100);
+        const rk = s / (hops - 1 + fin);
+        perHitFactor *= rk;
+        res.notes.push('Milky Bushido Kote: each flight deals ' + ramp + '% more for every flight before it: x' + rk.toFixed(3) + ' over a use of ' + hops + ' flights (from the line\'s text, not checked in game).');
+      }
     }
 
 
@@ -21921,6 +22017,19 @@ window.BOCharacter = function (ctx) {
       return frzHelpers;
     };
     let poisonDps = 0, igniteDps = 0, bleedDps = 0;
+
+
+
+
+
+
+    const ailPool = bSwitch(GD, 'mo29.META.bAilPool29', false);
+    const ailIncK = (ia, type) => {
+      if (!ailPool) return Math.max(0, 1 + ia / 100);
+      const si = (res.scaleInfo || {})[type] || (res.scaleInfo || {}).Physical;
+      const I = si && si.inc != null ? si.inc : 0;
+      return Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100);
+    };
     if (A.bEnabled && !pyreNoAil) {
       const poisonChanceStat = sumMod('PoisonChance', 'Flat');
       const hasPoison = !!hit.Poison;
@@ -21953,7 +22062,7 @@ window.BOCharacter = function (ctx) {
         if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
         const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : A.PoisonMaxStacks;
-        const perStack = eligible * A.PoisonFracPerSec * Math.max(0, 1 + pInc / 100) * pMore * Math.max(0, 1 + dotMulti / 100);
+        const perStack = eligible * A.PoisonFracPerSec * ailIncK(pInc, hit.Poison ? 'Poison' : 'Physical') * pMore * Math.max(0, 1 + dotMulti / 100);
 
         const rolls = hitsPerSec * perHitFactor / arrowShare * hitFactor * pChance / 100;
         const rate = rolls * arrowShare;
@@ -21992,7 +22101,7 @@ window.BOCharacter = function (ctx) {
       if (hit.Fire && igChance > 0) {
         const iInc = sumMod('IgniteDamage', 'Inc') + ailSpill(igChanceRaw, 'Ignite'), iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
-        const dps1 = hit.Fire.avg * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * Math.max(0, 1 + iInc / 100) * iMore * Math.max(0, 1 + dotMulti / 100);
+        const dps1 = hit.Fire.avg * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc, 'Fire') * iMore * Math.max(0, 1 + dotMulti / 100);
         const mu = hitsPerSec * igChance / 100 * dur;
         const uptime = 1 - Math.exp(-mu);
 
@@ -22086,7 +22195,7 @@ window.BOCharacter = function (ctx) {
         let baseDur = 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
-        const coef = (A.BleedFracPerSec || 0.5) * Math.max(0, 1 + bInc / 100) * bMore * Math.max(0, 1 + dotMulti / 100);
+        const coef = (A.BleedFracPerSec || 0.5) * ailIncK(bInc, 'Physical') * bMore * Math.max(0, 1 + dotMulti / 100);
         const dps1 = hit.Physical.avg / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
@@ -23713,7 +23822,7 @@ window.BOCharacter = function (ctx) {
       if (!(scaled[d][1] > 0)) continue;
       const elemSpec = elemSpecFor(d);
       const k = base * (1 + incFor(d) / 100) * (1 + specInc / 100 + elemSpec / 100) / (1 + specInc / 100);
-      hit[d] = { min: scaled[d][0] * k, max: scaled[d][1] * k };
+      hit[d] = { min: scaled[d][0] * k, max: scaled[d][1] * k, spec: specInc + elemSpec };
 
 
 
@@ -23754,7 +23863,20 @@ window.BOCharacter = function (ctx) {
       for (const m of mods) if (m.local && m.key === 'item:' + it.slot && m.stat === 'CritChance' && m.mode === 'Inc') ci += m.v;
       return b.Crit * (1 + ci / 100);
     })();
-    const chance = Math.min(100, ((mStaff || H.SpellCritBase || 6) + mCritBase) * (1 + mCritInc / 100)), multi = (H.CritMultiBase || 150) + mCritMulti, critFactor = 1 + chance / 100 * (multi / 100 - 1);
+
+
+
+
+
+    const mNever = mods.some(m => m.stat === 'MinionNeverCrit29' && m.v > 0);
+    let multi = (H.CritMultiBase || 150) + mCritMulti;
+    if (bSwitch(GD, 'mo29.META.bCrit29', false)) {
+      let W = 0, Wc = 0;
+      for (const d of Object.keys(hit)) { const s = (hit[d].spec || 0) / 100; W += hit[d].avg; Wc += hit[d].avg * Math.max(0, 1 + s + 2.5 * mCritMulti / 100) / Math.max(0.01, 1 + s); }
+      multi = Math.max(100, ruleNum(GD, 'mo29.META.fCritBase29', 175) * (W > 0 ? Wc / W : 1));
+    }
+    const chance = mNever ? 0 : Math.min(100, ((mStaff || H.SpellCritBase || 6) + mCritBase) * (1 + mCritInc / 100)), critFactor = 1 + chance / 100 * (multi / 100 - 1);
+    if (mNever) res.notes.push('Your minions cannot crit (Plain Verdict, patch 98).');
     if (mCritInc || mCritMulti || mCritBase) res.notes.push('Minion crit: ' + chance.toFixed(1) + '% chance, x' + (multi / 100).toFixed(2) + ' (your minion crit lines on the base ' + +(mStaff || H.SpellCritBase || 6).toFixed(2) + '%' + (mStaff ? ' of your staff or wand' : '') + ' and x' + ((H.CritMultiBase || 150) / 100).toFixed(1) + '). Checked against an in-game Summon Skeletons tooltip, 18 Nov 2026.');
 
     const dataCount = lv => (mi.Cap || mi.Count || 1) + (mi.CountEvery ? Math.floor((lv - 1) / mi.CountEvery) : 0) + (mi.PerLevels || []).filter(l => lv >= l).length;
@@ -24445,9 +24567,18 @@ window.BOCharacter = function (ctx) {
 
       const pips = (H.AttrPipAt || []).filter(t => (attr.Str || 0) >= t).length;
       if (pips) b += (H.BulwarkBlock || [])[pips - 1] || 0;
-      return clamp(b, 0, H.BlockMax || 75);
+
+
+
+
+      const maxAdj = modsOf(mods, 'MaxBlock113').filter(m => m.mode === 'Flat' && plain(m)).reduce((x, m) => x + m.v, 0);
+      return clamp(b, 0, (H.BlockMax || 75) + maxAdj);
     }
-    const attrInc = { Armour: (H.StrArmourPctPer10 || 0) * (attr.Str || 0), Evasion: (H.DexEvasionPctPer10 || 0) * (attr.Dex || 0), EnergyShield: (H.IntEsPctPer10 || 0) * (attr.Int || 0) }[stat] / 10 || 0;
+    let attrInc = { Armour: (H.StrArmourPctPer10 || 0) * (attr.Str || 0), Evasion: (H.DexEvasionPctPer10 || 0) * (attr.Dex || 0), EnergyShield: (H.IntEsPctPer10 || 0) * (attr.Int || 0) }[stat] / 10 || 0;
+
+
+
+    if (stat === 'Evasion') { const less = modsOf(mods, 'DexEvasionGrantLess').reduce((x, m) => x + (m.v || 0), 0); if (less > 0) attrInc *= Math.max(0, 1 - less / 100); }
     let flat = mods.filter(m => !m.local && m.stat === stat && m.mode === 'Flat' && plain(m)).reduce((x, m) => x + m.v, 0);
 
 
@@ -24865,7 +24996,7 @@ window.BOCharacter = function (ctx) {
   const noFit = (sp, sk) => !!noFitWhy(sp, sk);
 
   const castsForMinions = (sp, sk) => !!sp && lc(sp.Id) === 'faster_casting' && !!sk && isSummon(sk) && (sk.Tags || []).includes('Projectile');
-  const minionCounts = (sp, sk) => castsForMinions(sp, sk) || (!!sp && MINION_ENGINE_COUNTED.has(lc(sp.Id)) && minionSummon(sk)) || forMinions(sp) &&(sp.Mods || []).some(m => (m.Stat === 'Damage' && m.Mode === 'More') || m.Stat === 'DamageAsExtra' || m.Stat === 'MinionStrikes' || m.Stat === 'RuthlessBlow' || m.Stat === 'CritChance' || m.Stat === 'CritMulti' || ((m.Stat === 'MinionSpeed' || m.Stat === 'AttackSpeed') && m.Mode === 'More'));
+  const minionCounts = (sp, sk) => castsForMinions(sp, sk) || (!!sp && MINION_ENGINE_COUNTED.has(lc(sp.Id)) && minionSummon(sk)) || forMinions(sp) &&(sp.Mods || []).some(m => (m.Stat === 'Damage' && m.Mode === 'More') || m.Stat === 'DamageAsExtra' || m.Stat === 'MinionStrikes' || m.Stat === 'RuthlessBlow' || m.Stat === 'CritChance' || m.Stat === 'CritMulti' || ((m.Stat === 'MinionSpeed' || m.Stat === 'AttackSpeed') && m.Mode === 'More') || (m.Stat === 'MinionSpeed' && m.Mode === 'Inc'));
   const SHAPES = ['orbit', 'skyfall', 'rain_support', 'trap_support', 'totem_support', 'arrow_totem'];
 
 
@@ -27459,7 +27590,7 @@ window.BOStartApp = function () {
 
       const cr = r.crit, sp = r.speed, hs = r.hits;
       let c = spRow('Crit chance', p1(cr.chance) + '%', spTip('Crit chance', 'Capped at 95%', [['Base', p1(cr.base) + '%'], ['Increased', sgn(cr.inc)]], pick(used, ['CritChance']))) +
-        spRow('Crit multiplier', num(cr.multi, 0) + '%', spTip('Crit multiplier', 'Base 150%', [['Damage from crits', more(cr.factor)]], pick(used, ['CritMulti']))) +
+        spRow('Crit multiplier', num(cr.multi, 0) + '%', spTip('Crit multiplier', cr.crit29 ? 'Base ' + cr.crit29.base + '%. Since patch 98 your multiplier lines count 2.5x as increased damage on crits, added to the increased damage of the hit' : 'Base 150%', [['Damage from crits', more(cr.factor)]].concat(cr.crit29 && cr.crit29.lines ? [['Multiplier lines', '+' + num(cr.crit29.lines, 0) + '% = ' + num(cr.crit29.lines * 2.5, 0) + '% increased'], ['On the crit', more(cr.crit29.poolK)]] : []).concat(cr.crit29 && cr.crit29.more !== 1 ? [['Crit more lines', more(cr.crit29.more)]] : []), pick(used, ['CritMulti', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10']))) +
         spRow(sp.stat === 'CastSpeed' ? 'Cast speed' : 'Attack speed', sgn(sp.inc) + (sp.more && sp.more !== 1 ? ' · ' + more(sp.more) : ''), spTip(sp.stat === 'CastSpeed' ? 'Cast speed' : 'Attack speed', 'Increased lines add, more lines multiply', [['Increased', sgn(sp.inc)], ['More', more(sp.more || 1)]].concat(sp.animRate && sp.animRate !== 1 ? [['Skill\'s own clip speed', more(sp.animRate)]] : []), pick(used, ['CastSpeed', 'AttackSpeed', 'SpeedMore', 'Cooldown']))) +
         spRow('Uses per second', num(sp.usesPerSec, 2), sp.cooldown ? spTip('Uses per second', 'Cooldown ' + num(sp.cooldown, 2) + ' s') : '') +
         spRow('Hits per second', num(hs.hitsPerSec, 2), spTip('Hits per second', 'On this target', [].concat(hs.projectiles ? [['Projectiles', hs.projectiles + ' (' + hs.projOnTarget + ' on target)']] : [], hs.strikes > 1 ? [['Strikes per use', String(hs.strikes)]] : [], hs.repeats ? [['Repeats per use', '+' + hs.repeats]] : [])));

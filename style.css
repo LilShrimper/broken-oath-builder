@@ -1282,7 +1282,7 @@ body:not(.build-page):not(.tree-page):not(.dashboard-view):not(.character-page):
 .build-stats[hidden] { display: none; }
 @media (max-width: 520px) { .build-stats { grid-template-columns: 1fr; } }
 /* Summary strip: class + spell, boss DPS, life, energy shield, resistances, share link */
-.build-summary { display: grid; grid-template-columns: minmax(150px, 1.5fr) minmax(90px, 1fr) minmax(130px, 1fr) repeat(4, minmax(90px, 1fr)) auto; gap: 1px; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--line); overflow: hidden; }
+.build-summary { display: grid; grid-template-columns: minmax(130px, 1.2fr) minmax(130px, 1.3fr) minmax(130px, 1fr) repeat(4, minmax(90px, 1fr)) auto; gap: 1px; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--line); overflow: hidden; }
 .build-summary[hidden] { display: none; }
 .bs-cell { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 8px 14px; background: var(--panel); }
 .bs-label { color: var(--muted); font: 600 10px/1.2 Inter, "Segoe UI", sans-serif; letter-spacing: .1em; text-transform: uppercase; }
@@ -1303,6 +1303,8 @@ b.bs-rename:hover, b.bs-rename:focus-visible { border-bottom-color: var(--dashbo
 .bs-name-more input { width: 56px; }
 .bs-name-edit ~ small { display: none; }
 .bs-cell small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-cell a.bs-dummy { color: var(--accent); font-size: 11px; line-height: 1.25; text-decoration: none; }
+.bs-cell a.bs-dummy:hover, .bs-cell a.bs-dummy:focus-visible { text-decoration: underline; }
 .bs-share { align-items: stretch; gap: 6px; padding: 8px 12px; }
 @media (max-width: 900px) { .bs-share { flex-direction: row; } .bs-share .btn { flex: 1 1 0; } }
 .bs-share .btn { white-space: nowrap; }

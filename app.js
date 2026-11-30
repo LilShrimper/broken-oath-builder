@@ -601,7 +601,7 @@ window.PAGE_LANGS = {
     }
 
     const curses = {};
-    for (const c of J('Gameplay/curses.json').curses) curses[c.Id] = pick(c, ['Id', 'Name', 'Kind', 'Skill', 'TakenPct', 'ElementTakenPct', 'ResistDown', 'BossEffect', 'Dread', 'Tough', 'Text', 'DotTakenPct', 'DealtLessPct', 'ChaosTakenPct', 'EntropySoonerSec', 'Slow']); // ChaosTakenPct, EntropySoonerSec: Woe of Entropy (patch 88); DotTakenPct: Sentence of Rot (patch 77); DealtLessPct: Woe of Faltering, Sentence of Chains (shown, not simmed)
+    for (const c of J('Gameplay/curses.json').curses) curses[c.Id] = pick(c, ['Id', 'Name', 'Kind', 'Skill', 'TakenPct', 'ElementTakenPct', 'ResistDown', 'BossEffect', 'Dread', 'Tough', 'Text', 'DotTakenPct', 'DealtLessPct', 'ChaosTakenPct', 'EntropySoonerSec', 'Slow', 'Duration', 'OnDeath']); // ChaosTakenPct, EntropySoonerSec: Woe of Entropy (patch 88); DotTakenPct: Sentence of Rot (patch 77); DealtLessPct: Woe of Faltering, Sentence of Chains (shown, not simmed); Duration, OnDeath: FAQ only (Woe 6 s, Sentence 12 s, the charge a Sentence gives)
     const blessings = {};
     for (const b of J('Gameplay/blessings.json').blessings) blessings[b.Id] = pick(b, ['Id', 'Name', 'Kind', 'Skill', 'Mods', 'Text', 'Vowbreak', 'ReserveFlat', 'ReserveFlatPerLevel', 'ReservePct']);
 
@@ -12914,7 +12914,7 @@ window.BOFaq = function (ctx) {
   const GROUPS = [
     ['Game mechanics', [['ailments', 'Ailments'], ['multipliers', 'Damage Multipliers'], ['defences', 'Enemy Defences'], ['monsters', 'Monster Level & Rarity'],
       ['affixes', 'Monster Affixes'], ['guardians', 'Guardian Fights'], ['curses', 'Curses & Marks'], ['xp', 'XP'], ['deep', 'Rupture & the Deep'], ['atlas', 'Riven Atlas'], ['tundra', 'Tundra Desert'], ['items', 'Item Quality, Riven & Mythic'], ['attrs', 'Attributes'], ['forge', 'Forge & Crafting'], ['cube', 'Cube, Vows & Runes'], ['drops', 'Drop Chances'], ['leagues', 'Custom Leagues']]],
-    ['About this site', [['tips', 'Tips for the site'], ['sim', 'Sim vs the Game Panel'], ['data', 'Game Data & Patches'], ['history', 'Site Change History'], ['privacy', 'Privacy']]],
+    ['About this site', [['tips', 'Tips for the site'], ['dummy', 'Training Dummy vs the Sim'], ['sim', 'Sim vs the Game Panel'], ['data', 'Game Data & Patches'], ['history', 'Site Change History'], ['privacy', 'Privacy']]],
   ];
   const ALL = GROUPS.flatMap(g => g[1]);
   let section = 'ailments';
@@ -13451,10 +13451,18 @@ window.BOFaq = function (ctx) {
     const boss = c => c.Kind === 'Mark' ? 'Up to ' + (c.Dread && c.Dread.BossCap || 20) + ' Marks (normal: ' + (c.Dread && c.Dread.Cap || 10) + ')' : bossK(c) !== 1 ? pct(bossK(c)) + '% effect' : 'Full effect';
     h += card('Curses in the game', table(['Curse', 'Kind', 'Effect', 'On Guardians'], C.map(c => ['<b>' + esc(c.Name) + '</b>', c.Kind, fx(c), boss(c)]), 'faq-wide4'));
     const woe = C.find(c => c.Kind === 'Woe') || {}, D = woe.Dread || {}, T = woe.Tough || {};
+
+
+    const sen = C.find(c => c.Id === 'death_sentence') || C.find(c => c.Kind === 'Sentence') || {}, ST = sen.Tough || {}, SD = sen.Dread || {};
+    const grow = (t, d) => t.Holds && t.Cap && d.EffectPct ? ', growing up to +' + t.Cap * d.EffectPct + '% effect' : '';
+    const charge = k => { const c = C.find(x => x.Kind === 'Sentence' && (x.OnDeath || {}).Charge === k); return c ? c : null; };
+    const chargeName = k => k === 'insight' ? 'Insight' : k === 'resolve' ? 'Resolve' : k;
+    const chargeOthers = C.filter(c => c.Kind === 'Sentence' && c.OnDeath && c.OnDeath.Charge && c.OnDeath.Charge !== 'insight');
     h += card('What stacks', list([
-      '<b>Woes</b>: up to <b>2</b> per enemy (lines like "You can lay +1 more Woe" add more). A new Woe replaces the oldest.',
-      '<b>Sentences</b>: one enemy at a time. It pays out when the enemy dies.',
-      'Woes and Sentences are separate, so an enemy can have both.' + (GD.curses && Object.values(GD.curses).some(c => c.Kind === 'Woe' && bossK(c) < 1) ? ' Woes work at half effect on a Guardian.' : ' Woes work in full on a Guardian too: a game test on the Guardian Post (27 Nov 2026, build 94) showed Woe of Sundering at its full 36.5%. The game data still lists Woes at half effect there; the sim follows the game.'),
+      '<b>Woes</b>: up to <b>2</b> per enemy (lines like "You can lay +1 more Woe" add more). A new Woe replaces the oldest.' + (woe.Duration ? ' A Woe lasts ' + woe.Duration + ' s; on a Rare, Unique or Guardian it stays until the enemy dies' + grow(T, D) + ' (see <b>Dread</b> below).' : ''),
+      '<b>Sentences</b>: one enemy at a time; a new Sentence lifts the old one.' + (sen.Duration ? ' It lasts ' + sen.Duration + ' s; a Rare, Unique or Guardian keeps it until it dies' + grow(ST, SD) + '.' : '') + (charge('insight') ? ' When the Sentenced enemy dies you gain an <b>Insight</b> charge' + (chargeOthers.length ? ' (' + chargeOthers.map(c => esc(c.Name) + ': ' + chargeName(c.OnDeath.Charge)).join(', ') + ')' : '') + '.' : ' It pays out when the enemy dies.'),
+      'A Woe\'s resistance cut (Cinders, Rime, the Tempest) adds to a Sentence\'s (Sentence of Exposure).',
+      'Woes and Sentences are separate, so an enemy can have both.' + (GD.curses && Object.values(GD.curses).some(c => c.Kind === 'Woe' && bossK(c) < 1) ? ' Woes work at half effect on a Guardian.' : ' Woes work in full on a Guardian too: a game test on the Guardian Post (27 Nov 2026, build 94) showed Woe of Sundering at its full 36.5%, and the developer\'s own note in the game data says the same. The game\'s Curse hover and the old half-effect value in the game data still say half; the sim follows the test.'),
       '<b>Hunter\'s Marks</b> and the <b>War Banner</b> are separate again and add on top of curses. Marks fall off 3 s after your last hit, so any skill that hits more often keeps them at the cap.',
     ].concat(+GD.apiBuild >= 84 ? [
 
@@ -13479,9 +13487,9 @@ window.BOFaq = function (ctx) {
       'A curse with both kinds (Woe of Withering: more damage and more Poison damage) works differently on a Guardian: it joins the choice at its biggest line (the Poison one), and that counts for all your damage, not only poison. Its two lines do not add. With Death Sentence on, Withering adds nothing there (game logs, 17 Nov 2026).',
     ])));
     if (D.EffectPct) h += card('Dread', list([
-      'While you channel a Woe it builds <b>Dread</b>: each point is +' + D.EffectPct + '% curse effect, up to ' + D.Cap + ' (' + D.BossCap + ' on Guardians).',
-      T.Holds ? 'On Rares, Uniques and Guardians a Woe holds and builds Dread by itself, up to ' + T.Cap + '.' : '',
-      'Curse effect lines raise it further. Intelligence does not raise a curse\'s damage taken, only its slow ("+1% curse slow" per 10 Int; checked against the game\'s curse tooltips, 17 Nov 2026).',
+      'Hold a Woe\'s key to channel it: each enemy under it builds <b>Dread</b>, each point +' + D.EffectPct + '% curse effect, up to ' + D.Cap + ' (' + D.BossCap + ' on Guardians).',
+      T.Holds ? 'On Rares, Uniques and Guardians a Woe holds and builds Dread by itself, up to ' + T.Cap + ' (+' + T.Cap * D.EffectPct + '%).' : '',
+      'Curse effect lines raise it further. The game\'s Attributes hover says Intelligence adds Curse effect, but the game\'s curse tooltips showed it raising only the slow, not the damage taken ("+1% curse slow" per 10 Int; checked 17 Nov 2026, build 79). The sim counts the slow only.',
     ]));
     return h;
   }
@@ -13710,6 +13718,41 @@ window.BOFaq = function (ctx) {
     ]));
     return h;
   }
+
+
+
+
+
+  function dummy() {
+    let h = intro('Training Dummy vs the Sim', 'Why the Boss DPS on this page can differ from what the training dummy shows, and how to test so the two numbers compare.');
+    h += card('Two ways the dummy works', list([
+      '<b>Left as it is</b>, the training dummy (the Guardian Post) never dies: whenever a hit would kill it, the game raises its life so it keeps standing. Your shocks and chills are sized by your hit against the enemy\'s life, and its freeze bar fills by a share of its life, so once its life has grown your shocks and chills stay near their smallest and it rarely freezes. It reads well under a real Guardian.',
+      '<b>Set by the Proving Stone</b> (next to the Guardian Post) to a Guardian and a Rupture Level, the dummy takes that Guardian\'s real life, falls when it reaches zero and stands back up. Each fall is timed. This is the one to compare with our Boss DPS.',
+      'The dummy\'s panel averages the whole session, including the seconds you are not hitting and the time it takes to stand back up. Its best second can be far above the average when one big hit, such as a Crack breaking, lands in it.',
+    ]));
+    h += card('What our Boss DPS counts', list([
+      'Your selected skill against the enemy set in <b>Configure Enemy</b> (rarity, Rupture Level, Guardian), plus every skill ticked <b>Include in Sim</b>.',
+      'A fight that has settled: everything ticked counts as up the whole time. Curses and the War Banner, Vows and Heralds, potions, charges (Fury from Defiant Roar counts as 5), shocks from the other skills on your bar, and ramps at their top (Convergence\'s 50% after 25 seconds, the Woes\' Dread).',
+      'Your skill while it is hitting: no moving, no downtime.',
+    ]));
+    h += card('Common reasons for a gap', list([
+      '<b>The enemy is set differently.</b> Rarity not set to Guardian / Boss, or another Rupture Level than the one set at the Proving Stone. For the exact size of your shocks, type the Guardian\'s life from the Proving panel into <b>Enemy life</b>.',
+      '<b>Something ticked that you did not use in the test:</b> a curse or the War Banner you did not cast, a skill whose shock is counted from your bar, or a Herald ticked under <b>Try a Herald not on your bar</b>.',
+      '<b>Potions</b> count as always up. In the game each drink lasts only a few seconds.',
+      '<b>Charges</b> such as Fury count as held. In the game you may hold fewer, or none.',
+      '<b>Ramps</b> need time: a test of a few seconds does not reach Convergence\'s full rate, full Dread or stacked shocks.',
+      '<b>The dummy left as it is</b> (not set by the Proving Stone): its growing life keeps your shocks, chills and freezes small.',
+      '<b>The in-game skill tooltip</b> is another number again: your character sheet out of combat, against no enemy (see <b>Sim vs the Game Panel</b>).',
+    ]));
+    h += card('Testing so the numbers compare', '<ol class="faq-list">' + [
+      'At the Proving Stone, set the Guardian and Rupture Level you want. Set the same in <b>Configure Enemy</b>: Rarity Guardian / Boss, the Rupture Level, and the Guardian under <b>Which Guardian</b>.',
+      'In Configure Enemy, untick what you will not use in the test and set your charges to what you will hold.',
+      'Fight as you would a Guardian and keep going for several falls. Compare the later falls: the first one includes setting up.',
+      'Still more than about 15% apart? Use <b>Report a problem</b> or <b>Send a check report</b> so we can look.',
+    ].map(x => '<li>' + x + '</li>').join('') + '</ol>');
+    h += hint('An example from our own test: a Storm Spark Mage against a Rupture 200 Guardian at the Proving Stone. The page read 17.6B with the War Banner and the potions ticked, 13.0B with them unticked (neither was used in the test). The dummy\'s later falls averaged 13.7B.');
+    return h;
+  }
   function sim() {
     let h = intro('Sim vs the Game Panel', 'Why the numbers on the Damage tab can differ from the in-game skill panel, and from your real kills.');
     h += card('Three different numbers', list([
@@ -13785,12 +13828,18 @@ window.BOFaq = function (ctx) {
     if (!H || H.LifePerStr == null) return needData(h);
     const pip = H.AttrPipAt || [], j = a => a.filter(Boolean).join(', ');
     h += card('Per point and per 10 points', table(['Attribute', 'Each point', 'Every 10 points'], [
-      ['<b>Strength</b>', H.LifePerStr + ' life', j([H.StrArmourPctPer10 && H.StrArmourPctPer10 + '% increased armour', H.StrMeleePhysPer10 && H.StrMeleePhysPer10 + '% increased melee Physical damage', H.StrMeleeAreaPer10 && H.StrMeleeAreaPer10 + '% melee area'])],
-      ['<b>Dexterity</b>', H.EvasionPerDex79 + ' evasion', j([H.DexEvasionPctPer10 && H.DexEvasionPctPer10 + '% increased evasion', H.DexAttackSpeedPer10 && H.DexAttackSpeedPer10 + '% attack speed', H.DexProjSpeedPer10 && H.DexProjSpeedPer10 + '% projectile speed'])],
+      ['<b>Strength</b>', H.LifePerStr + ' life', j([H.StrArmourPctPer10 && H.StrArmourPctPer10 + '% increased armour', H.StrMeleePhysPer10 && H.StrMeleePhysPer10 + '% increased melee Physical damage', H.StrMeleeAreaPer10 && H.StrMeleeAreaPer10 + '% Melee and Slam area', H.StrStunKnockPer10 && H.StrStunKnockPer10 + '% stun power'])],
+      ['<b>Dexterity</b>', H.EvasionPerDex79 + ' evasion', j([H.DexEvasionPctPer10 && H.DexEvasionPctPer10 + '% increased evasion', H.DexAttackSpeedPer10 && H.DexAttackSpeedPer10 + '% attack speed', H.DexMoveRechargePer10 && H.DexMoveRechargePer10 + '% faster roll and Movement skill recharge', H.DexProjSpeedPer10 && H.DexProjSpeedPer10 + '% projectile speed'])],
       ['<b>Intelligence</b>', H.EsPerInt79 + ' energy shield, ' + H.ManaPerInt + ' mana', j([H.IntEsPctPer10 && H.IntEsPctPer10 + '% increased energy shield', H.IntSpellDamagePer10 && H.IntSpellDamagePer10 + '% increased spell damage', H.IntMinionDamagePer10 && H.IntMinionDamagePer10 + '% increased minion damage', H.IntAilmentDurPer10 && H.IntAilmentDurPer10 + '% ailment duration', H.IntCurseEffectPer10 && H.IntCurseEffectPer10 + '% curse slow'])],
-    ]) + hint('The game\'s own numbers (scaling.json). Intelligence does not make a curse hit harder, only slow more (see <b>Curses &amp; Marks</b>).'));
+    ]) + hint('The game\'s own numbers (scaling.json). The game\'s Attributes hover says Intelligence adds Curse effect; in our checks it only makes a curse slow more, not hit harder (see <b>Curses &amp; Marks</b>).'));
+
+
+    const at = a => a ? ' (' + a.join(' / ') + ')' : '', rech = (H.SwiftnessRecharge || []).filter(v => v > 0);
     if (pip.length) h += card('Attribute milestones', list([
-      'At <b>' + pip.join(', ') + '</b> of an attribute it gives an extra bonus: block' + (H.BulwarkBlock ? ' (' + H.BulwarkBlock.join(', ') + '%)' : '') + ', roll charges' + (H.SwiftnessRollCharges ? ' (' + H.SwiftnessRollCharges.join(', ') + ')' : '') + ' and mana back on kills' + (H.ClarityRefundPct ? ' (' + H.ClarityRefundPct.join(', ') + '% of a cast)' : '') + '. The game\'s own tooltip says which attribute gives which.',
+      'At <b>' + pip.join(' / ') + '</b> points of one attribute you earn a milestone (a pip), each one stronger than the last:',
+      '<b>Strength: Bulwark</b>, extra block chance' + (H.BulwarkBlock ? ' (+' + H.BulwarkBlock.join(' / +') + '%)' : '') + '.',
+      '<b>Dexterity: Swiftness</b>, extra roll charges' + at(H.SwiftnessRollCharges) + (rech.length ? ' and ' + rech[0] + '% faster roll recharge from the second pip' : ' and faster roll recharge') + '.',
+      '<b>Intelligence: Clarity</b>, part of a skill\'s cost back on each kill' + (H.ClarityRefundPct ? ' (' + H.ClarityRefundPct.join(' / ') + '%)' : '') + ', for up to ' + (H.ClarityKillsPerCast || 3) + ' kills a cast.',
     ]));
     return h;
   }
@@ -13951,7 +14000,7 @@ window.BOFaq = function (ctx) {
     if (more) more.onclick = () => { histShown += 50; show(); };
   }
 
-  const RENDER = { minions, ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, sim, data, history, privacy };
+  const RENDER = { minions, ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
   function show() {
     const nav = $('#faqNav'), GD = ctx.gd() || {};
     nav.innerHTML = GROUPS.map(g => '<div class="faq-group"><span class="faq-group-label">' + g[0] + '</span><div class="sc-chips">' +
@@ -32592,6 +32641,9 @@ window.BOStartApp = function () {
   vowsTab = window.BOVows({ $, esc, num, planner, gd: () => GD, current: () => st.ch, skillDot, sim: vowSim });
   faq = window.BOFaq({ $, esc, gd: () => GD, scaling, onSection: () => syncUrl('faq'), sectionUrl: id => routeUrl('faq:' + id), skillIcon, atlas, uniqueTip: id => itemSearch && itemSearch.uniqueTip ? itemSearch.uniqueTip(id) : '',
     skillTip: id => planner.skillTip(null, id, false, true), supTip: id => planner.supTip(id) }); // Gem Levels tiles: the Build tab's tooltips
+
+
+  { const a = $('#bsDummy'); if (a) { a.href = routeUrl('faq:dummy') || '#'; a.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); faq.open('dummy'); showTab('faq'); window.scrollTo(0, 0); }; } }
 
   newPlayers = window.BONewPlayers({ $, esc, gd: () => GD, classIcon, skillIcon, showTab,
     openFaq: id => { faq.open(id); showTab('faq'); window.scrollTo(0, 0); },

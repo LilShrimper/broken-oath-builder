@@ -53,7 +53,7 @@
   var b = new URL("../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/uk.json'), langCode: 'uk' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../style.css?v=592">
+<link rel="stylesheet" href="../style.css?v=593">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -183,7 +183,7 @@
     </div>
     <div class="build-summary" id="buildSummary" hidden aria-label="Build summary">
       <div class="bs-cell bs-wide"><span class="bs-label">Character name</span><b id="bsClass">–</b><small id="bsSpell"></small></div>
-      <div class="bs-cell" title="Total DPS of the selected skill against the enemy set on the Damage tab"><span class="bs-label">Boss DPS (est)</span><b id="bsDps">–</b></div>
+      <div class="bs-cell" title="Total DPS of the selected skill against the enemy set on the Damage tab"><span class="bs-label">Boss DPS (est)</span><b id="bsDps">–</b><a class="bs-dummy" id="bsDummy" href="#">DPS doesn't look like your training dummy?</a></div>
       <div class="bs-cell bs-pools">
         <div class="bs-pool" title="Maximum life from level, Strength and life lines on gear and tree"><span class="bs-label">Life</span><b id="bsLife">–</b></div>
         <div class="bs-pool" id="bsManaCell" tabindex="0" title="Maximum mana from level, Intelligence and mana lines on gear and tree"><span class="bs-label">Mana</span><b id="bsMana">–</b></div>
@@ -686,7 +686,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":592,"at":"2026-11-30T01:41:53.065Z"};
+window.SITE_VERSION = {"v":593,"at":"2026-11-30T04:00:06.188Z"};
 window.SITE_LANG = 'uk';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../", location.href).pathname.replace(/[^/]*$/, '');
@@ -704,6 +704,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__FAQ__*/
 /*__NEWPLAYERS__*/
 </script>
-<script src="../app.js?v=592"></script>
+<script src="../app.js?v=593"></script>
 </body>
 </html>

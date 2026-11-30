@@ -6016,9 +6016,9 @@ window.BOCreator = function (ctx) {
 
   const BIG_SLOTS = { MainHand: 1, OffHand: 1, Chest: 1 };
   const ART_SCALE = { OneHandSword: .8, OneHandAxe: .8, OneHandMace: .8, Dagger: .65, Wand: .65, Claw: .65, Fist: .65, Shield: .8, Quiver: .75, Tome: .6 };
-  const artImg = (f, big) => { if (!f) return '';
-    const lg = big && ((GD.itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f));
-    return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
+  const artImg = (f, big, kind) => { if (!f) return '';
+    const lg = big && ((GD.itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f), false, '', kind);
+    return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true, '', kind) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
 
   function jewelIcon(r) {
     const c = r.Color, col = c && c.R != null ? 'rgb(' + [c.R, c.G, c.B].map(v => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(',') + ')' : 'currentColor';
@@ -6030,7 +6030,8 @@ window.BOCreator = function (ctx) {
   function artOf(s, big) {
     const m = GD.itemIcons || {}, id = lc(iget(s, 'BaseID')), r = runeOf(id);
     if (r && !(m.rune || {})[lc(r.Id)] && (r.Kind === 'jewel' || /^jw_/i.test(r.Id))) return jewelIcon(r);
-    return artImg(r ? (m.rune || {})[lc(r.Id)] : (iget(s, 'Rarity') === 'Unique' && (m.uniq || {})[lc(iget(s, 'UniqueID'))]) || (m.base || {})[id], big);
+    let kind = ''; if (!r) try { kind = window.BO_ART_KIND(toItem(s)); } catch (e) { kind = ''; }
+    return artImg(r ? (m.rune || {})[lc(r.Id)] : (iget(s, 'Rarity') === 'Unique' && (m.uniq || {})[lc(iget(s, 'UniqueID'))]) || (m.base || {})[id], big, kind);
   }
   function nameOf(s, slot) {
     const id = iget(s, 'BaseID'), o = ODD[lc(id)], r = runeOf(id);
@@ -8778,9 +8779,9 @@ window.BOItemSearch = function (ctx) {
   const icon = (key, cls, style) => '<span class="is-ico ' + (cls || '') + '"' + (style ? ' style="' + style + '"' : '') + ' title="' + esc(ICON_NAMES[key] || '') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#is-i-' + key + '"/></svg></span>';
 
 
-  function art(cat, id, cls, title) {
+  function art(cat, id, cls, title, kind) {
     const m = (ctx.gd() || {}).itemIcons, f = m && m[cat] && m[cat][lc(id)];
-    return f ? '<span class="is-ico art ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><img src="' + window.BO_ART(esc(f)) + '" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(&quot;gone&quot;)"></span>' : '';
+    return f ? '<span class="is-ico art ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><img src="' + window.BO_ART(esc(f), false, '', kind) + '" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(&quot;gone&quot;)"></span>' : '';
   }
 
 
@@ -9041,11 +9042,11 @@ window.BOItemSearch = function (ctx) {
     const d = s => '<span class="pl-tip-desc">' + esc(s) + '</span>';
     const text = {
       Signature: ['Dropped by a Guardian', ['A Guardian can drop this when you kill it. The card says which Guardian.']],
-      Chase: ['A rare prize', ['Only one Guardian or one Core area drops this. It never drops anywhere else. The card says where.']],
+      Chase: ['A rare prize', ['Most of these drop from only one Guardian or one Core area. Some have no source in the game data; players have found one of those on a rare monster. The card says where, when known.']],
       Core: ['Dropped in the Core', ['Only drops in one Core area. The card says which one.']],
       Primal: ['A stronger copy of a normal unique', ['Same name as the normal one, but every line is at its best roll, and it often has extra lines.',
         'You can get it from any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + ' (very rare), the Core\'s jackpot' + (P.CorePrimalChance ? ' (' + pc(P.CorePrimalChance) + ')' : '') + ', a Riven Lord' + (P.LordPrimalChance ? ' (' + pc(P.LordPrimalChance) + ')' : '') + ', or by unswearing a unique, which can turn it into its Primal copy.']],
-      Limited: ['Marked "limited" in the game data', ['We don\'t know what this means yet. Most of these are rare prizes from the Core areas.']],
+      Limited: ['Marked "limited" in the game data', ['We don\'t know what this means yet. Many are rare prizes from the Core areas, but not all: players have found Slimeheart Idol on a plain rare monster.']],
 
       'Might not be obtainable': ['No known way to get it', ['Its drop weight in the game data is 0, so it never drops at random, and no Guardian, Core area or other source lists it.',
         'It may be unused, kept for later, or come from a place the game data doesn\'t show. If you find one, please report where.']],
@@ -9135,8 +9136,9 @@ window.BOItemSearch = function (ctx) {
       else if (e.tiers[0] !== 'Standard') badges.push(tagBadge(GD, e.tiers[0], 'tier ' + lc(e.tiers[0])));
       if (u.Limited) badges.push(tagBadge(GD, 'Limited', 'muted'));
 
+
       const sourced = from.length && !/not in the game files/.test(from[0]);
-      if (u.DropWeight === 0) badges.push(sourced ? badge('No random drops', 'muted') : tagBadge(GD, 'Might not be obtainable', 'muted'));
+      if (u.DropWeight === 0 && !/players' find/.test(from[0] || '')) badges.push(sourced ? badge('No random drops', 'muted') : tagBadge(GD, 'Might not be obtainable', 'muted'));
       badges.push(weightBadge(e));
     } else if (e.cat === 'oathword') {
       const w = e.w, hide = e.secret && !F.secrets;
@@ -9673,6 +9675,9 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     const CORE_SOURCE = { tundra95: 'The Tundra Desert (only here)', ancient_catacombs: 'The Catacombs', gnome_realms: 'Gnome Realms',
       pinnacle91: 'The Pinnacle', sundered_sky: 'The Core (Sundered Sky)', oathborn: 'Oathborn chase, from Rupture 100' };
 
+
+    const REPORTED_SOURCE = { u200_slimeheart_idol: 'Rare monsters (players\' find, not in the game data)' };
+
     function dropText(u) {
       const g = GD(), out = [], gs = Object.values(g.guardians || {});
 
@@ -9691,6 +9696,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       if (!out.length && slot === 'DwarvenRune' && u.DropWeight === 0) out.push("The Core's jackpot (red Dwarven Rune)");
       if (!out.length && /^community_/.test(u.Id)) out.push("The Core's jackpot (community red)");
       if (!out.length && /^idol_/.test(u.Id) && u.DropWeight === 0) out.push("The Core's jackpot (unique idol)");
+      if (!out.length && REPORTED_SOURCE[u.Id]) out.push(REPORTED_SOURCE[u.Id]);
       if (!out.length && u.DropWeight > 0) out.push('Drops anywhere from item level ' + (u.Level || 1));
       if (!out.length) out.push('Source not in the game files');
       return out;
@@ -10985,7 +10991,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         it.sockets ? it.sockets + ' socket' + (it.sockets > 1 ? 's' : '') : '', it.forged79 ? 'forged' : '', it.count > 1 ? 'stack of ' + it.count : ''].filter(Boolean).join(' · ');
       const flags = (it.affixes || []).reduce((o, a) => { if (a.bCrafted) o.c++; if (a.bOath83) o.o++; if (a.bScar93) o.s++; return o; }, { c: 0, o: 0, s: 0 });
       const marks = [flags.o ? 'Oath line' : '', flags.c ? flags.c + ' forged line' + (flags.c > 1 ? 's' : '') : '', flags.s ? flags.s + ' Scarred' : ''].filter(Boolean).join(' · ');
-      const ico = ctx.art ? (uniq && !isHidden(uniq) && ctx.art('uniq', uniq, 'unique')) || (rune && ctx.art('rune', rune.Id, 'rune')) || ctx.art('base', lc(l.base), 'base') || '' : '';
+      const ico = ctx.art ? (uniq && !isHidden(uniq) && ctx.art('uniq', uniq, 'unique')) || (rune && ctx.art('rune', rune.Id, 'rune')) || ctx.art('base', lc(l.base), 'base', (() => { try { return window.BO_ART_KIND(itemOf(l)); } catch (e) { return ''; } })()) || '' : '';
       const chip = (k, text) => '<span class="lad-tag mk-tag mk-tag-' + k + '">' + esc(text) + '</span>';
       const tierChip = ['Chase', 'Primal'].includes(l._tier) || (l._tier === 'Core' && !l._m.pin) ? chip('tier', l._tier) : '';
       const tags = tierChip + (l._m.sig ? chip('sig', 'Signature') : '') + (l._m.pin ? chip('pin', 'Pinnacle') : '') + (l._riven ? chip('riven', 'Riven line (T0)') : '') + (l._m.true ? chip('true', 'Truesworn') : '') + (l._top >= TOP_FROM ? chip('top', l._top + ' top tier') : '');
@@ -14879,12 +14885,12 @@ window.BOCharacter = function (ctx) {
 
   const ART_SCALE = { OneHandSword: .8, OneHandAxe: .8, OneHandMace: .8, Dagger: .65, Wand: .65, Claw: .65, Fist: .65, Shield: .8, Quiver: .75, Tome: .6 };
   const artScale = (it, slot) => { const b = BIG_SLOTS[slot] && ctx.gd().bases[lc(it.base)], k = b && ART_SCALE[b.Class]; return k ? ' style="--art:' + k + '"' : ''; };
-  const artImg = (f, big) => { if (!f) return '';
-    const lg = big && ((ctx.gd().itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f));
-    return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
+  const artImg = (f, big, kind) => { if (!f) return '';
+    const lg = big && ((ctx.gd().itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f), false, '', kind);
+    return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true, '', kind) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
   const baseArt = id => artImg(((ctx.gd().itemIcons || {}).base || {})[lc(id)]);
   const uniqArt = u => artImg(((ctx.gd().itemIcons || {}).uniq || {})[lc(u.Id)] || ((ctx.gd().itemIcons || {}).base || {})[lc(u.BaseId)]);
-  const itemArt = (it, big) => { const m = ctx.gd().itemIcons || {}; return artImg((it.rarity === 'Unique' && (m.uniq || {})[lc(it.unique)]) || (m.base || {})[lc(it.base)], big); };
+  const itemArt = (it, big) => { const m = ctx.gd().itemIcons || {}; return artImg((it.rarity === 'Unique' && (m.uniq || {})[lc(it.unique)]) || (m.base || {})[lc(it.base)], big, window.BO_ART_KIND(it)); };
   const withArt = a => a ? ' has-art' : '';
 
   const rmItemBtn = (idx, name) => '<button class="ch-item-x" type="button" data-rmitem="' + idx + '" aria-label="Remove ' + esc(name) + '">×</button>';
@@ -26269,8 +26275,17 @@ window.BOStartApp = function () {
 
 
 
-  window.BO_ART = (f, lg, root) => { const m = (window.GD && window.GD.itemIcons) || {}, local = window.SITE_VERSION && window.SITE_VERSION.local;
-    return (local ? (root || '') + (m.localDir || 'data/game-icons/site/') : (window.SITE_BASE || '') + 'ic/') + (lg ? 'lg/' : '') + f + (m.ext || '.webp'); };
+
+
+  window.BO_ART = (f, lg, root, kind) => { const m = (window.GD && window.GD.itemIcons) || {}, local = window.SITE_VERSION && window.SITE_VERSION.local;
+    const t = kind && m.tint && m.tint[kind] && Object.values(m.base || {}).includes(f) ? m.tint[kind] : '';
+    return (local ? (root || '') + (m.localDir || 'data/game-icons/site/') : (window.SITE_BASE || '') + 'ic/') + (lg ? 'lg/' : '') + f + t + (m.ext || '.webp'); };
+
+
+  window.BO_ART_KIND = (it, slot) => { if (!it || it.rarity === 'Unique') return ''; let w = null;
+    const bs = !(slot || it.slot) && ((window.GD.bases || {})[String(it.base || '').toLowerCase()] || {}).Slot; // a save item may carry no slot: its base's (Ring = Ring1)
+    try { w = planner.oathwordForItem(it, slot || it.slot || (bs === 'Ring' ? 'Ring1' : bs)); } catch (e) { w = null; }
+    return w ? 'oathword' : it.rarity === 'Rare' ? 'rare' : ''; };
 
 
   const TI = window.TREE_ICONS;
@@ -33185,7 +33200,7 @@ window.BOStartApp = function () {
     },
     modText: m => modLine(m),
     modLabel: id => { const a = GD.affixes[id] || GD.affixes[String(id).toLowerCase()]; return a && a.Mod ? modLine(Object.assign({}, a.Mod, { Value: 1, Value2: 2 })).replace(/[+-]?\d+(\.\d+)?/g, '#').replace(/^#(?=[%\s])/, '+#') : ''; },
-    art: (cat, id, cls) => itemSearch && itemSearch.art ? itemSearch.art(cat, id, cls) : '' });
+    art: (cat, id, cls, kind) => itemSearch && itemSearch.art ? itemSearch.art(cat, id, cls, undefined, kind) : '' });
   atlas = window.BOAtlas({ $, esc, current: () => st.ch });
 
   advancedTab = window.BOAdvanced({ $, esc, num, typeColor, gd: () => GD, current: () => st.ch, skillOptions: () => $('#skillSelect').innerHTML, selectSkill,

@@ -8061,6 +8061,8 @@ window.BOBrewery = function (ctx) {
 
   function clearBelt(id) { if (!id) return; try { localStorage.removeItem(KEY(id)); } catch (e) { /* storage off */ } if (id === Bid) Bid = null; }
 
+  function rereadBelt(id) { if (id && id === Bid) Bid = null; }
+
 
 
   function beltCard() {
@@ -8079,7 +8081,7 @@ window.BOBrewery = function (ctx) {
     return h + '</div><button class="btn small ghost" type="button" data-goto-brewery="1">Edit potions in the Brewery</button></div>';
   }
 
-  return { render: () => { bind(); render(); }, simPotions, belt, ownBelt, setBelt, copyBelt, clearBelt, beltCard, openSlot };
+  return { render: () => { bind(); render(); }, simPotions, belt, ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, openSlot };
 };
 
 ;
@@ -20457,9 +20459,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const Ua = apiBuildAtLeast(GD, 100, '2026-12-01T03') ? sum(engine.filter(e => e.armour && !e.types.length).map(e => e.v)) : 0;
-        if (U - Ua) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: U - Ua, v2: 0, local: false, src: 'Damage engine (added together, patch 0.56.5)', key: 'engine' });
-        if (Ua) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ((1 + U / 100) / (1 + (U - Ua) / 100) - 1) * 100, v2: 0, local: false, src: 'Damage engine, armour lines (hits only, build 100)', key: 'engine', hitOnly: true });
+
+
+
+        if (U) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: U, v2: 0, local: false, src: 'Damage engine (added together, patch 0.56.5)', key: 'engine' });
         for (const [t, S] of Object.entries(byType)) mods.push({ stat: 'Damage', mode: 'More', tags: [t], v: ((1 + (U + S) / 100) / (1 + U / 100) - 1) * 100, v2: 0, local: false, src: 'Damage engine, ' + t + ' only (added together, patch 0.56.5)', key: 'engine' });
         res.engine = engine.map(e => ({ v: e.v, types: e.types, src: e.src }));
         if (engine.length > 1) res.notes.push('Damage engine (patch 0.56.5): ' + engine.map(e => e.src.replace(/^[^·]*·\s*/, '') + ' +' + e.v.toFixed(1) + '%' + (e.types.length ? ' (' + e.types.join(', ') + ' only)' : '')).join(', ') + ' add together = ' + (U + Math.max(0, ...Object.values(byType), 0)).toFixed(1) + '% more, instead of multiplying.');
@@ -23509,6 +23512,9 @@ window.BOCharacter = function (ctx) {
       for (const m of pickMods(mods, 'Feed85Ail_MarkStacks', 'Flat')) if (ailOk(m)) { use(m, 'engine feeder, poison'); ailF.poison += m.v * markHeld; if (markHeld && poisonDps) why.push('Venom Mark: poisons ' + m.v + '% x ' + markHeld + ' Marks'); }
       for (const m of pickMods(mods, 'Feed85Ail_RepeatIndex', 'Flat')) if (ailOk(m)) { const r = (res.hits.repeats || 0) / 2; use(m, 'engine feeder, bleed'); ailF.bleed += m.v * r; if (r && bleedDps) why.push('A Thousand Wounds: bleeds ' + m.v + '% x ' + r.toFixed(1) + ' repeats on average'); }
       const kOf = x => (1 + (engineU + x) / 100) / (1 + engineU / 100);
+
+
+
       if (F > 0 || ailF.bleed > 0 || ailF.poison > 0) {
         const kh = kOf(F);
         for (const d of Object.keys(byType)) byType[d] *= kh;
@@ -26832,12 +26838,15 @@ window.BOCloud = function (ctx) {
       const p = find(id);
       if (!p || S.localOnly.includes(id)) { clearDirty(id); continue; }
       const name = (ctx.name ? ctx.name(p) : p.name) || 'Plan'; // the saved name (app.js SNAPS), not an unsaved rename
-      let r = await call('PUT', '/me/builds/' + encodeURIComponent(id), { name, code: await ctx.code(p), baseRev: S.revs[id] || 0 });
+      const code = await ctx.code(p);
+      let r = await call('PUT', '/me/builds/' + encodeURIComponent(id), { name, code, baseRev: S.revs[id] || 0 });
       if (r.s === 409 && r.j && r.j.build) {
 
+
+        if (!r.j.build.deleted && r.j.build.code === code) { S.revs[id] = r.j.build.rev; clearDirty(id); continue; }
         if (!r.j.build.deleted) await keepCopy(r.j.build, 'other device');
         S.revs[id] = r.j.build.rev;
-        r = await call('PUT', '/me/builds/' + encodeURIComponent(id), { name, code: await ctx.code(p), baseRev: S.revs[id] });
+        r = await call('PUT', '/me/builds/' + encodeURIComponent(id), { name, code, baseRev: S.revs[id] });
       }
       if (r.s === 200 && r.j) { S.revs[id] = r.j.rev; clearDirty(id); continue; }
       if (r.s === 400) { clearDirty(id); S.localOnly.push(id); err = '"' + p.name + '" could not be saved to your account (' + ((r.j && r.j.error) || 'refused') + '). It stays in this browser.'; continue; }
@@ -27283,9 +27292,12 @@ window.BOStartApp = function () {
     if (selectId) $('#charSelect').value = selectId;
   }
 
+  const goneElsewhere = new Set(); // ids of builds deleted in another tab while open here
   function selectChar(id) {
 
     if (CHARS.some(c => c.preview && c.id !== id)) { CHARS = CHARS.filter(c => !c.preview || c.id === id); fillChars(id); }
+
+    if (goneElsewhere.size && [...goneElsewhere].some(g => g !== id)) { CHARS = CHARS.filter(c => !goneElsewhere.has(c.id) || c.id === id); goneElsewhere.clear(); fillChars(id); }
     const ch = CHARS.find(c => c.id === id) || CHARS[0];
 
     if (ch && ch.dragonAspect) ch.dragonAspect = S.aspectId(GD, ch.dragonAspect);
@@ -29540,11 +29552,40 @@ window.BOStartApp = function () {
 
 
 
-  let SNAPS = store.get('snaps', {}) || {}, snapsReady = false, discarding = false;
-  for (const id of Object.keys(SNAPS)) if (!SNAPS[id] || !SNAPS[id].code) delete SNAPS[id]; // the page closed before its code was packed
+
+
+
+
+
+  let SNAPS = {}, snapsReady = false, discarding = false, snapsLegacy = false;
+  const SNAP_PRE = 'bods:snap:';
+  const snapWrote = new Map(); // id -> the saved state as this tab last wrote or read it (JSON): only what differs is written
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k || !k.startsWith(SNAP_PRE)) continue;
+      const id = k.slice(SNAP_PRE.length), v = store.get('snap:' + id, null);
+      if (v && v.code) { SNAPS[id] = v; snapWrote.set(id, JSON.stringify(v)); } // without code: the page closed before it was packed
+    }
+  } catch (e) { /* storage off */ }
+  { const old = store.get('snaps', null); // before 1 Dec 2026: all in one key; moved to their own keys by the next keepSnaps
+    if (old && typeof old === 'object') { snapsLegacy = true; for (const id of Object.keys(old)) if (old[id] && old[id].code && !SNAPS[id]) SNAPS[id] = old[id]; } }
   const snapPending = new Map(); // id -> the code still being packed
   const snapMemo = new WeakMap(); // plans not on screen do not change: their hash is worked out once
-  const keepSnaps = () => store.set('snaps', SNAPS);
+  function keepSnaps() {
+    for (const id of Object.keys(SNAPS)) { const j = JSON.stringify(SNAPS[id]); if (snapWrote.get(id) !== j) { store.set('snap:' + id, SNAPS[id]); snapWrote.set(id, j); } }
+    for (const id of [...snapWrote.keys()]) if (!SNAPS[id]) { try { localStorage.removeItem(SNAP_PRE + id); } catch (e) { /* storage off */ } snapWrote.delete(id); }
+    if (snapsLegacy) { try { localStorage.removeItem('bods:snaps'); } catch (e) { /* storage off */ } snapsLegacy = false; }
+  }
+
+  window.addEventListener('storage', e => {
+    if (!e.key || !e.key.startsWith(SNAP_PRE)) return;
+    const id = e.key.slice(SNAP_PRE.length); let v = null;
+    try { v = JSON.parse(e.newValue || 'null'); } catch (x) { return; }
+    if (v && !v.code) return;
+    if (v) { SNAPS[id] = v; snapWrote.set(id, JSON.stringify(v)); } else { delete SNAPS[id]; snapWrote.delete(id); }
+    snapPending.delete(id);
+    syncUnsaved(); if (!$('#savedBuildsPane').hidden) renderSavedBuilds();
+  });
 
   const planNotes = ch => { const n = store.get('notes:' + ch.id, ''); return n && String(n).trim() ? String(n).slice(0, NOTES_MAX) : ''; };
   const planCode = ch => { const c = planWithTabs(ch), notes = planNotes(ch); return planner.toCode(notes ? Object.assign({}, c, { notes }) : c); };
@@ -29598,8 +29639,28 @@ window.BOStartApp = function () {
     b.title = opened ? 'Puts this build in Saved Builds under its name' : dirty ? 'Saves your changes to "' + ch.name + '" (Ctrl+S)' : 'No changes since you last saved "' + ch.name + '"';
   }
 
-  function keepOpened(ch) {
+
+  async function keepOpened(ch) {
     if (!ch || !ch.plan || !ch.auto) return;
+    const n = String(ch.name).trim().toLowerCase();
+    const same = CHARS.filter(c => isSaved(c) && !c.file && String(c.name).trim().toLowerCase() === n).sort((x, y) => String(savedDate(y)).localeCompare(String(savedDate(x))))[0];
+    if (same) {
+      const a = await askInPage('A saved build has this name', 'You already have a saved build named "' + same.name + '". Save this one over it, or keep both?', 'Save over it', false, 'Keep both');
+      if (a === 'cancel' || !CHARS.includes(ch) || !ch.auto) return;
+      if (a === 'confirm') {
+        if (st.chOrig !== ch) { if (!await leaveOk(ch.id)) return; fillChars(ch.id); selectChar(ch.id); } // liveCopy reads the build on screen
+        const p = planner.planFrom(liveCopy()); p.id = same.id; p.name = same.name;
+        store.set('trees:' + p.id, null); store.set('notes:' + p.id, ''); // the old build's tree tabs and notes go with it
+        CHARS = CHARS.filter(c => c.id !== ch.id); // the opened copy is now that build
+        keepSharedTabs(p);
+        store.set('trees:' + ch.id, null); store.set('notes:' + ch.id, ''); if (brewery) brewery.clearBelt(ch.id); // carried over above
+        addChars([p], 'plan', p.id);
+        snapTake(p, p.savedAt); keepSnaps(); syncUnsaved();
+        saveTip('Saved over the build "' + p.name + '".');
+        if (!$('#savedBuildsPane').hidden) renderSavedBuilds();
+        return;
+      }
+    }
     delete ch.auto; ch.savedAt = new Date().toISOString(); keepChars();
     saveTip('Saved "' + ch.name + '" to Saved Builds.');
     if (!$('#savedBuildsPane').hidden) renderSavedBuilds();
@@ -29628,7 +29689,9 @@ window.BOStartApp = function () {
     if (!p || !CHARS.includes(ch)) { syncUnsaved(); return null; }
 
     store.set('trees:' + id, null); store.set('notes:' + id, ''); if (brewery) brewery.clearBelt(id);
-    p.id = id; p.name = s.name || ch.name; p = keepSharedTabs(p); p.from = 'plan'; p.savedAt = s.at;
+
+
+    p.id = id; p.name = s.name || ch.name; p = keepSharedTabs(p); p.from = 'plan'; p.savedAt = new Date().toISOString();
     CHARS[CHARS.indexOf(ch)] = p;
     if (st.chOrig === ch) { TT = null; fillChars(id); selectChar(id); }
     s.h = snapHash(p); keepSnaps(); keepChars(); syncUnsaved();
@@ -29647,7 +29710,7 @@ window.BOStartApp = function () {
     return false;
   }
   $('#unsavedSave').addEventListener('click', saveOpenBuild);
-  $('#saveOpenBtn').addEventListener('click', () => { const ch = st.chOrig; if (ch && ch.auto) keepOpened(ch); else if (snapDirty(ch)) saveOpenBuild(); syncSaveBtn(); });
+  $('#saveOpenBtn').addEventListener('click', async () => { const ch = st.chOrig; if (ch && ch.auto) await keepOpened(ch); else if (snapDirty(ch)) saveOpenBuild(); syncSaveBtn(); });
   $('#unsavedDiscard').addEventListener('click', discardChanges);
 
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 's' && snapDirty(st.chOrig)) { e.preventDefault(); saveOpenBuild(); } });
@@ -29682,7 +29745,7 @@ window.BOStartApp = function () {
     else if (b.dataset.sb === 'dup') {
       if (!await leaveOk()) return; ch = CHARS.find(c => c.id === id); if (!ch) return; // a discard puts a new object in its place
       const p = planner.planFrom(ch); if (brewery) brewery.copyBelt(ch.id, p.id); addChars([p], 'plan', p.id); saveTip('Made a copy: ' + p.name + '.'); renderSavedBuilds(); }
-    else if (b.dataset.sb === 'keep') { keepOpened(ch); syncSaveBtn(); }
+    else if (b.dataset.sb === 'keep') { await keepOpened(ch); syncSaveBtn(); renderSavedBuilds(); }
     else if (b.dataset.sb === 'del') { await removeChar(id); renderSavedBuilds(); }
   });
 
@@ -29964,16 +30027,32 @@ window.BOStartApp = function () {
     if (e.key !== 'bods:chars') return;
     let now, before; try { now = JSON.parse(e.newValue || '[]') || []; before = JSON.parse(e.oldValue || '[]') || []; } catch (x) { return; }
     const openId = st.chOrig && st.chOrig.id, nowIds = new Set(now.map(c => c && c.id));
-    let changed = false;
-    for (const c of before) if (c && !nowIds.has(c.id) && c.id !== openId && CHARS.some(x => x.id === c.id && !x.file)) { CHARS = CHARS.filter(x => x.id !== c.id || x.file); changed = true; }
+    let changed = false, reopen = false;
+    for (const c of before) if (c && !nowIds.has(c.id) && CHARS.some(x => x.id === c.id && !x.file)) {
+
+
+      if (c.id === openId) { goneElsewhere.add(c.id); continue; }
+      CHARS = CHARS.filter(x => x.id !== c.id || x.file); changed = true;
+    }
     for (const c of now) {
-      if (!c || !c.id || c.id === openId) continue;
+      if (!c || !c.id) continue;
+      if (c.id === openId) {
+
+
+
+
+        const i = CHARS.indexOf(st.chOrig), was = before.find(x => x && x.id === openId);
+        const mineClean = !snapDirty(st.chOrig) || (!!was && (was.savedAt || '') === (st.chOrig.savedAt || ''));
+        if (i >= 0 && isSaved(st.chOrig) && c.plan && !c.auto && (c.savedAt || '') > (st.chOrig.savedAt || '') && mineClean) { CHARS[i] = c; reopen = changed = true; }
+        continue;
+      }
       const i = CHARS.findIndex(x => x.id === c.id);
       if (i < 0) { CHARS.push(c); changed = true; } else if (!CHARS[i].file && (c.savedAt || '') > (CHARS[i].savedAt || '')) { CHARS[i] = c; changed = true; }
     }
     if (!changed) return;
     CHARS.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
     fillChars(openId);
+    if (reopen) { TT = null; if (brewery) brewery.rereadBelt(openId); selectChar(openId); if (planner) planner.render(); }
     snapSync(); syncUnsaved();
     if (!$('#savedBuildsPane').hidden) renderSavedBuilds();
   });
@@ -30256,7 +30335,7 @@ window.BOStartApp = function () {
     const back = isSaved(src) && p.id !== src.id && snapDirty(src) ? src : null;
     addChars([p], 'plan', p.id);
     snapTake(p, p.savedAt); keepSnaps(); syncUnsaved(); // saved over: this is the build's saved state now
-    if (back && await dropChanges(back)) { syncUnsaved(); if (!$('#savedBuildsPane').hidden) renderSavedBuilds(); }
+    if (back && await dropChanges(back)) { fillChars(p.id); syncUnsaved(); if (!$('#savedBuildsPane').hidden) renderSavedBuilds(); } // fillChars: the picker shows the old build as saved again
     saveTip((target ? 'Saved over the build "' + p.name + '".' : 'Saved as the plan "' + p.name + '" (in the Saved Builds tab).') + (back ? ' "' + (SNAPS[back.id] && SNAPS[back.id].name || back.name) + '" is back as you last saved it.' : '') + ' Later edits stay unsaved until you press Save.');
   });
   $('#shareLinkBtn').addEventListener('click', async () => {

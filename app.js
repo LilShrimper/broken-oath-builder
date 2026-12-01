@@ -3907,7 +3907,7 @@ window.BOPlanner = function (ctx) {
   }
   function planFrom(ch) {
     const p = JSON.parse(JSON.stringify(ch));
-    for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto']) delete p[k]; // auto: opened from a code, not saved by hand (app.js)
+    for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js)
 
     if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? (R.ruptures || []).filter(l => (+p.rupture || 0) >= l).length : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
     return Object.assign(p, { id: newId(), name: ch.name.replace(/ \((code|edited)\)$/, '') + (ch.plan ? ' (copy)' : ''), plan: true, savedAt: new Date().toISOString() });
@@ -6783,8 +6783,8 @@ window.BOCreator = function (ctx) {
     C.err = ''; C.msg = 'Reading the code…'; render();
     try {
       const ch = await ctx.importCode(text);
-      if (!ch) { C.msg = ''; return render(); } // stayed on a build with unsaved changes
-      C.buildId = ch.id;
+      if (!ch) { C.msg = ''; return render(); }
+      C.buildId = ''; // read only, not added to the page's list (owner, 1 Dec 2026)
       let S = C.save && summary(), from = null;
 
       if (!S || lc(ch.classId) !== lc(S.ClassId)) { from = useMem(ch.classId); if (from) S = summary(); }
@@ -26775,9 +26775,10 @@ window.BOCloud = function (ctx) {
 
   async function apply(fn) { applying = true; try { return await fn(); } finally { applying = false; } }
 
+
+
   async function keepCopy(b, why) {
-    const p = await apply(() => ctx.add(b.code, null, b.name + ' (' + why + ')'));
-    if (p) markDirty(p.id);
+    await apply(() => ctx.add(b.code, null, b.name + ' (' + why + ')', true));
   }
   async function pull(first) {
     const r = await call('GET', '/me/builds' + (S.since ? '?since=' + encodeURIComponent(S.since) : ''));
@@ -27283,6 +27284,8 @@ window.BOStartApp = function () {
   }
 
   function selectChar(id) {
+
+    if (CHARS.some(c => c.preview && c.id !== id)) { CHARS = CHARS.filter(c => !c.preview || c.id === id); fillChars(id); }
     const ch = CHARS.find(c => c.id === id) || CHARS[0];
 
     if (ch && ch.dragonAspect) ch.dragonAspect = S.aspectId(GD, ch.dragonAspect);
@@ -28339,6 +28342,7 @@ window.BOStartApp = function () {
     const el = $('#buildSummary'); if (!el) return;
     const share = $('#shareLinkBtn'), slot = $('#bsShare');
     if (share && slot && share.parentNode !== slot) slot.appendChild(share);
+    const saveO = $('#saveOpenBtn'); if (saveO && slot && saveO.parentNode !== slot) slot.appendChild(saveO); // plain Save (owner, 1 Dec 2026)
     const saveB = $('#saveBuildBtn'); if (saveB && slot && saveB.parentNode !== slot) slot.appendChild(saveB); // split with Save as new build (owner, 14 Nov 2026)
     let r = null;
     if (st.ch && st.skill) { try { r = S.calcSkill(GD, st.ch, st.skill, opts()); } catch (e) { r = null; } }
@@ -29577,6 +29581,28 @@ window.BOStartApp = function () {
     const ch = st.chOrig, on = snapDirty(ch);
     if (on) $('#unsavedText').textContent = 'Unsaved changes to "' + ch.name + '". The saved build stays as it was until you press Save.';
     if (bar.hidden !== !on) { bar.hidden = !on; if (!$('#savedBuildsPane').hidden) renderSavedBuilds(); }
+    syncSaveBtn();
+  }
+
+
+
+
+  function syncSaveBtn() {
+    const b = $('#saveOpenBtn'); if (!b) return;
+    const ch = st.chOrig, saved = !!ch && isSaved(ch), opened = !!ch && !!ch.plan && !!ch.auto;
+    b.hidden = !(saved || opened);
+    if (b.hidden) return;
+    const dirty = saved && snapDirty(ch);
+    b.disabled = saved && !dirty;
+    b.textContent = saved && !dirty ? 'Saved' : 'Save';
+    b.title = opened ? 'Puts this build in Saved Builds under its name' : dirty ? 'Saves your changes to "' + ch.name + '" (Ctrl+S)' : 'No changes since you last saved "' + ch.name + '"';
+  }
+
+  function keepOpened(ch) {
+    if (!ch || !ch.plan || !ch.auto) return;
+    delete ch.auto; ch.savedAt = new Date().toISOString(); keepChars();
+    saveTip('Saved "' + ch.name + '" to Saved Builds.');
+    if (!$('#savedBuildsPane').hidden) renderSavedBuilds();
   }
   function saveOpenBuild() {
     const ch = st.chOrig; if (!ch || !isSaved(ch)) return;
@@ -29621,6 +29647,7 @@ window.BOStartApp = function () {
     return false;
   }
   $('#unsavedSave').addEventListener('click', saveOpenBuild);
+  $('#saveOpenBtn').addEventListener('click', () => { const ch = st.chOrig; if (ch && ch.auto) keepOpened(ch); else if (snapDirty(ch)) saveOpenBuild(); syncSaveBtn(); });
   $('#unsavedDiscard').addEventListener('click', discardChanges);
 
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 's' && snapDirty(st.chOrig)) { e.preventDefault(); saveOpenBuild(); } });
@@ -29655,7 +29682,7 @@ window.BOStartApp = function () {
     else if (b.dataset.sb === 'dup') {
       if (!await leaveOk()) return; ch = CHARS.find(c => c.id === id); if (!ch) return; // a discard puts a new object in its place
       const p = planner.planFrom(ch); if (brewery) brewery.copyBelt(ch.id, p.id); addChars([p], 'plan', p.id); saveTip('Made a copy: ' + p.name + '.'); renderSavedBuilds(); }
-    else if (b.dataset.sb === 'keep') { delete ch.auto; ch.savedAt = new Date().toISOString(); keepChars(); saveTip('Saved "' + ch.name + '" to Saved Builds.'); }
+    else if (b.dataset.sb === 'keep') { keepOpened(ch); syncSaveBtn(); }
     else if (b.dataset.sb === 'del') { await removeChar(id); renderSavedBuilds(); }
   });
 
@@ -29923,7 +29950,7 @@ window.BOStartApp = function () {
 
   function keepChars() {
 
-    const mine = CHARS.filter(c => !c.file), list = mine.filter(isSaved).concat(mine.filter(c => c.plan && c.auto)).slice(0, 200).concat(mine.filter(c => !c.plan).slice(0, 60));
+    const mine = CHARS.filter(c => !c.file && !c.preview), list = mine.filter(isSaved).concat(mine.filter(c => c.plan && c.auto)).slice(0, 200).concat(mine.filter(c => !c.plan).slice(0, 60));
     const kept = (() => { try { localStorage.setItem('bods:chars', JSON.stringify(list)); return true; } catch (e) { return false; } })();
     snapSync(); syncUnsaved();
     if (cloud) cloud.check();
@@ -30126,13 +30153,17 @@ window.BOStartApp = function () {
   }
 
 
-  async function importAnyCode(text) {
+
+
+  async function importAnyCode(text, o) {
     text = String(text || '').trim();
+    const add = !(o && o.add === false);
     const bdb = brokedCode(text), bShort = brokedShort(text), shared = linkCode(text), id = linkId(text);
     let ch, from = 'code';
     if (bdb || bShort) ch = characterFromBroked(await decodeBroked(bdb || await fetchBroked(bShort)));
     else if (shared || id || planner.isPlanCode(text)) { ch = keepSharedTabs(await planner.fromCode(id ? await codeForId(id) : shared || text)); ch.auto = true; from = 'plan'; }
     else ch = S.characterFromCode(GD, await decodeBuildCode(text));
+    if (!add) return ch;
     if (!await leaveOk(ch.id)) return null;
     addChars([ch], from, ch.id);
     return ch;
@@ -30219,9 +30250,14 @@ window.BOStartApp = function () {
       if (unsaved) CHARS = CHARS.filter(c => c.id !== src.id); // the opened copy is now that build
     } else if (unsaved) p.id = src.id;
     keepSharedTabs(p);
+
+
+
+    const back = isSaved(src) && p.id !== src.id && snapDirty(src) ? src : null;
     addChars([p], 'plan', p.id);
     snapTake(p, p.savedAt); keepSnaps(); syncUnsaved(); // saved over: this is the build's saved state now
-    saveTip(target ? 'Saved over the build "' + p.name + '". Later edits stay unsaved until you press Save.' : 'Saved as the plan "' + p.name + '" (in the Saved Builds tab). Later edits stay unsaved until you press Save.');
+    if (back && await dropChanges(back)) { syncUnsaved(); if (!$('#savedBuildsPane').hidden) renderSavedBuilds(); }
+    saveTip((target ? 'Saved over the build "' + p.name + '".' : 'Saved as the plan "' + p.name + '" (in the Saved Builds tab).') + (back ? ' "' + (SNAPS[back.id] && SNAPS[back.id].name || back.name) + '" is back as you last saved it.' : '') + ' Later edits stay unsaved until you press Save.');
   });
   $('#shareLinkBtn').addEventListener('click', async () => {
     if (!st.ch) { alert('Load a character or start a plan first.'); return; }
@@ -33695,8 +33731,9 @@ window.BOStartApp = function () {
 
   creator = window.BOCreator({
     GD, $, esc, planner, savePath: SAVE_PATH, sim: S, skillDot, itemWindow: (host, o) => character && character.openItemFor(host, o),
-    chars: () => CHARS, importCode: importAnyCode, belt: id => brewery && brewery.belt(id), ownBelt: id => brewery && brewery.ownBelt(id),
-    preview: async ch => { if (!await leaveOk(ch.id)) return; addChars([ch], 'file', ch.id); showTab('damage'); saveTip('Showing ' + ch.name + ' as the Save Creator would write it. Your save file is unchanged until you put the new one in place.'); },
+
+    chars: () => CHARS, importCode: text => importAnyCode(text, { add: false }), belt: id => brewery && brewery.belt(id), ownBelt: id => brewery && brewery.ownBelt(id),
+    preview: async ch => { if (!await leaveOk(ch.id)) return; ch.preview = true; addChars([ch], 'file', ch.id); showTab('damage'); saveTip('Showing ' + ch.name + ' as the Save Creator would write it. Your save file is unchanged until you put the new one in place.'); },
   });
 
   fossil = window.BOFossil({ $, esc, gd: () => GD, chars: () => CHARS });
@@ -34141,7 +34178,8 @@ window.BOStartApp = function () {
     sig: ch => 'v2:' + (SNAPS[ch.id] ? SNAPS[ch.id].at : snapHash(ch)),
     code: ch => snapCode(ch),
     name: ch => (SNAPS[ch.id] && SNAPS[ch.id].name) || ch.name,
-    add: async (code, id, name) => { const p = await cloudPlan(code, id, name); if (!p) return null; CHARS = CHARS.filter(c => c.id !== p.id); CHARS.push(p); snapSet(p, code); keepChars(); cloudShow(); return p; },
+
+    add: async (code, id, name, auto) => { const p = await cloudPlan(code, id, name); if (!p) return null; if (auto) p.auto = true; CHARS = CHARS.filter(c => c.id !== p.id); CHARS.push(p); if (!auto) snapSet(p, code); keepChars(); cloudShow(); return p; },
     replace: async (id, code, name) => {
 
 

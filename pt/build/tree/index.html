@@ -53,7 +53,7 @@
   var b = new URL("../../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pt.json'), langCode: 'pt' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../../style.css?v=625">
+<link rel="stylesheet" href="../../../style.css?v=626">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -83,6 +83,7 @@
         </label>
         <button class="btn ghost" id="copyLogPath" type="button" title="Copies %LOCALAPPDATA%\BrokenOath\Saved\Logs. Paste it into the file picker's address bar, press Enter, then double-click BrokenOath.log.">Copy log path</button>
         <button class="btn ghost" id="shareLinkBtn" type="button" title="Copies a short link to this character as you see it: gear, skills and supports, passive tree, Dragonling and Brewery potions. The build is stored so the link works; opening it loads the build as a plan.">Copy share link</button>
+        <button class="btn" id="saveOpenBtn" type="button" hidden>Save</button>
         <button class="btn ghost" id="saveBuildBtn" type="button" title="Saves this character as you see it (gear, skills, tree, potions, notes) as a plan under a name you pick">Save as new build</button>
         </div>
       </div>
@@ -684,7 +685,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":625,"at":"2026-12-01T05:41:22.528Z"};
+window.SITE_VERSION = {"v":626,"at":"2026-12-01T06:01:45.015Z"};
 window.SITE_LANG = 'pt';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -702,6 +703,6 @@ window.CLASS_ICONS = {"src":"icons/classes.svg?v=de904c3d","T":96,"order":["Warr
 /*__FAQ__*/
 /*__NEWPLAYERS__*/
 </script>
-<script src="../../../app.js?v=625"></script>
+<script src="../../../app.js?v=626"></script>
 </body>
 </html>

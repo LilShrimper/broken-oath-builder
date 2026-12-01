@@ -3914,7 +3914,7 @@ window.BOPlanner = function (ctx) {
   }
   function planFrom(ch) {
     const p = JSON.parse(JSON.stringify(ch));
-    for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js)
+    for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview', 'shareId']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js); shareId: the /b/<id> link it was opened from (app.js openShared)
 
     if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? (R.ruptures || []).filter(l => (+p.rupture || 0) >= l).length : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
     return Object.assign(p, { id: newId(), name: ch.name.replace(/ \((code|edited)\)$/, '') + (ch.plan ? ' (copy)' : ''), plan: true, savedAt: new Date().toISOString() });
@@ -3960,7 +3960,7 @@ window.BOPlanner = function (ctx) {
 
   const isPlanCode = s => /^BO[PS]1\./.test(String(s || '').trim());
   async function toCode(ch) {
-    const p = Object.assign({}, ch); delete p.id; delete p.from; delete p.savedAt;
+    const p = Object.assign({}, ch); delete p.id; delete p.from; delete p.savedAt; delete p.shareId;
 
     const t = testOf(p);
     if (t && p.testNew) { p.sockets = (p.sockets || []).filter(x => x.skill !== t); p.gems = (p.gems || []).filter(g => g !== t); p.gemLevels = Object.assign({}, p.gemLevels); delete p.gemLevels[t]; if (p.mainSkill === t) p.mainSkill = ''; }
@@ -6782,7 +6782,7 @@ window.BOCreator = function (ctx) {
     const lvl = summary().Level || 1;
     C.edit = { level: lvl, items: i >= 0 ? [toItem(items()[i])] : [] };
   }
-  const codeKind = t => /broked-db\.(?:vercel\.app|pages\.dev)|#b=|^[zj][A-Za-z0-9_-]{40,}$/.test(t) ? 'ItemDatabase link' : /#s=|#build=/.test(t) ? 'share link'
+  const codeKind = t => /broked-db\.(?:vercel\.app|pages\.dev)|#b=|^[zj][A-Za-z0-9_-]{40,}$/.test(t) ? 'ItemDatabase link' : /#s=|#build=|lilshrimper\.dev\/(?:[a-z]{2}\/)?b\//.test(t) ? 'share link'
     : /^BO[PS]1\./.test(t) ? 'plan code' : /^BO1\./.test(t) ? 'tree code' : 'code';
   async function doImport() {
     const box = $('#crCode'), text = box ? box.value.trim() : '';
@@ -21038,6 +21038,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
       if (lc(sk.Id || skillId) === 'pyre_of_faith') for (const m of pickMods(mods, 'PyreBlockTick30', 'Flat')) if (m.v > 0) {
         const blk = defenceTotal(GD, ch, mods, attr, 'Block'); tickInc += m.v * blk; use(m, 'faster per 1% block');
         res.notes.push('The Kindled Ward: Pyre of Faith burns ' + +(m.v * blk).toFixed(1) + '% faster (' + m.v + '% per 1% of your ' + Math.round(blk) + '% Chance to Block).');
@@ -30297,7 +30300,9 @@ window.BOStartApp = function () {
     catch (err) { alert('Could not load that planner link:\n' + err.message); }
   }
   const linkCode = text => { const m = String(text || '').match(/#build=(BO[PS]1\.[\w-]+)/); return m ? m[1] : null; };
-  const linkId = text => { const m = String(text || '').match(/#s=([A-Za-z0-9]{8})\b/); return m ? m[1] : null; };
+
+
+  const linkId = text => { const m = String(text || '').match(/(?:#s=|(?:lilshrimper\.dev|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)\/(?:[a-z]{2}\/)?b\/)([A-Za-z0-9]{8})(?![A-Za-z0-9])/); return m ? m[1] : null; };
   async function shortLink(code) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
     try {
@@ -30389,7 +30394,7 @@ window.BOStartApp = function () {
       const ch = liveCopy();
       const base = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : SITE_URL;
       const code = await planner.shareCode(ch), id = await shortLink(code);
-      const link = base + (id ? '#s=' + id : '#build=' + code);
+      const link = id ? (ROUTING ? location.origin + siteRoot() : SITE_URL) + 'b/' + id : base + '#build=' + code;
       try { await navigator.clipboard.writeText(link); saveTip('Share link for ' + ch.name + ' copied' + (id ? '' : ' (long form, ' + link.length + ' characters: the short-link service could not be reached)') + '. Opening it loads the build as a plan.'); }
       catch (err) { window.prompt('Copy this share link:', link); }
     } catch (err) { alert('Could not make a share link: ' + err.message); }
@@ -30419,13 +30424,21 @@ window.BOStartApp = function () {
     }
     return p;
   }
-  async function openShared(code, id) {
+
+
+
+  async function openShared(code, id, keepUrl, back) {
+    const show = () => { if (!keepUrl) return showTab('character'); noPush = true; try { showTab('character'); } finally { noPush = false; } };
     try {
+      const had = id && CHARS.find(c => c.shareId === id && c.plan && c.auto);
+      if (had) { if (st.ch && st.ch.id === had.id) return show(); if (!await leaveOk(had.id)) return; fillChars(had.id); selectChar(had.id); return show(); }
+      if (back) return show();
       const p = keepSharedTabs(await planner.fromCode(id ? await codeForId(id) : code));
       p.auto = true; // opened, not saved by hand: listed under "Opened, not saved" (renderSavedBuilds)
+      if (id) p.shareId = id;
       if (!await leaveOk(p.id)) return;
 
-      addChars([p], 'plan', p.id); showTab('character');
+      addChars([p], 'plan', p.id); show();
     } catch (err) { alert('Could not open that share link:\n' + err.message); }
   }
   window.addEventListener('hashchange', () => {
@@ -33487,6 +33500,8 @@ window.BOStartApp = function () {
     return Object.keys(ROUTES).find(k => ROUTES[k] === rel) || null;
   }
 
+  const sharePathId = () => ROUTING ? ((location.pathname.slice(siteRoot().length).replace(new RegExp('^(' + Object.keys(window.PAGE_LANGS || {}).join('|') + ')/'), '').match(/^b\/([A-Za-z0-9]{8})\/?$/) || [])[1] || null) : null;
+
   const routeOf = key => ROUTES[key] || (/^faq:/.test(key) && faq && faq.label(key.slice(4)) ? 'faq/' + key.slice(4) : null);
   const titleOf = key => ROUTE_TITLES[key] || (/^faq:/.test(key) ? faq.label(key.slice(4)) + ' · FAQ' : '');
 
@@ -33532,6 +33547,7 @@ window.BOStartApp = function () {
   const atRoot = () => ROUTING && location.pathname.slice(siteRoot().length).toLowerCase().replace(/\/+$/, '').replace(new RegExp('^(' + Object.keys(window.PAGE_LANGS || {}).join('|') + ')$'), '') === '';
   let goHome = () => {};
   window.addEventListener('popstate', () => {
+    const sid = sharePathId(); if (sid) return openShared(null, sid, true, true); // back to a /b/<id> address: that build again, if still opened
     const key = routeFromPath(); if (!key) { if (atRoot()) goHome(false); return; }
     noPush = true;
     try { showTab(openRoute(key)); } finally { noPush = false; }
@@ -34362,7 +34378,9 @@ window.BOStartApp = function () {
   cloud.start(); // back from Discord sign-in (#login=), or a sync of the account's plans
   chatbox.check(); // the question chat's button, for an account it is open to
 
-  const routeKey0 = routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
+
+  const pathShareId = sharePathId();
+  const routeKey0 = pathShareId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
   const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; // from here on, switching tabs changes the address
@@ -34377,6 +34395,7 @@ window.BOStartApp = function () {
   if (/^#f=/.test(location.hash) && lootFilter.openFromHash(location.hash)) { history.replaceState(null, '', location.pathname + location.search); showTab('lootfilter'); }
   const sharedCode = linkCode(location.hash), sharedId = linkId(location.hash);
   if (sharedCode || sharedId) { history.replaceState(null, '', location.pathname + location.search); openShared(sharedCode, sharedId); }
+  else if (pathShareId) openShared(null, pathShareId, true); // the /b/<id> address stays
 };
 
 

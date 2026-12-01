@@ -1,0 +1,11 @@
+/b/:id /build/character/ 200
+/zh/b/:id /zh/build/character/ 200
+/es/b/:id /es/build/character/ 200
+/ru/b/:id /ru/build/character/ 200
+/de/b/:id /de/build/character/ 200
+/fr/b/:id /fr/build/character/ 200
+/ja/b/:id /ja/build/character/ 200
+/ko/b/:id /ko/build/character/ 200
+/pl/b/:id /pl/build/character/ 200
+/pt/b/:id /pt/build/character/ 200
+/uk/b/:id /uk/build/character/ 200

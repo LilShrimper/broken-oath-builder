@@ -33,8 +33,9 @@
   localStorage.setItem("bods:movedIn", new Date().toISOString());
 } catch (e) { /* storage off or bad data: the page starts as it is */ } })();</script><title>Broken Oath Builder</title>
 <script>/* Addresses are lowercase (Pages is case-sensitive): /Build/Tree -> /build/tree. A retired page language
-   (/it/build/damage/) goes to the same English page, search and hash (share codes) kept. Anything else: the site root. */
+   (/it/build/damage/) goes to the same English page, search and hash (share codes) kept. Anything else: the site root.
+   A short share link (/b/<id>) that _redirects did not catch opens as the old <root>#s=<id> (case kept). */
 if (!window.BO_MOVING) { var p = location.pathname, l = p.toLowerCase(), root = /\.github\.io$/.test(location.hostname) ? "/" + p.split("/")[1] + "/" : "/";
-var gone = ["cs","da","fi","it","nl","sv","tr","vi"], rest = l.slice(root.length), m = rest.match(/^([a-z]{2})(\/|$)/);
-location.replace(m && gone.indexOf(m[1]) >= 0 ? root + rest.slice(m[0].length) + location.search + location.hash : l !== p ? l + location.search + location.hash : root); }</script>
+var gone = ["cs","da","fi","it","nl","sv","tr","vi"], rest = l.slice(root.length), m = rest.match(/^([a-z]{2})(\/|$)/), s = p.slice(root.length).match(/^(?:[a-z]{2}\/)?b\/([A-Za-z0-9]{8})\/?$/);
+location.replace(s ? root + "#s=" + s[1] : m && gone.indexOf(m[1]) >= 0 ? root + rest.slice(m[0].length) + location.search + location.hash : l !== p ? l + location.search + location.hash : root); }</script>
 <a href="./">Broken Oath Builder</a>

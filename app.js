@@ -4206,8 +4206,9 @@ window.BOPlanner = function (ctx) {
   }
 
 
+
   const GEM_NEW = 20;
-  const newGemLevel = ch => Math.max(ch.plan ? GEM_NEW : 1, ...Object.values(ch.gemLevels || {}).filter(x => x > 0), 1);
+  const newGemLevel = () => GEM_NEW;
 
   function newSkillSetup(ch, skill) {
     const s = ensureSocket(ch, skill);
@@ -4965,7 +4966,7 @@ window.BOPlanner = function (ctx) {
         if (!v || v === skill || rows(ch).some(r => r.skill === v)) return render();
         for (const s of ch.sockets) { if (s.skill === skill) s.skill = v; if (lc(s.conduit) === lc(skill)) s.conduit = v; }
         ch.hotbar = ch.hotbar.map(h => h === skill ? v : h);
-        if (!ch.gemLevels[v]) ch.gemLevels[v] = ch.gemLevels[skill] || 1;
+        if (!ch.gemLevels[v]) ch.gemLevels[v] = newGemLevel(ch); // a gem swapped in is a new gem: level 20 (owner, 30 Nov 2026)
         if (!ch.gems.includes(v)) ch.gems.push(v);
         if (ch.mainSkill === skill) ch.mainSkill = v;
         return done({ skills: true, select: v });
@@ -5399,7 +5400,7 @@ window.BOPlanner = function (ctx) {
     return status;
   }
   const classIds = () => Object.values(GD.classes).map(c => c.Id);
-  return { supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, removeSkill, testOf, setTest, stripTest, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
+  return { supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
 };
 
 ;
@@ -12017,10 +12018,15 @@ window.BOScaling = function (ctx) {
 
 
 
-  let addedOwn = null;
+
+  const addedOwn = { attack: null, spell: null };
+
+
+  let weaponOwn = null;
   const charAdded = () => (ctx.added && ctx.added()) || null;
+  const weaponFor = () => { if (weaponOwn != null) return weaponOwn; const c = charAdded(); return c && c.weapon > 0 ? c.weapon : 0; };
   function addedFor(k) {
-    if (addedOwn != null) return addedOwn;
+    if (addedOwn[k] != null) return addedOwn[k];
     const c = charAdded();
     return c ? (k === 'attack' ? c.attack : k === 'spell' ? c.spell : 0) : 0;
   }
@@ -12068,23 +12074,63 @@ window.BOScaling = function (ctx) {
     else { if (!window.BOSim || !window.BOSim.gemLevelGrowth) return null; grow = window.BOSim.gemLevelGrowth(GD, k, max, L - max); }
     return k === 'attack' ? effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * grow : grow * effAt(sk, 1, L);
   }
-  function sortVal(sk, G, L, what) {
+
+
+  function sortVal(sk, G, L, what, id) {
     const k = kindOf(sk);
-    if (what === 'eff' ? k !== 'attack' : k !== 'spell') return null;
+    if (what === 'eff' ? k !== 'attack' : k !== 'spell' && k !== 'attack') return null;
     const m = multAt(sk, G, L);
     if (m == null) return null;
-    return k === 'attack' ? m * 100 : (sk.SpellMin + sk.SpellMax) / 2 * m;
+    if (what === 'eff') return m * 100;
+    if (k === 'spell') return (sk.SpellMin + sk.SpellMax) / 2 * m + addedFor('spell');
+    const w = weaponFor(), a = addedFor('attack');
+    if (!(w > 0 || a > 0)) return null;
+    const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
+    return (w + a * f) * m;
   }
+
+
 
   function cellAt(sk, G, L, id) {
     const k = kindOf(sk), max = G.MaxLevel || 20, a = addedFor(k);
     const plain = L <= max ? at(sk, G, L) : atBonus(sk, G, L - max);
-    if (!(a > 0) || !plain) return plain;
     const m = multAt(sk, G, L);
-    if (m == null) return plain;
-    if (k === 'spell') return num(sk.SpellMin * m + a) + '–' + num(sk.SpellMax * m + a);
-    const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
-    return plain + '<small class="sc-addv">+' + num(a * m * f) + '</small>';
+    if (!plain || m == null) return plain;
+    let f1, f2;
+    if (k === 'spell') {
+
+      return num(sk.SpellMin * m + a) + '–' + num(sk.SpellMax * m + a) + '<small class="sc-addv">' + (a > 0 ? 'spell flat ' + plain + ' + ' + num(a) + ' added' : 'spell flat + added damage (none)') + '</small>';
+    } else {
+      const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1, w = weaponFor();
+      const p = Math.round(m * 100) + '%', s = Math.round(f * 100) + '%';
+      f1 = '(' + (w > 0 ? num(w) : 'weapon') + ' + ' + (a > 0 ? num(a) : 'added') + ' × ' + s + ') × ' + p;
+      f2 = w > 0 || a > 0 ? '= ' + num((w + a * f) * m) + ' a hit' : '';
+    }
+    return plain + '<small class="sc-addv">' + f1 + '</small>' + (f2 ? '<small class="sc-addv sc-addsum">' + f2 + '</small>' : '');
+  }
+
+
+
+
+
+  function hitTip(sk, G, L, id) {
+    const k = kindOf(sk), a = addedFor(k), m = multAt(sk, G, L);
+    if (m == null || (k !== 'attack' && k !== 'spell')) return '';
+    const fmt = x => Math.round(x).toLocaleString('en-US'), row = (l, r) => '<div class="sc-tip-row"><span>' + l + '</span><span>' + r + '</span></div>';
+    let h = '<b>One hit at LV ' + L + '</b><span class="pl-tip-sub">' + esc(sk.Name) + ' · before your damage lines</span>';
+    if (k === 'spell') {
+      const lo = sk.SpellMin * m, hi = sk.SpellMax * m;
+      h += row('Spell flat', fmt(lo) + '–' + fmt(hi)) + row('+ added damage', fmt(a)) + '<div class="sc-tip-row sc-tip-sum"><span>= one hit</span><span>' + fmt(lo + a) + '–' + fmt(hi + a) + '</span></div>' +
+        '<ul><li>"Adds X to Spells" lines count as written: gem level does not raise them (developer formula file; checked against the game\'s Copy stats, 29 Nov 2026).</li>';
+    } else {
+      const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1, w = weaponFor();
+      const p = Math.round(m * 100) + '%', s = Math.round(f * 100) + '%';
+      h += row('Weapon ' + fmt(w) + ' × ' + p, fmt(w * m)) + row('+ added ' + fmt(a) + ' × ' + s + ' × ' + p, fmt(a * f * m)) + '<div class="sc-tip-row sc-tip-sum"><span>= one hit</span><span>' + fmt((w + a * f) * m) + '</span></div>' +
+        '<ul><li>' + p + ' = the skill\'s damage effectiveness at LV ' + L + ' (game data).</li>' +
+        '<li>' + s + ' = its share of added damage: ' + (f !== 1 ? 'this skill\'s own number, from the developer\'s patch notes or rule file or our own game tests (the public data does not list it).' :'taken as 100%; the game\'s per-skill list is not public, so it can be lower.') + '</li>' +
+        '<li>Weapon damage and added damage both take the effectiveness (developer formula file; checked against the game\'s Copy stats, 25 Nov 2026).</li>';
+    }
+    return h + '<li>Increased and more damage, crit, conversion and the enemy come after this, as in the sim.</li></ul>';
   }
   const SORTS = [['name', 'Name'], ['flat', 'Flat damage'], ['eff', 'Damage effectiveness']];
   const mana = (sk, G, L) => sk.ManaCost ? num(sk.ManaCost * ((G.ManaCostAtGemLevel || [])[L - 1] || 1)) : '';
@@ -12101,6 +12147,24 @@ window.BOScaling = function (ctx) {
     return { pct: Math.round(f * 100), known: f !== 1, text: 'Flat added damage ("Adds X to Attacks") counts at ' + Math.round(f * 100) + '% of the weapon\'s share' + (f !== 1 ? ' (the game\'s own number for this skill).' : ' (as far as we know: the game\'s per-skill list is not public, so this can be lower).') };
   }
 
+
+
+
+
+  function addedHow(sk, G, k, L, f, a) {
+    const m = multAt(sk, G, L);
+    if (m == null) return '';
+    const p = Math.round(m * 100) + '%', s = Math.round(f * 100) + '%';
+    let t;
+    if (k === 'attack') {
+      t = '<b>Weapon damage</b>: your weapon\'s own range, its own "Adds" lines and Base Grade included. It counts in full.' +
+        '<br><b>Added damage</b>: "Adds X to Attacks" lines from rings, gloves, the tree and the rest. This skill takes ' + s + ' of them' + (f !== 1 ? '' : ' (as far as we know)') + ', then the same ' + p + '.' +
+        (f !== 1 ? '<br>Changes to the skill\'s base damage are already in the ' + p + '; the ' + s + ' only touches added damage.' : '');
+    } else if (k === 'spell') {
+      t = '<b>Added damage</b>: "Adds X to Spells" lines count as written. Gem level and the weapon do not raise them.';
+    } else return '';
+    return '<p class="sc-unit sc-added-how">' + t + '</p>';
+  }
 
 
 
@@ -12269,8 +12333,8 @@ window.BOScaling = function (ctx) {
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
     if (k === 'summon') h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
     else if (k === 'attack' || k === 'spell') {
-      h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (sort !== 'name' && L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
-      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (sort !== 'name' && max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.</p>';
+      h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
+      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.</p>';
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
@@ -12284,12 +12348,14 @@ window.BOScaling = function (ctx) {
 
 
 
-    const aAdd = addedFor(k), adLv = sort !== 'name' ? sortLv : max, adPct = ad ? (ad.pct != null ? ad.pct : k === 'spell' ? 100 : null) : null;
+    const aAdd = addedFor(k), adLv = sortLv, adPct = ad ? (ad.pct != null ? ad.pct : k === 'spell' ? 100 : null) : null;
     if (adPct != null) {
       const m = aAdd > 0 ? multAt(sk, G, adLv) : null, f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
       const plus = m == null ? null : k === 'spell' ? aAdd : aAdd * m * f, known = ad.known || k === 'spell';
       h += '<p class="sc-meta sc-added' + (known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + adPct + '%' + (known ? '' : ' <small>(not confirmed)</small>') + (plus != null ? ' <span class="sc-added-at">(+' + num(plus) + ' at LV ' + adLv + ')</span>' : '') + '</p>';
-      if (plus != null) h += '<div class="sc-row sc-added-row" title="LV ' + adLv + ' with ' + esc(num(aAdd)) + ' added damage"><div class="on"><span>LV ' + adLv + '</span><b>' + cellAt(sk, G, adLv, id) + '</b></div></div>';
+
+      h += '<div class="sc-row sc-added-row" data-hit="' + esc(id) + '"><div class="on"><span>' + (k === 'spell' ? '' : 'One hit at ') + 'LV ' + adLv + '</span><b>' + cellAt(sk, G, adLv, id) + '</b></div></div>';
+      h += addedHow(sk, G, k, adLv, f, aAdd);
     }
     if (x.after) h += x.after;
     h += '<button type="button" class="btn ghost small sc-dt-open" data-detail="' + esc(id) + '">Full details</button>';
@@ -12314,11 +12380,18 @@ window.BOScaling = function (ctx) {
 
 
   function addedBox() {
+    const c = charAdded(), typed = addedOwn.attack != null || addedOwn.spell != null;
+    const inp = (k, label) => '<input type="number" id="scAdd' + k + '" data-k="' + k + '" min="0" step="1" inputmode="numeric" value="' + (addedOwn[k] != null ? addedOwn[k] : c ? Math.round(c[k]) : 0) + '" aria-label="Added damage to ' + label + '" title="Average flat added damage per hit to ' + label + ' (&quot;Adds X to ' + (k === 'attack' ? 'Attacks' : 'Spells') + '&quot; lines, the middle of the range)' + (k === 'attack' ? ', taken x the card\'s % of weapon damage x the skill\'s added damage share' : ', taken as written') + '.' + (c && addedOwn[k] == null ? ' From ' + esc(c.name || 'your character') + '.' : '') + '"><small>' + label + '</small>';
+    const note = typed ? '<button type="button" class="btn ghost small" id="scAddReset">' + (c ? 'From character' : 'Clear') + '</button>' : c ? '' : '<small>No character loaded</small>';
+    return '<div class="sc-boxes">' + weaponBox() + '<div class="sc-added-box"><label for="scAddattack">Added damage</label>' + inp('attack', 'attacks') + inp('spell', 'spells') + note + '</div></div>';
+  }
+
+  function weaponBox() {
     const c = charAdded();
-    const shown = addedOwn != null ? addedOwn : c ? Math.round(c.main === 'attack' ? c.attack : c.spell) : 0;
-    const note = addedOwn != null ? '<button type="button" class="btn ghost small" id="scAddReset">' + (c ? 'From character' : 'Clear') + '</button>'
-      : c ? '<small>From ' + esc(c.name || 'your character') + ': attacks ' + num(c.attack) + ', spells ' + num(c.spell) + '</small>' : '<small>No character loaded</small>';
-    return '<div class="sc-added-box"><label for="scAdd">Added damage</label><input type="number" id="scAdd" min="0" step="1" inputmode="numeric" value="' + shown + '" title="Average flat added damage per hit (&quot;Adds X to Y&quot; lines, the middle of the range). Spells take it at face value; attacks take it x the card\'s % of weapon damage x the skill\'s added damage share.">' + note + '</div>';
+    const shown = weaponOwn != null ? weaponOwn : Math.round(weaponFor());
+    const note = weaponOwn != null ? '<button type="button" class="btn ghost small" id="scWpnReset">' + (c ? 'From character' : 'Clear') + '</button>'
+      : c ? '<small>' + (c.weapon > 0 ? 'From ' + esc(c.weaponName || 'your weapon') : 'No weapon in the main hand') + '</small>' : '<small>No character loaded</small>';
+    return '<div class="sc-added-box"><label for="scWpn">Weapon damage</label><input type="number" id="scWpn" min="0" step="1" inputmode="numeric" value="' + shown + '" title="Average hit of your weapon (the middle of its range, all damage types), its own lines and Base Grade included. Attacks only.">' + note + '</div>';
   }
   function renderList(host, items, opt) {
     if (!host) return;
@@ -12331,10 +12404,10 @@ window.BOScaling = function (ctx) {
     const colour = opt.colour || '';
     let h = howto(G, max);
     const chips = [['', 'All']].concat((opt.colours || ['Red', 'Green', 'Blue']).map(c => [c, c]));
-    h += '<div class="sc-bar"><div class="sc-chips" id="scColour" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (colour === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (colour === c[0]) + '">' + c[1] + '</button>').join('') + '</div>' +
-      addedBox() +
+    h += '<div class="sc-bar"><div class="sc-chips" id="scColour" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (colour === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (colour === c[0]) + '">' + c[1] + '</button>').join('') + '</div></div>' +
+      '<div class="sc-bar sc-tools">' + addedBox() +
       '<div class="sc-sort"><div class="sc-chips" id="scSort" role="group" aria-label="Sort">' + SORTS.map(o => '<button type="button" class="chip sc-chip' + (sort === o[0] ? ' active' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (sort === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
-      '<label class="sc-lv"' + (sort === 'name' ? ' hidden' : '') + '><span>at</span><select id="scLv" aria-label="Level to sort by">' + Array.from({ length: max + BONUS_ALL }, (_, i) => i + 1).map(L => '<option value="' + L + '"' + (L === sortLv ? ' selected' : '') + '>LV ' + L + (L > max ? ' (gem ' + max + ' +' + (L - max) + ')' : '') + '</option>').join('') + '</select></label></div></div>';
+      '<label class="sc-lv"><span>at</span><select id="scLv" aria-label="Gem level">' + Array.from({ length: max + BONUS_ALL }, (_, i) => i + 1).map(L => '<option value="' + L + '"' + (L === sortLv ? ' selected' : '') + '>LV ' + L + (L > max ? ' (gem ' + max + ' +' + (L - max) + ')' : '') + '</option>').join('') + '</select></label></div></div>';
     const ORDER = ['Str', 'Dex', 'Int', ''], GROUP = { Str: ['red', 'Red · Strength'], Dex: ['green', 'Green · Dexterity'], Int: ['blue', 'Blue · Intelligence'], '': ['none', 'No colour'] };
     const attrOf = it => ORDER.includes(it.sk.Attribute) ? it.sk.Attribute : '';
     const cardOf = (it, rank) => card(it.sk, G, max, it.id, rank, it.x);
@@ -12345,12 +12418,18 @@ window.BOScaling = function (ctx) {
     else {
 
 
-      const v = new Map(items.map(it => [it, sortVal(it.sk, G, sortLv, sort)]));
-      const ranked = items.filter(it => v.get(it) != null).sort((a, b) => v.get(b) - v.get(a) || a.sk.Name.localeCompare(b.sk.Name)), rest = items.filter(it => v.get(it) == null);
+
+      const v = new Map(items.map(it => [it, sortVal(it.sk, G, sortLv, sort, it.id)]));
+      const byVal = (a, b) => v.get(b) - v.get(a) || a.sk.Name.localeCompare(b.sk.Name);
       const what = sort === 'flat' ? 'average hit' : 'of weapon damage', fmt = x => sort === 'flat' ? num(x) : Math.round(x) + '%';
-      grid = (ranked.length ? '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Spells by flat damage' : 'Attacks by damage effectiveness') + ' at LV ' + sortLv + '</span></h2><div class="sc-grid">' +
-        ranked.map((it, i) => cardOf(it, { n: i + 1, val: fmt(v.get(it)), text: what + ' at LV ' + sortLv })).join('') + '</div></section>' : '') +
-        (rest.length ? '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Attacks and other skills (no flat hit of their own)' : 'Spells and other skills (no weapon share)') + '</span></h2><div class="sc-grid">' + rest.map(it => cardOf(it)).join('') + '</div></section>' : '');
+      const groups = sort === 'flat'
+        ? [['Spells by average hit', 'spell'], ['Attacks by average hit (weapon and added damage boxes)', 'attack']]
+        : [['Attacks by damage effectiveness', 'attack']];
+      const section = (title, list) => '<section class="sc-group"><h2 class="sc-sep"><span>' + title + ' at LV ' + sortLv + '</span></h2><div class="sc-grid">' +
+        list.map((it, i) => cardOf(it, { n: i + 1, val: fmt(v.get(it)), text: what + ' at LV ' + sortLv })).join('') + '</div></section>';
+      const rest = items.filter(it => v.get(it) == null);
+      grid = groups.map(([title, k]) => { const list = items.filter(it => v.get(it) != null && kindOf(it.sk) === k).sort(byVal); return list.length ? section(title, list) : ''; }).join('') +
+        (rest.length ? '<section class="sc-group"><h2 class="sc-sep"><span>' + (sort === 'flat' ? 'Other skills (no hit to rank' + (weaponFor() > 0 || addedFor('attack') > 0 ? '' : '; attacks need a weapon or added damage number') + ')' : 'Spells and other skills (no weapon share)') + '</span></h2><div class="sc-grid">' + rest.map(it => cardOf(it)).join('') + '</div></section>' : '');
     }
     h += '<div id="scGrid">' + grid + '</div>' + (items.length ? '' : '<div class="card"><p class="hint">Nothing matches. Clear a filter or try other words.</p></div>');
     hideTip();
@@ -12360,14 +12439,22 @@ window.BOScaling = function (ctx) {
     host.querySelector('#scSort').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== sort && opt.set) opt.set({ sort: b.dataset.s }); };
     host.querySelector('#scLv').onchange = e => { sortLv = +e.target.value; renderList.apply(null, last); };
 
-    host.querySelector('#scAdd').oninput = e => {
+    host.querySelectorAll('[id^="scAdd"][data-k]').forEach(el => el.oninput = e => {
+      const k = e.target.dataset.k, raw = e.target.value.trim(), v = raw === '' ? 0 : Math.max(0, +raw);
+      if (!isFinite(v)) return;
+      addedOwn[k] = v; renderList.apply(null, last);
+      const box = host.querySelector('#scAdd' + k); if (box) { box.value = raw; box.focus(); }
+    });
+    const reset = host.querySelector('#scAddReset');
+    if (reset) reset.onclick = () => { addedOwn.attack = addedOwn.spell = null; renderList.apply(null, last); };
+    host.querySelector('#scWpn').oninput = e => {
       const raw = e.target.value.trim(), v = raw === '' ? 0 : Math.max(0, +raw);
       if (!isFinite(v)) return;
-      addedOwn = v; renderList.apply(null, last);
-      const box = host.querySelector('#scAdd'); if (box) { box.value = raw; box.focus(); }
+      weaponOwn = v; renderList.apply(null, last);
+      const box = host.querySelector('#scWpn'); if (box) { box.value = raw; box.focus(); }
     };
-    const reset = host.querySelector('#scAddReset');
-    if (reset) reset.onclick = () => { addedOwn = null; renderList.apply(null, last); };
+    const wReset = host.querySelector('#scWpnReset');
+    if (wReset) wReset.onclick = () => { weaponOwn = null; renderList.apply(null, last); };
     host.querySelector('#scGrid').onclick = e => {
       const b = e.target.closest('[data-histgo]'); if (b) { if (ctx.openHistory) ctx.openHistory(b.dataset.histgo); return; }
       const d = e.target.closest('[data-detail]') || e.target.closest('.sc-card > header[data-skill]'); if (!d) return;
@@ -12468,6 +12555,13 @@ window.BOScaling = function (ctx) {
   let tipEl = null;
   function hideTip() { if (tipEl) { tipEl.hidden = true; tipEl.dataset.key = ''; } }
   function showTip(e) {
+    const tile = e.target.closest && e.target.closest('#scGrid .sc-added-row[data-hit]');
+    if (tile) {
+      const it = last && last[1].find(x => x.id === tile.dataset.hit), GD = ctx.gd(), G = GD.scaling.Gem;
+      const html = it ? hitTip(it.sk, G, sortLv, it.id) : '';
+      if (!html) return hideTip();
+      return placeTip('hit:' + it.id + ':' + sortLv + ':' + weaponFor() + ':' + addedFor('attack') + ':' + addedFor('spell'), html, tile.getBoundingClientRect());
+    }
     const head = ctx.tip && e.target.closest && e.target.closest('#scGrid .sc-card > header');
     if (!head) return hideTip();
 
@@ -12475,11 +12569,14 @@ window.BOScaling = function (ctx) {
     const id = head.dataset.skill, key = (onPatch ? 'patch:' : '') + id;
     const html = onPatch ? (P && P.latestTip ? P.latestTip('skills', id) : '') : ctx.tip(id);
     if (!html) return hideTip();
+    placeTip(key, html, head.parentElement.getBoundingClientRect());
+  }
+
+  function placeTip(key, html, c) {
     if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'pl-tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
     if (tipEl.dataset.key !== key) { tipEl.innerHTML = html; tipEl.dataset.key = key; }
     tipEl.hidden = false;
-
-    const c = head.parentElement.getBoundingClientRect(), w = tipEl.offsetWidth, hgt = tipEl.offsetHeight;
+    const w = tipEl.offsetWidth, hgt = tipEl.offsetHeight;
     let x, y = Math.max(8, Math.min(c.top, innerHeight - hgt - 8));
     if (c.right + 8 + w <= innerWidth - 8) x = c.right + 8;
     else if (c.left - 8 - w >= 8) x = c.left - 8 - w;
@@ -15528,6 +15625,7 @@ window.BOCharacter = function (ctx) {
     ch.hotbar = hb.slice(0, BAR_SLOTS.length).concat(hb.slice(BAR_SLOTS.length).filter(x => x && x !== id));
     if (id && id === ch.testSkill) { delete ch.testSkill; delete ch.testNew; } // the tested skill is on the bar for real now
     if (id && id !== 'move' && !ch.gems.includes(id)) ch.gems.push(id);
+    if (id && id !== 'move' && !(ch.gemLevels || {})[id]) (ch.gemLevels = ch.gemLevels || {})[id] = planner.newGemLevel(ch); // a gem put on the bar: level 20, as Add skill
     ctx.commit(ch, { skills: true }); render(); if (SW) renderSkill();
   }
 
@@ -17484,7 +17582,17 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ADDED_EFF_SEEN = { leap_slam: 1.5 };
+
+
+
+
+
+  const ADDED_EFF_SEEN = { leap_slam: 1.5, blade_vortex: 0.55 };
+
+
+
+
+
 
 
 
@@ -19721,9 +19829,13 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
     let ruthK = 1;
-    for (const m of modsOf(mods, 'RuthlessBlow').filter(m => m.stat === 'RuthlessBlow' && m.mode === 'Flat')) {
-      if (o._sheetPass) continue;
+    if (!o._sheetPass) for (const m of modsOf(mods, 'RuthlessBlow').filter(m => m.stat === 'RuthlessBlow' && m.mode === 'Flat')) {
       ruthK *= 1 + m.v / 300;
       use(m, 'averaged over 3 blows');
       mods.push({ stat: 'Damage', mode: 'More', tags: ['Physical'], v: m.v / 3, v2: 0, local: false, src: m.src + ' (every 3rd blow, averaged)', key: m.key });
@@ -20179,7 +20291,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const elemRoot = p => ELEMENTS.includes(p.type) || ELEMENTS.includes(p.root || p.orig || p.type);
+
+
+      const elemRoot = p => ELEMENTS.includes(p.type);
       const lost = pieces.filter(elemRoot);
       pieces = pieces.filter(p => !elemRoot(p));
       noElem.forEach(m => use(m, 'no elemental damage'));
@@ -20266,9 +20380,7 @@ window.BOCharacter = function (ctx) {
     const redMoreAdd = apiBuildAtLeast(GD, 98, '2026-11-30');
     for (const p of pieces) {
       let inc = intSpell + shieldInc, more = intMore;
-
-      const convPart = p.orig && p.orig !== p.type; let incNew = 0;
-      for (const e of dmgInc) if (!e.types.length || e.types.some(t => p.scales.has(t))) { inc += e.m.v; use(e.m); if (convPart && e.types.length && !e.types.some(t => t !== p.type && p.scales.has(t))) incNew += e.m.v; }
+      for (const e of dmgInc) if (!e.types.length || e.types.some(t => p.scales.has(t))) { inc += e.m.v; use(e.m); }
 
 
 
@@ -20279,10 +20391,17 @@ window.BOCharacter = function (ctx) {
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
       more *= early * heroDamage(GD);
       if (p.scales.has('Physical') && ctx.tags.has('melee')) inc += per10('Str', 'StrMeleePhysPer10');
+
+
+
+
+
+
+      let incC = intSpell + shieldInc;
+      for (const e of dmgInc) if (!e.types.length || e.types.includes(p.type)) incC += e.m.v;
+      if (p.type === 'Physical' && ctx.tags.has('melee')) incC += per10('Str', 'StrMeleePhysPer10');
       const k = Math.max(0, 1 + inc / 100) * more;
-
-
-      critPool.push({ w: (p.min + p.max) / 2 * more, inc: inc - incNew, type: p.type });
+      critPool.push({ w: (p.min + p.max) / 2 * more, inc: incC, type: p.type }); // Patch 98 crit rule (below): a crit adds into this pool
       const s = scaled[p.type] || (scaled[p.type] = [0, 0]);
       s[0] += p.min * k; s[1] += p.max * k;
       const si = scaleInfo[p.type] || (scaleInfo[p.type] = { base: 0, scaledAvg: 0 });
@@ -20343,6 +20462,11 @@ window.BOCharacter = function (ctx) {
     if (bSwitch(GD, 'mo29.META.bCrit29', false)) {
       const base29 = ruleNum(GD, 'mo29.META.fCritBase29', 175);
       let W = 0, Wc = 0;
+
+
+
+
+
 
 
 
@@ -27499,6 +27623,28 @@ window.BOStartApp = function () {
   }
 
 
+
+
+
+  let workTab = null; // { id, active }: the tree tab the kept edits were on, read once by treeTabs
+  function keepWork() {
+    const o = st.chOrig, edited = !!o && !o.plan && !!st.ch && st.ch !== o;
+    try { tabStore.set('work', edited ? { id: o.id, at: o.savedAt || '', tab: TT && TT.id === o.id ? TT.active : 0, ch: st.ch } : null); }
+    catch (e) { /* too big or storage off: lost as before */ }
+  }
+  window.addEventListener('pagehide', keepWork);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepWork(); });
+  function workBack() {
+    const w = tabStore.get('work', null), o = st.chOrig;
+    if (!w || !w.ch || !o || o.plan || w.id !== o.id || (w.at || '') !== (o.savedAt || '') || w.ch.id !== o.id) return false;
+    workTab = { id: o.id, active: w.tab | 0 }; TT = null; // its tree tabs are read again, on the tab the edits were on
+    buildCopy = w.ch; buildEdited(w.ch, {});
+    if (planner) planner.render();
+    if (character && !$('#characterPane').hidden) character.render();
+    return true;
+  }
+
+
   function renderControls(r) {
     const ch = st.ch;
     $('#gemLevel').placeholder = r.gem ? r.gem.own : '';
@@ -30206,8 +30352,11 @@ window.BOStartApp = function () {
     TT = { id: ch.id, active: 0, sets: [{ name: ch.plan ? 'Tree 1' : 'From save', passives: [] }] };
     if (kept && Array.isArray(kept.sets)) {
       const sets = kept.sets.filter(t => t && Array.isArray(t.passives)).map(t => ({ name: String(t.name || 'Tree').slice(0, 40), passives: t.passives.slice() }));
-      if (sets.length) { TT.sets = sets; TT.active = ch.plan ? Math.min(sets.length - 1, Math.max(0, kept.active | 0)) : 0; }
+
+      const back = !ch.plan && workTab && workTab.id === ch.id ? workTab.active : 0;
+      if (sets.length) { TT.sets = sets; TT.active = Math.min(sets.length - 1, Math.max(0, (ch.plan ? kept.active : back) | 0)); }
     }
+    workTab = null;
     TT.sets[TT.active].passives = st.ch.passives.slice(); // the shown tree wins
     return TT;
   }
@@ -33424,7 +33573,16 @@ window.BOStartApp = function () {
     if (!st.ch) return null;
     try {
       let attack = 0, spell = 0;
-      for (const m of S.collectMods(GD, st.ch, { off: st.off }).mods) {
+      const mods = S.collectMods(GD, st.ch, { off: st.off }).mods;
+
+
+      let weapon = null, weaponName = '';
+      const wi = st.ch.items.find(i => i.slot === 'MainHand'), wb = wi && GD.bases[String(wi.base).toLowerCase()];
+      if (wb && wb.DamageMin) {
+        const w = S.weaponStats(GD, wi, wb, mods);
+        weapon = Object.values(w.dmg).reduce((s, r) => s + (r[0] + r[1]) / 2, 0); weaponName = w.name;
+      }
+      for (const m of mods) {
         if (m.stat !== 'AddedDamage' || m.mode !== 'Flat' || m.local) continue;
         const t = S.splitTags(m.tags || []);
         if (t.gemScaled || !t.types.length) continue;
@@ -33433,7 +33591,7 @@ window.BOStartApp = function () {
         if (c.every(x => x === 'spell')) spell += avg;
       }
       const sk = GD.skills[String(st.skill || '').toLowerCase()];
-      return { attack, spell, name: st.ch.name, main: sk && (sk.Tags || []).includes('Attack') ? 'attack' : 'spell' };
+      return { attack, spell, weapon, weaponName, name: st.ch.name, main:sk && (sk.Tags || []).includes('Attack') ? 'attack' : 'spell' };
     } catch (e) { return null; }
   };
   scaling = window.BOScaling({ $, esc, gd: () => GD, added: addedOfChar, skillIcon, tip: id => planner.skillTip(null, id, false, true), convRule: id => planner.convRule(id), cards: () => itemSearch && itemSearch.skillCards ? itemSearch.skillCards() : [],
@@ -33839,7 +33997,7 @@ window.BOStartApp = function () {
   loadEnemy(); fillEnemyInputs(null); // the enemy as last left in this browser
   const startId = [tabStore.get('char', null), store.get('char', null)].find(id => id && CHARS.some(c => c.id === id)); // this tab's build, else the last opened
   fillChars(CHARS.some(c => c.id === startId) ? startId : (CHARS[0] || {}).id);
-  if (CHARS.length) selectChar($('#charSelect').value); else render();
+  if (CHARS.length) { selectChar($('#charSelect').value); workBack(); } else render();
   snapsReady = true; snapSync(); syncUnsaved();
   setInterval(syncUnsaved, 3000); // notes, tree tabs and potions change without a redraw of the page
   cloud.start(); // back from Discord sign-in (#login=), or a sync of the account's plans

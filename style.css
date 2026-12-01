@@ -1922,6 +1922,10 @@ body.fo-drag-idol .fo-outdrop { display: block; }
 
 /* Skill Scaling tab (scaling.js): a square per skill, coloured like its gem */
 .sc-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 14px 0; }
+/* Skill Scaling (owner's mock-up, 30 Nov 2026): colour chips on their own row, then the Weapon / Added damage boxes on the left and the
+   sort with its level picker (shown for every sort, so nothing moves when the sort changes) on the right. */
+.sc-bar.sc-tools { margin-top: -2px; gap: 12px 28px; }
+.sc-boxes { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
 .sc-chips { display: flex; gap: 6px; width: fit-content; max-width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .sc-bar input[type="search"] { flex: 1 1 280px; max-width: 420px; min-width: 0; box-sizing: border-box; height: 40px; padding: 8px 12px; border: 1px solid var(--dashboard-gold); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 15px; }
 .sc-bar input[type="search"]::placeholder { color: var(--muted); }
@@ -2122,10 +2126,14 @@ body.fo-drag-idol .fo-outdrop { display: block; }
 /* Added damage box between the colour chips and the sort (30 Nov 2026) */
 .sc-added-box { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; color: var(--muted); font-size: 13px; }
 .sc-added-box label { color: var(--text); font-weight: 600; }
-.sc-added-box input { width: 92px; height: 38px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sc-added-box input { width: 76px; height: 38px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .sc-added-box input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sc-added-box small { color: var(--faint); font-size: 12px; }
 .sc-added-row { display: inline-grid; grid-template-columns: auto; min-width: 84px; margin: 10px 0 12px; }
+.sc-added-how { margin: 0 0 10px; line-height: 1.5; }
+.sc-row.sc-added-row .sc-addv { font-size: 11.5px; margin-top: 3px; letter-spacing: 0; }
+.sc-row.sc-added-row .sc-addsum { color: var(--text); font-size: 13px; }
+.sc-added-how b { color: var(--text); font-weight: 600; }
 .sc-row .sc-addv { display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .sc-rank { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--dashboard-gold) 45%, var(--line)); border-left: 3px solid var(--dashboard-gold); border-radius: 8px; background: color-mix(in srgb, var(--dashboard-gold) 11%, var(--panel)); font-variant-numeric: tabular-nums; }
 .sc-rank-n { flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; background: var(--dashboard-gold); color: #1a1405; font-size: 12px; font-weight: 800; }
@@ -3622,3 +3630,9 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .sc-dt .table-wrap { max-height: 320px; overflow: auto; margin-top: 6px; }
 .sc-dt-g span small { color: var(--dashboard-gold); }
 .sc-card .sc-info { margin: -4px 0 8px; }
+/* Skill Scaling: the hit tile's hover (hitTip in scaling.js). */
+.sc-added-row[data-hit] { cursor: help; }
+.pl-tip .sc-tip-row { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+.pl-tip .sc-tip-row span:last-child { color: var(--text); font-weight: 600; }
+.pl-tip .sc-tip-sum { margin-top: 3px; padding-top: 3px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); color: var(--dashboard-gold); }
+.pl-tip .sc-tip-sum span:last-child { color: var(--dashboard-gold); }

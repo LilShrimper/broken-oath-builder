@@ -17991,6 +17991,11 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
   const SUPPORT_TRIGGERS_85 = new Set(['skyward_oath', 'stormhound_pact', 'rimewake', 'dawnbringer', 'venom_bloom']);
 
 
@@ -22911,7 +22916,20 @@ window.BOCharacter = function (ctx) {
         const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + iSpill, iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
         const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
-        const mu = hitsPerSec / sparkAilK * igChance / 100 * dur;
+
+
+
+
+
+
+        let pillarRolls = 0;
+        for (const m of mods) {
+          if (m.stat !== 'Trigger' || !String(m.key || '').startsWith('support:') || !SUPPORT_TRIGGERS_85.has(lc(String(m.key).slice(8)))) continue;
+          const t = trigParse(m);
+          if (t.shape === 'DawnPillar' && t.when === 'Hit' && t.nth > 0 && condsOk(ctx, t.conds.filter(x => !GD.skills[lc(x)]))) pillarRolls += 1 / t.nth;
+        }
+        const mu = hitsPerSec / sparkAilK * (1 + pillarRolls) * igChance / 100 * dur;
+        if (pillarRolls > 0) res.notes.push('Dawn Pillars roll ignites too: ' + Math.round((1 + pillarRolls) * 100) + '% of the hit\'s ignite rolls, each at the hit\'s ignite size (the skill panel, 1 Dec 2026).');
         const uptime = 1 - Math.exp(-mu);
 
 
@@ -23311,12 +23329,19 @@ window.BOCharacter = function (ctx) {
       const trigWant = trig.filter(capped0).reduce((a, x) => a + trigEvents(x), 0);
       const trigK = trigWant > TRIG_CAP ? TRIG_CAP / trigWant : 1;
       if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second; the game lets a hero fire at most 6 every half second, so they fire ' + TRIG_CAP + ' a second in all (developer\'s rule file; game log, 29 Nov 2026). Your other skills\' triggers would share it too.');
+      let trigSheetAdd = 0; // the panel's share of trigger lines (Dawn Pillar), added to the sheet's hit DPS after the loop
       for (const { m, t, share } of trig) {
 
         let events, size;
         if (t.when === 'Hit') { events = hitsPerSec * share / t.nth; size = avgHit * t.pct / 100 * t.count; }
         else if (t.when === 'Crit') { events = hitsPerSec * share * critChance / 100 / t.nth; size = avgHit / (critFactor || 1) * effectiveMulti / 100 * t.pct / 100 * t.count; }
         else { events = usesPerSec * share / t.nth; size = avgHit * t.pct / 100 * t.count; }
+
+
+
+
+
+        if (t.shape === 'DawnPillar' && t.when === 'Hit') size *= heroDamage(GD) / (critFactor || 1);
         let capped = '';
 
 
@@ -23333,6 +23358,11 @@ window.BOCharacter = function (ctx) {
         if (gap > 0 && events > 1 / gap) { events = 1 / gap; capped = ' (at most once every ' + gap + ' s)'; }
         if (trigK < 1 && capped0({ m, t })) { events *= trigK; capped += ' (held by the 12-a-second trigger cap)'; }
         if (!(events > 0) || !(size > 0)) continue;
+
+
+
+
+        if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) trigSheetAdd += events / hitsPerSec * t.pct / 100 * t.count;
         let dps;
         if (t.element && mitig[t.element]) {
           const d = t.element, mt = mitig[d];
@@ -23356,6 +23386,7 @@ window.BOCharacter = function (ctx) {
 
         res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
       }
+      if (trigSheetAdd > 0) res.sheetHitDps *= 1 + trigSheetAdd;
 
 
 
@@ -27025,12 +27056,14 @@ window.BOStartApp = function () {
 
 
 
+
   window.BO_ART = (f, lg, root, kind) => { const m = (window.GD && window.GD.itemIcons) || {}, local = window.SITE_VERSION && window.SITE_VERSION.local;
     const t = kind && m.tint && m.tint[kind] && Object.values(m.base || {}).includes(f) ? m.tint[kind] : '';
     return (local ? (root || '') + (m.localDir || 'data/game-icons/site/') : (window.SITE_BASE || '') + 'ic/') + (lg ? 'lg/' : '') + f + t + (m.ext || '.webp'); };
 
 
-  window.BO_ART_KIND = (it, slot) => { if (!it || it.rarity === 'Unique') return ''; let w = null;
+
+  window.BO_ART_KIND = (it, slot) => { if (!it) return ''; if (it.rarity === 'Unique') return 'unique'; let w = null;
     const bs = !(slot || it.slot) && ((window.GD.bases || {})[String(it.base || '').toLowerCase()] || {}).Slot; // a save item may carry no slot: its base's (Ring = Ring1)
     try { w = planner.oathwordForItem(it, slot || it.slot || (bs === 'Ring' ? 'Ring1' : bs)); } catch (e) { w = null; }
     return w ? 'oathword' : it.rarity === 'Rare' ? 'rare' : ''; };

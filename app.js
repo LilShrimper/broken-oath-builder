@@ -13976,6 +13976,7 @@ window.BOFaq = function (ctx) {
       ['Deepened Woe with increased curse effect', MUL, st('curse tooltips, 17 Nov 2026. Intelligence does not raise a curse\'s damage taken.')],
       +GD.apiBuild >= 82 ? ['Fervent Vow with a Vow\'s built-in 15%', ADD + '<span class="faq-note">both are shares of the Vow\'s base value: Vow of Iron 44% × 1.30 = 57.2%, not 50.6% × 1.15</span>', 'The gem\'s own text, build 85.'] : null,
       +GD.apiBuild >= 85 ? ['Ruthless, Executioner and Life Leech "more damage" on Bleed, Poison and Ignite', 'Neither: <b>hits only</b><span class="faq-note">the ailment a Ruthless blow starts is not raised</span>', 'The gems\' own texts, build 85.'] : null,
+      ['Sentence of Rot on hits that deal Poison damage', 'Neither: <b>ailments only</b><span class="faq-note">it raises Bleed, Poison and Ignite damage over time, not Poison hits</span>', st('game log, 1 Dec 2026: pure Poison hits under Rot landed at ×1.07 to ×1.33, where Rot would give ×1.90 or more.')],
       ['"More damage per 1,000 Armour" lines for minions', ADD + '<span class="faq-note">with each other, at half value for minions</span>', 'Patch notes, Patch 78.'],
       ['Your "increased Poison (Fire, Cold, Lightning) damage" lines for minions', ADD + '<span class="faq-note">to the summon skill\'s own increased damage, which multiplies increased Minion Damage</span>', 'Skeletal Mage tooltips, build 84: three cases exact.'],
       ['"Afterimages deal X% increased damage"', ADD + '<span class="faq-note">to the hit\'s increased damage, for the afterimages only</span>', st()],
@@ -18533,6 +18534,18 @@ window.BOCharacter = function (ctx) {
 
 
         const ascOn = GD.dragon.ascend && GD.dragon.ascend.enabled && GD.dragon.ascend.classes.includes(lc(ch.classId));
+
+
+
+
+
+
+        const ELEM1 = ['Fire', 'Cold', 'Lightning', 'Poison'];
+        const aspectAlso = m => {
+          if (!aspId || !ELEM1.includes(aspId) || !bSwitch(GD, 'r100.META.bAspectAlso100', false) || !['Damage', 'CritChance'].includes(m.Stat) || m.Mode === 'Flag') return m;
+          const els = (m.Tags || []).filter(t => ELEM1.includes(t));
+          return els.length === 1 && els[0] !== aspId ? Object.assign({}, m, { Tags: m.Tags.concat(aspId) }) : m;
+        };
         for (const id of dIds) {
           const n = dcls[id]; if (!n) { notes.push('Dragonling node not found: ' + id); continue; }
           const a = ascOn && n.Ascend;
@@ -18541,9 +18554,10 @@ window.BOCharacter = function (ctx) {
           if (!a && n.AspectMods && n.AspectMods[aspId]) list = list.concat(n.AspectMods[aspId].map(m => aspK !== 1 && m.Mode !== 'Flag' ? Object.assign({}, m, { Value: (m.Value || 0) * aspK, Value2: m.Value2 != null ? m.Value2 * aspK : m.Value2 }) : m));
           const label = 'Dragonling · ' + (a ? a.Name + ' (ascended ' + n.Name + ')' : n.Name);
           const quirk = DRAGON_QUIRKS[id] || {};
-          for (const m of list) {
-            if (quirk.skipLess && m.Stat === 'Damage' && m.Mode === 'More' && m.Value < 0) { notes.push(quirk.skipLess); continue; }
-            add(m, m.Value, m.Value2, label, 'dragon', a ? { text: a.Text } : null);
+          for (const m0 of list) {
+            if (quirk.skipLess && m0.Stat === 'Damage' && m0.Mode === 'More' && m0.Value < 0) { notes.push(quirk.skipLess); continue; }
+            const m = aspectAlso(m0);
+            add(m, m.Value, m.Value2, label + (m !== m0 ? ' (counts for ' + aspId + ' too)' : ''), 'dragon', a ? { text: a.Text } : null);
           }
         }
       }
@@ -19087,8 +19101,8 @@ window.BOCharacter = function (ctx) {
 
     const barOrder = () => { const b = (ch.hotbar || []).filter(Boolean); return b.length ? b : ch.sockets.map(x => x.skill).filter(Boolean); };
     let pickWhy = 'only';
-    const firstAtk = skip => {
-      const cands = [...new Set(barOrder().filter(id => atk(id) && (!skip || lc(id) !== lc(skip))))];
+    const firstAtk = (skip, ok = atk) => {
+      const cands = [...new Set(barOrder().filter(id => ok(id) && (!skip || lc(id) !== lc(skip))))];
       if (!cands.length) return null;
       const main = [ch.mainSkill, o.mainSkill].find(id => id && cands.some(c => lc(c) === lc(id)));
       if (main) { pickWhy = 'main'; return cands.find(c => lc(c) === lc(main)); }
@@ -19136,7 +19150,14 @@ window.BOCharacter = function (ctx) {
     if (o.cocSource) { src = o.cocSource; mode = 'chosen'; }
     else if (linkS) { src = linkS.skill; mode = 'link'; }
     else if ((selfSupports || []).some(isCoc)) {
-      src = firstAtk(null); mode = 'self';
+
+
+
+
+
+
+      const anySkill = /fires off your skills' crits/i.test((GD.supports.cast_on_crit || {}).Description || '');
+      src = anySkill ? firstAtk(skillId, hits) : firstAtk(null); mode = 'self';
     }
     if (!mode) return null;
 
@@ -19144,7 +19165,7 @@ window.BOCharacter = function (ctx) {
     const cocSockets = ch.sockets.filter(s => s.supports.some(isCoc));
     const selfSpells = Math.max(1, new Set(cocSockets.filter(s => !atkSelf(s.skill) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)).concat(mode === 'self' ? [lc(skillId)] : [])).size);
     const users = Math.max(1, new Set(cocSockets.map(s => lc(s.skill))).size);
-    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' ? atk(src) : hits(src)), selfSpells, users };
+    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !/fires off your skills' crits/i.test((GD.supports.cast_on_crit || {}).Description || '') ? atk(src) : hits(src)), selfSpells, users };
   }
 
 
@@ -19662,7 +19683,15 @@ window.BOCharacter = function (ctx) {
       if (ascFlag('Asc71_EndlessHunger') && sk.Channel) asc('EndlessHunger', 20, [], 'Endless Hunger: your channelling skills');
       if (ascFlag('Asc71_HammerAndAnvil') && melee && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && (k.Delivery === 'Orbit' || (k.Tags || []).includes('Orbit')); }))
         asc('HammerAndAnvil', (R.HammerAndAnvil || {}).More ?? 30, [], 'Hammer and Anvil: your Melee hits on an enemy your Orbit skill struck in the last 2 s (an Orbit skill is on your bar, counted as always)');
-      if (ascFlag('Asc71_SigilSurge') && isSpell && own && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || k.Delivery === 'Orb'); }))
+
+
+
+
+
+
+
+      const selfCocSock = id => (ch.sockets || []).some(s => lc(s.skill) === lc(id) && (s.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'cast_on_crit') && !(s.conduit && lc(s.conduit) !== lc(s.skill)));
+      if (ascFlag('Asc71_SigilSurge') && isSpell && own && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))); }))
         asc('SigilSurge', (R.SigilSurge || {}).More ?? 25, ['Spell'], 'Sigil Surge: your spells in the 4 s after you place a Totem or cast an Orb (one is on your bar, counted as always)');
       if (ascFlag('Asc71_RingingBlows') && orbitSk) {
         const G2 = R.RingingBlows || {}, n2 = (G2.Near || 200) / 100, f2 = (G2.Far || 500) / 100;
@@ -20432,9 +20461,12 @@ window.BOCharacter = function (ctx) {
 
 
         for (const p of sources) if (!from || (preConv && p.orig ? p.orig === from : (p.type === from || (p.scales.has(from) && from !== to && !p.own)))) {
-          const seen = gotExtra.get(p) || new Set(), k = (m.src || '') + '>' + to;
-          if (m.src && seen.has(k)) continue;
-          seen.add(k); gotExtra.set(p, seen);
+
+
+
+          const seen = gotExtra.get(p) || new Map(), k = (m.src || '') + '>' + to, fromK = from || '*';
+          if (m.src && seen.has(k) && seen.get(k) !== fromK) continue;
+          seen.set(k, fromK); gotExtra.set(p, seen);
           extras.push({ type: to, scales: new Set([to]), min: p.min * m.v / 100, max: p.max * m.v / 100, from: p.type, root: p.root || p.orig || p.type });
           convTrace.push({ from: preConv && p.orig ? p.orig : p.type, to, pct: m.v, src: m.src, extra: true });
         }
@@ -20456,6 +20488,21 @@ window.BOCharacter = function (ctx) {
 
 
     ctx.carried = new Set(pieces.filter(p => p.max > 0).map(p => p.type));
+
+
+
+
+
+
+
+
+
+    ctx.convMain = null;
+    if (bSwitch(GD, 'r113.META.bConvTag113', false) && pieces.some(p => p.conv)) {
+      const w = {}; for (const p of pieces.concat(extras)) w[p.type] = (w[p.type] || 0) + p.min + p.max;
+      const main = Object.keys(w).sort((a, b) => w[b] - w[a])[0];
+      if (main && main !== sk.DamageType) { ctx.convMain = main; ctx.carried = new Set([main]); }
+    }
     pieces = pieces.concat(extras);
     const noElem = mods.filter(isNoElem);
     if (noElem.length) {
@@ -20627,7 +20674,7 @@ window.BOCharacter = function (ctx) {
 
 
     const bigFoe = ['rare', 'boss', 'unique'].includes(o.enemyRarity || 'rare');
-    if (ascFlag('Asc71_GroundedStorm') && ctx.dealt.has('Lightning')) {
+    if (ascFlag('Asc71_GroundedStorm') && (ctx.convMain ? ctx.convMain === 'Lightning' : ctx.dealt.has('Lightning'))) {
       const gs = ((GD.dragon || {}).rules || {}).GroundedStorm || {};
       const before = critChance;
       critChance = bigFoe ? Math.min(95, critChance + (gs.BigCrit ?? 12)) : critChance * (1 - (gs.OtherCritLess ?? 25) / 100);
@@ -21382,18 +21429,39 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const ob = sk.Orb, dur = ob.Duration || 6;
+
+
+
+
+
+
+
+      const ob = sk.Orb;
+      let durInc = 0; for (const m of pickMods(mods, 'SkillDuration', 'Inc')) if (applies(ctx, m)) { durInc += m.v; use(m); }
+      let durMore = 1; for (const m of pickMods(mods, 'SkillDuration', 'More')) if (applies(ctx, m)) { durMore *= Math.max(0, 1 + m.v / 100); use(m); }
+      const dur = (ob.Duration || 6) * Math.max(0, 1 + durInc / 100) * durMore;
       let orbs = ob.Max || 1; for (const m of pickMods(mods, 'OrbCount', 'Flat')) if (applies(ctx, m)) { orbs += m.v; use(m); }
       let orbInc = 0; for (const m of pickMods(mods, 'OrbRate', 'Inc')) if (applies(ctx, m)) { orbInc += m.v; use(m); }
       const orbSpeedCap = is079(GD) && floor > 0 ? (sk.CastTime || 0.55) / floor : Infinity;
       const orbSpeed = Math.pow(Math.max(Math.min(speedRate, orbSpeedCap), 1), ruleNum(GD, 'r87.SPARKS.CastSpeedExp', 0.7));
-      const up = Math.min(1, usesPerSec * dur), every = ob.Interval / Math.max(0.1, 1 + orbInc / 100) / orbSpeed;
-      const icicles = orbs * up / every, bursts = orbs * up / dur, burstScale = ob.ExplodeScale || 0;
-      ownRate = casts => { const u = Math.min(1, casts * dur); return orbs * u / every + (burstScale > 0 ? orbs * u / dur : 0); };
-      usesPerSec = icicles + (burstScale > 0 ? bursts : 0); useTime = 1 / usesPerSec; ownClock = true;
-      shapeWeight = (icicles + bursts * burstScale) / usesPerSec;
-      res.orb = { orbs, every, duration: dur, burstScale };
-      res.notes.push(sk.Name + ': ' + orbs + ' orb' + (orbs > 1 ? 's' : '') + (up < 1 ? ' up ' + Math.round(up * 100) + '% of the time' : '') + ', each throwing an icicle every ' + every.toFixed(2) + ' s for ' + dur + ' s, then bursting for ' + Math.round(burstScale * 100) + '% of an icicle. Cast speed quickens the icicles (x' + orbSpeed.toFixed(2) + ' from cast speed, the game\'s speed^0.70' + (speedRate > orbSpeedCap ? ', stopped at the cast speed cap' : '') + ').');
+      const every = ob.Interval / Math.max(0.1, 1 + orbInc / 100) / orbSpeed, burstScale = ob.ExplodeScale || 0;
+      const orbPace = casts => {
+        const up = Math.min(1, casts * dur), live = orbs * up, life = casts > 0 ? Math.min(dur, orbs / casts) : dur;
+        const icicles = live / every, bursts = burstScale > 0 && life > 0 ? live / life : 0;
+        return { up, live, life, icicles, bursts, rate: icicles + bursts, weight: icicles + bursts > 0 ? (icicles + bursts * burstScale) / (icicles + bursts) : 1 };
+      };
+      const p0 = orbPace(usesPerSec);
+      ownRate = casts => orbPace(casts).rate;
+      usesPerSec = p0.rate; useTime = 1 / usesPerSec; ownClock = true;
+      shapeWeight = p0.weight;
+      res.orb = { orbs, every, duration: dur, burstScale, life: p0.life, bursts: p0.bursts };
+
+      Object.defineProperty(res.orb, 'setCasts', { enumerable: false, value: casts => {
+        const p = orbPace(casts); shapeWeight = p.weight; res.orb.life = p.life; res.orb.bursts = p.bursts; res.orb.casts = casts;
+        res.notes = res.notes.map(x => x.startsWith(sk.Name + ': ' + orbs + ' orb') ? x.replace(/after [\d.]+ s \(its ([\d.]+) s life(, cut short: a cast at the cap bursts the oldest orb)?\)/, (_, d) => 'after ' + p.life.toFixed(1) + ' s (its ' + d + ' s life' + (p.life < dur - 1e-9 ? ', cut short: a cast at the cap bursts the oldest orb' : '') + ')') : x);
+        return p.rate;
+      } });
+      res.notes.push(sk.Name + ': ' + orbs + ' orb' + (orbs > 1 ? 's' : '') + (p0.up < 1 ? ' up ' + Math.round(p0.up * 100) + '% of the time' : '') + ', each throwing an icicle every ' + every.toFixed(2) + ' s and bursting for ' + Math.round(burstScale * 100) + '% of an icicle after ' + p0.life.toFixed(1) + ' s (its ' + dur.toFixed(1) + ' s life' + (p0.life < dur - 1e-9 ? ', cut short: a cast at the cap bursts the oldest orb' : '') + '). Cast speed quickens the icicles (x' + orbSpeed.toFixed(2) + ' from cast speed, the game\'s speed^0.70' + (speedRate > orbSpeedCap ? ', stopped at the cast speed cap' : '') + ').');
     } else if (['Orb', 'Orbit', 'Ground', 'Skyfall', 'Rain', 'Totem'].includes(sk.Delivery) && !(sk.Delivery === 'Ground' && sk.Ground && sk.Ground.Duration > 0 && sk.Ground.Tick > 0)) { // a ground that stays: its ticks are counted further down
       res.notes.push(sk.Delivery + ' skills hit on their own pattern; this sheet counts one hit per cast. Set "hits per second" by hand if you know the real rate.');
     }
@@ -21412,7 +21480,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-        usesPerSec = ownRate ? ownRate(casts) : casts; useTime = 1 / usesPerSec;
+        usesPerSec = res.orb && res.orb.setCasts ? res.orb.setCasts(casts) : ownRate ? ownRate(casts) : casts; useTime = 1 / usesPerSec;
         if (res.brand) { res.brand.castsPerSec = casts; res.brand.sparks = res.brand.sparksFor(casts); }
         res.conduit = { host: host.skill, hostName: host.name, linked: host.linked, tick, interval, ticks, casts };
         res.notes.push('Cast by ' + host.name + '\'s Channel Conduit' + (host.linked ? '' : ' (no saved link: assumed)') + ' with ' + host.name + '\'s supports: one cast every ' + ticks + ' ' + host.name + ' tick' + (ticks > 1 ? 's' : '') + ' (tick ' + Math.round(tick * 1000) + ' ms, Conduit interval ' + Math.round(interval * 1000) + ' ms) = ' + casts.toFixed(2) + ' casts a second while you channel' + (ownRate ? ' (each ' + (res.brand ? 'throws the Sparks' : 'forms the orb') + ', which then strike on their own clock)' : '') + '. Faster ' + host.name + ' (attack speed) means more casts until a tick is shorter than the interval.');
@@ -21485,6 +21553,9 @@ window.BOCharacter = function (ctx) {
             res.notes.push('Spark: ' + (sparks % 1 ? sparks.toFixed(1) : sparks) + ' on the target (up to ' + b.cap + ', each lasting ' + b.duration.toFixed(1) + ' s, cast ' + usesPerSec.toFixed(2) + ' times a second by Cast on Crit), each striking every ' + b.every.toFixed(2) + ' s.');
             b.sparks = sparks; usesPerSec = b.rate(sparks); useTime = 1 / usesPerSec;
           }
+
+
+          if (res.orb && res.orb.setCasts && !res.conduit) { usesPerSec = res.orb.setCasts(rate); useTime = 1 / usesPerSec; }
           res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: hr.crit.chance, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
           if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
           else
@@ -22824,6 +22895,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     {
       const takenK = (mitig.Cold ? mitig.Cold.taken : 1) * groundTaken * shockFOf('Cold');
       let fdBar = 0; for (const m of pickMods(mods, 'FreezeDuration', 'Inc')) if (applies(ctx, m)) { fdBar += m.v; use(m, 'freeze bar'); }
@@ -23422,6 +23496,15 @@ window.BOCharacter = function (ctx) {
 
 
         if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) trigSheetAdd += events / hitsPerSec * t.pct / 100 * t.count;
+
+
+
+
+
+        else if (t.shape === 'Nova' && t.when === 'Hit' && /Long Night/i.test(String(m.src || '')) && hitsPerSec > 0) {
+          let pe = hitsPerSec * share / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
+          trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count;
+        }
         let dps;
         if (t.element && mitig[t.element]) {
           const d = t.element, mt = mitig[d];
@@ -23633,6 +23716,12 @@ window.BOCharacter = function (ctx) {
       let F = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
+
+
+
+
+
+        if (st === 'Feed85_WoeEffectMatch') { use(m, 'engine feeder: nothing in a fight (game test, 1 Dec 2026)'); continue; }
         const [n, what] = COUNT[st] || lazy[st]();
         if (!(n > 0)) { use(m, 'engine feeder: none held'); continue; }
         use(m, 'engine feeder'); F += m.v * n; why.push((m.src || st).replace(/^[^·]*·\s*/, '') + ' ' + m.v + '% x ' + +n.toFixed(1) + ' ' + what);
@@ -25534,6 +25623,13 @@ window.BOCharacter = function (ctx) {
     if (!sk || sk.Kind !== 'Gem' || !CL.length || !(own > 1)) return null;
     const homes = sk.HomeClasses; if (!homes) return null; // game data without gem_homes.json: no rule
     const offClass = !homes.some(c => lc(c) === lc(ch.classId));
+
+
+
+
+
+
+    if (!offClass && apiBuildAtLeast(GD, 95, '2026-11-27T23')) return { level: own, offClass };
     const move = (sk.Tags || []).includes('Movement');
     const floor = offClass ? (move ? (G.OffClassMoveReqFloor || 0) : (G.OffClassReqFloor || 0)) : 0;
     const weights = sk.Requires && Object.keys(sk.Requires).length ? sk.Requires : { [sk.Attribute || 'Int']: 100 };
@@ -32350,7 +32446,9 @@ window.BOStartApp = function () {
     const main = opts({ off: keep(st.off) }), other = comboOpts({}); other.off = keep(other.off);
     const on = new Set(st.combo || []);
     const ow = st.optW || {};
-    const list = [st.skill, ...(st.pickable || []).filter(s => s.id !== st.skill && (on.has(s.id) || ow[s.id] > 0 || s.where !== 'Owned gem')).map(s => s.id)];
+
+
+    const list = [st.skill, ...(st.pickable || []).filter(s => s.id !== st.skill && (on.has(s.id) || ow[s.id] > 0 || s.where === 'Hotbar')).map(s => s.id)];
 
 
     const key = JSON.stringify([chA, chB, main, other, list, GD.steamBuild, GD.apiBuild, GD.apiHash, GD.filesAt], (k, v) => v instanceof Set ? [...v].sort() : v);

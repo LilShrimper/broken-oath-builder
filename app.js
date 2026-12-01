@@ -8271,11 +8271,11 @@ window.BOLootFilter = function (ctx) {
 
 
   const FLAG_TYPES = { rune: 4, core: 13 };
-  const SPECIAL = { 4: it => !!it.flags.rune, 13: it => !!it.flags.core, 15: it => it.sockets >= 4, 16: it => it.grade >= 90, 17: () => false, 33: () => false }; // 33 Dwarven Runes: not one of the tester's gear kinds (and never hidden)
+  const SPECIAL = { 4: it => !!it.flags.rune, 13: it => !!it.flags.core, 15: it => it.sockets >= 4, 16: it => it.grade >= 90, 17: () => false, 33: () => false, 35: () => true }; // 33 Dwarven Runes: not one of the tester's gear kinds (and never hidden). 35 Everything (loot_filter.md build 101; Patch 101 notes: "hides all kinds at once"): every item
   const typeKnown = t => has(SPECIAL, t) || KINDS.some(k => k[2].includes(t));
   const typeFits = (t, it) => has(SPECIAL, t) ? SPECIAL[t](it) : kind(it.kind)[2].includes(t);
 
-  const TYPE_HOLDS = { 1: [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 2: [5, 6, 7, 8], 3: [10, 11, 12] };
+  const TYPE_HOLDS = { 35: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34], 1: [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 2: [5, 6, 7, 8], 3: [10, 11, 12] };
   const RARITY = { 0: 'NMRU', 1: 'N', 2: 'M', 3: 'NM', 4: 'R', 5: 'RU' };
   const RARITY_NAME = { N: 'Normal', M: 'Magic', R: 'Rare', U: 'Unique' };
   const LEVEL = { 0: [0, Infinity], 1: [0, 20], 2: [0, 40], 3: [0, 60], 4: [0, 75], 5: [60, Infinity], 6: [75, Infinity], 7: [82, Infinity] }; // [from, below)
@@ -17126,7 +17126,7 @@ window.BOCharacter = function (ctx) {
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield']);
 
-  const HANDLED = new Set(['PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
+  const HANDLED = new Set(['HitOnlyMore1', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
     'DotMulti', 'AilmentDuration', 'CurseEffect', 'Str', 'Dex', 'Int', 'Attributes', 'GrantSupport', 'SkyfallRepeat', 'OrbitCount',
     'ShockChance', 'ShockEffect', 'ShockStacks', 'ArmourMore', 'LowLifeMore', 'CullingStrike', 'Keystone', 'BrandCount', 'IntSpellMore',
@@ -19373,7 +19373,11 @@ window.BOCharacter = function (ctx) {
       const k = engShare || 1;
 
       const tl = granted ? 0 : temperLevel(ch, id, o), T = TEMPER[tl], eased = T && (sd.Mods || []).some(temperLessLine);
-      for (const m of sd.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (eased && temperLessLine(m) ? ((1 + m.Value / 100) * (1 + T.less / 100) - 1) * 100 : (m.Value || 0)) * k, v2: (m.Value2 || 0) * k, local: false, src: 'Support · ' + sd.Name + (engShare ? ' (minions, x' + engShare + ')' : ''), key });
+
+
+
+      const hoMore = (sd.Mods || []).filter(m => m.Stat === 'HitOnlyMore1' && m.Value > 0).map(m => m.Value);
+      for (const m of sd.Mods || []) mods.push(Object.assign({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (eased && temperLessLine(m) ? ((1 + m.Value / 100) * (1 + T.less / 100) - 1) * 100 : (m.Value || 0)) * k, v2: (m.Value2 || 0) * k, local: false, src: 'Support · ' + sd.Name + (engShare ? ' (minions, x' + engShare + ')' : ''), key }, m.Stat === 'Damage' && m.Mode === 'More' && hoMore.includes(m.Value) ? { hitOnly: true } : null));
       if (T && !eased) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: T.more * k, v2: 0, local: false, src: 'Support · ' + sd.Name + ' (Tempered ' + tl + ')', key });
       if (T) res.supports[res.supports.length - 1].temper = tl;
 
@@ -21216,11 +21220,17 @@ window.BOCharacter = function (ctx) {
 
 
         let trogChord = false; for (const m of pickMods(mods, 'TrogChord100', 'Flat')) if (m.v > 0) { trogChord = true; use(m, 'every Spark its own body'); }
-        const totalBodies = trogChord && ruleNum(GD, 'r113.META.bSparkTotal25', 0) ? Math.floor(ruleNum(GD, 'r80.CAPS.Sparks', 27) / Math.max(1, ruleNum(GD, 'r87.SPARKS.PerBody', 3))) : Infinity;
+
+
+
+
+
+        const totalBodies = trogChord && ruleNum(GD, 'r113.META.bSparkTotal25', 0) && !apiBuildAtLeast(GD, 101, '2026-12-01T18') ? Math.floor(ruleNum(GD, 'r80.CAPS.Sparks', 27) / Math.max(1, ruleNum(GD, 'r87.SPARKS.PerBody', 3))) : Infinity;
         const sparksFor = rate => Math.min(totalBodies, !(cap && dur) ? 1 : allAtOnce ? cap * Math.min(1, dur * rate) : Math.max(1, Math.min(cap, dur * rate))) / poolK;
         const sparks = sparksFor(throwsPerSec);
         usesPerSec = strikeRate(sparks); useTime = 1 / usesPerSec;
         res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null, total: isFinite(totalBodies) ? totalBodies : null };
+        Object.defineProperty(res.brand, "trog", { value: trogChord }); // not enumerable: kept out of the result compare
         ownRate = casts => strikeRate(sparksFor(casts));
         if (allAtOnce && cap > 1) res.notes.push('One cast throws all ' + cap + ' Sparks (patch 0.56.5).' + (sparkRate ? ' Sparks strike ' + Math.round(sparkRate) + '% faster.' : ''));
         res.notes.push('Spark: ' + (sparks % 1 ? sparks.toFixed(1) : sparks) + ' on the target' + (cap ? ' (up to ' + cap + ', each lasting ' + dur.toFixed(1) + ' s, thrown ' + throwsPerSec.toFixed(2) + ' times a second)' : '') + ', each striking every ' + (gather ? strikeEvery.toFixed(2) : ev[1]) + ' s' + (gather ? ', every 3 gathered into one body (x0.85 per spark)' : '') + (poolKinds.includes(lc(skillId)) ? '.' : '. Different Spark skills stack on the same enemy.'));
@@ -21282,9 +21292,15 @@ window.BOCharacter = function (ctx) {
 
 
       if (o.hammerstorm !== false && (ch.hotbar || []).some(id => lc(id) === 'hammerstorm') && ob.EmpowerSpeed > 0) {
-        count += ob.EmpowerExtra || 0; turns *= ob.EmpowerSpeed;
+
+
+
+
+
+        const stormSpeed = apiBuildAtLeast(GD, 101, '2026-12-01T18') ? 1 + (ob.EmpowerSpeed - 1) * 0.1 : ob.EmpowerSpeed;
+        count += ob.EmpowerExtra || 0; turns *= stormSpeed;
         if (ob.EmpowerMore) hitFactor *= 1 + ob.EmpowerMore / 100;
-        res.notes.push('Hammerstorm (on your bar, counted as always up: 6 s on a ' + ((GD.skills.hammerstorm || {}).Cooldown || 5) + ' s cooldown): +' + (ob.EmpowerExtra || 0) + ' hammers, turning x' + ob.EmpowerSpeed + ', ' + (ob.EmpowerMore || 0) + '% harder.');
+        res.notes.push('Hammerstorm (on your bar, counted as always up: 6 s on a ' + ((GD.skills.hammerstorm || {}).Cooldown || 5) + ' s cooldown): +' + (ob.EmpowerExtra || 0) + ' hammers, turning x' + ob.EmpowerSpeed + (stormSpeed !== ob.EmpowerSpeed ? ' (x' + +stormSpeed.toFixed(3) + ' more hits on one enemy, game log 101)' : '') + ', ' + (ob.EmpowerMore || 0) + '% harder.');
 
 
 
@@ -21752,12 +21768,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const echoAdd = res.brand.total != null && apiBuildAtLeast(GD, 99, '2026-11-30T15') ? 1 : 3;
-      const sp = Math.min(res.brand.total != null && echoAdd === 1 ? (res.brand.total + repeats) / (res.brand.pool ? res.brand.pool.kinds : 1) : ruleNum(GD, 'r80.CAPS.Sparks', 27), res.brand.sparks + echoAdd * repeats * (res.brand.pool ? res.brand.pool.share : 1)); // the Echo body is part of this kind's max, so the shared pool splits it too
+      const echoAdd = (res.brand.total != null || res.brand.trog) && apiBuildAtLeast(GD, 99, '2026-11-30T15') ? 1 : 3; // from data 101 the wand has no body total (trog), Echo still adds one Spark
+      const echoTotal = res.brand.total != null ? res.brand.total + repeats : ruleNum(GD, 'r80.CAPS.Sparks', 27);
+      const sp = Math.min(echoAdd === 1 ? echoTotal / (res.brand.pool ? res.brand.pool.kinds : 1) : ruleNum(GD, 'r80.CAPS.Sparks', 27), res.brand.sparks + echoAdd * repeats * (res.brand.pool ? res.brand.pool.share : 1)); // the Echo body is part of this kind's max, so the shared pool splits it too
       usesPerSec = res.brand.rate(sp); useTime = 1 / usesPerSec; hitsPerUse = projOnTarget * strikes * falls;
       res.brand.sparks = sp;
       const spTxt = sp % 1 ? sp.toFixed(1) : sp;
-      res.notes.push(echoAdd === 1 ? "Spell Echo adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with Spell Echo): " + spTxt + ' Sparks in all (patch 99).' : 'Spell Echo adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
+      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? "Spell Echo adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with Spell Echo): " : "Spell Echo adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : 'Spell Echo adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
     }
     if (!(o.hitsPerSecOverride > 0)) perHitFactor *= repeatWeight;
 

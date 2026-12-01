@@ -19629,7 +19629,11 @@ window.BOCharacter = function (ctx) {
         res.notes.push(why + ' (+' + +v.toFixed(1) + '%; from the node text and the game\'s rule file, not checked in game).');
       };
       if (ascFlag('Asc71_MountainsWeight') && slam && big) asc('MountainsWeight', (R.MountainsWeight || {}).BigMore ?? 35, [], "Mountain's Weight: your Slams deal more to Rare, Unique and Guardian enemies");
-      if (ascFlag('Asc71_HuntersMark') && proj && own && big) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+
+
+
+
+      if (ascFlag('Asc71_HuntersMark') && proj && own && big && !o._sheetPass) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
 
 
 
@@ -24257,6 +24261,7 @@ window.BOCharacter = function (ctx) {
 
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
+    if ([...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
 
 

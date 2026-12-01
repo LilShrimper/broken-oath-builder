@@ -32728,9 +32728,11 @@ window.BOStartApp = function () {
     const n = it.affixes.length;
     return '<b>' + esc(it.rarity + ' ' + bn) + '</b> <span class="meta">' + (n ? n + ' line' + (n > 1 ? 's' : '') : 'no lines') + (it.runes.length ? ' · ' + it.runes.length + ' rune' + (it.runes.length > 1 ? 's' : '') : '') + '</span>';
   }
-  function gsProgress(o) {
-    o = o || GS;
-    const bar = $('#gsBar'), ph = $('#gsPhase'); if (!bar || !ph) return;
+
+
+  function gsProgress(o, run) {
+    o = o || GS; run = run || 'gs';
+    const bar = $('#gsBar'), ph = $('#gsPhase'); if (!bar || !ph || bar.dataset.run !== run) return;
     bar.style.width = Math.max(2, Math.round(o.p * 100)) + '%';
     ph.textContent = o.phase + ' · ' + Math.round((performance.now() - o.t0) / 1000) + ' s';
   }
@@ -32883,7 +32885,7 @@ window.BOStartApp = function () {
       '<div class="cmp-actions">' + (GS.running ? '<button class="btn ghost" type="button" data-gs="cancel">Stop</button>' :
         '<button class="btn" type="button" data-gs="run"' + (st.skill ? '' : ' disabled') + '>' + (GS.res ? 'Search again' : 'Find the best gear') + '</button>') +
       '<span class="hint">' + (st.skill ? (optExtra().length || S_.prio > 0 || S_.maxRes ? 'Takes a few minutes; the page stays usable.' : 'Takes under two minutes; the page stays usable.') : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
-      (GS.running ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" style="width:' + Math.max(2, Math.round(GS.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(GS.phase) + '</div></div>' : '') +
+      (GS.running ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="gs" style="width:' + Math.max(2, Math.round(GS.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(GS.phase) + '</div></div>' : '') +
       (GS.msg ? '<p class="hint pl-status">' + esc(GS.msg) + '</p>' : '') + '</div>';
     if (GS.res) h += gsResultHtml(GS.res);
     return h;
@@ -32909,7 +32911,7 @@ window.BOStartApp = function () {
       const t = performance.now(); let r;
       try { do { r = gen.next(); if (r.value && r.value.phase) { SBS.phase = r.value.phase; SBS.p = Math.min(0.95, (performance.now() - SBS.t0) / 15000); } } while (!r.done && performance.now() - t < 30); }
       catch (err) { SBS.running = false; SBS.msg = 'The search failed: ' + err.message; return renderCompare(); }
-      if (!r.done) { gsProgress(SBS); soon(step); return; }
+      if (!r.done) { gsProgress(SBS, 'sbs'); soon(step); return; }
       SBS.running = false;
       if (r.value.error) SBS.msg = r.value.error; else SBS.res = Object.assign(r.value, { key, skill: st.skill, tier: GS.set.tier, tierEdited: GS.set.tierEdited });
       renderCompare();
@@ -32973,7 +32975,7 @@ window.BOStartApp = function () {
       '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-sbs="cancel">Stop</button>' :
         '<button class="btn" type="button" data-sbs="run"' + (st.skill ? '' : ' disabled') + '>' + (SBS.both ? 'Sim weapon pairs' : 'Sim ' + esc(gsSlotName(sbsSlot()).toLowerCase()) + ' items') + '</button>') +
       '<span class="hint">' + (st.skill ? 'Takes a few seconds; the page stays usable.' : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
-      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" style="width:' + Math.max(2, Math.round(SBS.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(SBS.phase) + '</div></div>' : '') +
+      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="sbs" style="width:' + Math.max(2, Math.round(SBS.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(SBS.phase) + '</div></div>' : '') +
       (SBS.msg ? '<p class="hint pl-status">' + esc(SBS.msg) + '</p>' : '') + '</div>';
     if (SBS.res) h += sbsResultHtml(SBS.res);
     return h;
@@ -33091,7 +33093,7 @@ window.BOStartApp = function () {
       const t = performance.now(); let r;
       try { do { r = gen.next(); if (r.value && r.value.phase) { RV.phase = r.value.phase; RV.p = Math.min(0.98, r.value.p); } } while (!r.done && performance.now() - t < 30); }
       catch (err) { RV.running = false; RV.msg = 'The search failed: ' + err.message; return renderCompare(); }
-      if (!r.done) { gsProgress(RV); soon(step); return; }
+      if (!r.done) { gsProgress(RV, 'rv'); soon(step); return; }
       RV.running = false;
       if (r.value.error) RV.msg = r.value.error; else RV.res = Object.assign(r.value, { key, skill: st.skill });
       renderCompare();
@@ -33151,7 +33153,7 @@ window.BOStartApp = function () {
       '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-rv="cancel">Stop</button>' :
         '<button class="btn" type="button" data-rv="run"' + (st.skill ? '' : ' disabled') + '>Find the best ' + (RV.set.n > 1 ? RV.set.n + ' lines' : 'line') + '</button>') +
       '<span class="hint">' + (st.skill ? 'Takes a few seconds; the page stays usable.' : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
-      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" style="width:' + Math.max(2, Math.round(RV.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(RV.phase) + '</div></div>' : '') +
+      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="rv" style="width:' + Math.max(2, Math.round(RV.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(RV.phase) + '</div></div>' : '') +
       (RV.msg ? '<p class="hint pl-status">' + esc(RV.msg) + '</p>' : '') + '</div>';
     if (RV.res) h += rvResultHtml(RV.res);
     return h;
@@ -33224,7 +33226,7 @@ window.BOStartApp = function () {
       const t = performance.now(); let r;
       try { do { r = gen.next(); if (r.value && r.value.phase) { IDO.phase = 'Making idols'; IDO.p = Math.min(0.95, (performance.now() - IDO.t0) / 100000); } } while (!r.done && performance.now() - t < 30); }
       catch (err) { IDO.running = false; IDO.msg = 'The search failed: ' + err.message; return renderCompare(); }
-      if (!r.done) { gsProgress(IDO); soon(step); return; }
+      if (!r.done) { gsProgress(IDO, 'ido'); soon(step); return; }
       IDO.running = false;
       if (r.value.error) IDO.msg = r.value.error;
       else {
@@ -33321,7 +33323,7 @@ window.BOStartApp = function () {
       '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-ido="cancel">Stop</button>' :
         '<button class="btn" type="button" data-ido="run"' + (st.skill ? '' : ' disabled') + '>Find the best idols</button>') +
       '<span class="hint">' + (st.skill ? 'Takes a minute or two; the page stays usable.' : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
-      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" style="width:' + Math.max(2, Math.round(IDO.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(IDO.phase) + '</div></div>' : '') +
+      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="ido" style="width:' + Math.max(2, Math.round(IDO.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(IDO.phase) + '</div></div>' : '') +
       (IDO.msg ? '<p class="hint pl-status">' + esc(IDO.msg) + '</p>' : '') + '</div>';
     if (IDO.res) h += idoResultHtml(IDO.res);
     return h;

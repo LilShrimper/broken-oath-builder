@@ -2690,7 +2690,8 @@ window.PAGE_LANGS = {
 
 
 
-      const held = new Set(vow && !(+GD.apiBuild >= 100) ? ((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
+
+      const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
         .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)); // a Vow never takes one (game rule, planner.js vowAffixes)
@@ -3795,6 +3796,9 @@ window.BOPlanner = function (ctx) {
 
 
 
+
+
+
   const vowMoves = () => !(+GD.apiBuild >= 100);
   const vowKind = m => m ? m.Stat + '|' + (m.Tags || []).slice().sort().join(',') : '';
   const redOf = it => it && it.rarity === 'Unique' && it.unique && it.unique !== 'None' ? GD.uniques[lc(it.unique)] : null;
@@ -3805,7 +3809,7 @@ window.BOPlanner = function (ctx) {
 
   const COUNT_STATS = new Set(['Chains', 'TotemCount', 'OrbitCount', 'MinionCap', 'WaveCount', 'Projectiles', 'Afterimages', 'TrapCount', 'BrandCount']);
   const idolCountLine = a => !!(a && a.Mod && a.Mod.Mode === 'Flat' && COUNT_STATS.has(a.Mod.Stat) && (a.BaseTags || []).some(t => /^Idol/.test(t)));
-  const vowAffixes = (slot, base, it) => { if (!base) return []; const all = affixesFor(base).filter(a => !idolCountLine(a)), held = vowMoves() ? heldKinds(it) : new Set(); return held.size ? all.filter(a => !held.has(vowKind(a.Mod))) : all; };
+  const vowAffixes = (slot, base, it) => { if (!base) return []; const all = affixesFor(base).filter(a => !idolCountLine(a)), held = heldKinds(it); return held.size ? all.filter(a => !held.has(vowKind(a.Mod))) : all; };
   const vowPool = (slot, base) => new Set(vowAffixes(slot, base).map(a => lc(a.Id)));
 
   function vowMovesTo(it, base, a) {

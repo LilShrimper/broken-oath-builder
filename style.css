@@ -2515,6 +2515,7 @@ input.io-add::placeholder { color: var(--faint); }
 .is-tiers td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
 .is-tiers .is-wfrac { color: var(--faint); font-size: 11px; }
 .is-tiers th[title], .is-tiers th[data-title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.is-tiers tr.off td { opacity: .45; }
 .is-tiers tr.on td { background: color-mix(in srgb, var(--dashboard-gold) 16%, transparent); color: var(--text); }
 .is-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .is-split b { font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -2553,9 +2554,10 @@ input.io-add::placeholder { color: var(--faint); }
 .is-nums { flex: none; display: flex; gap: 4px; }
 .is-nums .n { min-width: 26px; text-align: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 999px; }
 .is-nums .tiers { background: color-mix(in srgb, var(--good) 22%, var(--panel-2)); color: var(--good); }
+.is-nums .chance { background: color-mix(in srgb, var(--dashboard-gold) 18%, var(--panel-2)); color: var(--dashboard-gold); }
 .is-nums .ilvl { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
 .is-mbody { padding: 4px 12px 10px 68px; }
-@media (max-width: 560px) { .is-mrow > summary { flex-wrap: wrap; } .is-nums { margin-left: 64px; } .is-mbody { padding-left: 12px; } }
+@media (max-width: 560px) { .is-mrow > summary { flex-wrap: wrap; } .is-mtext { flex-basis: calc(100% - 80px); } .is-nums { margin-left: 64px; } .is-mbody { padding-left: 12px; } }
 .is-modlist .is-mrow { margin: 0; padding: 0; }
 .is-mrow > summary { padding: 4px 10px; }
 .is-mbody .is-tiers { max-width: 560px; }

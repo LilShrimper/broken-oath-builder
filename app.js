@@ -811,6 +811,9 @@ window.PAGE_LANGS = {
         runes: pick(RR, ['SocketChance', 'DropChance', 'JewelFromML', 'JewelDropChance', 'JewelSocketFromML', 'JewelSocketChance', 'JewelSocketChanceWeapon', 'RedChance', 'DeepHallRedChance', 'RedLeanFromRL', 'RedLeanToRL', 'RedLeanMult', 'RedHomeMult', 'TierLeanFromRL', 'TierLeanToRL', 'TierLeanMult', 'DwarvenLeanFromRL', 'DwarvenLeanToRL', 'DwarvenLeanMult']),
         heralds: J('Gameplay/blessings.json').blessings.filter(b => b.Herald).map(b => Object.assign({ Id: b.Id, Name: b.Name }, b.Herald)),
         lean: J('Items/affixes.json').affixes.filter(x => x.LeanTag).map(x => ({ Id: x.Id, Tag: x.LeanTag, On: x.LeanOn, Off: x.LeanOff, Group: x.Group })),
+
+
+        tierFloorFrom: (() => { const r = ((J('Gameplay/switches.json') || {}).switches || []).find(x => x.section === 'r91.LOOT' && x.key === 'TierFloorFromML91'); return r && isFinite(+r.value) ? +r.value : 0; })(),
       };
     } catch (e) { /* older files: no drop block */ }
 
@@ -9116,19 +9119,37 @@ window.BOItemSearch = function (ctx) {
 
 
 
+
+
+
+
+
+
+  const ILVL_MAX = 84; // item level stops at 84 (switches.json r92.LOOT RivenRollFromRL92)
+  function tiersAt(GD, a, L) {
+    if (!L) return a.Tiers.map((_, i) => i);
+    const ok = a.Tiers.map((t, i) => (t.ILvl || 1) <= L ? i : -1).filter(i => i >= 0);
+    const from = (GD.loot || {}).tierFloorFrom;
+    if (from && L >= from && ok.length) { const f = ok.filter(i => (a.Tiers[i].ILvl || 1) >= L / 2); return f.length ? f : ok.slice(0, 1); }
+    return ok;
+  }
+  const ilvlOn = () => F.cat === 'mod' && F.ilvl ? +F.ilvl : 0;
   let poolCache = null;
-  function poolTotal(GD, type, b) {
+  function poolTotal(GD, type, b, L) {
     if (!poolCache || poolCache.GD !== GD) poolCache = { GD, m: {} };
-    const k = type + '|' + b.Id;
+    const k = type + '|' + b.Id + '|' + (L || 0);
     if (poolCache.m[k] == null) {
       const t = baseTags(b);
-      poolCache.m[k] = Object.values(GD.affixes).filter(x => !x.Kind && x.Type === type && x.Weight > 0 && (x.BaseTags || []).some(y => t.includes(y)) && !(x.ExcludeTags || []).some(y => t.includes(y))).reduce((s, x) => s + x.Weight, 0);
+      poolCache.m[k] = Object.values(GD.affixes).filter(x => !x.Kind && x.Type === type && x.Weight > 0 && (x.BaseTags || []).some(y => t.includes(y)) && !(x.ExcludeTags || []).some(y => t.includes(y)) && tiersAt(GD, x, L).length).reduce((s, x) => s + x.Weight, 0);
     }
     return poolCache.m[k];
   }
+
   function rollChance(GD, a) {
-    if (a.Kind || !(a.Weight > 0)) return null;
-    const tot = [...new Set(affixBases(GD, a).map(b => poolTotal(GD, a.Type, b)).filter(Boolean))].sort((x, y) => x - y);
+    const L = ilvlOn();
+    if (a.Kind || !(a.Weight > 0) || !tiersAt(GD, a, L).length) return null;
+    const bs = affixBases(GD, a).filter(b => (!F.slot || slotName(b.Slot) === F.slot) && (!F.type || baseType(b) === F.type));
+    const tot = [...new Set(bs.map(b => poolTotal(GD, a.Type, b, L)).filter(Boolean))].sort((x, y) => x - y);
     return tot.length ? { w: a.Weight, lo: tot[0], hi: tot[tot.length - 1] } : null;
   }
   const pct = v => { const p = v * 100; return (p >= 10 ? p.toFixed(0) : p >= 1 ? p.toFixed(1) : p.toFixed(2)) + '%'; };
@@ -9273,7 +9294,7 @@ window.BOItemSearch = function (ctx) {
   const CATS = [['unique', 'Uniques'], ['oathword', 'Oathwords'], ['base', 'Item bases'], ['mod', 'Item mods'], ['rune', 'Runes & jewels'], ['skill', 'Skill gems'], ['support', 'Support gems'], ['all', 'All']];
   const CAT_NAME = { unique: 'Unique', oathword: 'Oathword', base: 'Item base', mod: 'Item mod', rune: 'Rune', skill: 'Skill gem', support: 'Support gem' };
 
-  const BLANK = { cat: 'unique', q: '', slot: '', type: '', tier: '', gtier: '', bkind: '', affix: '', min: '', max: '', sort: 'level', sortBy: {}, secrets: false, craft: false, newFirst: false }; // craft: Oathwords you can make or hold; newFirst: the "New first" toggle beside Sort (all categories)
+  const BLANK = { cat: 'unique', q: '', slot: '', type: '', tier: '', gtier: '', bkind: '', affix: '', ilvl: '', min: '', max: '', sort: 'level', sortBy: {}, secrets: false, craft: false, newFirst: false }; // craft: Oathwords you can make or hold; newFirst: the "New first" toggle beside Sort (all categories)
   let F = Object.assign({}, BLANK, { sortBy: {} }), shown = PAGE;
   try { const s = JSON.parse(localStorage.getItem('bods:itemsearch') || 'null'); if (s && typeof s === 'object') for (const k of Object.keys(BLANK)) if (s[k] != null && typeof s[k] === typeof BLANK[k]) F[k] = s[k]; } catch (e) { /* storage off */ }
 
@@ -9303,6 +9324,7 @@ window.BOItemSearch = function (ctx) {
       if (F.cat === 'unique' && F.gtier && String(e.gtier) !== F.gtier) return false; // Red Tier (redTier)
       if (F.bkind && e.bkind !== F.bkind) return false; // Base kind (bases, uniques; in All the rest drop out)
       if (F.cat === 'mod' && F.affix && e.affixType !== F.affix) return false;
+      if (ilvlOn() && e.cat === 'mod' && !tiersAt(ctx.gd(), e.a, ilvlOn()).length) return false; // no tier in reach at this item level
       if (F.cat === 'oathword' && F.craft) { const inv = owned(); if (inv && inv.loaded) { const s = ctx.owned().wordStatus(e.w, inv); if (!s.held.length && !(s.craftable && (!e.secret || F.secrets))) return false; } }
       const lv = levelOf(e); if (!GEM_CATS[e.cat] && (lv < min || lv > max)) return false; // gems have no level
       if (words.length) { const t = ' ' + e.text + (e.runeText && (!e.secret || F.secrets) ? ' ' + norm(e.runeText) : '') + ' '; if (!words.every(w => t.includes(' ' + w))) return false; }
@@ -9314,9 +9336,11 @@ window.BOItemSearch = function (ctx) {
 
   const weightOf = e => { const w = e.cat === 'unique' ? e.u.DropWeight : e.cat === 'base' ? e.b.DropWeight : e.cat === 'mod' && !e.a.Kind ? e.a.Weight : null; return w > 0 ? w : null; };
   const byWeight = dir => (a, b) => { const x = weightOf(a), y = weightOf(b); return (x == null) - (y == null) || (x != null && y != null ? dir * (x - y) : 0); };
+
+  const chanceOf = e => { const rc = e.cat === 'mod' ? rollChance(ctx.gd(), e.a) : null; return rc ? rc.w / rc.hi : -1; };
   function sorted(list) {
     const path = e => (e.jewel ? 1000 : 0) + (e.r && e.r.Index != null ? e.r.Index : e.level);
-    const by = { path: (a, b) => path(a) - path(b), affix: (a, b) => (a.affixType === 'Suffix') - (b.affixType === 'Suffix') || levelOf(a) - levelOf(b), level: (a, b) => levelOf(a) - levelOf(b), leveldesc: (a, b) => levelOf(b) - levelOf(a), name: () => 0, rare: byWeight(1), common: byWeight(-1),
+    const by = { path: (a, b) => path(a) - path(b), affix: (a, b) => (a.affixType === 'Suffix') - (b.affixType === 'Suffix') || levelOf(a) - levelOf(b), level: (a, b) => levelOf(a) - levelOf(b), leveldesc: (a, b) => levelOf(b) - levelOf(a), name: () => 0, rare: byWeight(1), common: byWeight(-1), chance: (a, b) => chanceOf(b) - chanceOf(a),
       cat: (a, b) => CATS.findIndex(c => c[0] === a.cat) - CATS.findIndex(c => c[0] === b.cat) || levelOf(a) - levelOf(b) }[F.sort] || (() => 0);
 
     const lead = F.newFirst && NEWEST ? (a, b) => (b.added === NEWEST) - (a.added === NEWEST) : () => 0;
@@ -9547,15 +9571,18 @@ window.BOItemSearch = function (ctx) {
     const tags = (a.Mod.Tags || []).map(x => '<span class="is-tag ' + (TAG_CLS[lc(x)] || '') + '">' + esc(x) + '</span>').join('');
 
 
+
+    const L = ilvlOn(), inReach = new Set(tiersAt(GD, a, L));
     const rc = rollChance(GD, a), kind = lc(a.Type), many = a.Tiers.length > 1;
-    const tw = a.Tiers.reduce((s, x) => s + (x.Weight || 0), 0);
+    const tw = a.Tiers.reduce((s, x, i) => s + (inReach.has(i) ? x.Weight || 0 : 0), 0);
     const den = rc ? (rc.lo === rc.hi ? num(rc.lo) : num(rc.lo) + '–' + num(rc.hi)) : '';
     const wHead = rc ? '<th title="Chance this line is picked when the item rolls a ' + kind + ': its weight / the total ' + kind + ' weight of every ' + kind + ' that can roll on that base' +
-      (many ? ', times the tier\'s weight / all its tiers\' weight' : '') + '. Counts every tier as reachable; a lower item level leaves out higher tiers and lines, which raises the rest. Weights from the public API; the draw itself is not checked in-game.">Weight</th>' : '';
-    const wCell = x => {
+      (many ? ', times the tier\'s weight / all its tiers\' weight' : '') + (L ? '. At item level ' + L + ': only the tiers that item level reaches' + (GD.loot && GD.loot.tierFloorFrom && L >= GD.loot.tierFloorFrom ? ' and, as a Rupture drop from item level ' + GD.loot.tierFloorFrom + ' on, none under half of it (the developer\'s switch TierFloorFromML91)' : '') + ' count, and lines with none leave the pool. Forge crafts and drops past Rupture Level 85 roll otherwise' : '. Counts every tier as reachable; set an item level to leave out the tiers and lines it cannot roll') +
+      '. Pick a Slot or Type for one base\'s pool. Weights from the public API; the draw itself is not checked in-game.">Weight</th>' : '';
+    const wCell = (x, i) => {
       if (!rc) return '';
       if (!many) return '<td>' + pctRange(rc.w / rc.hi, rc.w / rc.lo) + ' <small class="is-wfrac">(' + num(rc.w) + '/' + den + ')</small></td>';
-      if (!tw || !x.Weight) return '<td></td>';
+      if (!tw || !x.Weight || !inReach.has(i)) return '<td></td>';
       const s = x.Weight / tw;
       return '<td>' + pctRange(rc.w / rc.hi * s, rc.w / rc.lo * s) + ' <small class="is-wfrac">(' + num(x.Weight) + '/' + num(tw) + ')</small></td>';
     };
@@ -9564,10 +9591,11 @@ window.BOItemSearch = function (ctx) {
       '<span class="is-aff ' + lc(a.Type) + '">' + esc(a.Type) + '</span>' +
       '<span class="is-mtext"><span class="is-mline">' + esc(text) + '</span>' + scopeChip(a) + addedBadge(e, true) + tags + '<small class="is-mslots">' + esc(e.slots.join(', ')) + '</small></span>' +
       '<span class="is-nums"><span class="n tiers" title="' + (t ? 'Tier ' + (on + 1) + ' of ' + a.Tiers.length : a.Tiers.length + ' tiers') + '">' + (t ? 'T' + (on + 1) : a.Tiers.length) + '</span>' +
+      (L && rc ? '<span class="n chance" title="Chance this line is picked when the item rolls a ' + kind + ' at item level ' + L + '">' + pctRange(rc.w / rc.hi, rc.w / rc.lo) + '</span>' : '') +
       '<span class="n ilvl" title="Item level ' + (t ? 'tier ' + (on + 1) + ' needs' : 'the lowest and highest tiers need') + '">' + (t ? t.ILvl || 1 : lo === hi ? lo : lo + '–' + hi) + '</span></span>' +
       '</summary><div class="is-mbody"><p class="is-into">Rolls on: ' + esc(e.slots.join(', ') || 'nothing') + (e.types.length ? ' (' + esc(e.types.join(', ')) + ')' : '') + '</p>' + wLine +
       '<table class="is-tiers"><thead><tr><th>Tier</th><th>Name</th><th>Item level</th><th title="The values this tier can give: the game picks a number in this range when the line rolls. Two ranges (a / b) are the low and high end of added damage.">Range</th>' + wHead + '</tr></thead><tbody>' +
-      a.Tiers.map((x, i) => '<tr' + (i === on ? ' class="on"' : '') + '><td>T' + (i + 1) + '</td><td>' + esc(x.Name || '') + '</td><td>' + (x.ILvl || 1) + '</td><td>' + rng(x.Min, x.Max) + (x.Min2 != null ? ' / ' + rng(x.Min2, x.Max2) : '') + '</td>' + wCell(x) + '</tr>').join('') + '</tbody></table>' + histBox(e) + '</div></details>';
+      a.Tiers.map((x, i) => '<tr' + (i === on ? ' class="on"' : L && !inReach.has(i) ? ' class="off" title="Not rolled at item level ' + L + '"' : '') + '><td>T' + (i + 1) + '</td><td>' + esc(x.Name || '') + '</td><td>' + (x.ILvl || 1) + '</td><td>' + rng(x.Min, x.Max) + (x.Min2 != null ? ' / ' + rng(x.Min2, x.Max2) : '') + '</td>' + wCell(x, i) + '</tr>').join('') + '</tbody></table>' + histBox(e) + '</div></details>';
   }
 
 
@@ -9590,20 +9618,21 @@ window.BOItemSearch = function (ctx) {
     if (!tierOk || (F.tier && !tiers.includes(F.tier))) F.tier = '';
     const mods = F.cat === 'mod';
     if (!mods) F.affix = '';
+    if (F.ilvl && !(+F.ilvl >= 1 && +F.ilvl <= ILVL_MAX)) F.ilvl = '';
 
     const gtiers = F.cat === 'unique' ? [...new Set(pick('tier').map(e => e.gtier).filter(Boolean))].sort((a, b) => a - b) : [];
     if (F.cat !== 'unique' || (F.gtier && !gtiers.includes(+F.gtier))) F.gtier = '';
 
     const kindOk = ['base', 'unique', 'all'].includes(F.cat), BKINDS = ['Plain', 'Core Touched', 'Ashen', 'Gnome-made'];
     if (!kindOk || !BKINDS.includes(F.bkind)) F.bkind = '';
-    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes']] : F.cat === 'all' ? [['cat', 'Category']] : []);
+    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes'], ['chance', 'Roll chance, likeliest first']] : F.cat === 'all' ? [['cat', 'Category']] : []);
     if (!sorts.some(s => s[0] === F.sort)) F.sort = sorts[0][0];
 
 
     const newBtn = NEWEST ? '<div class="is-newrow"><button type="button" id="isNew" class="is-cat is-newfirst' + (F.newFirst ? ' active' : '') + '" aria-pressed="' + !!F.newFirst + '" title="Items new this patch on top; the sort orders the rest"><span class="is-nf-box" aria-hidden="true">' + (F.newFirst ? '✓' : '') + '</span>New first</button></div>' : '';
 
     return '<div class="is-cats" role="group" aria-label="Category">' + CATS.map(([k, t]) => '<button type="button" class="is-cat' + (F.cat === k ? ' active' : '') + '" data-cat="' + k + '" aria-pressed="' + (F.cat === k) + '"' + (F.cat === k && k !== 'all' ? ' title="Click again for All"' : '') + '>' + esc(t) + ' <small>' + (k === 'all' ? all.length : counts[k] || 0) + '</small></button>').join('') + '</div>' + newBtn +
-      '<div class="is-filters' + (mods || kindOk ? ' with-affix' : '') + (F.cat === 'unique' ? ' with-eight' : '') + '">' +
+      '<div class="is-filters' + (mods || kindOk ? ' with-affix' : '') + (F.cat === 'unique' || mods ? ' with-eight' : '') + '">' +
       field('Search', '<input type="text" id="isQ" enterkeyhint="search" placeholder="Name or mod text, e.g. critical, life, &quot;fire damage&quot;" value="' + esc(F.q) + '" autocomplete="off">', 'grow') +
       field(L[0], '<select id="isSlot">' + opt('', L[1], !F.slot) + slots.map(s => opt(s, s, F.slot === s)).join('') + '</select>') +
       field(L[2], '<select id="isType">' + opt('', L[3], !F.type) + types.map(s => opt(s, s, F.type === s)).join('') + '</select>') +
@@ -9611,6 +9640,7 @@ window.BOItemSearch = function (ctx) {
       (F.cat === 'unique' ? field('Red Tier', '<select id="isGTier" title="The red&#39;s tier in the game&#39;s Collection, by the level it drops from. The Cube&#39;s red recipes go by it">' + opt('', 'Any tier', !F.gtier) + gtiers.map(t => opt(String(t), window.BOItemSearch.redTierName(t), F.gtier === String(t))).join('') + '</select>') : '') +
       (kindOk ? field('Base kind', '<select id="isBKind" title="Plain bases, or the special ones: Core Touched, Ashen and Gnome-made">' + opt('', 'Any base', !F.bkind) + BKINDS.map(k => opt(k, k, F.bkind === k)).join('') + '</select>') : '') +
       (mods ? field('Prefix / suffix', '<select id="isAffix">' + opt('', 'Both', !F.affix) + opt('Prefix', 'Prefixes only', F.affix === 'Prefix') + opt('Suffix', 'Suffixes only', F.affix === 'Suffix') + '</select>') : '') +
+      (mods ? field('Item level', '<input type="number" id="isIlvl" min="1" max="' + ILVL_MAX + '" placeholder="any" value="' + esc(F.ilvl) + '" title="The item level of the item that rolls: lines and tiers it cannot reach drop out, and the roll chances count only what is left. Empty: every tier counted">') : '') +
       (GEM_CATS[F.cat] ? '' : field('Level', '<span class="is-range"><input type="number" id="isMin" min="0" max="200" placeholder="min" value="' + esc(F.min) + '"><span>–</span><input type="number" id="isMax" min="0" max="200" placeholder="max" value="' + esc(F.max) + '"></span>')) +
       field('Sort', '<select id="isSort">' + sorts.map(([k, t]) => opt(k, t, F.sort === k)).join('') + '</select>') +
 
@@ -9621,7 +9651,7 @@ window.BOItemSearch = function (ctx) {
   }
   function results() {
     const list = sorted(pick());
-    const head = '<p class="is-count">' + list.length + ' result' + (list.length === 1 ? '' : 's') + (F.cat === 'mod' && F.tier ? ' · item level shown for ' + F.tier : '') +
+    const head = '<p class="is-count">' + list.length + ' result' + (list.length === 1 ? '' : 's') + (F.cat === 'mod' && F.tier ? ' · item level shown for ' + F.tier : '') + (ilvlOn() ? ' · roll chances at item level ' + ilvlOn() + ((ctx.gd().loot || {}).tierFloorFrom && ilvlOn() >= ctx.gd().loot.tierFloorFrom ? ', a Rupture drop' : '') + (F.slot || F.type ? ' on ' + [F.slot, F.type].filter(Boolean).join(' · ') + ' bases' : ', every base') : '') +
       (F.newFirst && NEWEST ? ' · ' + list.filter(e => e.added === NEWEST).length + ' new this patch (' + buildName(NEWEST) + (dayText(NEWEST) ? ', ' + dayText(NEWEST) : '') + ')' : '') + '</p>';
     if (!list.length) return head + '<div class="card"><p class="hint">Nothing matches. Clear a filter or try other words.</p></div>';
     const n = F.cat === 'mod' ? shown * 3 : shown, page = list.slice(0, n);
@@ -9767,6 +9797,7 @@ window.BOItemSearch = function (ctx) {
     el.addEventListener('input', e => {
       const t = e.target;
       if (t.id === 'isQ') { F.q = t.value.slice(0, 80); shown = PAGE; clearTimeout(timer); timer = setTimeout(() => refresh(true), 120); }
+      else if (t.id === 'isIlvl') { F.ilvl = t.value === '' ? '' : String(Math.max(1, Math.min(ILVL_MAX, Math.round(+t.value || 1)))); shown = PAGE; clearTimeout(timer); timer = setTimeout(() => refresh(true), 200); }
       else if (t.id === 'isMin' || t.id === 'isMax') { F[t.id === 'isMin' ? 'min' : 'max'] = t.value === '' ? '' : String(Math.max(0, Math.min(999, Math.round(+t.value || 0)))); shown = PAGE; clearTimeout(timer); timer = setTimeout(() => refresh(true), 200); }
     });
     el.addEventListener('change', e => {
@@ -17951,7 +17982,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const SUPPORT_TRIGGERS_85 = new Set(['skyward_oath', 'stormhound_pact', 'rimewake']);
+
+
+
+
+
+
+
+
+
+  const SUPPORT_TRIGGERS_85 = new Set(['skyward_oath', 'stormhound_pact', 'rimewake', 'dawnbringer', 'venom_bloom']);
 
 
 
@@ -23306,11 +23346,12 @@ window.BOCharacter = function (ctx) {
         use(m, 'trigger');
         const name = (m.src || '').replace(/^(Passive|Support) · /, '');
         (res.triggers = res.triggers || []).push({ src: name, when: t.when, nth: t.nth, pct: t.pct, count: t.count, element: t.element, perSec: events, dps });
-        const what = t.when === 'Hit' ? (t.nth > 1 ? 'every ' + t.nth + 'th hit' : 'every hit') + (t.state.length ? ' on a ' + (t.state.includes('VsBurningOrShocked') ? 'Burning or Shocked' : 'Burning') + ' enemy (' + Math.round(share * 100) + '% of the time)' : '')
-          : t.when === 'Crit' ? (t.nth > 1 ? 'every ' + t.nth + 'th crit' : 'every crit') : (t.nth > 1 ? 'every ' + t.nth + 'th use' : 'every use');
+        const nth = t.nth === 2 ? 'second' : t.nth === 3 ? 'third' : t.nth + 'th';
+        const what = t.when === 'Hit' ? (t.nth > 1 ? 'every ' + nth + ' hit' : 'every hit') + (t.state.length ? ' on a ' + (t.state.includes('VsBurningOrShocked') ? 'Burning or Shocked' : 'Burning') + ' enemy (' + Math.round(share * 100) + '% of the time)' : '')
+          : t.when === 'Crit' ? (t.nth > 1 ? 'every ' + nth + ' crit' : 'every crit') : (t.nth > 1 ? 'every ' + nth + ' use' : 'every use');
 
 
-        res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the node text; not checked against the game yet.'));
+        res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
       }
 
 

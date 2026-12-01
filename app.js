@@ -2717,8 +2717,12 @@ window.PAGE_LANGS = {
       const room = c => (vow ? cur.affixes.filter(a => !a.id.startsWith('unique:')).length < vowMax : count(c.type) < L.type && cur.affixes.length < L.total) && rivenOk(c, cur.affixes) && topOk(c, cur.affixes);
       const gains = new Map();
       let listed = null;
+
+
+
+
       for (let step = 0; step < (vow ? vowMax : L.total) && !late(); step++) {
-        const u = used();
+        const u = used(), wearable = v > 0;
         let best = null, bv = v;
         for (const c of listed || pool) {
           if (u.has(c.g) || !room(c)) continue;
@@ -2729,7 +2733,7 @@ window.PAGE_LANGS = {
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = c; }
           if (due()) yield prog();
         }
-        if (!listed) listed = [...gains.keys()].sort((p, q) => gains.get(q) - gains.get(p)).slice(0, LISTED);
+        if (!listed) { if (wearable) listed = [...gains.keys()].sort((p, q) => gains.get(q) - gains.get(p)).slice(0, LISTED); else gains.clear(); }
         if (!best) break;
         cur.affixes.push(best.a); v = bv;
         if (vow) v = yield* vowOrder(items, slot, cur, v, true);

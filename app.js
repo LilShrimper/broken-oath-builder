@@ -11778,12 +11778,19 @@ window.BOPatches = function (ctx) {
     if (c.kind === 'changed' && c.lines) for (const [o, n] of c.lines) s += judgeLine(o, n);
     return (c._j = sgn(s));
   }
-  const toneOk = c => V.tone === 'both' || (V.tone === 'buffs' ? judge(c) > 0 : judge(c) < 0);
+
+
+  function textOnly(c) {
+    if (c._t !== undefined) return c._t;
+    const nums = s => (s.match(SNUM) || []).join('|');
+    return (c._t = c.kind === 'changed' && !!c.lines && c.lines.length > 0 && c.lines.every(([o, n]) => o && n && o !== n && nums(o) === nums(n)));
+  }
+  const toneOk = c => V.tone === 'both' || (V.tone === 'text' ? textOnly(c) : V.tone === 'buffs' ? judge(c) > 0 : judge(c) < 0);
   const KIND = { added: 'New', removed: 'Removed', changed: 'Changed' };
   function entryHtml(c, withBuild, compact) {
-    const b = withBuild && buildOf(c.b), j = judge(c);
-    return '<div class="pt-entry pt-' + c.kind + (j > 0 ? ' pt-up' : j < 0 ? ' pt-down' : '') + (compact ? ' pt-compact' : '') + '"><div class="pt-head">' + icon(c) + '<b' + tipAttr(c) + '>' + esc(c.name) + '</b><span class="pt-kind">' + KIND[c.kind] + '</span>' +
-      (j ? '<span class="pt-kind pt-tone">' + (j > 0 ? 'Buff' : 'Nerf') + '</span>' : '') +
+    const b = withBuild && buildOf(c.b), j = judge(c), t = !j && textOnly(c);
+    return '<div class="pt-entry pt-' + c.kind + (j > 0 ? ' pt-up' : j < 0 ? ' pt-down' : t ? ' pt-wording' : '') + (compact ? ' pt-compact' : '') + '"><div class="pt-head">' + icon(c) + '<b' + tipAttr(c) + '>' + esc(c.name) + '</b><span class="pt-kind">' + KIND[c.kind] + '</span>' +
+      (j ? '<span class="pt-kind pt-tone">' + (j > 0 ? 'Buff' : 'Nerf') + '</span>' : t ? '<span class="pt-kind pt-tone">Description</span>' : '') +
       (withBuild && b ? '<span class="meta">' + esc(b.label) + ' · ' + esc(day(b.day)) + '</span>' + (b.src === 'game' ? SRC_TAG : '') : '<span class="meta">' + esc(secName(c.sec).replace(/s$/, '')) + '</span>') + baseTrend(c).html +
       (!withBuild ? '<button type="button" class="btn small ghost pt-hist" data-pt="hist" data-sec="' + esc(c.sec) + '" data-id="' + esc(c.id) + '">History</button>' : '') + '</div>' + linesHtml(c, compact) + '</div>';
   }
@@ -11796,16 +11803,16 @@ window.BOPatches = function (ctx) {
     if (!cur) return '<div class="card"><p class="hint">No patch history yet.</p></div>';
     const every = LOG.changes.filter(c => c.b === V.b), all = every.filter(toneOk), q = lc(V.q.trim());
     const counts = {}; for (const c of all) counts[c.sec] = (counts[c.sec] || 0) + 1;
-    const nUp = every.filter(c => judge(c) > 0).length, nDown = every.filter(c => judge(c) < 0).length;
+    const nUp = every.filter(c => judge(c) > 0).length, nDown = every.filter(c => judge(c) < 0).length, nText = every.filter(textOnly).length;
     let h = '<div class="card pt-controls"><div class="pt-row"><label class="field inline"><span>Patch</span><select id="ptBuild">' +
       list.slice().reverse().map(x => { const p = prevOf(x.b); return '<option value="' + x.b + '"' + (x.b === V.b ? ' selected' : '') + '>' + esc(x.label + ' (' + day(x.day) + ')' + (p ? ' vs ' + p.label : '') + (x.src === 'game' ? ' · from game files' : '')) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field inline grow pt-search"><input type="search" id="ptSearch" placeholder="Find a skill, item or word in this patch" autocomplete="off" value="' + esc(V.q) + '"></label></div>' +
       '<div class="cmp-modes pt-secs" role="group" aria-label="Sections">' + [['', 'All', all.length]].concat((LOG.sections || []).filter(s => counts[s[0]]).map(s => [s[0], s[1], counts[s[0]]]))
         .map(s => '<button type="button" class="cmp-mode' + (V.sec === s[0] ? ' on' : '') + '" data-pt="sec" data-v="' + esc(s[0]) + '" aria-pressed="' + (V.sec === s[0]) + '">' + esc(s[1]) + ' <small>' + s[2] + '</small></button>').join('') + '</div>' +
-      '<div class="cmp-modes pt-tones" role="group" aria-label="Buffs and nerfs">' + [['buffs', 'Buffs only', nUp], ['both', 'Both', every.length], ['nerfs', 'Nerfs only', nDown]]
+      '<div class="cmp-modes pt-tones" role="group" aria-label="Buffs and nerfs">' + [['buffs', 'Buffs only', nUp], ['both', 'Both', every.length], ['nerfs', 'Nerfs only', nDown], ['text', 'Description only', nText]]
         .map(t => '<button type="button" class="cmp-mode pt-tone-' + t[0] + (V.tone === t[0] ? ' on' : '') + '" data-pt="tone" data-v="' + t[0] + '" aria-pressed="' + (V.tone === t[0]) + '">' + t[1] + ' <small>' + t[2] + '</small></button>').join('') + '</div>' +
       '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ': ' + every.filter(c => c.kind === 'changed').length + ' changed, ' + every.filter(c => c.kind === 'added').length + ' new, ' + every.filter(c => c.kind === 'removed').length + ' removed. Old text is struck through, new text is marked. ' +
-      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>';
+      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); purple is a description change where no number moved. Changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>';
     for (const s of LOG.sections || []) {
       if (V.sec && V.sec !== s[0]) continue;
       const rows = all.filter(c => c.sec === s[0] && match(c, q)); if (!rows.length) continue;
@@ -11832,7 +11839,7 @@ window.BOPatches = function (ctx) {
       } else body = rows.map(c => entryHtml(c, false)).join('');
       h += '<div class="card pt-sec"><h2>' + esc(s[1]) + ' <small>' + rows.length + '</small></h2>' + body + '</div>';
     }
-    if (!q && !all.length) h += '<div class="card"><p class="hint">No ' + (V.tone === 'buffs' ? 'buffs' : 'nerfs') + ' we can judge in this patch.</p></div>';
+    if (!q && !all.length) h += '<div class="card"><p class="hint">' + (V.tone === 'text' ? 'No description-only changes in this patch.' : 'No ' + (V.tone === 'buffs' ? 'buffs' : 'nerfs') + ' we can judge in this patch.') + '</p></div>';
     if (q && !all.some(c => match(c, q))) h += '<div class="card"><p class="hint">Nothing in this patch matches "' + esc(V.q) + '".</p></div>';
     return h;
   }
@@ -20703,7 +20710,12 @@ window.BOCharacter = function (ctx) {
       if (bSwitch(GD, 'r114.META.bAilCritKeep140', true)) for (const m of pickMods(mods, 'Crit' + kind + 'Keep', 'Flat')) if (applies(ctx, m)) { k += m.v; use(m, 'crit ' + kind.toLowerCase() + ' keep'); }
       return ailKeepMemo[kind] = clamp(k, 0, 100) / 100;
     };
-    const ailCrit = kind => !ailPreCrit(GD, kind) ? critFactor : 1 + ailKeep(kind) * critChance / 100 * Math.max(0, effectiveMulti / 100 - 1); // patch 90: ailments from the hit before crit (AilPreCrit114); patch 93: the Keep lines give a share back
+
+
+
+
+    const ailMulti = apiBuildAtLeast(GD, 92, '2026-11-26T13') ? multi : effectiveMulti;
+    const ailCrit = kind => !ailPreCrit(GD, kind) ? critFactor : 1 + ailKeep(kind) * critChance / 100 * Math.max(0, ailMulti / 100 - 1); // patch 90: ailments from the hit before crit (AilPreCrit114); patch 93: the Keep lines give a share back
     if (hallowedCritBonus) res.notes.push('Inevitable Judgement: on this enemy your critical strikes keep ' + ijBonus + 'x their critical bonus (' + multi + '% becomes ' + +effectiveMulti.toFixed(1) + '% critical damage) and your non-critical hits deal ' + Math.round((1 - ijNonCrit) * 100) + '% less.');
 
 
@@ -22345,7 +22357,18 @@ window.BOCharacter = function (ctx) {
           trig = 1 + (k - 1) * p; panelTrig = k; why.push('spell crits implode it at once for x' + k.toFixed(2) + ' (Entropic Overload), ' + Math.round(p * 100) + '% of it');
         } else if (flag('EntropyMarks') && markPct > 0) { trig = 1.25; why.push('10 Hunter\'s Marks implode it at once for 25% more (Ruin Fletching)'); }
         const rl = guardianRL(GD, o, lvl);
-        const chaosRes = Math.max(0, (+M.ChaosResPerRL || 0) * Math.max(0, rl || 0) - sumFlat('ChaosPen'));
+
+
+
+
+
+
+
+
+        const hitSum = Object.keys(hit).reduce((a, d) => a + hit[d].avg, 0);
+        const carriedPen = hitSum > 0 ? Object.keys(hit).reduce((a, d) => a + hit[d].avg * (pen[d] || 0), 0) / hitSum : 0;
+        const chaosRes = Math.max(0, (+M.ChaosResPerRL || 0) * Math.max(0, rl || 0) - sumFlat('ChaosPen')) - carriedPen;
+        if (carriedPen > 0) why.push('its lays carry the hit\'s own penetration, ' + +carriedPen.toFixed(1) + '% (chaos resistance can go below 0)');
         const taken = takenOf('Chaos', false, false, true);
         const dps = raw * share * Math.max(0, 1 + multi / 100) * more * trig * taken * (1 - Math.min(90, chaosRes) / 100);
         const keep = 1 - share;
@@ -23099,7 +23122,7 @@ window.BOCharacter = function (ctx) {
         let kept = P.avg * ailCrit('Bleed');
         if (rollsPerSec > 0 && P.max > 0) {
           const lo = P.min > 0 ? P.min : P.avg, span = Math.max(0, (P.max || P.avg) - lo);
-          const cc = bPre && !(bKeep > 0) ? 0 : critChance / 100, cm = bPre ? 1 + bKeep * Math.max(0, effectiveMulti / 100 - 1) : effectiveMulti / 100, nc = bPre ? 1 : nonCritMult;
+          const cc = bPre && !(bKeep > 0) ? 0 : critChance / 100, cm = bPre ? 1 + bKeep * Math.max(0, ailMulti / 100 - 1) : effectiveMulti / 100, nc = bPre ? 1 : nonCritMult;
           const under = v => span > 0 ? clamp((v - lo) / span, 0, 1) : (v >= lo ? 1 : 0); // P(plain hit <= v)
           const mu = rollsPerSec * dur / shares.length;
           const top = (P.max || P.avg) * Math.max(cm, nc, 1) * Math.max(...shares), n = 400, dx = top / n;
@@ -23877,7 +23900,27 @@ window.BOCharacter = function (ctx) {
       const shown = 1 - res.entropy.share + res.entropy.share * Math.max(0, 1 + res.entropy.multi / 100) * res.entropy.more * (res.entropy.panelTrig ?? 1);
       res.sheetHitDps *= shown;
       panelAil = res.entropy.share < 1 ? shown / (1 - res.entropy.share) : 0;
+
+
+
+      if (apiBuildAtLeast(GD, 91, '2026-11-25T20')) panelAil = 1;
     }
+
+
+
+
+
+    if (ascFlag('Asc71_InevitableJudgement') && critFactor > 0 && apiBuildAtLeast(GD, 92, '2026-11-26T13')) {
+      const ownGround = ((GD.skills[lc(skillId)] || {}).Ground || {}).HallowedTakenPct > 0;
+      const ijBase = hallowedCritBonus ? 100 + (multi - 100) * ijBonus : multi, moonK = effectiveMulti / (ijBase || 1);
+      const pMulti = (ownGround ? 100 + (multi - 100) * ijBonus : multi) * moonK;
+      const pFactor = (1 - critChance / 100) * ijNonCrit + critChance / 100 * pMulti / 100;
+      res.sheetHitDps *= pFactor / critFactor;
+      res.judgeTip = { ownGround, factor: pFactor / critFactor };
+    }
+
+
+
     const panelHitDps = res.sheetHitDps * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPct / 100);
     if (res.tollDread) panelAil /= res.tollDread.more; // Toll of Dread's Dread more is the enemy's (its Woes), like the sheet's hit: not on the panel
 
@@ -23888,7 +23931,11 @@ window.BOCharacter = function (ctx) {
     const igPanelCrit = ail.ignite ? critFactor / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
-    res.panelDps = panelHitDps + panelCrack + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
+
+
+    const quakePct = ascFlag('Asc71_Aftershock') && ctx.tags.has('slam') && apiBuildAtLeast(GD, 91, '2026-11-25T20') ? ((((GD.dragon || {}).rules || {}).Aftershock || {}).Pct ?? 0.4) : 0;
+    const panelQuake = quakePct > 0 ? panelHitDps / Math.max(1, hitsPerUse || 1) * quakePct : 0;
+    res.panelDps = panelHitDps + panelCrack + panelQuake + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
 
 
 
@@ -24232,9 +24279,13 @@ window.BOCharacter = function (ctx) {
       minionSheet(GD, ch, sk, r2, mods, () => {}, attr, L, Object.assign({}, o, { minionSpec: res.baseParts, _risen: true }));
       res.risen = { dps: r2.totalDps, hit: r2.hitAvg, alive: r2.minion.alive, pace: r2.minion.pace, more: r2.minion.more, inc: r2.minion.inc };
       res.ownPanelDps = res.panelDps;
-      res.panelDps = r2.totalDps;
+
+
+
+      const risenOwn = apiBuildAtLeast(GD, 91, '2026-11-25T20');
+      res.panelDps = r2.totalDps + (risenOwn ? res.ownPanelDps : 0);
       res.notes = res.notes.filter(n => !/they are not counted here/.test(n));
-      res.notes.push(sk.Name + ': the game\'s skill panel shows its risen minions only: ' + r2.minion.alive + ' standing, hit ' + Math.round(r2.hitAvg) + ', every ' + r2.minion.pace.toFixed(3) + ' s = ' + Math.round(r2.totalDps) + ' DPS (the panel number). The lance\'s own hits (' + Math.round(res.ownPanelDps) + ' DPS) and the minions are not added into the vs-enemy numbers.');
+      res.notes.push(sk.Name + ': the game\'s skill panel shows ' + (risenOwn ? 'your own hits (' + Math.round(res.ownPanelDps) + ' DPS) plus ' : '') + 'its risen minions' + (risenOwn ? '' : ' only') + ': ' + r2.minion.alive + ' standing, hit ' + Math.round(r2.hitAvg) + ', every ' + r2.minion.pace.toFixed(3) + ' s = ' + Math.round(r2.totalDps) + ' DPS' + (risenOwn ? '' : ' (the panel number). The lance\'s own hits (' + Math.round(res.ownPanelDps) + ' DPS) are not in it') + '. The minions are not added into the vs-enemy numbers.');
     }
 
 

@@ -2981,13 +2981,18 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .pt-tones small { color: var(--faint); margin-left: 2px; }
 .pt-tones .pt-tone-buffs { color: var(--good); }
 .pt-tones .pt-tone-nerfs { color: var(--bad); }
-.pt-entry.pt-up, .pt-entry.pt-down { border-left: 3px solid; padding-left: 10px; }
-.pt-entry.pt-up { border-left-color: var(--good); }
-.pt-entry.pt-down { border-left-color: var(--bad); }
+.pt-tones .pt-tone-text { color: var(--accent); }
+.pt-entry.pt-wording { border-left: 3px solid var(--accent); padding-left: 10px; padding-right: 10px; border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pt-entry.pt-wording + .pt-entry { margin-top: 4px; }
+.pt-entry.pt-wording .pt-kind.pt-tone { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pt-entry.pt-up, .pt-entry.pt-down { border-left: 3px solid; padding-left: 10px; padding-right: 10px; border-radius: 0 6px 6px 0; }
+.pt-entry.pt-up { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 9%, transparent); }
+.pt-entry.pt-down { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.pt-entry.pt-up + .pt-entry, .pt-entry.pt-down + .pt-entry { margin-top: 4px; }
 .pt-up > .pt-head > b { color: var(--good); }
 .pt-down > .pt-head > b { color: var(--bad); }
-.pt-up .pt-tone { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
-.pt-down .pt-tone { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+.pt-entry.pt-up .pt-kind.pt-tone { color: var(--good); border-color: color-mix(in srgb, var(--good) 60%, transparent); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.pt-entry.pt-down .pt-kind.pt-tone { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .pt-entry { border-top: 1px solid var(--line); padding: 10px 0; }
 .pt-entry:first-of-type { border-top: 0; }
 .pt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

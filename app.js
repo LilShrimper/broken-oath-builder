@@ -2689,7 +2689,8 @@ window.PAGE_LANGS = {
 
 
 
-      const held = new Set(vow ? ((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
+
+      const held = new Set(vow && !(+GD.apiBuild >= 100) ? ((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
         .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)); // a Vow never takes one (game rule, planner.js vowAffixes)
@@ -3791,6 +3792,10 @@ window.BOPlanner = function (ctx) {
 
 
 
+
+
+
+  const vowMoves = () => !(+GD.apiBuild >= 100);
   const vowKind = m => m ? m.Stat + '|' + (m.Tags || []).slice().sort().join(',') : '';
   const redOf = it => it && it.rarity === 'Unique' && it.unique && it.unique !== 'None' ? GD.uniques[lc(it.unique)] : null;
   const heldKinds = it => { const u = redOf(it); return new Set(u ? (u.Mods || []).filter(m => m.Mod && !m.Gone).map(m => vowKind(m.Mod)) : []); };
@@ -3800,10 +3805,11 @@ window.BOPlanner = function (ctx) {
 
   const COUNT_STATS = new Set(['Chains', 'TotemCount', 'OrbitCount', 'MinionCap', 'WaveCount', 'Projectiles', 'Afterimages', 'TrapCount', 'BrandCount']);
   const idolCountLine = a => !!(a && a.Mod && a.Mod.Mode === 'Flat' && COUNT_STATS.has(a.Mod.Stat) && (a.BaseTags || []).some(t => /^Idol/.test(t)));
-  const vowAffixes = (slot, base, it) => { if (!base) return []; const all = affixesFor(base).filter(a => !idolCountLine(a)), held = heldKinds(it); return held.size ? all.filter(a => !held.has(vowKind(a.Mod))) : all; };
+  const vowAffixes = (slot, base, it) => { if (!base) return []; const all = affixesFor(base).filter(a => !idolCountLine(a)), held = vowMoves() ? heldKinds(it) : new Set(); return held.size ? all.filter(a => !held.has(vowKind(a.Mod))) : all; };
   const vowPool = (slot, base) => new Set(vowAffixes(slot, base).map(a => lc(a.Id)));
 
   function vowMovesTo(it, base, a) {
+    if (!vowMoves()) return null;
     const af = GD.affixes[lc(a.id)], held = heldKinds(it);
     if (!base || !af || !held.has(vowKind(af.Mod))) return null;
     const all = affixesFor(base), at = all.indexOf(af);
@@ -17072,7 +17078,7 @@ window.BOCharacter = function (ctx) {
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield']);
 
-  const HANDLED = new Set(['CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
+  const HANDLED = new Set(['PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
     'DotMulti', 'AilmentDuration', 'CurseEffect', 'Str', 'Dex', 'Int', 'Attributes', 'GrantSupport', 'SkyfallRepeat', 'OrbitCount',
     'ShockChance', 'ShockEffect', 'ShockStacks', 'ArmourMore', 'LowLifeMore', 'CullingStrike', 'Keystone', 'BrandCount', 'IntSpellMore',
@@ -17207,6 +17213,15 @@ window.BOCharacter = function (ctx) {
 
 
   const apiBuildAtLeast = (GD, n, day) => GD.apiBuild ? +GD.apiBuild >= n : String(GD.filesAt || '') >= day;
+
+
+
+  const SIG_MORE_100 = { paladin: 15, samurai: 20 };
+  const classSkillMore = (GD, ch, sk) => {
+    if (!sk || !apiBuildAtLeast(GD, 100, '2026-12-01T03')) return 0;
+    const cls = lc(ch.classId || ''), v = SIG_MORE_100[cls];
+    return v && (sk.StarterClasses || []).some(c => lc(c) === cls) ? v : 0;
+  };
   const is072 = GD => apiBuildAtLeast(GD, 72, '2026-11-13T01');
   const is073 = GD => apiBuildAtLeast(GD, 73, '2026-11-13T20');
 
@@ -18364,13 +18379,18 @@ window.BOCharacter = function (ctx) {
     }
 
     sources.push({ key: 'passives', label: 'Passive tree (' + ch.passives.length + ' nodes)', group: 'Character' });
+    const nevercritHitOnly = apiBuildAtLeast(GD, 100, '2026-12-01T03');
     if (!off.has('passives')) {
       for (const id of ch.passives) {
 
 
         const n = GD.nodes[id] || GD.nodes[GD.moved[id]] || GD.nodes[lc(id)];
         if (!n) { notes.push('Passive node not in current tree: ' + id); continue; }
-        for (const m of n.Mods || []) add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives');
+
+
+
+        const ncHit = nevercritHitOnly && (n.Mods || []).some(m => m.Stat === 'NeverCrit');
+        for (const m of n.Mods || []) add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null);
       }
 
 
@@ -18394,7 +18414,7 @@ window.BOCharacter = function (ctx) {
 
           const k = set.length === 2 ? kOf(set) : kOf(set) / subsets.filter(s => s.length === 2 && s.every(x => set.includes(x))).reduce((p, s) => p * kOf(s), 1);
           const tags = [...new Set(set.flatMap(x => x.tags))];
-          add({ Stat: 'Damage', Mode: 'More', Tags: tags }, (k - 1) * 100, 0, 'Passive · ' + set.map(x => x.name).join(' + ') + ' (patch 97: "cannot crit" notables add)', 'passives');
+          add({ Stat: 'Damage', Mode: 'More', Tags: tags }, (k - 1) * 100, 0, 'Passive · ' + set.map(x => x.name).join(' + ') + ' (patch 97: "cannot crit" notables add)', 'passives', nevercritHitOnly ? { hitOnly: true } : null);
         }
       }
     }
@@ -19770,7 +19790,7 @@ window.BOCharacter = function (ctx) {
         const [s, knee] = DEF_ENGINE[m.stat], t = get(s);
         if (m.mode === 'Highest') {
           const units = (is0568(GD) ? t : Math.min(t, knee) + Math.max(0, t - knee) / 4) / 1000;
-          const row = { def: true, v: m.v * units, types: splitTags(m.tags).types, src: m.src + ' (' + Math.round(t).toLocaleString('en-US') + ' ' + label[s] + ', estimated, your best defence)' };
+          const row = { def: true, armour: s === 'Armour', v: m.v * units, types: splitTags(m.tags).types, src: m.src + ' (' + Math.round(t).toLocaleString('en-US') + ' ' + label[s] + ', estimated, your best defence)' };
           const k = (m.src || '') + '|' + (m.key || ''), was = best.get(k), why = 'more per 1,000 ' + label[s];
           if (!was || row.v > was.row.v) { if (was) use(was.m, 'not your best defence'); best.set(k, { m, row, why }); } else use(m, 'not your best defence');
           continue;
@@ -19778,7 +19798,7 @@ window.BOCharacter = function (ctx) {
         if (s === 'Evasion' && noEvasion(mods) && !res.notes.some(n => n.startsWith('Glass Cannon:'))) res.notes.push('Glass Cannon: your Evasion is 0, so lines that pay more damage per 1,000 Evasion give nothing (game panel and log, 12 Nov 2026).');
         const units = s === 'Block' ? t : (is0568(GD) ? t : Math.min(t, knee) + Math.max(0, t - knee) / 4) / 1000; // 0.56.8: no knee
         use(m, s === 'Block' ? 'more per 1% block' : 'more per 1,000 ' + label[s]);
-        engine.push({ def: true, v: m.v * units, types: splitTags(m.tags).types, src: m.src + ' (' + Math.round(t).toLocaleString('en-US') + (s === 'Block' ? '' : ' ') + label[s] + ', estimated)' });
+        engine.push({ def: true, armour: s === 'Armour', v: m.v * units, types: splitTags(m.tags).types, src: m.src + ' (' + Math.round(t).toLocaleString('en-US') + (s === 'Block' ? '' : ' ') + label[s] + ', estimated)' });
       }
       for (const { m, row, why } of best.values()) { use(m, why); engine.push(row); }
 
@@ -20424,7 +20444,13 @@ window.BOCharacter = function (ctx) {
         engineU = U;
         const byType = {};
         for (const e of engine) for (const t of e.types) byType[t] = (byType[t] || 0) + e.v;
-        if (U) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: U, v2: 0, local: false, src: 'Damage engine (added together, patch 0.56.5)', key: 'engine' });
+
+
+
+
+        const Ua = apiBuildAtLeast(GD, 100, '2026-12-01T03') ? sum(engine.filter(e => e.armour && !e.types.length).map(e => e.v)) : 0;
+        if (U - Ua) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: U - Ua, v2: 0, local: false, src: 'Damage engine (added together, patch 0.56.5)', key: 'engine' });
+        if (Ua) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ((1 + U / 100) / (1 + (U - Ua) / 100) - 1) * 100, v2: 0, local: false, src: 'Damage engine, armour lines (hits only, build 100)', key: 'engine', hitOnly: true });
         for (const [t, S] of Object.entries(byType)) mods.push({ stat: 'Damage', mode: 'More', tags: [t], v: ((1 + (U + S) / 100) / (1 + U / 100) - 1) * 100, v2: 0, local: false, src: 'Damage engine, ' + t + ' only (added together, patch 0.56.5)', key: 'engine' });
         res.engine = engine.map(e => ({ v: e.v, types: e.types, src: e.src }));
         if (engine.length > 1) res.notes.push('Damage engine (patch 0.56.5): ' + engine.map(e => e.src.replace(/^[^·]*·\s*/, '') + ' +' + e.v.toFixed(1) + '%' + (e.types.length ? ' (' + e.types.join(', ') + ' only)' : '')).join(', ') + ' add together = ' + (U + Math.max(0, ...Object.values(byType), 0)).toFixed(1) + '% more, instead of multiplying.');
@@ -20449,6 +20475,12 @@ window.BOCharacter = function (ctx) {
       shieldInc = total / 5;
       res.notes.push('Shield Throw: +' + Math.round(shieldInc) + '% increased damage from ' + Math.round(total) + ' armour, evasion and energy shield on your shield (patch 0.56.3).');
     }
+
+
+
+
+
+    { const cb = classSkillMore(GD, ch, sk); if (cb) { mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cb, v2: 0, local: false, src: 'Class · ' + ch.classId + ' signature skill (patch 100)', key: 'classsig' }); MOD_IX.delete(mods); } }
     let kneeHit = 0;
 
     const dmgLines = mode => pickMods(mods, 'Damage', mode).map(m => { const { types, conds } = splitTags(m.tags); return condsOk(ctx, conds) ? { m, types } : null; }).filter(Boolean);
@@ -20462,7 +20494,10 @@ window.BOCharacter = function (ctx) {
 
 
       const redAdd = redMoreAdd ? {} : null;
-      for (const e of dmgMore) if (!e.types.length || e.types.some(t => p.scales.has(t))) { if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; use(e.m); }
+
+
+      let hitOnlyK = 1;
+      for (const e of dmgMore) if (!e.types.length || e.types.some(t => p.scales.has(t))) { if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100; use(e.m); }
       if (redAdd) for (const v of Object.values(redAdd)) more *= 1 + v / 100;
 
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
@@ -20483,7 +20518,7 @@ window.BOCharacter = function (ctx) {
       s[0] += p.min * k; s[1] += p.max * k;
       const si = scaleInfo[p.type] || (scaleInfo[p.type] = { base: 0, scaledAvg: 0 });
       si.base += (p.min + p.max) / 2; si.scaledAvg += (p.min + p.max) / 2 * k;
-      if (!si.inc || (p.min + p.max) > (si._w || 0)) { si.inc = inc; si.more = more; si._w = p.min + p.max; }
+      if (!si.inc || (p.min + p.max) > (si._w || 0)) { si.inc = inc; si.more = more; si.hitOnly = hitOnlyK; si._w = p.min + p.max; }
     }
     if (kneeHit) res.notes.push('More damage knee (patch 0.56.7): your more multipliers reach x' + kneeHit.toFixed(2) + ', counted as x' + moreKnee(kneeHit).toFixed(2) + ' (full up to x8, each doubling past it adds x1.41).');
     for (const d of Object.keys(scaleInfo)) scaleInfo[d].k = scaleInfo[d].scaledAvg / scaleInfo[d].base;
@@ -20944,6 +20979,13 @@ window.BOCharacter = function (ctx) {
       hitFactor = scale;
 
       let tickInc = 0; for (const m of pickMods(mods, 'TickRate', 'Inc')) if (applies(ctx, m)) { tickInc += m.v; use(m); }
+
+
+
+      if (lc(sk.Id || skillId) === 'pyre_of_faith') for (const m of pickMods(mods, 'PyreBlockTick30', 'Flat')) if (m.v > 0) {
+        const blk = defenceTotal(GD, ch, mods, attr, 'Block'); tickInc += m.v * blk; use(m, 'faster per 1% block');
+        res.notes.push('The Kindled Ward: Pyre of Faith burns ' + +(m.v * blk).toFixed(1) + '% faster (' + m.v + '% per 1% of your ' + Math.round(blk) + '% Chance to Block).');
+      }
       if (tickInc) tps *= Math.max(0.1, 1 + tickInc / 100);
       usesPerSec = tps; useTime = 1 / tps;
       res.notes.push('Aura: ' + tps + ' ticks a second at ' + Math.round(hitFactor * 100) + '% of the shown damage; cast speed does not change it.');
@@ -22704,10 +22746,11 @@ window.BOCharacter = function (ctx) {
 
     const ailIncK = (ia, type, spill) => {
       spill = spill || 0;
-      if (!ailPool) return Math.max(0, 1 + (ia + spill) / 100);
       const si = (res.scaleInfo || {})[type] || (res.scaleInfo || {}).Physical;
+      const ho = si && si.hitOnly > 0 ? si.hitOnly : 1; // build 100 hit-only more lines (see the pieces loop): taken back out of the ailment
+      if (!ailPool) return Math.max(0, 1 + (ia + spill) / 100) / ho;
       const I = si && si.inc != null ? si.inc : 0;
-      return Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100) + (apiBuildAtLeast(GD, 99, '2026-11-30T15') ? spill / 100 : spill / 100 / Math.max(0.01, 1 + I / 100));
+      return (Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100) + (apiBuildAtLeast(GD, 99, '2026-11-30T15') ? spill / 100 : spill / 100 / Math.max(0.01, 1 + I / 100))) / ho;
     };
 
 
@@ -23581,19 +23624,29 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
       {
         const sentRot = activeCurses.some(r => lc(r.id) === 'sentence_of_rot');
         const why90 = []; let k90 = 1;
         const noExp = sumOf88('PoisonNoExpire124'), toll = sumOf88('BellToll124');
         if (sentRot && ail.poison && poisonDps > 0) {
           const P = ail.poison, rolls = P.duration > 0 ? P.stacksRaw / P.duration : 0;
-          if (noExp && P.stacks < P.cap && P.stacks > 0) {
-            const k = P.cap / P.stacks; poisonDps *= k; P.stacks = P.cap;
-            res.notes.push('Sentence of the Ninth Bell: your poisons never expire under Sentence of Rot, so they build to the ' + P.cap + '-stack cap (x' + k.toFixed(2) + ', reached after about ' + (rolls > 0 ? (P.cap / rolls).toFixed(1) : '?') + ' s; from the line\'s text, not checked in game).');
-          }
-          if (toll && rolls > 0) {
-            const add = poisonDps * toll / 100 * rolls / 9; poisonDps += add;
-            res.notes.push('Sentence of the Ninth Bell: every ninth poison tolls (' + (rolls / 9).toFixed(2) + ' a second), each dealing ' + (toll / 100) + ' s of your poisons at once = +' + Math.round(add).toLocaleString('en-US') + ' DPS (from the line\'s text, not checked in game).');
+          if (toll && rolls > 0 && P.stacks > 0) {
+            const r = toll / 100 * rolls / 9, held = Math.min(P.stacksRaw, (1 + r) * P.cap), k = held / P.stacks;
+            poisonDps *= k;
+            const tollDps = poisonDps * r / (1 + r);
+            res.notes.push('Sentence of the Ninth Bell: every ninth poison tolls (' + (rolls / 9).toFixed(2) + ' a second, no cooldown), each dealing ' + (toll / 100) + ' s of your poisons at once and using that second up, so about ' + Math.round(tollDps).toLocaleString('en-US') + ' of your poison DPS comes in tolls. ' + (k > 1.0005 ? 'Poisons are spent before the ' + P.cap + '-stack cap cuts them short: x' + k.toFixed(2) + ' poison damage.' : 'Your poisons stay under the ' + P.cap + '-stack cap, so the tolls add nothing on a lasting enemy (they bring damage forward).') + ' Game log, 30 Nov 2026.');
           }
           P.dps = poisonDps;
         } else if ((noExp || toll) && ail.poison) res.notes.push('Sentence of the Ninth Bell: needs your Sentence of Rot on the enemy (tick it in the enemy setup).');
@@ -24455,6 +24508,15 @@ window.BOCharacter = function (ctx) {
     for (const [st, sid] of [['HolyElementalMore', 'summon_holy_elemental'], ['SkeletalMageMore', 'summon_skeletal_mage']]) {
       for (const m of pickMods(mods, st, 'Flat')) if (lc(sk.Id) === sid) { minionMore *= 1 + m.v / 100; use(m, 'minion more'); }
     }
+
+
+
+    { const cb = classSkillMore(GD, ch, sk);
+      if (cb) {
+        const extra = lc(sk.Id) === 'summon_holy_elemental' ? 20 : 0;
+        minionMore *= (1 + cb / 100) * (1 + extra / 100);
+        res.notes.push(ch.classId + ' signature skill (patch 100): ' + cb + '% more damage' + (extra ? ', and Holy Elemental\'s own ' + extra + '% more on top' : '') + '.');
+      } }
 
 
 

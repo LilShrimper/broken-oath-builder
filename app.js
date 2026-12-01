@@ -362,7 +362,7 @@ window.PAGE_LANGS = {
 
 
     const SEAT_BASE = { 'Mastery of the Reaping': 'Mastery of the Legion' };
-    const SEAT_REACH = 600; // tree units from a seat to a notable of its cluster (see the cluster comment below)
+    const SEAT_REACH = 800; // tree units from a seat to a notable of its cluster (see the cluster comment below)
     const seats = Object.values(tree.nodes || {}).filter(n => /^om103_/.test(n.Id));
     if (seats.length) {
       const old = Object.assign({}, masteries);
@@ -398,6 +398,10 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
           if (famSeats.every(x => d(s) <= d(x)) && d(s) <= SEAT_REACH ** 2) nb.add(nid);
         }
         masteries[id] = { Id: id, Name: s.Name, X: s.X, Y: s.Y, Notables: [s.Id, ...nb], Class: base.Class || '', Oaths: base.Oaths.slice(), Seat: s.Id };
@@ -428,7 +432,10 @@ window.PAGE_LANGS = {
         { Id: 'oath_hidden_wire', Name: 'Oath of the Hidden Wire', Text: '15% increased critical strike chance with Trap and Totem skills', Vow: '', Mods: [{ Stat: 'CritChance', Mode: 'Inc', Tags: ['Trap'], Value: 15 }, { Stat: 'CritChance', Mode: 'Inc', Tags: ['Totem'], Value: 15 }] },
       ],
       'Mastery of Stillness': [
-        { Id: 'oath_settled_blade', Name: 'Oath of the Settled Blade', Text: '+10% to critical strike multiplier with Dash skills', Vow: '', Mods: [{ Stat: 'CritMulti', Mode: 'Flat', Tags: ['Dash'], Value: 10 }] },
+
+
+
+        { Id: 'oath_settled_blade', Name: 'Oath of the Settled Blade', Text: '+10% to critical strike multiplier with Dash skills', Vow: '', Mods: [{ Stat: 'CritMulti', Mode: 'Flat', Tags: ['Dash'], Value: 19 }] },
       ],
 
 
@@ -2509,7 +2516,7 @@ window.PAGE_LANGS = {
     const lineRoll = frac(cfg.lineRoll, 1), uRoll = frac(cfg.uniqueRoll, 1), forged = !!cfg.forged;
     const topMax = lim(cfg.topLines, 99), lineMax = lim(cfg.rareLines, LIMIT * 2), runeTierMax = lim(cfg.runeTier, 99);
     const uPool = ['regular', 'common'].includes(cfg.uniquePool) ? cfg.uniquePool : 'all';
-    const newQuality = Math.max(0, Math.min(30, Math.round(+cfg.quality) || 0)), newGrade = Math.max(0, Math.min(100, Math.round(+cfg.grade) || 0));
+    const newQuality = Math.max(0, Math.min(100, Math.round(+cfg.quality) || 0)), newGrade = Math.max(0, Math.min(100, Math.round(+cfg.grade) || 0));
     const COMMON_DROP = 10; // DropWeight from which a unique counts as a common drop (the rarer ones are 1, 4 and 6)
     const runeTier = id => (GD.runes[lc(id)] || {}).Tier || 1;
     const chaseRed = u => !!(u.Primal || u.DwarvenSockets || u.Chase || u.Core || u.Limited || (GD.bases[lc(u.BaseId)] || {}).Slot === 'DwarvenRune');
@@ -2879,7 +2886,7 @@ window.PAGE_LANGS = {
       };
 
 
-      const qOf = b => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 30);
+      const qOf = b => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 100);
       const mk = (b, over) => {
         const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: qOf(b), ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
         if (it.rarity === 'Unique') delete it.grade;
@@ -3801,14 +3808,14 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const TRUESWORN = 90, QUALITY_MAX = 30;
+  const TRUESWORN = 90, QUALITY_MAX = 100, QUALITY_DEFAULT = 30;
 
 
 
 
   const ASHEN_QUALITY_MAX = 10;
   const qualityMaxOf = base => !base || !(base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) ? 0 : (base.Tags || []).includes('Ashen') ? ASHEN_QUALITY_MAX : QUALITY_MAX;
-  const newUnique = it => { rollUnique(it, 1); const q = qualityMaxOf(GD.bases[lc(it.base)]); if (q) it.quality = q; else delete it.quality; return it; };
+  const newUnique = it => { rollUnique(it, 1); const q = Math.min(QUALITY_DEFAULT, qualityMaxOf(GD.bases[lc(it.base)])); if (q) it.quality = q; else delete it.quality; return it; };
 
   const gradeField = (it, base, dis, qualityOnly) => {
     if (!it || !base || !(base.Armour || base.Evasion || base.EnergyShield || base.DamageMin)) return '';
@@ -3817,7 +3824,7 @@ window.BOPlanner = function (ctx) {
 
 
       '<label class="field inline" title="Type the % the game shows on the item: Base Grade: 98 Truesworn, 124% of the base. 85% to 125%; 119% or more is Truesworn"><span>% of base</span><input type="number" min="85" max="125" data-f="gradepct" value="' + (g > 0 && S.gradeMult ? Math.round(S.gradeMult(g) * 100) : '') + '" placeholder="100"' + (dis || '') + '></label>') +
-      '<label class="field inline" title="Quality: up to 20% from stones and the Forge, up to 30% with Cogs. A weapon\'s counts as increased physical damage of that weapon, armour\'s as increased defences of that piece"><span>Quality</span><input type="number" min="0" max="' + (qualityMaxOf(base) || QUALITY_MAX) + '" data-f="quality" value="' + (it.quality || 0) + '"' + (dis || '') + '></label>' +
+      '<label class="field inline" title="Quality: up to 20% from stones and the Forge, higher with Cogs. A weapon\'s counts as increased physical damage of that weapon, armour\'s as increased defences of that piece"><span>Quality</span><input type="number" min="0" max="' + (qualityMaxOf(base) || QUALITY_MAX) + '" data-f="quality" value="' + (it.quality || 0) + '"' + (dis || '') + '></label>' +
       (qualityOnly ? '' : '<label class="check-row pl-truesworn" title="Truesworn: Base Grade 90 or more"><input type="checkbox" data-f="truesworn"' + (ts ? ' checked' : '') + (dis || '') + '><span>Truesworn</span></label>');
   };
 
@@ -6425,7 +6432,7 @@ window.BOCreator = function (ctx) {
     h += readBoxHtml();
     if (it) h += '<div class="cmp-tip pl-tip">' + g.tip(it, slot) + '</div>';
     h += '<div class="pl-gear-grid" data-cred="1">' + g.editor(it, slot, it ? 0 : -1, true, '', C.kit) + '</div>';
-    if (it) h += '<label class="field inline"><span>Quality</span><input type="number" min="0" max="30" id="crQuality" value="' + (it.quality || 0) + '"></label>';
+    if (it) h += '<label class="field inline"><span>Quality</span><input type="number" min="0" max="100" id="crQuality" value="' + (it.quality || 0) + '"></label>';
     h += '<div class="cmp-actions">' + (isNew ? '<button class="btn" type="button" data-cr="tobag"' + (it ? '' : ' disabled') + '>' + (at.slot ? 'Wear it' : at.idol ? 'Put it in the Fossil' : 'Put it in the bag') + '</button>' : '<button class="btn" type="button" data-cr="saveitem"' + (it ? '' : ' disabled') + '>Keep the changes</button>') +
       '<button class="btn ghost" type="button" data-cr="cancel">Cancel</button></div></div>';
     return h;
@@ -6794,7 +6801,7 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crRiven' && mapProps()) { setRiven(t.checked); changed(t.checked ? 'Riven Tiers unlocked (Rupture Level ' + RT_AT + ').' : 'Riven Tier unlock removed.'); return render(); }
       if (t.id === 'crTier' && mapProps()) { const n = setTier(t.value); changed('Riven Tier ' + n + ' unlocked.'); return render(); }
       if (t.id === 'crSlot') { C.newSlot = t.value; C.edit = { level: C.edit.level, items: [] }; C.kit = g.newKit(true); return render(); }
-      if (t.id === 'crQuality') { const it = C.edit && C.edit.items[0]; if (it) it.quality = Math.max(0, Math.min(30, Math.round(+t.value) || 0)); return render(); }
+      if (t.id === 'crQuality') { const it = C.edit && C.edit.items[0]; if (it) it.quality = Math.max(0, Math.min(100, Math.round(+t.value) || 0)); return render(); }
       if (C.edit && t.closest('[data-cred]') && t.dataset.f) g.change(C.edit, t, C.kit, render, render);
     });
     el.addEventListener('click', e => {
@@ -16194,7 +16201,7 @@ window.BOCharacter = function (ctx) {
 
 
   function baseLines(b, it) {
-    const out = [], gm = it && window.BOSim.gradeMult ? window.BOSim.gradeMult(it.grade || 0) : 1, q = it && !b.DamageMin ? Math.max(0, Math.min(30, +it.quality || 0)) : 0;
+    const out = [], gm = it && window.BOSim.gradeMult ? window.BOSim.gradeMult(it.grade || 0) : 1, q = it && !b.DamageMin ? Math.max(0, Math.min(100, +it.quality || 0)) : 0;
     const def = v => {
       if (gm === 1 && !q) return String(v);
       const why = [gm !== 1 ? 'grade ' + Math.round(gm * 100) + '%' : '', q ? 'quality +' + q + '%' : ''].filter(Boolean).join(', ');
@@ -18547,6 +18554,11 @@ window.BOCharacter = function (ctx) {
 
 
     if (sk.Mirage && sk.Mirage.Hops > 0) tags.add('movement');
+
+
+
+
+    if (tags.has('movement') && !tags.has('channelling')) tags.add('dash');
     const isAttack = has(tags, 'Attack');
     const isGem = sk.Kind === 'Gem' || ch.gems.includes(skillId);
     if (isGem) tags.add('gem');
@@ -19706,8 +19718,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     let ruthK = 1;
     for (const m of modsOf(mods, 'RuthlessBlow').filter(m => m.stat === 'RuthlessBlow' && m.mode === 'Flat')) {
+      if (o._sheetPass) continue;
       ruthK *= 1 + m.v / 300;
       use(m, 'averaged over 3 blows');
       mods.push({ stat: 'Damage', mode: 'More', tags: ['Physical'], v: m.v / 3, v2: 0, local: false, src: m.src + ' (every 3rd blow, averaged)', key: m.key });
@@ -20135,7 +20151,7 @@ window.BOCharacter = function (ctx) {
           const seen = gotExtra.get(p) || new Set(), k = (m.src || '') + '>' + to;
           if (m.src && seen.has(k)) continue;
           seen.add(k); gotExtra.set(p, seen);
-          extras.push({ type: to, scales: new Set([to]), min: p.min * m.v / 100, max: p.max * m.v / 100, from: p.type });
+          extras.push({ type: to, scales: new Set([to]), min: p.min * m.v / 100, max: p.max * m.v / 100, from: p.type, root: p.root || p.orig || p.type });
           convTrace.push({ from: preConv && p.orig ? p.orig : p.type, to, pct: m.v, src: m.src, extra: true });
         }
       }
@@ -20159,10 +20175,15 @@ window.BOCharacter = function (ctx) {
     pieces = pieces.concat(extras);
     const noElem = mods.filter(isNoElem);
     if (noElem.length) {
-      const lost = pieces.filter(p => ELEMENTS.includes(p.type));
-      pieces = pieces.filter(p => !ELEMENTS.includes(p.type));
+
+
+
+
+      const elemRoot = p => ELEMENTS.includes(p.type) || ELEMENTS.includes(p.root || p.orig || p.type);
+      const lost = pieces.filter(elemRoot);
+      pieces = pieces.filter(p => !elemRoot(p));
       noElem.forEach(m => use(m, 'no elemental damage'));
-      if (lost.length) res.notes.push('Brutality: this skill deals no elemental damage, so its ' + [...new Set(lost.map(p => p.type))].join(', ') + ' part is lost (added, converted or extra). Supports that only add elemental damage do nothing beside it (the game shows them "idle").');
+      if (lost.length) res.notes.push('Brutality: this skill deals no elemental damage, so its ' + [...new Set(lost.map(p => ELEMENTS.includes(p.type) ? p.type : p.root || p.orig))].filter(t => ELEMENTS.includes(t)).join(', ') + ' part is lost (added, converted or extra). Supports that only add elemental damage do nothing beside it (the game shows them "idle").');
     }
     DT.forEach(d => parts[d] = [0, 0]);
     for (const p of pieces) addPart(p.type, p.min, p.max);
@@ -20245,7 +20266,9 @@ window.BOCharacter = function (ctx) {
     const redMoreAdd = apiBuildAtLeast(GD, 98, '2026-11-30');
     for (const p of pieces) {
       let inc = intSpell + shieldInc, more = intMore;
-      for (const e of dmgInc) if (!e.types.length || e.types.some(t => p.scales.has(t))) { inc += e.m.v; use(e.m); }
+
+      const convPart = p.orig && p.orig !== p.type; let incNew = 0;
+      for (const e of dmgInc) if (!e.types.length || e.types.some(t => p.scales.has(t))) { inc += e.m.v; use(e.m); if (convPart && e.types.length && !e.types.some(t => t !== p.type && p.scales.has(t))) incNew += e.m.v; }
 
 
 
@@ -20257,7 +20280,9 @@ window.BOCharacter = function (ctx) {
       more *= early * heroDamage(GD);
       if (p.scales.has('Physical') && ctx.tags.has('melee')) inc += per10('Str', 'StrMeleePhysPer10');
       const k = Math.max(0, 1 + inc / 100) * more;
-      critPool.push({ w: (p.min + p.max) / 2 * more, inc, type: p.type }); // Patch 98 crit rule (below): a crit adds into this pool
+
+
+      critPool.push({ w: (p.min + p.max) / 2 * more, inc: inc - incNew, type: p.type });
       const s = scaled[p.type] || (scaled[p.type] = [0, 0]);
       s[0] += p.min * k; s[1] += p.max * k;
       const si = scaleInfo[p.type] || (scaleInfo[p.type] = { base: 0, scaledAvg: 0 });
@@ -20318,6 +20343,14 @@ window.BOCharacter = function (ctx) {
     if (bSwitch(GD, 'mo29.META.bCrit29', false)) {
       const base29 = ruleNum(GD, 'mo29.META.fCritBase29', 175);
       let W = 0, Wc = 0;
+
+
+
+
+
+
+
+
       for (const x of critPool) { W += x.w * Math.max(0, 1 + x.inc / 100); Wc += x.w * Math.max(0, 1 + x.inc / 100 + 2.5 * multiLines / 100); }
       const poolK = W > 0 ? Wc / W : 1;
       let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; use(m, 'crit'); }
@@ -21478,7 +21511,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const eyrie = ascFlag('Asc71_EyrieWatch') && sk.Totem && sk.Totem.Kind === 'Ballista';
+
+
+      const eyrie = ascFlag('Asc71_EyrieWatch') && ((sk.Totem && sk.Totem.Kind === 'Ballista') || shape === 'arrow_totem');
       if (eyrie) {
         const longer = (((GD.dragon || {}).rules || {}).EyrieWatch || {}).Longer;
         durMore *= 1 + (Number.isFinite(longer) ? longer : 60) / 100;
@@ -22515,7 +22550,13 @@ window.BOCharacter = function (ctx) {
         if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
         const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : A.PoisonMaxStacks;
-        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, hit.Poison ? 'Poison' : 'Physical', pSpill) * pMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+
+
+
+
+
+        const pPool = (res.scaleInfo || {})[sk.DamageType] && hit[sk.DamageType] ? sk.DamageType : hit.Poison ? 'Poison' : 'Physical';
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
 
         const rolls = hitsPerSec / sparkAilK * perHitFactor / arrowShare * hitFactor * pChance / 100;
         const rate = rolls * arrowShare;
@@ -23036,7 +23077,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascFlag('Asc71_RainOfBolts') && sk.Totem && sk.Totem.Kind === 'Ballista' && hitsPerSec > 0 && hitDpsNow > 0) {
+
+
+
+
+      if (ascFlag('Asc71_RainOfBolts') && res.totem && hitsPerSec > 0 && hitDpsNow > 0) {
         const rb = ((GD.dragon || {}).rules || {}).RainOfBolts || {};
         const pct = rb.Pct > 0 ? rb.Pct : 0.25, cap = rb.PerSec > 0 ? rb.PerSec : 10;
         const events = Math.min(hitsPerSec, cap), size = hitDpsNow / hitsPerSec * pct, mt = mitig.Physical;
@@ -23044,7 +23089,7 @@ window.BOCharacter = function (ctx) {
         if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
         byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
         (res.triggers = res.triggers || []).push({ src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_RainOfBolts', 'Rain of Bolts'), when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
-        res.notes.push('Rain of Bolts: each Ballista bolt also strikes its own target for ' + Math.round(pct * 100) + '% of the damage dealt as Physical' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov 2026.');
+        res.notes.push('Rain of Bolts: each ' + (sk.Totem && sk.Totem.Kind === 'Ballista' ? 'Ballista bolt' : 'totem hit') + ' also strikes its own target for ' + Math.round(pct * 100) + '% of the damage dealt as Physical' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov 2026.');
       }
 
 
@@ -23850,6 +23895,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+    if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
     if (!o._sheetPass && !o._barProbe && !res.echoFight && res.hit && fightStates.length) {
@@ -25006,7 +25052,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const armourQuality = (it, b) => b && !b.DamageMin ? Math.max(0, Math.min(30, +it.quality || 0)) : 0;
+
+
+
+  const QUALITY_CAP = 100;
+  const armourQuality = (it, b) => b && !b.DamageMin ? Math.max(0, Math.min(QUALITY_CAP, +it.quality || 0)) : 0;
   const gradeMult = g => g > 0 ? 0.85 + 0.40 * Math.pow(Math.min(100, g) / 100, 1.5) : 1;
 
 

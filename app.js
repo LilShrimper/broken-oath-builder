@@ -22161,9 +22161,11 @@ window.BOCharacter = function (ctx) {
     res.unravel = Object.keys(unravel).length ? unravel : null;
 
 
-    const takenOf = (d, phys, dot, nohit) => {
+
+    const takenOf = (d, phys, dot, nohit, skipKind) => {
 
       const onHit = !dot && !nohit;
+      const rowsIn = skipKind ? activeCurses.filter(r => r.kind !== skipKind) : activeCurses;
 
 
 
@@ -22189,9 +22191,9 @@ window.BOCharacter = function (ctx) {
 
         const golemOnNohit = apiBuildAtLeast(GD, 96, '2026-11-28');
         const vuln = [o.extraTakenPct || 0].concat(phys ? [maimPct] : [], golemTaken - 1 && (!nohit || golemOnNohit) ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []);
-        return curseTakenK(activeCurses, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit && unravel[d] ? unravel[d] : 0 }].concat(vuln));
+        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit && unravel[d] ? unravel[d] : 0 }].concat(vuln));
       }
-      if (rule === 'add') return curseTakenK(activeCurses, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
+      if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
 
 
 
@@ -22200,7 +22202,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      return curseTakenK(activeCurses, d, dot, strongestTaken, extras) * golemTaken;
+      return curseTakenK(rowsIn, d, dot, strongestTaken, extras) * golemTaken;
     };
     if (rule === 'kinds') {
       res.notes.push('"Takes more damage" effects (patch 84): the same kind adds, different kinds multiply. The game names five kinds: Woes, Sentences, Marks with the War Banner, the shock family, and vulnerability (game log, build 84). We count Maim, the venom golem and hallowed ground as vulnerability and Unravel with the Woes: not checked in game yet.');
@@ -22978,9 +22980,22 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const igDealtK = apiBuildAtLeast(GD, 99, '2026-11-30T15') && mitig.Fire ? mitig.Fire.k * mitig.Fire.taken * groundTaken : 1;
-        if (igDealtK !== 1) res.notes.push('Ignite (game build 99): rolled from the hit as dealt, after the enemy resistance and the takes-more effects (x' + igDealtK.toFixed(2) + '), and its ticks take the damage-over-time effects again (game log, 30 Nov 2026).');
-        igniteDps = dps1 * igDealtK * (burning * igTop + kindle) * dotTakenFor('Fire') * (dotShockF + fireTaken) / dotShockF;
+
+
+
+
+
+
+
+
+
+
+        const ig100 = apiBuildAtLeast(GD, 100, '2026-12-01T03') && (rule === 'add' || rule === 'kinds');
+        const igRollTaken = ig100 && mitig.Fire ? takenOf('Fire', false, false, false, 'Sentence') : mitig.Fire ? mitig.Fire.taken : 1;
+        const igDealtK = apiBuildAtLeast(GD, 99, '2026-11-30T15') && mitig.Fire ? mitig.Fire.k * igRollTaken * groundTaken : 1;
+        if (igDealtK !== 1) res.notes.push('Ignite (game build 99): rolled from the hit as dealt, after the enemy resistance and the takes-more effects (x' + igDealtK.toFixed(2) + (ig100 ? '; from build 100 without your Sentence' : '') + '), and its ticks take the damage-over-time effects again' + (ig100 ? ', not the curses\' Fire lines (game log, 1 Dec 2026).' : ' (game log, 30 Nov 2026).'));
+        const igTickTaken = ig100 ? takenOf(undefined, false, true) * dotShockF : dotTakenFor('Fire');
+        igniteDps = dps1 * igDealtK * (burning * igTop + kindle) * igTickTaken * (dotShockF + fireTaken) / dotShockF;
         if (fireTaken > 0) res.notes.push('Ignite (patch 97): the ignited enemy takes ' + Math.round(fireTaken * 100) + '% more damage from Ignite ticks, added with shock (switch r113.META fFireTakenIgnite120).');
         if (kindle > 0) res.notes.push('Kindle (patch 79): ignites on a burning enemy feed the fire ' + p80(GD, 'r103.AILMENTS.KindlePct103', 25) + '% of their own burn, ' + (kindle / (p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100)).toFixed(1) + ' feedings on average = x' + ((burning * igTop + kindle) / Math.max(burning * igTop, 1e-9)).toFixed(2) + ' ignite (the game log shows the same rule).');
 

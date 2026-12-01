@@ -18206,6 +18206,11 @@ window.BOCharacter = function (ctx) {
 
     const redLineOf = stat => { let best = 0; for (const it of ch.items) { if (off.has('item:' + it.slot)) continue; const u = it.unique && GD.uniques[lc(it.unique)]; if (!u) continue;
       (u.Mods || []).forEach((um, i) => { if ((um.Mod || {}).Stat !== stat) return; const a = (it.affixes || []).find(x => x.id === 'unique:' + i); best = Math.max(best, a && typeof a.v === 'number' ? a.v : um.Max || 0); }); } return best; };
+
+
+
+
+    const RELIC_COUNT_STATS = new Set([...RARE_COUNT_STATS, 'OrbitCount', 'WaveCount', 'OrbCount', 'TrapCount']);
     const relicPct = redLineOf('ReliquaryEffect124'), relicRune = relicPct > 0 ? runeSeats(GD, ch).deep[0] || null : null;
     const corePct = redLineOf('CoreSplinter124');
     for (const it of ch.items) {
@@ -18214,7 +18219,7 @@ window.BOCharacter = function (ctx) {
       sources.push({ key, label, group: 'Gear', detail: rw ? 'Runeword: ' + rw.Name : (it.rarity || '') });
       if (off.has(key)) continue;
       const relK = it === relicRune ? 1 + relicPct / 100 : 1; // Gloomsilver Reliquary's rune: every line of it but counts and flags
-      const relOn = m => relK !== 1 && m && m.Mode !== 'Flag' && !RARE_COUNT_STATS.has(m.Stat);
+      const relOn = m => relK !== 1 && m && m.Mode !== 'Flag' && !RELIC_COUNT_STATS.has(m.Stat);
       if (base) for (const m of base.Implicits || []) add(m, relOn(m) ? (m.Value || 0) * relK : m.Value, m.Value2, label + ' · implicit', key);
       if (corePct > 0 && it.slot === 'MainHand' && base && /^Core Touched /i.test(base.Name || '')) {
         const twin = Object.values(GD.bases).find(b => b.Name === base.Name.replace(/^Core Touched /i, '') && !/^ct_/i.test(b.Id));
@@ -22427,6 +22432,11 @@ window.BOCharacter = function (ctx) {
         const effK = Math.max(0, 1 + sumMod('ShockEffect', 'Inc') / 100) * sumMod('ShockEffect', 'More');
         const raw = A.ShockCoef * Math.pow(Math.max(0, lightHit) / life, A.ShockPow);
         const cap = effK > 1 ? Math.min(A.ShockMaxCap || A.ShockMax, A.ShockMax * effK) : A.ShockMax;
+
+
+
+
+
 
 
 

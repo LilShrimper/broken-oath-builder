@@ -10451,29 +10451,56 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       const socks = (b.skills || []).filter(s => s.skill && isUsed(b, used, s.skill));
       return [...new Set(socks.flatMap(s => [s.skill, ...(s.supports || [])]).filter(x => x && !isHidden(x)))];
     };
+
+
+
+
+
+    const SLICE_MS = 40, REDRAW_MS = 1500;
+    const rosterRuns = new Map(); // LK() -> { p, classes } of the run in progress
     async function loadRoster() {
       if (!S.league || !S.ladder) return;
-      const league = S.league, rk = LK();
-      const classes = (S.cls === 'All' ? CLASSES : [S.cls]).filter(c => !rosterLoaded.has(rk + '/' + c));
+      const rk = LK(), need = () => (S.cls === 'All' ? CLASSES : [S.cls]).filter(c => !rosterLoaded.has(rk + '/' + c));
+      const run = rosterRuns.get(rk);
+      if (run) {
+
+        if (need().every(c => run.classes.includes(c))) return;
+        await run.p.catch(() => {});
+        if (LK() !== rk || rosterRuns.has(rk)) return;
+      }
+      const classes = need();
       if (!classes.length) return;
-      const built = c => (S.ladder.heroes || []).filter(r => r.class === c && r.has_build).length;
+      const p = readRoster(rk, classes);
+      rosterRuns.set(rk, { p, classes });
+      try { await p; } finally { if ((rosterRuns.get(rk) || {}).p === p) rosterRuns.delete(rk); } // refresh() redraws after
+    }
+
+    const rosterRunning = rk => [...rosterRuns.keys()].some(k => k !== rk);
+    async function readRoster(rk, classes) {
+      const league = S.league, ladder = S.ladder;
+      const built = c => (ladder.heroes || []).filter(r => r.class === c && r.has_build).length;
 
       const parts = classes.flatMap(c => Array.from({ length: Math.min(8, Math.ceil(built(c) / 25)) }, (_, p) => [c, p]));
-      S.rosterBusy = 'Reading ' + parts.length + ' build file' + (parts.length > 1 ? 's' : '') + '…'; paint();
+      S.rosterBusy = 'Reading ' + parts.length + ' build file' + (parts.length > 1 ? 's' : '') + '…'; busyText();
       const files = await Promise.all(parts.map(([c, p]) => get('roster/' + league + '/' + c + '/' + p + '.json').then(f => [c, f], () => [c, null])));
-      if (LK() !== rk) return;
-      let n = 0;
+      if (LK() !== rk) { if (!rosterRunning(rk)) S.rosterBusy = ''; return; }
       const failed = new Set(files.filter(([, f]) => !f).map(([c]) => c));
-      for (const [, f] of files) for (const h of (f && f.heroes) || []) {
-        if (!h || !h.build || !h.hero) continue;
+      const rowOf = new Map((ladder.heroes || []).map(r => [r.hero, r]));
+
+      const shown = new Map(rowsShown().map((r, i) => [r.hero, i]));
+      const ord = h => shown.has(h.hero) ? shown.get(h.hero) : 1e6 + ((rowOf.get(h.hero) || {}).rank || 1e6);
+      const R = roster(rk);
+      const todo = files.flatMap(([, f]) => (f && f.heroes) || []).filter(h => h && h.build && h.hero && !R[h.hero]).sort((x, y) => ord(x) - ord(y));
+      let n = 0, sliceAt = performance.now(), drawnAt = sliceAt, done = [];
+      for (const h of todo) {
         const items = (h.build.items || []).flatMap(itemNames), gems = gemsOf(h.build);
-        if (emptyBuild(h.build)) { roster(rk)[h.hero] = { life: null, es: null, ehp: null, sim: null, empty: true, items, gems, find: '' }; continue; }
-        try {
+        if (emptyBuild(h.build)) R[h.hero] = { life: null, es: null, ehp: null, sim: null, empty: true, items, gems, find: '' };
+        else try {
           const ch = charFromApi(h), d = ctx.defence(ch);
 
 
 
-          const row = (S.ladder.heroes || []).find(x => x.hero === h.hero);
+          const row = rowOf.get(h.hero);
           const sd = h.build.skill_damage || {};
           const order = Object.keys(sd).filter(k => !isHidden(k) && sd[k] > 0).sort((a, b) => sd[b] - sd[a]);
           if (row && row.main_skill && !isHidden(row.main_skill) && !order.includes(row.main_skill)) order.push(row.main_skill);
@@ -10483,14 +10510,41 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
             try { sim = ctx.simDps ? ctx.simDps(ch, h.rupture_level || 0) : null; } catch (e) { sim = null; }
             if (sim > 0) { simSkill = id; break; }
           }
-          roster(rk)[h.hero] = { life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim, simSkill, items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build };
-        } catch (e) { roster(rk)[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
-        if (++n % 15 === 0) { S.rosterBusy = 'Running the sim on the builds… ' + n; paint(); await new Promise(r => setTimeout(r, 0)); }
+          R[h.hero] = { life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim, simSkill, items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build };
+        } catch (e) { R[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
+        n++; done.push(h.hero);
+        if (performance.now() - sliceAt < SLICE_MS) continue;
+        S.rosterBusy = 'Running the sim on the builds… ' + n + ' of ' + todo.length;
+        drawnAt = showProgress(done, drawnAt); done = [];
+        await new Promise(r => setTimeout(r, 0));
+        if (LK() !== rk) { if (!rosterRunning(rk)) S.rosterBusy = ''; return; } // another league or snapshot was picked meanwhile
+        sliceAt = performance.now();
       }
 
       for (const c of classes) if (!failed.has(c)) rosterLoaded.add(rk + '/' + c);
       S.rosterBusy = '';
       if (failed.size) S.err = 'Could not read the builds of ' + [...failed].join(', ') + ' (the ladder service did not answer), so Sim DPS, item search, Life + ES and EHP miss them. Change a filter to try again.';
+    }
+
+    function busyText() {
+      const el = $('#ladBusy');
+      if (el) el.textContent = S.rosterBusy; else paint();
+    }
+
+    function showProgress(heroes, drawnAt) {
+      const el = $('#ladderPane'); if (!el) return drawnAt;
+      const now = performance.now();
+      if (S.item.trim() || S.gem || ['sim', 'ehp', 'lifees'].includes(S.sort) || !$('#ladBusy')) {
+        const a = document.activeElement;
+        if (now - drawnAt < REDRAW_MS || (a && a.tagName === 'SELECT' && el.contains(a))) { busyText(); return drawnAt; }
+        paint(); return now;
+      }
+      busyText();
+      const rows = new Map(), cells = new Map();
+      for (const r of S.ladder.heroes || []) rows.set(r.hero, r);
+      for (const tr of el.querySelectorAll('tr[data-hero]')) cells.set(tr.dataset.hero, tr.querySelector('.lad-sim'));
+      for (const id of heroes) { const td = cells.get(id), r = rows.get(id); if (td && r) td.innerHTML = simCell(r); }
+      return drawnAt;
     }
     async function refresh(fn) {
       S.loading = true; S.err = ''; paint();
@@ -10626,7 +10680,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         '<label class="field lad-item-search"><span>Item worn</span><input id="ladItem" type="search" list="ladItemList" autocomplete="off" placeholder="Unique or base, e.g. Squire\'s Promise" value="' + esc(S.item) + '"><datalist id="ladItemList">' + [...names].sort((a, b) => a.localeCompare(b)).map(nm => '<option value="' + esc(nm) + '"></option>').join('') + '</datalist></label>' +
         '<label class="field"><span>Sort by</span><select id="ladSort">' + SORTS.map(s => '<option value="' + s[0] + '"' + (s[0] === S.sort ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label>' +
         '<button type="button" class="btn ghost lad-reset" id="ladReset"' + (filtered ? '' : ' disabled') + '>Reset filters</button>' +
-        '</div>' + (S.rosterBusy ? '<p class="hint">' + esc(S.rosterBusy) + '</p>' : '');
+        '</div>' + (S.rosterBusy ? '<p class="hint" id="ladBusy">' + esc(S.rosterBusy) + '</p>' : '');
     }
 
 
@@ -10671,7 +10725,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
         const on = S.hero && r.build === S.hero, x = roster()[r.hero];
         const ex = extra ? '<td class="num">' + (metric(r) != null ? fmt(metric(r)) : '<span class="meta">–</span>') + '</td>' : '';
-        return '<tr class="' + (on ? 'on' : '') + (r.dead ? ' dead' : '') + '"' + (r.has_build && r.build ? ' data-build="' + esc(r.build) + '" tabindex="0"' : '') + '>' +
+        return '<tr class="' + (on ? 'on' : '') + (r.dead ? ' dead' : '') + '" data-hero="' + esc(r.hero) + '"' + (r.has_build && r.build ? ' data-build="' + esc(r.build) + '" tabindex="0"' : '') + '>' +
           '<td class="num">' + (r.rank || '') + '</td>' +
           '<td class="lad-cls">' + clsIco(r.class) + esc(r.class || '') + (r.class_rank ? ' <small class="meta" title="Rank inside the class">#' + r.class_rank + '</small>' : '') + (r.ascendancy && r.ascendancy !== 'None' ? ' <small class="meta">' + esc(r.ascendancy) + '</small>' : '') + (hc && r.dead ? ' <span class="lad-dead">dead</span>' : '') + '</td>' +
           '<td class="lad-skill">' + (r.main_skill ? '<b>' + (ctx.skillDot && !isHidden(r.main_skill) ? ctx.skillDot(r.main_skill) : '') + esc(skillName(r.main_skill)) + '</b>' : '<span class="meta">–</span>') + '</td>' +

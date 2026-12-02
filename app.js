@@ -19736,10 +19736,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
       const dnode = flag => { for (const T of Object.values((GD.dragon || {}).classes || {})) for (const n of Object.values(T)) if ((n.Mods || []).some(m => m.Stat === 'Dragonling' && (m.Tags || []).includes(flag))) return n; return null; };
       const dnum = (flag, re, d) => { const n = dnode(flag), t = n && re.exec(n.Text || ''); return t ? +t[1] : d; };
       if (ascFlag('Asc71_Patience112') && slam) asc('Patience112', dnum('Asc71_Patience112', /deal (\d+(?:\.\d+)?)% more damage/i, 12), [], "Mountain's Patience: your Slams on an enemy you hit in the last 2 s (a lasting enemy: counted as always)");
-      if (ascFlag('Asc71_AncestralEcho') && isSpell && ctx.tags.has('totem')) asc('AncestralEcho', (R.AncestralEcho || {}).Share ?? 30, [], 'Ancestral Echo: your Spell Totems cast each spell once more at ' + ((R.AncestralEcho || {}).Share ?? 30) + '% damage');
       if (ascFlag('Asc71_SheathedFury') && lc(skillId) === 'sheathe') asc('SheathedFury', (R.SheathedFury || {}).More ?? 25, [], 'Sheathed Fury: Sheathe bursts deal more damage');
       if (ascFlag('Asc71_Shaper112') && ctx.tags.has('fire')) {
 
@@ -23991,6 +23991,20 @@ window.BOCharacter = function (ctx) {
           const c3 = Math.min(95, critChance + kf * ignN);
           kB *= ((1 - c3 / 100) * nonCritMult + c3 / 100 * effectiveMulti / 100) / (critFactor || 1);
           whyB.push('Kindled Flesh: +' + kf + '% crit chance for each of ' + ignN.toFixed(2) + ' Ignites burning (' + critChance.toFixed(1) + '% -> ' + c3.toFixed(1) + '%)');
+        }
+
+
+
+
+
+
+
+
+
+        if (ascFlag('Asc71_AncestralEcho') && isSpell && ctx.tags.has('totem')) {
+          const ae = (((GD.dragon || {}).rules || {}).AncestralEcho || {}).Share ?? 30;
+          kB *= 1 + ae / 100;
+          whyB.push('Ancestral Echo: each totem cast is copied once at ' + ae + '% damage (a separate copy: its weak Ignites are not among the strongest kept, so the Ignite gets nothing; game log "AncEcho113", Copy stats 2 Dec 2026)');
         }
         const wb = ascFlag('Asc71_WarBringer112') && isAttack && !isSummon(sk) && !(sk.Totem && sk.Totem.Interval > 0) && !ctx.tags.has('totem') && !dealsNoHits(sk)
           ? (ch.hotbar || []).map(id => GD.skills[lc(id)]).find(k => k && (k.Delivery === 'Cry' || (k.Tags || []).includes('Cry'))) : null;

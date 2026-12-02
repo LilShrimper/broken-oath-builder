@@ -22839,7 +22839,7 @@ window.BOCharacter = function (ctx) {
 
       {
         const chillPct = (chillF - 1) * 100, k = (shockF + chillPct / 100) / shockF;
-        ail.chill.counted = true; ail.chill.addedTo = (shockF - 1) * 100;
+        ail.chill.counted = true; ail.chill.k = k; ail.chill.addedTo = (shockF - 1) * 100;
         for (const d of Object.keys(byType)) byType[d] *= k;
         hitDpsVs *= k; res.hitDps = hitDpsVs; shockF += chillPct / 100;
         res.notes.push('Chill: ' + Math.round(chill) + '% chill makes the enemy take ' + (chillPct / Math.max(up, 1e-9)).toFixed(1) + '% more damage from hits (' + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) + '% per 1% chill), on ' + Math.round(up * 100) + '% of the time, added to your shock (shock, chill and Brittle add together: developer stacking table, game tooltips). Poison, ignite and bleed ticks do not take it. Chill is ' + cMin + '% for a small cold hit up to ' + cMax + '% at a hit worth ' + cFull + '% of the enemy\'s life (game log 19 Nov 2026), chill effect raises it up to 50%; yours is about ' + (coldPctLife < 0.1 ? 'under 0.1' : coldPctLife.toFixed(1)) + '% of its ~' + Math.round(cLife).toLocaleString('en-US') + ' life' + (isBoss || o.enemyLife ? '.' : ' (a typical rare of this level: an estimate).') + (chillRaw >= 50 && ce > 0 ? ' Your +' + Math.round(ce) + '% chill effect would make it ' + Math.round(chillRaw) + '%: it is at the 50% cap, so more chill effect (Oath of the Long Winter, Heartscale, ...) adds nothing here.' : ''));
@@ -22869,7 +22869,16 @@ window.BOCharacter = function (ctx) {
 
       res.crackPanel = p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
       if (rarity === 'rare' || rarity === 'unique' || isBoss) { // text: "a rare, unique or Guardian stores 25% of the cold damage it takes"
-        const crack = byType.Cold * p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
+
+
+
+
+
+
+
+
+        const crackNoHit = mitig.Cold && mitig.Cold.taken > 0 ? takenOf('Cold', false, false, true) / mitig.Cold.taken : 1;
+        const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) * Math.min(1, crackNoHit) * p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
         byType.Cold += crack; hitDpsVs += crack; res.hitDps = hitDpsVs;
         ail.crack = { dps: crack, freezeInc: fd };
         res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + p80(GD, 'r103.AILMENTS.CrackPct103', 25) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier, x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied) and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. Both raises and how they multiply checked against the game log (21 Nov 2026).');
@@ -23357,8 +23366,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
         const byCarry = !t.conds.length;
-        if (t.shape !== 'StormWolf' && !t.types.every(d => ctx.tags.has(lc(d)) || (byCarry && byType[d] > 0))) continue; // Storm Wolf: its own "a quarter Lightning" check below
+        const mainEl = byCarry ? Object.keys(hit).filter(d => hit[d] && hit[d].avg > 0).sort((a, b) => hit[b].avg - hit[a].avg)[0] : null;
+        if (t.shape !== 'StormWolf' && !t.types.every(d => ctx.tags.has(lc(d)) || (byCarry && mainEl === d))) continue; // Storm Wolf: its own "a quarter Lightning" check below
         let share = 1; // VsBurning: only while the enemy burns
         if (t.state.includes('VsBurning')) share = ail.ignite ? ail.ignite.uptime : 0;
         if (t.state.includes('VsBurningOrShocked')) { const ig = ail.ignite ? ail.ignite.uptime : 0, sh = ail.shock ? 1 - Math.exp(-ail.shock.rate * ail.shock.duration) : 0; share = 1 - (1 - ig) * (1 - sh); }

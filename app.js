@@ -22431,6 +22431,9 @@ window.BOCharacter = function (ctx) {
     }
     res.mitig = mitig;
     let hitDpsVs = 0; const byType = {};
+
+
+    const extraBy = {};
     for (const d of Object.keys(hit)) {
       const v = hit[d].avg * critFactor * hitsPerSec * perHitFactor * mitig[d].k * mitig[d].taken * groundTaken;
       byType[d] = v; hitDpsVs += v;
@@ -22982,7 +22985,7 @@ window.BOCharacter = function (ctx) {
 
         const crackNoHit = mitig.Cold && mitig.Cold.taken > 0 ? takenOf('Cold', false, false, true) / mitig.Cold.taken : 1;
         const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) * Math.min(1, crackNoHit) * p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
-        byType.Cold += crack; hitDpsVs += crack; res.hitDps = hitDpsVs;
+        byType.Cold += crack; hitDpsVs += crack; res.hitDps = hitDpsVs; extraBy.Cold = (extraBy.Cold || 0) + crack;
         ail.crack = { dps: crack, freezeInc: fd };
         res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + p80(GD, 'r103.AILMENTS.CrackPct103', 25) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier, x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied) and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. Both raises and how they multiply checked against the game log (21 Nov 2026).');
       }
@@ -22997,6 +23000,7 @@ window.BOCharacter = function (ctx) {
       if (gPct > ownPct) {
         const k = (shockF + (gPct - ownPct) / 100) / shockF;
         for (const d of Object.keys(byType)) byType[d] *= k;
+        for (const d of Object.keys(extraBy)) extraBy[d] *= k;
         hitDpsVs *= k; res.hitDps = hitDpsVs; shockF += (gPct - ownPct) / 100;
         ail.golemChill = { size: golemB.chill, taken: gPct, own: ownPct };
         res.notes.push('Your ' + golemB.name + ' chills enemies near it ' + +golemB.chill.toFixed(1) + '%: they take ' + gPct.toFixed(1) + '% more damage from hits (' + per + '% per 1% chill' + (ownPct > 0 ? ', in place of your own chill\'s ' + ownPct.toFixed(1) + '%' : '') + '), added to shock. Counted as if it always stands by the enemy (patch 88 gem text, not checked in game).');
@@ -23645,11 +23649,13 @@ window.BOCharacter = function (ctx) {
           let k = mt.k;
           if (d === 'Physical') { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); k = (1 - dr / 100) * (1 - mt.effRes / 100); }
           dps = size * events * k * mt.taken * shockFOf(d);
-          byType[d] = (byType[d] || 0) + dps;
+          byType[d] = (byType[d] || 0) + dps; extraBy[d] = (extraBy[d] || 0) + dps;
         } else {
 
           dps = 0;
-          for (const d of Object.keys(byType)) { const add = rawPerSec > 0 ? byType[d] * (size * events) / rawPerSec : 0; byType[d] += add; dps += add; }
+          const adds = {};
+          for (const d of Object.keys(byType)) { const add = rawPerSec > 0 ? byType[d] * (size * events) / rawPerSec : 0; adds[d] = add; dps += add; }
+          for (const d of Object.keys(adds)) { byType[d] += adds[d]; extraBy[d] = (extraBy[d] || 0) + adds[d]; }
         }
         hitDpsVs += dps; res.hitDps = hitDpsVs;
         use(m, 'trigger');
@@ -23686,7 +23692,7 @@ window.BOCharacter = function (ctx) {
           const stored = hitDpsNow / hitsPerSec, size = stored * pct, events = moves / every, mt = mitig.Physical;
           let dps = size * events;
           if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
-          byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
+          byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs; extraBy.Physical = (extraBy.Physical || 0) + dps;
           (res.triggers = res.triggers || []).push({ src: 'Dragonling · Windburst', when: 'Move', nth: every, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
           res.notes.push('Windburst: every ' + nth + ' movement skill (' + moves + ' a second) bursts for ' + (+pct * 100) + '% of your last Bow hit (' + Math.round(stored).toLocaleString('en-US') + ' dealt, the average hit) as Physical, ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy. The game stores the hit\'s number when it lands and keeps it even with the bow taken off (game log, 17 Nov 2026).');
         }
@@ -23704,15 +23710,41 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
       if (ascFlag('Asc71_RainOfBolts') && res.totem && hitsPerSec > 0 && hitDpsNow > 0) {
         const rb = ((GD.dragon || {}).rules || {}).RainOfBolts || {};
         const pct = rb.Pct > 0 ? rb.Pct : 0.25, cap = rb.PerSec > 0 ? rb.PerSec : 10;
-        const events = Math.min(hitsPerSec, cap), size = hitDpsNow / hitsPerSec * pct, mt = mitig.Physical;
-        let dps = size * events;
-        if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
-        byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
-        (res.triggers = res.triggers || []).push({ src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_RainOfBolts', 'Rain of Bolts'), when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
-        res.notes.push('Rain of Bolts: each ' + (sk.Totem && sk.Totem.Kind === 'Ballista' ? 'Ballista bolt' : 'totem hit') + ' also strikes its own target for ' + Math.round(pct * 100) + '% of the damage dealt as Physical' + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov 2026.');
+        const events = Math.min(hitsPerSec, cap);
+
+        const hitRaw = {}; let rawSum = 0;
+        for (const d of Object.keys(byType)) {
+          const v = Math.max(0, byType[d] - (extraBy[d] || 0)), q = mitig[d] ? mitig[d].k * mitig[d].taken * shockFOf(d) : 0;
+          hitRaw[d] = q > 0 ? v / q : 0; rawSum += hitRaw[d];
+        }
+        const size = rawSum / hitsPerSec * pct; // one splash before defences
+        let dps = 0; const adds = {};
+        for (const d of Object.keys(hitRaw)) {
+          if (!(hitRaw[d] > 0) || !mitig[d]) continue;
+          const mt = mitig[d]; let k = mt.k;
+          if (d === 'Physical') { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); k = (1 - dr / 100) * (1 - mt.effRes / 100); }
+          adds[d] = hitRaw[d] / hitsPerSec * pct * events * k * mt.taken * shockFOf(d); dps += adds[d];
+        }
+        for (const d of Object.keys(adds)) { byType[d] = (byType[d] || 0) + adds[d]; extraBy[d] = (extraBy[d] || 0) + adds[d]; }
+        hitDpsVs += dps; res.hitDps = hitDpsVs;
+        const main = Object.keys(adds).sort((a, b) => adds[b] - adds[a])[0] || 'Physical';
+        (res.triggers = res.triggers || []).push({ src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_RainOfBolts', 'Rain of Bolts'), when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: main, perSec: events, dps, size });
+        const types = Object.keys(adds).filter(d => adds[d] > 0);
+        res.notes.push('Rain of Bolts: each ' + (sk.Totem && sk.Totem.Kind === 'Ballista' ? 'Ballista bolt' : 'totem hit') + ' also strikes its own target for ' + Math.round(pct * 100) + '% of the hit before the enemy\'s defences (' + Math.round(size).toLocaleString('en-US') + ' a splash), as the hit\'s own ' + (types.length ? types.join(' and ') : 'Physical') + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov and 2 Dec 2026.');
       }
 
 

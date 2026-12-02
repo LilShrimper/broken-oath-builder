@@ -21517,7 +21517,12 @@ window.BOCharacter = function (ctx) {
       } else {
 
 
-        const hr = calcSkill(GD, ch, coc.skill, { _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, coc: false, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyRes: o.enemyRes, curses: o.curses, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire });
+        const ho = { _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, coc: false, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyRes: o.enemyRes, curses: o.curses, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire };
+
+
+        const memo = o._searchMemo, mk = memo && memo.col === col ? JSON.stringify([coc.skill, gfHeld, !!o._barProbe, [...(o.off || [])].sort(), o.enemyLevel, o.enemyRarity, o.enemyRes, o.curses, o.enemyHallowedGround, o.flashfire]) : null;
+        const hr = mk && memo.map.has(mk) ? memo.map.get(mk) : calcSkill(GD, ch, coc.skill, ho);
+        if (mk) memo.map.set(mk, hr);
         if (hr.speed && hr.hits && hr.crit) {
           const cs = GD.supports.cast_on_crit || {};
           const cdLine = modsOf(mods, 'TrigCooldown').find(m => m.stat === 'TrigCooldown') || (cs.Mods || []).map(m => ({ v: m.Stat === 'TrigCooldown' ? m.Value : 0 })).find(m => m.v > 0);
@@ -22709,7 +22714,11 @@ window.BOCharacter = function (ctx) {
       if (barSheets.has(lid)) return barSheets.get(lid);
       const ho = Object.assign({}, o, { _barProbe: true, _panelPass: true, _risen: true, _col: col, _gfHeld: gfHeld });
       for (const k of ['supportsOverride', 'gemLevel', 'projOnTarget', 'totemCount', 'hitsPerSecOverride', 'castsPerSecOverride', 'conduit', 'coc', 'cocSource']) delete ho[k];
-      const r = calcSkill(GD, ch, id, ho); barSheets.set(lid, r); return r;
+
+
+      const memo = o._searchMemo, mk = memo && memo.col === col ? 'bar|' + id + '|' + JSON.stringify(Object.keys(ho).sort().filter(k => k !== '_col' && k !== '_searchMemo').map(k => [k, ho[k] instanceof Set ? [...ho[k]].sort() : ho[k]])) : null;
+      if (mk && memo.map.has(mk)) { const r = memo.map.get(mk); barSheets.set(lid, r); return r; }
+      const r = calcSkill(GD, ch, id, ho); barSheets.set(lid, r); if (mk) memo.map.set(mk, r); return r;
     };
 
 
@@ -26260,6 +26269,7 @@ window.BOCharacter = function (ctx) {
     const base = Object.assign({}, o); delete base.supportsOverride;
     base.off = new Set([...(o.off || [])].filter(x => !String(x).startsWith('support:')));
     base._col = collectMods(GD, ch, base);
+    base._searchMemo = { col: base._col, map: new Map() }; // the Cast on Crit source and bar probe sheets, once per search (calcSkill)
     const score = sup => { const r = calcSkill(GD, ch, skillId, Object.assign({}, base, { supportsOverride: sup })); return { r, v: opt.target === 'panel' ? r.panelDps : r.totalDps }; };
     const combos = (() => { let t = 1; for (let i = 0; i < k; i++) t = t * (pool.length - i) / (i + 1); return Math.round(t); })();
     const keep = opt.keep || 15; const results = [];
@@ -29727,7 +29737,7 @@ window.BOStartApp = function () {
     const tick = () => {
       if (st.optJob !== job) return;
       const t = performance.now();
-      while (!job.done && performance.now() - t < 40) job.step(150);
+      while (!job.done && performance.now() - t < 40) job.step(1);
       st.opt.tried = job.tried; st.opt.total = job.total;
       if (job.done) { st.opt.manaDropped = job.manaDropped || 0; st.opt.running = false; st.optJob = null; btn.disabled = false; btn.textContent = 'Find best supports'; render(); }
       else { btn.textContent = 'Searching… ' + Math.round(job.tried / job.total * 100) + '%'; soon(tick); }
@@ -34004,7 +34014,7 @@ window.BOStartApp = function () {
         } catch (e) { return resolve(null); }
         const tick = () => {
           const t = performance.now();
-          while (!job.done && performance.now() - t < 40) job.step(150);
+          while (!job.done && performance.now() - t < 40) job.step(1);
           if (!job.done) { progress(Math.round(job.tried / Math.max(1, job.total) * 100)); return soon(tick); }
           const best = job.results[0];
           if (!best && manaOk) return run(false);
@@ -34030,7 +34040,9 @@ window.BOStartApp = function () {
         if (stop) return resolve(null);
         const t = performance.now();
 
-        try { while (!job.done && performance.now() - t < 40) job.step(150); } catch (e) { console.error('Sim Supports', e); job.done = true; job.failed = true; }
+
+
+        try { while (!job.done && performance.now() - t < 40) job.step(1); } catch (e) { console.error('Sim Supports', e); job.done = true; job.failed = true; }
         if (!job.done) { progress(Math.round(job.tried / Math.max(1, job.total) * 100)); return soon(tick); }
         const id = x => (GD.supports[String(x).toLowerCase()] || { Id: x }).Id;
 

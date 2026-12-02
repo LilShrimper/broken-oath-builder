@@ -9,3 +9,14 @@
 /pl/b/:id /pl/build/character/ 200
 /pt/b/:id /pt/build/character/ 200
 /uk/b/:id /uk/build/character/ 200
+/live/:id /build/character/ 200
+/zh/live/:id /zh/build/character/ 200
+/es/live/:id /es/build/character/ 200
+/ru/live/:id /ru/build/character/ 200
+/de/live/:id /de/build/character/ 200
+/fr/live/:id /fr/build/character/ 200
+/ja/live/:id /ja/build/character/ 200
+/ko/live/:id /ko/build/character/ 200
+/pl/live/:id /pl/build/character/ 200
+/pt/live/:id /pt/build/character/ 200
+/uk/live/:id /uk/build/character/ 200

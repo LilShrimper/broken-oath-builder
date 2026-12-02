@@ -3958,7 +3958,7 @@ window.BOPlanner = function (ctx) {
   }
   function planFrom(ch) {
     const p = JSON.parse(JSON.stringify(ch));
-    for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview', 'shareId']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js); shareId: the /b/<id> link it was opened from (app.js openShared)
+    for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview', 'shareId', 'liveId', 'liveAt']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js); shareId: the /b/<id> link it was opened from (app.js openShared)
 
     if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? (R.ruptures || []).filter(l => (+p.rupture || 0) >= l).length : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
     return Object.assign(p, { id: newId(), name: ch.name.replace(/ \((code|edited)\)$/, '') + (ch.plan ? ' (copy)' : ''), plan: true, savedAt: new Date().toISOString() });
@@ -8151,7 +8151,7 @@ window.BOBrewery = function (ctx) {
     return h + '</div><button class="btn small ghost" type="button" data-goto-brewery="1">Edit potions in the Brewery</button></div>';
   }
 
-  return { render: () => { bind(); render(); }, simPotions, belt, ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, openSlot };
+  return { render: () => { bind(); render(); }, simPotions, belt, beltOfSave: ch => fromItems(ch), ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, openSlot };
 };
 
 ;
@@ -16033,7 +16033,7 @@ window.BOCharacter = function (ctx) {
 
 
   function notesCard() {
-    return '<div class="card ch-notes"><h2>Notes</h2><textarea id="chNotes" rows="6" maxlength="4000" spellcheck="true" aria-label="Build notes" placeholder="Leveling order, gear to look for, boss tips ...">' + esc(ctx.notes.get()) + '</textarea>' +
+    return '<div class="card ch-notes"><h2>Notes</h2><textarea id="chNotes"' + (ctx.liveView && ctx.liveView() ? ' readonly' : '') + ' rows="6" maxlength="4000" spellcheck="true" aria-label="Build notes" placeholder="Leveling order, gear to look for, boss tips ...">' + esc(ctx.notes.get()) + '</textarea>' +
       '<p class="hint">Saved in this browser as you type. They travel with <b>Copy share link</b>, so whoever opens your link sees them too.</p></div>';
   }
 
@@ -16185,7 +16185,7 @@ window.BOCharacter = function (ctx) {
       if (e.target.closest && e.target.closest('[data-undo]')) return doUndo();
       const c = e.target.closest && e.target.closest('[data-clip]'); if (c) return clipAct(c.dataset.clip);
       const sw = e.target.closest && e.target.closest('[data-skwin]'); if (sw) { hide(); return openSkill(sw.dataset.skwin, sw); }
-      const s = e.target.closest && e.target.closest('[data-open]'); if (s) openItem(s);
+      const s = e.target.closest && e.target.closest('[data-open]'); if (s && !(ctx.readOnly && ctx.readOnly())) openItem(s); // a live link's copy: hover shows the item, no edit window (app.js viewOnly)
     });
     el.addEventListener('change', e => {
       if (e.target && e.target.dataset && e.target.dataset.barsel != null) return setBar(+e.target.dataset.barsel, e.target.value);
@@ -27330,6 +27330,141 @@ window.BOChat = function (ctx) {
 
 
 
+
+(function (root) {
+  'use strict';
+  const LIVE_ID = /^[A-Za-z0-9]{10}$/;
+  function BOLive(ctx) {
+    const { $, esc } = ctx;
+    let dlg = null, links = [], busy = false, note = '';
+    const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+    const linkOf = id => ctx.siteUrl() + 'live/' + id;
+
+    async function load() {
+      const r = await ctx.call('GET', '/me/live');
+      if (r.s !== 200 || !r.j) { note = r.s === 401 ? 'Sign in again to manage your live links.' : 'Could not reach your account (' + (r.s || 'offline') + ').'; links = []; return false; }
+      links = r.j.links || []; return true;
+    }
+    function fill() {
+      if (!dlg) return;
+      const box = dlg.querySelector('.live-body');
+      box.innerHTML = (links.length
+        ? '<ul class="live-list">' + links.map(l => '<li><div class="live-row"><b class="notranslate">' + esc(l.name) + '</b><small>updated ' + esc(ago(l.updated_at)) + '</small></div>' +
+            '<div class="live-row"><code class="notranslate">' + esc(linkOf(l.id)) + '</code><span class="live-btns"><button class="btn ghost" type="button" data-c="copy" data-id="' + l.id + '">Copy link</button><button class="btn ghost" type="button" data-c="del" data-id="' + l.id + '">Delete</button></span></div></li>').join('') + '</ul>'
+        : '<p class="hint">No live links yet. Make one for a character, put the link where your viewers find it, and press Update after you play.</p>') +
+        '<p class="live-note" aria-live="polite">' + esc(note) + '</p>';
+      dlg.querySelectorAll('[data-c="update"]').forEach(b => { b.disabled = busy || !links.length; });
+      dlg.querySelectorAll('[data-c="new"]').forEach(b => { b.disabled = busy; });
+    }
+    function say(t) { note = t; fill(); }
+
+
+    async function pick() {
+      const chars = await ctx.pickSaves();
+      if (!chars) return null;
+      if (!chars.length) { say('No character saves in that folder. Pick ' + ctx.savePath + '.'); return null; }
+      return chars;
+    }
+    async function update() {
+      busy = true; say('Pick your SaveGames folder…');
+      try {
+        const chars = await pick(); if (!chars) { say(''); return; }
+        const done = [], missing = [];
+        for (const l of links) {
+          const ch = chars.find(c => c.id === l.char_id);
+          if (!ch) { missing.push(l.name); continue; }
+          const r = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code: await ctx.code(ch) });
+          if (r.s === 200) { l.updated_at = r.j.updated_at; l.name = ch.name; done.push(ch.name + ' (level ' + ch.level + ')'); }
+          else missing.push(l.name + ': ' + ((r.j && r.j.error) || 'not sent'));
+        }
+        say((done.length ? 'Updated ' + done.join(', ') + '.' : 'Nothing updated.') + (missing.length ? ' Not in that folder: ' + missing.join(', ') + '.' : ''));
+      } finally { busy = false; fill(); }
+    }
+    async function make() {
+      busy = true; say('Pick your SaveGames folder…');
+      try {
+        const chars = await pick(); if (!chars) { say(''); return; }
+        const ch = await choose(chars.filter(c => !links.some(l => l.char_id === c.id)));
+        if (!ch) { say(''); return; }
+        const r = await ctx.call('POST', '/me/live', { char_id: ch.id, name: ch.name, code: await ctx.code(ch) });
+        if (r.s !== 200 || !r.j || !r.j.id) { say((r.j && r.j.error) || 'Could not make the link (' + (r.s || 'offline') + ').'); return; }
+        links.push({ id: r.j.id, char_id: ch.id, name: ch.name, updated_at: r.j.updated_at });
+        await copy(r.j.id, 'Live link for ' + ch.name + ' made and copied.');
+      } finally { busy = false; fill(); }
+    }
+    function choose(chars) {
+      if (!chars.length) { say('Every character in that folder has a live link already.'); return Promise.resolve(null); }
+      return new Promise(resolve => {
+        const d = document.createElement('dialog');
+        d.className = 'confirm-dialog pick-chars-dialog';
+        d.innerHTML = '<form method="dialog"><h2>Which character?</h2><p>Anyone with the link sees this character\'s gear, skills, passive tree and name.</p><div class="pick-chars-list">' +
+          chars.map((c, i) => '<label><input type="radio" name="lv" value="' + i + '"' + (i ? '' : ' checked') + '><span class="pc-name notranslate">' + esc(c.name) + '</span><span class="pc-meta"><span>' + esc(c.classId) + '</span> ' + c.level + (c.league ? ' · ' + esc(c.league) : '') + '</span></label>').join('') +
+          '</div><div class="confirm-actions"><button class="btn ghost" type="submit" value="cancel" formnovalidate>Cancel</button><button class="btn" type="submit" value="confirm">Make link</button></div></form>';
+        document.body.appendChild(d);
+        d.addEventListener('close', () => { const v = d.querySelector('input[name=lv]:checked'); const ok = d.returnValue === 'confirm' && v; d.remove(); resolve(ok ? chars[+v.value] : null); }, { once: true });
+        d.showModal();
+      });
+    }
+    async function copy(id, msg) {
+      try { await navigator.clipboard.writeText(linkOf(id)); say(msg || 'Link copied.'); }
+      catch (e) { window.prompt('Copy this link:', linkOf(id)); }
+    }
+    async function del(id) {
+      const l = links.find(x => x.id === id); if (!l) return;
+      if (!(await ctx.confirm('Delete the live link for ' + l.name + '? Anyone who opens it afterwards gets "unknown link". This cannot be undone.', 'Delete link'))) return;
+      const r = await ctx.call('DELETE', '/me/live/' + id);
+      if (r.s === 200) { links = links.filter(x => x.id !== id); say('Deleted.'); } else say('Could not delete it (' + (r.s || 'offline') + ').');
+    }
+    async function open() {
+      if (!ctx.signedIn()) { ctx.tip('Sign in to make live links.'); return; }
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.className = 'confirm-dialog live-dialog';
+        dlg.setAttribute('aria-label', 'Live character links');
+        dlg.innerHTML = '<form method="dialog"><h2>Live character links</h2>' +
+          '<p>A live link always opens your character\'s newest build. After you play, press <b>Update from saves</b> and pick your SaveGames folder: every linked character in it is sent again. The link itself never changes. The game saves a gear or tree change a few seconds after you make it, so wait a moment before you update.</p>' +
+          '<div class="live-body"></div>' +
+          '<div class="confirm-actions live-actions"><button class="btn ghost" type="button" data-c="new">New live link</button><button class="btn" type="button" data-c="update">Update from saves</button><button class="btn ghost" type="submit" value="close">Close</button></div></form>';
+        document.body.appendChild(dlg);
+        dlg.addEventListener('click', e => {
+          const b = e.target.closest('[data-c]'); if (!b || busy) return;
+          if (b.dataset.c === 'update') update();
+          else if (b.dataset.c === 'new') make();
+          else if (b.dataset.c === 'copy') copy(b.dataset.id);
+          else if (b.dataset.c === 'del') del(b.dataset.id);
+        });
+      }
+      note = 'Loading…'; fill();
+      if (!dlg.open) dlg.showModal();
+      if (await load()) note = '';
+      fill();
+    }
+
+
+
+    const idFromPath = (path, hash) => { const m = String(path || '').match(/\/live\/([A-Za-z0-9]{10})\/?$/) || String(hash || '').match(/^#live=([A-Za-z0-9]{10})$/); return m && LIVE_ID.test(m[1]) ? m[1] : null; };
+    async function read(id) {
+      let r; try { r = await fetch(ctx.api() + '/live/' + id, { cache: 'no-store' }); } catch (e) { throw new Error('Could not reach the link service. Check your connection and try again.'); }
+      if (r.status === 404) throw new Error('This live link is unknown (it may be mistyped, or its owner deleted it).');
+      if (!r.ok) throw new Error('The link service did not answer (' + r.status + '). Try again in a moment.');
+      const j = await r.json();
+      if (!j || typeof j.code !== 'string') throw new Error('This live link holds no build.');
+      return j;
+    }
+    return { open, read, idFromPath, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
+  }
+  root.BOLive = BOLive;
+})(window);
+
+;
+
+
+
+
+
+
+
+
 window.BOCloud = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -27573,6 +27708,7 @@ window.BOCloud = function (ctx) {
   function fillMenu() {
     const only = plans().filter(p => S.localOnly.includes(p.id)).length;
     menu.innerHTML = '<p class="cloud-status">' + esc(statusText()) + '</p>' +
+      (ctx.extra && ctx.extra() ? '<button type="button" data-c="extra">' + esc(ctx.extra().label) + '</button>' : '') + // live character links (livelink.js)
       '<button type="button" data-c="sync">Save and refresh now</button>' +
       (only ? '<button type="button" data-c="upload">Save the ' + only + ' plan' + (only === 1 ? '' : 's') + ' kept only here</button>' : '') +
       '<button type="button" data-c="export">Download all my plans</button>' +
@@ -27595,7 +27731,8 @@ window.BOCloud = function (ctx) {
     menu.addEventListener('click', async e => {
       const c = e.target.closest('button[data-c]'); if (!c) return;
       const what = c.dataset.c; closeMenu();
-      if (what === 'sync') sync();
+      if (what === 'extra') { const x = ctx.extra && ctx.extra(); if (x) x.run(); }
+      else if (what === 'sync') sync();
       else if (what === 'upload') { S.localOnly = S.localOnly.filter(id => !find(id)); S.sigs = Object.fromEntries(Object.entries(S.sigs).filter(([id]) => S.revs[id] != null)); save(); check(); sync(); }
       else if (what === 'export') exportAll();
       else if (what === 'devices') devices();
@@ -27964,7 +28101,7 @@ window.BOStartApp = function () {
     showConfigTab(tabs[next].dataset.configTab, true);
   });
 
-  const charLabel = c => c.name + ' · ' + c.classId + ' ' + c.level + (c.file || c.plan ? '' : ' (loaded)');
+  const charLabel = c => c.name + ' · ' + c.classId + ' ' + c.level + (c.liveId ? ' (live link)' : c.file || c.plan ? '' : ' (loaded)');
   function fillChars(selectId) {
     const o = c => '<option value="' + esc(c.id) + '">' + esc(charLabel(c)) + '</option>';
     const chars = CHARS.filter(c => !c.plan), plans = CHARS.filter(c => c.plan);
@@ -28502,6 +28639,7 @@ window.BOStartApp = function () {
 
 
   function planSync() {
+    if (viewOnly()) return; // a live link's copy keeps its own setup (the Damage tab's choices still sim)
 
 
     if (st.chOrig && !st.chOrig.plan) {
@@ -28922,7 +29060,32 @@ window.BOStartApp = function () {
   $('#supportChips').addEventListener('mouseleave', () => { st.supMsg = ''; if (st.last) renderSupportPicker(st.last); });
 
 
-  function render() { keepFight(); if (advancedTab && !$('#advancedPane').hidden) advancedTab.render(); renderSupportSkillSelect(); renderMain(); renderSupportSearchResults(); treeAfterRender(); renderCompare(); renderBuildStats(); syncUnsaved(); if (!$('#characterPane').hidden) fillOptimizerSlot(); }
+
+
+  const viewOnly = () => !!(st.chOrig && st.chOrig.liveId);
+  let lockTold = 0;
+  function liveLock() { if (Date.now() - lockTold > 4000) { lockTold = Date.now(); saveTip('This is a live link: read only. Copy to planner makes your own copy to edit.'); } }
+
+
+
+  const liveStop = sel => e => {
+    if (!viewOnly() || !e.target.closest) return;
+    if (e.target.closest(sel) && !e.target.closest('a')) { e.preventDefault(); e.stopPropagation(); }
+  };
+  document.addEventListener('click', liveStop('.cr-bar-put, .fo-cell, .bw-belt-slot, .ch-slot.empty, .ch-idol, .ch-skill, input[data-vwon], input[data-vw]'), true);
+  document.addEventListener('pointerdown', liveStop('.cr-bar-put, .fo-cell, .ch-idol, .ch-slot'), true);
+  function liveBar() {
+    const b = $('#liveBar'); if (!b) return;
+    const ch = viewOnly() && st.chOrig;
+
+    document.body.classList.toggle('live-view', !!ch);    b.hidden = !ch; if (!ch) return;
+    const m = Math.round((Date.now() - Date.parse(ch.liveAt || '')) / 60000), when = !(m >= 0) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
+    $('#liveBarText').textContent = 'Live link: ' + ch.name + ', read only' + (when ? ' · updated ' + when : '');
+  }
+  function render() {
+    if (viewOnly() && st.ch !== st.chOrig) { st.ch = st.chOrig; buildCopy = null; liveLock(); }
+    liveBar();
+    keepFight(); if (advancedTab && !$('#advancedPane').hidden) advancedTab.render(); renderSupportSkillSelect(); renderMain(); renderSupportSearchResults(); treeAfterRender(); renderCompare(); renderBuildStats(); syncUnsaved(); if (!$('#characterPane').hidden) fillOptimizerSlot(); }
 
 
 
@@ -29876,6 +30039,7 @@ window.BOStartApp = function () {
     paintTree();
   }
   function applyGearAffix(result) {
+    if (viewOnly()) { liveLock(); return; }
     if (!result || !st.ch.items[result.itemIndex]) return;
     if (!st.pinned && st.last) st.pinned = { total: st.last.totalDps, hit: st.last.hitDps, poison: st.last.poisonDps, sheet: st.last.panelDps };
     const items = st.ch.items.map(item => Object.assign({}, item, { affixes: item.affixes.slice() }));
@@ -31171,7 +31335,33 @@ window.BOStartApp = function () {
       addChars([p], 'plan', p.id); show();
     } catch (err) { alert('Could not open that share link:\n' + err.message); }
   }
+
+
+  async function openLive(id, back) {
+    const show = () => { noPush = true; try { showTab('character'); } finally { noPush = false; } };
+    const pick = async c => { if (st.ch && st.ch.id === c.id) return true; if (!await leaveOk(c.id)) return false; fillChars(c.id); selectChar(c.id); return true; };
+    try {
+      const had = CHARS.find(c => c.liveId === id);
+      if (back) { if (had && !await pick(had)) return; return show(); }
+      const j = await live.read(id);
+      if (had && had.liveAt === j.updated_at && !had.plan) { if (!await pick(had)) return; }
+      else {
+        const p = keepSharedTabs(await planner.fromCode(j.code));
+        p.plan = false; p.liveId = id; p.liveAt = j.updated_at; if (j.name) p.name = j.name; // read only (viewOnly), kept like a loaded save
+        if (had) p.id = had.id; // the same entry, newer build
+        if (!await leaveOk(p.id)) return;
+        addChars([p], 'live', p.id);
+      }
+      show();
+      const m = Math.round((Date.now() - Date.parse(j.updated_at)) / 60000);
+      saveTip('Live link: ' + (j.name || 'this character') + ' as its owner last updated it (' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago') + '). Open the link again later for a newer copy.');
+    } catch (err) { alert('Could not open that live link:\n' + err.message); }
+  }
+
+  $('#liveBarCopy').addEventListener('click', () => saveAsNewBuild());
+  $('#liveBarRefresh').addEventListener('click', () => { if (st.chOrig && st.chOrig.liveId) openLive(st.chOrig.liveId); });
   window.addEventListener('hashchange', () => {
+    { const lid = live.idFromPath('', location.hash); if (lid) return openLive(lid); } // the #live= address stays, so a refresh fetches the newest build
     if (/^#m=/.test(location.hash) && market && market.openFromHash(location.hash)) return showTab('market');
     if (/^#f=/.test(location.hash) && lootFilter && lootFilter.openFromHash(location.hash)) { history.replaceState(null, '', location.pathname + location.search); return showTab('lootfilter'); }
     const bdb = /^#b=/.test(location.hash) && brokedCode(location.hash);
@@ -31418,6 +31608,7 @@ window.BOStartApp = function () {
 
 
   function setPassives(list, undo, oaths, dragonNodes, dragonAspect) {
+    if (viewOnly()) { liveLock(); return render(); } // a live link's copy: read only
     const aspOn = dragonAspect != null && dragonAspect !== (st.ch.dragonAspect || '');
     if (undo !== false) { const u = st.ch.passives.slice(); if (oaths) u.oaths = Object.assign({}, st.ch.oaths || {}); if (dragonNodes) u.dragonNodes = (st.ch.dragonNodes || []).slice(); if (aspOn) u.dragonAspect = st.ch.dragonAspect || ''; T.undo.push(u); }
     const lv = Object.assign(levelFor(dragonNodes ? Object.assign({}, st.ch, { dragonNodes }) : st.ch, list), oaths ? { oaths: Object.assign({}, oaths) } : null, dragonNodes ? { dragonNodes: dragonNodes.slice() } : null, aspOn ? { dragonAspect } : null);
@@ -31430,6 +31621,7 @@ window.BOStartApp = function () {
 
 
   function setDragon(fields) {
+    if (viewOnly()) { liveLock(); return render(); }
     if (fields.dragonNodes) Object.assign(fields, levelFor(Object.assign({}, st.ch, fields), st.ch.passives));
     if (st.chOrig && st.chOrig.plan) { Object.assign(st.chOrig, fields); st.chOrig.savedAt = new Date().toISOString(); st.ch = st.chOrig; keepChars(); }
     else st.ch = Object.assign({}, st.ch, fields);
@@ -34282,6 +34474,7 @@ window.BOStartApp = function () {
   let goHome = () => {};
   window.addEventListener('popstate', () => {
     const sid = sharePathId(); if (sid) return openShared(null, sid, true, true); // back to a /b/<id> address: that build again, if still opened
+    const lid = ROUTING && live.idFromPath(location.pathname, ''); if (lid) return openLive(lid, true); // back to a /live/<id> address
     const key = routeFromPath(); if (!key) { if (atRoot()) goHome(false); return; }
     noPush = true;
     try { showTab(openRoute(key)); } finally { noPush = false; }
@@ -34954,7 +35147,9 @@ window.BOStartApp = function () {
     },
     itemOptNote: () => (GS.set.prio > 0 ? gsPrioText(GS.set.prio) : 'DPS only') + (optExtra().length ? ', with the skills under Also count' : ''),
 
-    editable: buildEditable, commit: (ch, what) => { if (ch.plan) planChanged(ch, what || {}); else buildEdited(ch, what || {}); planner.render(); }, // the caller redraws the Character tab
+    readOnly: () => viewOnly() ? (liveLock(), true) : false,
+    liveView: viewOnly,
+    editable: () => viewOnly() ? (liveLock(), null) : buildEditable(), commit: (ch, what) => { if (ch.plan) planChanged(ch, what || {}); else buildEdited(ch, what || {}); planner.render(); }, // the caller redraws the Character tab
     sheet: () => st.ch && st.skill ? S.calcSkill(GD, st.ch, st.skill, opts()) : null,
     passives: () => [...allocSet()].map(id => GD.nodes[id]),
     oaths: () => st.ch ? S.swornOaths(GD, st.ch) : [],
@@ -35045,8 +35240,31 @@ window.BOStartApp = function () {
     if (charPick) charPick.box.innerHTML = charPickHtml();
   }
   let chatbox = null; // the question chat (chat.js), made below
+
+
+  const live = window.BOLive({ $, esc, api: () => cloud ? cloud.api : SHARE_API, // the account's worker (local under ?cloudapi=local)
+    tip: saveTip, savePath: SAVE_PATH,
+    call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(),
+    confirm: (msg, action) => confirmInPage('Live link', msg, action, true),
+    siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
+
+    code: ch => { const c = JSON.parse(JSON.stringify(ch)), belt = brewery && brewery.beltOfSave(ch); if (belt) c.potions = belt; return planner.shareCode(c); },
+
+    pickSaves: () => new Promise(resolve => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.webkitdirectory = true; inp.multiple = true;
+      inp.addEventListener('cancel', () => resolve(null));
+      inp.addEventListener('change', async () => {
+        const out = [];
+        for (const f of Array.from(inp.files || []).filter(f => isCharSave(f.name))) { try { out.push(await readSave(f)); } catch (e) { /* unreadable: left out */ } }
+        out.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+        resolve(out);
+      });
+      inp.click();
+    }),
+  });
   cloud = window.BOCloud({
     $, esc, api: SHARE_API, confirm: confirmInPage, tip: saveTip, onAccount: () => { if (chatbox) chatbox.check(); },
+    extra: () => live.menuItem(),
     plans: () => CHARS.filter(c => c.plan && !c.file && !c.auto), // opened, unsaved builds stay out of the account
 
 
@@ -35117,8 +35335,8 @@ window.BOStartApp = function () {
   chatbox.check(); // the question chat's button, for an account it is open to
 
 
-  const pathShareId = sharePathId();
-  const routeKey0 = pathShareId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
+  const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
+  const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
   const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; // from here on, switching tabs changes the address
@@ -35134,6 +35352,8 @@ window.BOStartApp = function () {
   const sharedCode = linkCode(location.hash), sharedId = linkId(location.hash);
   if (sharedCode || sharedId) { history.replaceState(null, '', location.pathname + location.search); openShared(sharedCode, sharedId); }
   else if (pathShareId) openShared(null, pathShareId, true); // the /b/<id> address stays
+  else if (pathLiveId) openLive(pathLiveId); // the /live/<id> address stays (a refresh fetches the newest build)
+  else if (hashLiveId) openLive(hashLiveId); // #live=<id> stays in the address (a refresh fetches the newest build)
 };
 
 

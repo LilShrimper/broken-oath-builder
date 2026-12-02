@@ -103,6 +103,28 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 .cloud-menu .cloud-status { margin: 4px 10px 6px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .cloud-menu button.danger { color: var(--bad); }
 .cloud-menu button.danger:hover, .cloud-menu button.danger:focus-visible { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+/* Live character links (src/livelink.js): the account menu's window. */
+.live-dialog { width: min(600px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+.live-dialog form > p { margin-bottom: 12px; }
+.live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.live-list li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
+.live-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.live-row small { color: var(--muted); font-size: 12px; }
+.live-row code { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--text); }
+.live-btns { display: flex; gap: 6px; }
+.live-note { min-height: 1em; margin-top: 10px !important; font-size: 12.5px; }
+.live-actions { flex-wrap: wrap; }
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--dashboard-gold, var(--accent)) 45%, var(--line)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--dashboard-gold, var(--accent)) 8%, var(--panel)); }
+.live-bar[hidden] { display: none; }
+.live-bar > span { flex: 1 1 220px; font-weight: 600; }
+/* A live link is read only (livelink.js): viewers see no edit controls. app.js liveBar() sets body.live-view.
+   Copy buttons, the Damage tab's skill pick and the tree view controls stay. */
+body.live-view :is(input[data-vwon], input[data-vw]) { pointer-events: none; }
+body.live-view :is(.ch-item-x, [data-barclear], .x[data-vwoff], .ch-skill-x,.ch-simsup, .ch-shelf-add, #chAddSkillBtn, #chAddSkill, [data-clip="pastegear"], [data-clip="pasteskills"], [data-testslot], [data-simidols], [data-goto-brewery], .ch-skill .check-row, #runUpgradeOptimizer,
+  .tree-tab-act, #treeUndo, #treeReset, .opt-bar, #saveBuildBtn) { display: none !important; }
+body.live-view :is(.ch-slot, .cr-bar-put, .fo-cell, .bw-belt-slot, .ch-bar-sel) { cursor: default; }
+body.live-view :is(.ch-slot.empty, .bw-belt-slot.empty) .meta, body.live-view .ch-slot.empty small { visibility: hidden; }
+body.live-view #chNotes { resize: none; }
 .char-pick-item > span:first-child { flex: 1; }
 .cloud-mark { flex: none; min-width: 14px; font-size: 12px; text-align: center; color: var(--muted); }
 .cloud-mark.cloud-saved { color: var(--good); }

@@ -53,7 +53,7 @@
   var b = new URL("../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/de.json'), langCode: 'de' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../style.css?v=642">
+<link rel="stylesheet" href="../style.css?v=643">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -518,7 +518,14 @@
     <div id="enemyDialogBody">
     <section class="card">
       <h2><span class="h-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3zM9.5 11.5h.01M14.5 11.5h.01M10 19v2M14 19v2"/></svg></span>Enemy</h2>
-      <div class="row2">
+      <label class="field"><span>Target <span class="meta">a Training Post in the Capital yard, as you find it (not set at the Proving Stone): the page's DPS is then what its plate shows</span></span>
+        <select id="enemyPost">
+          <option value="">Set by hand (below)</option>
+          <option value="gpost">Guardian Post · 25% resistances, poison 12%</option>
+          <option value="post">Training Post (plain, 0% resistances)</option>
+        </select></label>
+      <p class="hint" id="enemyPostHint" hidden></p>
+      <div class="row2" id="enemyLevelRow">
         <label class="field"><span>Monster level</span><input type="number" id="enemyLevel" min="1" max="300"></label>
         <label class="field"><span>Rarity</span>
           <select id="enemyRarity">
@@ -543,13 +550,13 @@
         </div>
       </div>
       <div class="res-grid" id="resGrid"></div>
-      <p class="hint">Blank = the game's own curve (level × 0.36, at most 25%).</p>
+      <p class="hint" id="resHint">Blank = the game's own curve (level × 0.36, at most 25%).</p>
       <label class="check"><input type="checkbox" id="potionsOn" checked><span>Enable your Brewmaw potions <span class="meta">Counts the potions from your Brewery belt, or your save's, in every damage number and optimizer.</span></span></label>
       <h3>Curses on the enemy</h3>
       <ul class="checklist" id="curseList"></ul>
       <div class="enemy-fields">
         <label class="field"><span>Other % more dmg taken</span><input type="number" id="extraTaken" value="0" step="5"></label>
-        <label class="field"><span>Enemy life</span><input type="number" id="enemyLife" min="1" step="1000" placeholder="auto"></label>
+        <label class="field" id="rowEnemyLife"><span>Enemy life</span><input type="number" id="enemyLife" min="1" step="1000" placeholder="auto"></label>
         <label class="field"><span>Projectiles hitting it</span><input type="number" id="projOnTarget" min="1" max="20" placeholder="auto"></label>
         <label class="field" title="Blank = the most you can have, all standing the whole fight"><span>Totems out</span><input type="number" id="totemCount" min="1" max="10" step="1" placeholder="auto"></label>
         <label class="field"><span>Hits per second</span><input type="number" id="hpsOverride" min="0" step="0.1" placeholder="auto"></label>
@@ -685,7 +692,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":642,"at":"2026-12-02T15:32:52.903Z"};
+window.SITE_VERSION = {"v":643,"at":"2026-12-02T17:05:39.350Z"};
 window.SITE_LANG = 'de';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../", location.href).pathname.replace(/[^/]*$/, '');
@@ -703,6 +710,6 @@ window.CLASS_ICONS = {"src":"icons/classes.svg?v=de904c3d","T":96,"order":["Warr
 /*__FAQ__*/
 /*__NEWPLAYERS__*/
 </script>
-<script src="../app.js?v=642"></script>
+<script src="../app.js?v=643"></script>
 </body>
 </html>

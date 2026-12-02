@@ -4038,7 +4038,7 @@ window.BOPlanner = function (ctx) {
         '<button class="btn small" type="button" data-act="code">Copy plan code</button>' +
         '<button class="btn small ghost" type="button" data-act="dup">Duplicate</button>' +
         '<button class="btn small ghost" type="button" data-act="del">Delete plan</button>' +
-        '<span class="hint">Edits stay as unsaved changes until you press Save (the bar at the top). The passive tree and the Dragonling (the dragon button) are on the Skill tree tab; the Damage tab shows what it does.</span></div>';
+        '<span class="hint">Edits are not kept until you press Save; closing the page without saving drops them. The passive tree and the Dragonling (the dragon button) are on the Skill tree tab; the Damage tab shows what it does.</span></div>';
     }
     if (status && !fold) h += '<p class="hint pl-status">' + esc(status) + '</p>';
 
@@ -5486,6 +5486,7 @@ window.BOCreator = function (ctx) {
     DragonlingNodes: ['ArrayProperty', ['NameProperty']], DragonlingAspect: 'NameProperty', MainSkillPin: 'StrProperty', ZoneFlags: ['ArrayProperty', ['StrProperty']],
     Level: 'IntProperty', TreeVersion: 'IntProperty', DragonlingTreeVersion: 'IntProperty', QuartzVersion: 'IntProperty',
     OathMasteries95: ['MapProperty', ['NameProperty', 'NameProperty']], // sworn Oaths, seat id -> Oath id (every save holding it, 18 Nov 2026)
+    SupportTemper126: ['MapProperty', ['StrProperty', 'IntProperty']], // Support Tempering, support id (lower case) -> level 1-5 (Playtest save, 2 Dec 2026: {"frostbreak": 4, "ice_support": 4})
     PotionSatchel79: ['ArrayProperty', [SCRIPT('BOItemInstance')]], PotionSlots79: ['ArrayProperty', [['StructProperty', [['Guid', ['/Script/CoreUObject']]]]]],
   };
   const ITEM = [['ID', ['StructProperty', [['Guid', ['/Script/CoreUObject']]]], 8], ['BaseID', 'NameProperty'], ['ItemLevel', 'IntProperty'], ['Rarity', 'NameProperty'],
@@ -5531,7 +5532,8 @@ window.BOCreator = function (ctx) {
   const memRead = async () => { C.mem = ((await MEM.all()) || []).filter(m => m && m.cls && m.bytes).sort((a, b) => a.cls.localeCompare(b.cls)); };
   const ALL_PARTS = { tree: true, gear: true, skills: true, dragon: true, level: true, potions: true };
 
-  const DEFAULT_FILL = { gems: true, supports: true, runes: true, gold: true, forge: true, sigils: true, cube: true };
+
+  const DEFAULT_FILL = { gems: true, supports: true, temper: true, runes: true, gold: true, forge: true, sigils: true, cube: true };
   C.fill = { ...DEFAULT_FILL };
   C.fillSnaps = {};
 
@@ -5954,8 +5956,8 @@ window.BOCreator = function (ctx) {
 
 
 
-  const RUNE_FILL = RUNE_MAX, SUPPORT_FILL = 15, GEM_FILL = 20, GOLD_FILL = 10000000;
-  const FILL_FIELDS = { gems: ['Gems', 'GemLevels', 'GemXp'], supports: ['SupportGems'], gold: ['gold'],
+  const RUNE_FILL = RUNE_MAX, SUPPORT_FILL = 15, GEM_FILL = 20, GOLD_FILL = 10000000, TEMPER_FILL = 5;
+  const FILL_FIELDS = { gems: ['Gems', 'GemLevels', 'GemXp'], supports: ['SupportGems'], temper: ['SupportTemper126'], gold: ['gold'],
     forge: ['ForgeMats', 'ForgeEchoes', 'ForgeRecipes'], sigils: ['Pouch', 'CoreSigils'], cube: ['ZoneFlags'], runes: [] };
   function fillAll(keys = Object.keys(C.fill)) {
     const selected = C.fill, out = [];
@@ -6020,6 +6022,20 @@ window.BOCreator = function (ctx) {
       const retired = k => /^retired/i.test(k.Description || '') || k.NotInGame; // NotInGame: gamedata.js NOT_IN_GAME, not dropping yet
       for (const k of Object.values(GD.supports).filter(k => !retired(k))) for (let c = count[lc(k.Id)] || 0; c < SUPPORT_FILL; c++) add.push(k.Id);
       if (add.length) { setArr(rec, 'SupportGems', loose.concat(add)); out.push(add.length + ' support gems (' + SUPPORT_FILL + ' loose of each).'); }
+    }
+    if (C.fill.temper) {
+
+
+
+      const tm = map(rec, 'SupportTemper126'), cur = {};
+      for (const [k, v] of Object.entries(tm)) cur[lc(k)] = Math.max(cur[lc(k)] || 0, +v || 0);
+      const retired = k => /^retired/i.test(k.Description || '') || k.NotInGame;
+      const up = Object.values(GD.supports).filter(k => !retired(k) && (cur[lc(k.Id)] || 0) < TEMPER_FILL).map(k => lc(k.Id));
+      if (up.length) {
+        for (const k of Object.keys(tm)) if (up.includes(lc(k))) delete tm[k];
+        for (const id of up) tm[id] = TEMPER_FILL;
+        setMap(rec, 'SupportTemper126', tm); out.push(up.length + ' support gems Tempered ' + TEMPER_FILL + '/' + TEMPER_FILL + '.');
+      }
     }
     if (C.fill.gold && (+val(rec, 'gold', 0) || 0) < GOLD_FILL) {
       setV(rec, 'gold', GOLD_FILL); out.push('Gold ' + GOLD_FILL.toLocaleString('en-US') + '.');
@@ -6723,6 +6739,7 @@ window.BOCreator = function (ctx) {
     h += '<div class="cr-qol-options">' + toggle('runes', 'Runes', RUNE_FILL + ' of every rune') +
       toggle('gems', 'All gems at level ' + GEM_FILL, 'Adds missing skill gems and raises gem levels') +
       toggle('supports', SUPPORT_FILL + ' of every support gem', 'Loose copies, excluding retired supports and ones not in the game yet') +
+      toggle('temper', 'Support gems Tempered ' + TEMPER_FILL + '/' + TEMPER_FILL, 'Every support gem at the top Forge Tempering level') +
       toggle('forge', 'Crafting materials', MAT_FILL.toLocaleString('en-US') + ' of each material, ' + ECHO_FILL + ' echoes and all forge recipes') +
       toggle('cube', 'Cube recipes unlocked', 'Unlocks the Oathstone Cube and every recipe') +
       toggle('gold', 'Gold', GOLD_FILL.toLocaleString('en-US')) +
@@ -14512,6 +14529,7 @@ window.BOFaq = function (ctx) {
       '<b>Left as it is</b>, the training dummy (the Guardian Post) never dies: whenever a hit would kill it, the game raises its life so it keeps standing. Your shocks and chills are sized by your hit against the enemy\'s life, and its freeze bar fills by a share of its life, so once its life has grown your shocks and chills stay near their smallest and it rarely freezes. It reads well under a real Guardian.',
       '<b>Set by the Proving Stone</b> (next to the Guardian Post) to a Guardian and a Rupture Level, the dummy takes that Guardian\'s real life, falls when it reaches zero and stands back up. Each fall is timed. This is the one to compare with our Boss DPS.',
       'The dummy\'s panel averages the whole session, including the seconds you are not hitting and the time it takes to stand back up. Its best second can be far above the average when one big hit, such as a Crack breaking, lands in it.',
+      'To compare with a dummy <b>left as it is</b>, pick it under <b>Target</b> in <b>Configure Enemy</b>: <b>Training Post</b> (the plain ones: no resistances, counts as a Rare) or <b>Guardian Post</b> (the one by the Proving Stone: a Guardian, 25% Fire, Cold and Lightning resistance, 12.5% Poison). The page then sims that dummy, life that never runs out included. For a dummy set at the Proving Stone, keep <b>Set by hand</b> and enter its Guardian and Rupture Level.',
     ]));
     h += card('What our Boss DPS counts', list([
       'Your selected skill against the enemy set in <b>Configure Enemy</b> (rarity, Rupture Level, Guardian), plus every skill ticked <b>Include in Sim</b>.',
@@ -27490,7 +27508,7 @@ window.BOStartApp = function () {
     const url = routeUrl(key); if (!url) return false;
     try { if (+sessionStorage.getItem('bods:quietTried') >= quietV) return false; } catch (e) { return false; }
     const typed = [...document.querySelectorAll('textarea')].some(t => t.value.trim());
-    if (st.log || (st.ch && st.ch !== st.chOrig) || document.querySelector('dialog[open], #creatorPane .cr-out') || typed) return false;
+    if (st.log || (st.ch && st.ch !== st.chOrig) || snapDirty(st.chOrig) || document.querySelector('dialog[open], #creatorPane .cr-out') || typed) return false;
     try { sessionStorage.setItem('bods:quietTried', String(quietV)); } catch (e) { return false; }
     location.assign(url);
     return true;
@@ -27511,13 +27529,13 @@ window.BOStartApp = function () {
       document.body.appendChild(m);
       m.addEventListener('click', e => {
         const a = e.target.closest('[data-upd]'); if (!a) return;
-        if (a.dataset.upd === 'go') return location.reload();
+        if (a.dataset.upd === 'go') return selfReload();
         updSnooze = Date.now() + 5 * 60 * 1000;
         m.hidden = true;
         let b = $('#updateBanner');
         if (!b) {
           b = document.createElement('div'); b.id = 'updateBanner'; b.className = 'update-banner'; b.setAttribute('role', 'status'); document.body.prepend(b);
-          b.addEventListener('click', ev => { if (ev.target.closest('[data-upd]')) location.reload(); });
+          b.addEventListener('click', ev => { if (ev.target.closest('[data-upd]')) selfReload(); });
         }
         b.hidden = false;
         b.innerHTML = '<span><b>This page is out of date</b> (version ' + m.dataset.v + ' is live, you have ' + SV.v + ').</span><span class="update-acts"><button class="btn small" type="button" data-upd="go">Refresh</button></span>';
@@ -27710,8 +27728,28 @@ window.BOStartApp = function () {
 
 
   let fightSaved = '', enemySaved = '';
-  const ENEMY_KEYS = ['rarity', 'gElem', 'gWho', 'gStrong', 'gWeak', 'res', 'extraTaken', 'enemyLife', 'leechUptime', 'projOnTarget'];
-  const ENEMY_DEF = { rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
+  const ENEMY_KEYS = ['post', 'rarity', 'gElem', 'gWho', 'gStrong', 'gWeak', 'res', 'extraTaken', 'enemyLife', 'leechUptime', 'projOnTarget'];
+  const ENEMY_DEF = { post: '', rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const POSTS = {
+    post: { name: 'Training Post', rarity: 'rare', res: { Physical: 0, Fire: 0, Cold: 0, Lightning: 0, Poison: 0 }, armour: 0, life: 1e12 },
+    gpost: { name: 'Guardian Post', rarity: 'boss', res: { Physical: 0, Fire: 25, Cold: 25, Lightning: 25, Poison: 12.5 }, life: 1e12 },
+  };
+  const postNow = () => POSTS[st.post] || null;
+  const rarityNow = () => (postNow() || {}).rarity || st.rarity;
   const FIGHT_OFF = /^(vow|potion|barshock|barfreeze|charge|companion):/; // st.off keys that are fight settings (not supports, items or granted gems)
   const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '' });
 
@@ -27721,6 +27759,7 @@ window.BOStartApp = function () {
     const e = store.get('enemy', null) || {};
     for (const k of ENEMY_KEYS) st[k] = JSON.parse(JSON.stringify(e[k] !== undefined ? e[k] : ENEMY_DEF[k]));
     if (!['normal', 'magic', 'rare', 'boss'].includes(st.rarity)) st.rarity = 'boss';
+    if (!POSTS[st.post]) st.post = '';
     if (!st.res || typeof st.res !== 'object') st.res = {};
     const now = {}; for (const k of ENEMY_KEYS) now[k] = st[k]; enemySaved = JSON.stringify(now);
   }
@@ -27769,9 +27808,20 @@ window.BOStartApp = function () {
     store.set('fight:' + ch.id, JSON.parse(fs));
   }
 
+
+
+
+  const CARRY_KEYS = ['fight', 'skill', 'exec', 'ban', 'keep', 'optw'];
+  function carryConfig(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    if (st.chOrig && st.chOrig.id === fromId) keepFight(); // what is on screen now
+    for (const k of CARRY_KEYS) { const v = store.get(k + ':' + fromId, null); store.set(k + ':' + toId, v == null ? null : JSON.parse(JSON.stringify(v))); }
+  }
+
   function fillEnemyInputs(ch) {
     $('#enemyLevel').value = st.enemyLevel || ''; $('#enemyRL').value = st.enemyRL || ''; if (ch) enemyHints();
     $('#enemyRarity').value = st.rarity;
+    $('#enemyPost').value = st.post || '';
     $('#extraTaken').value = st.extraTaken == null ? 0 : st.extraTaken;
     $('#enemyLife').value = st.enemyLife == null ? '' : st.enemyLife;
     $('#leechUptime').value = st.leechUptime == null ? '' : st.leechUptime;
@@ -27786,10 +27836,19 @@ window.BOStartApp = function () {
 
   function enemyHints() {
     const ch = st.ch; if (!ch) return;
-    const own = st.rarity === 'boss' && !st.enemyLevel && +ch.rupture > 0 ? +ch.rupture : 0;
+    const own = rarityNow() === 'boss' && !st.enemyLevel && +ch.rupture > 0 ? +ch.rupture : 0;
     $('#enemyRL').placeholder = own ? own : 'auto';
     $('#enemyLevel').placeholder = enemyLevelNow();
-    $('#enemyRLRow').hidden = st.rarity !== 'boss';
+    const P = postNow();
+    $('#enemyRLRow').hidden = rarityNow() !== 'boss';
+
+    $('#enemyRarity').closest('label').hidden = !!P;
+    for (const id of ['#resGrid', '#resHint', '#rowEnemyLife']) $(id).hidden = !!P;
+    $('#enemyPostHint').hidden = !P;
+    if (P) $('#enemyPostHint').textContent = (st.post === 'gpost'
+      ? 'Guardian Post as you find it: a Guardian, resists Fire, Cold and Lightning 25% and Poison 12.5%.'
+      : 'Training Post as you find it: no resistances, no armour; counts as a Rare (not a Guardian).') +
+      ' Its plate counts your minions and totems too: tick them under Include in Sim to match. It never dies (its life grows past your hits), so your shocks and chills stay at their smallest and it does not freeze. Its plate is the average over the whole time you stand there: hit it without stopping for 20 s or more, and buffs that build up (Woe Dread, Convergence) need that time too. Set at the Proving Stone, pick "Set by hand" and enter that Guardian and Rupture Level instead.';
   }
 
   function resetFight() {
@@ -27826,7 +27885,7 @@ window.BOStartApp = function () {
 
   const rlMonsterLevel = rl => { const D = GD.deep || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || []; return rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]; };
   function enemyRL() {
-    if (st.rarity !== 'boss') return null;
+    if (rarityNow() !== 'boss') return null;
     if (+st.enemyRL > 0) return +st.enemyRL;
     return !st.enemyLevel && st.ch && +st.ch.rupture > 0 ? +st.ch.rupture : null;
   }
@@ -27846,7 +27905,13 @@ window.BOStartApp = function () {
       coc: st.coc === false ? false : undefined, cocSource: typeof st.coc === 'string' ? st.coc : undefined,
       potions: brewery && st.potionsOn ? brewery.simPotions() : [],
       temperAll: temperAllNow() || undefined, // sim.js temperLevel: every support counts at least at this Tempering level
-    }, enemyOwn(extra) ? {} : enemyAuto(), extra || {});
+    }, enemyOwn(extra) ? {} : enemyAuto(), enemyOwn(extra) ? {} : postOpts(), extra || {});
+  }
+
+  function postOpts() {
+    const P = postNow(); if (!P) return {};
+    return Object.assign({ enemyRarity: P.rarity, enemyRes: Object.assign({}, P.res), enemyLife: P.life, guardianElement: undefined, guardianStrong: undefined, guardianWeak: undefined },
+      P.armour != null ? { enemyArmour: P.armour } : {});
   }
 
 
@@ -28074,6 +28139,21 @@ window.BOStartApp = function () {
 
 
   function planSync() {
+
+
+    if (st.chOrig && !st.chOrig.plan) {
+      if (!st.ch || !st.skill || !Array.isArray(st.supports) || conduitHostNow(st.conduit)) return;
+      const sock = st.ch.sockets.find(x => x.skill === st.skill), lv = st.gemLevel && st.gemLevel !== (st.ch.gemLevels || {})[st.skill];
+      if (lv || JSON.stringify(sock ? sock.supports : []) !== JSON.stringify(st.supports)) {
+        const ch = buildEditable();
+        if (st.gemLevel) (ch.gemLevels = ch.gemLevels || {})[st.skill] = st.gemLevel;
+        let s = ch.sockets.find(x => x.skill === st.skill);
+        if (!s) { s = { skill: st.skill, supports: [], conduit: '' }; ch.sockets.push(s); }
+        s.supports = st.supports.slice();
+        fillSkills(ch); if (planner) planner.render();
+      }
+      return;
+    }
     const p = st.chOrig; if (!p || !p.plan || !st.skill) return;
     if (st.gemLevel) p.gemLevels[st.skill] = st.gemLevel;
     if (!conduitHostNow(st.conduit)) {
@@ -28132,16 +28212,32 @@ window.BOStartApp = function () {
 
 
 
+
+
+
   let workTab = null; // { id, active }: the tree tab the kept edits were on, read once by treeTabs
+  let reloading = false;
+  function selfReload() {
+    reloading = true;
+    try { sessionStorage.setItem('bods:keepEdits', '1'); } catch (e) { /* storage off: dropped as on a close */ }
+    location.reload();
+  }
+
+  const workDirty = () => { const ch = st.chOrig; return !!ch && !ch.plan && !!st.ch && st.ch !== ch && JSON.stringify(st.ch) !== JSON.stringify(ch); };
+  window.addEventListener('beforeunload', e => {
+    if (reloading || !(workDirty() || snapDirty(st.chOrig))) return;
+    e.preventDefault(); e.returnValue = ''; // the browser's own "Leave site? Changes you made may not be saved."
+  });
   function keepWork() {
+    if (!reloading) return;
     const o = st.chOrig, edited = !!o && !o.plan && !!st.ch && st.ch !== o;
     try { tabStore.set('work', edited ? { id: o.id, at: o.savedAt || '', tab: TT && TT.id === o.id ? TT.active : 0, ch: st.ch } : null); }
     catch (e) { /* too big or storage off: lost as before */ }
   }
   window.addEventListener('pagehide', keepWork);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) keepWork(); });
   function workBack() {
     const w = tabStore.get('work', null), o = st.chOrig;
+    tabStore.set('work', null);
     if (!w || !w.ch || !o || o.plan || w.id !== o.id || (w.at || '') !== (o.savedAt || '') || w.ch.id !== o.id) return false;
     workTab = { id: o.id, active: w.tab | 0 }; TT = null; // its tree tabs are read again, on the tab the edits were on
     buildCopy = w.ch; buildEdited(w.ch, {});
@@ -28240,10 +28336,10 @@ window.BOStartApp = function () {
     $('#otherBleed').options[0].textContent = 'Auto' + (r.haemorrhage ? (r.haemorrhage.auto ? ' (yes: another skill on your bar bleeds)' : ' (no: nothing else on your bar bleeds)') : ' (from your bar)');
     $('#otherBleed').value = st.otherBleed || '';
 
-    const isBoss = st.rarity === 'boss';
-    $('#guardianRow').hidden = !isBoss; $('#guardianElement').value = st.gElem || ''; enemyHints();
+    const isBoss = rarityNow() === 'boss';
+    $('#guardianRow').hidden = !isBoss || !!postNow(); $('#guardianElement').value = st.gElem || ''; enemyHints();
 
-    $('#guardianIdRow').hidden = !isBoss;
+    $('#guardianIdRow').hidden = !isBoss || !!postNow();
     const who = $('#guardianWho');
     if (who.options.length < 2) Object.entries(GD.guardians || {}).filter(([, g]) => g.identity).sort((a, b) => String(a[1].name).localeCompare(b[1].name))
       .forEach(([id, g]) => who.add(new Option(g.name || id, id)));
@@ -28279,7 +28375,7 @@ window.BOStartApp = function () {
           const max = row && row.dreadCap ? row.dreadCap : c.Dread.Cap + S.bannerValourMax(GD, ch, c);
 
 
-          const grows = c.Tough && c.Tough.Holds ? c.Tough.Cap || 0 : 0, autoN = grows && (st.rarity === 'rare' || isBoss) ? Math.min(grows, max) : 0;
+          const grows = c.Tough && c.Tough.Holds ? c.Tough.Cap || 0 : 0, autoN = grows && (rarityNow() === 'rare' || isBoss) ? Math.min(grows, max) : 0;
 
           const tip = c.Kind === 'Mark' ? 'Hunter\'s Marks on the enemy (' + c.TakenPct + '% more damage taken each; blank = your max, ' + max + '). A bigger number is counted as typed, to test. Hits only, not ailment ticks'
             : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), 0 on a Guardian, where nothing dies near it (game log, 26 Nov 2026). A number you type counts as typed'
@@ -29055,7 +29151,7 @@ window.BOStartApp = function () {
 
   function snapshotCard(r, dpsLabel, dps) {
     const vows = (r.sources || []).filter(source => source.group === 'Vows & Heralds' && !st.off.has(source.key)).map(source => source.label);
-    const enemy = (r.enemy && r.enemy.level || st.enemyLevel || st.ch.level) + ' · ' + ({ normal: 'Normal', magic: 'Magic', rare: 'Rare', boss: 'Guardian' }[st.rarity] || 'Enemy');
+    const enemy = (r.enemy && r.enemy.level || st.enemyLevel || st.ch.level) + ' · ' + ({ normal: 'Normal', magic: 'Magic', rare: 'Rare', boss: 'Guardian' }[rarityNow()] || 'Enemy');
     const fields = [
       ['Active skill', esc(r.skill.Name)],
       ['Character', esc(st.ch.classId + ' · level ' + st.ch.level)],
@@ -29072,12 +29168,12 @@ window.BOStartApp = function () {
   }
 
 
-  const enemyLabel = () => (enemyRL() ? 'Rupture ' + enemyRL() + ' ' : 'level ' + enemyLevelNow() + ' ') + ({ normal: 'Normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' + (st.gElem ? ' (' + st.gElem + ')' : '') }[st.rarity] || 'enemy');
+  const enemyLabel = () => postNow() ? postNow().name : (enemyRL() ? 'Rupture ' + enemyRL() + ' ' : 'level ' + enemyLevelNow() + ' ') + ({ normal: 'Normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' + (st.gElem ? ' (' + st.gElem + ')' : '') }[rarityNow()] || 'enemy');
   const enemyRow = () => '<div class="enemy-cfg-row"><span class="hint">Against a ' + esc(enemyLabel()) + '</span>' + enemyBtn() + '</div>';
   const enemyBtn = cls => '<button class="btn small enemy-cfg' + (cls ? ' ' + cls : '') + '" type="button" data-enemy-cfg title="Now: ' + esc(enemyLabel()) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3zM9.5 11.5h.01M14.5 11.5h.01M10 19v2M14 19v2"/></svg>Configure Enemy</button>';
   function resultsHeading(r) {
     return '<div class="results-heading"><div><div class="eyebrow">BUILD RESULTS</div><h2>Damage Analysis</h2>' +
-      '<p>' + esc(st.ch.name) + ' · ' + esc(r.skill.Name) + ' · performance against a level ' + ((r.enemy && r.enemy.level) || st.enemyLevel || st.ch.level) + ' ' + ({ normal: 'normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' }[st.rarity] || 'enemy') + '</p></div>' + enemyBtn() + '</div>';
+      '<p>' + esc(st.ch.name) + ' · ' + esc(r.skill.Name) + ' · performance against ' + (postNow() ? 'the ' + postNow().name : 'a level ' + ((r.enemy && r.enemy.level) || st.enemyLevel || st.ch.level) + ' ' + ({ normal: 'normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' }[rarityNow()] || 'enemy')) + '</p></div>' + enemyBtn() + '</div>';
   }
 
   function damageMixCard(r) {
@@ -29916,12 +30012,16 @@ window.BOStartApp = function () {
     keepSnaps();
   }
 
+
   function syncUnsaved() {
-    const bar = $('#unsavedBar'); if (!bar || discarding) return;
-    const ch = st.chOrig, on = snapDirty(ch);
-    if (on) $('#unsavedText').textContent = 'Unsaved changes to "' + ch.name + '". The saved build stays as it was until you press Save.';
-    if (bar.hidden !== !on) { bar.hidden = !on; if (!$('#savedBuildsPane').hidden) renderSavedBuilds(); }
+    if (discarding) return;
     syncSaveBtn();
+  }
+
+
+  async function dropUnsaved(keep) {
+    if (keep) return;
+    for (const ch of CHARS.filter(c => snapDirty(c) && SNAPS[c.id].code)) await dropChanges(ch);
   }
 
 
@@ -29953,6 +30053,7 @@ window.BOStartApp = function () {
         CHARS = CHARS.filter(c => c.id !== ch.id); // the opened copy is now that build
         keepSharedTabs(p);
         store.set('trees:' + ch.id, null); store.set('notes:' + ch.id, ''); if (brewery) brewery.clearBelt(ch.id); // carried over above
+        carryConfig(ch.id, p.id);
         addChars([p], 'plan', p.id);
         snapTake(p, p.savedAt); keepSnaps(); syncUnsaved();
         saveTip('Saved over the build "' + p.name + '".');
@@ -30002,6 +30103,14 @@ window.BOStartApp = function () {
 
   async function leaveOk(nextId) {
     const ch = st.chOrig;
+
+
+    if (workDirty()) {
+      const a = await askInPage('Unsaved changes', 'You changed "' + ch.name + '" (gear, tree or skill setup). These changes are not in a saved build and go when you move on or open the save again. Save them as a new build first?', 'Save as new build', false, 'Discard');
+      if (a === 'confirm') return await saveAsNewBuild();
+      if (a === 'alt') { st.ch = ch; buildCopy = null; tabStore.set('work', null); return true; }
+      return false;
+    }
     if (!snapDirty(ch) || (nextId && nextId === ch.id)) return true;
     const a = await askInPage('Unsaved changes', 'You have unsaved changes to "' + ch.name + '". Save them to the build, or discard them, before you move on?', 'Save', false, 'Discard');
     if (a === 'confirm') { saveOpenBuild(); return true; }
@@ -30023,10 +30132,10 @@ window.BOStartApp = function () {
     const cur = st.chOrig && st.chOrig.id;
     const day = s => { const d = s && new Date(s); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
     const row = c => '<div class="sb-row' + (c.id === cur ? ' on' : '') + '" data-id="' + esc(c.id) + '">' +
-      '<div class="sb-main"><b class="notranslate sb-name bs-rename" data-sb="rename" role="button" tabindex="0" title="Click to rename">' + esc(c.name) + '</b>' + (c.auto ? '' : cloudMark(c)) + '<span class="meta">' + esc(c.classId) + ' · level ' + c.level + (day(savedDate(c)) ? (c.auto ? ' · opened ' : ' · saved ') + esc(day(savedDate(c))) : '') + (c.id === cur ? ' · open now' : '') + (snapDirty(c) ? ' · <span class="sb-unsaved">unsaved changes</span>' : '') + '</span></div>' +
+      '<div class="sb-main"><b class="notranslate sb-name bs-rename" data-sb="rename" role="button" tabindex="0" title="Click to rename">' + esc(c.name) + '</b>' + (c.auto ? '' : cloudMark(c)) + '<span class="meta">' + esc(c.classId) + ' · level ' + c.level + (day(savedDate(c)) ? (c.auto ? ' · opened ' : ' · saved ') + esc(day(savedDate(c))) : '') + (c.id === cur ? ' · open now' : '') + '</span></div>' +
       '<div class="sb-acts"><button class="btn small" type="button" data-sb="open">Open</button>' + (c.auto ? '<button class="btn small ghost" type="button" data-sb="keep">Save</button>' : '<button class="btn small ghost" type="button" data-sb="dup">Duplicate</button>') + '<button class="btn small ghost" type="button" data-sb="del">Delete</button></div></div>';
     pane.innerHTML = '<div class="card"><h2>Saved Builds <small>' + all.length + '</small></h2>' +
-      '<p class="hint">Only builds you saved yourself: Save as new build, Start a New Plan or Duplicate. They stay in this browser, and in your account when you are signed in. Open one to change it: a saved build stays as it was until you press Save, and Discard changes drops your edits. Save as new build under a name you already used saves over that build. Loaded characters are in the Character list on the left.</p>' +
+      '<p class="hint">Only builds you saved yourself: Save as new build, Start a New Plan or Duplicate. They stay in this browser, and in your account when you are signed in. Open one to change it: a saved build stays as it was until you press Save. Changes you do not save are dropped when you close the page. Save as new build under a name you already used saves over that build. Loaded characters are in the Character list on the left.</p>' +
       '<div class="pl-row sb-tools"><input type="search" class="sb-search" id="sbSearch" placeholder="Search by name or class" aria-label="Search saved builds" value="' + esc(buildsFilter) + '" autocomplete="off" spellcheck="false"><button class="btn small" type="button" data-sb="new">Start a New Plan</button></div>' +
       (list.length ? '<div class="sb-list">' + list.map(row).join('') + '</div>' : '<p class="hint">' + (all.length ? 'No saved build matches.' : 'No saved builds yet. Use Save as new build on a character, or Start a New Plan.') + '</p>') + '</div>' +
       (opened.length ? '<div class="card"><h2>Opened, not saved <small>' + opened.length + '</small></h2>' +
@@ -30043,7 +30152,7 @@ window.BOStartApp = function () {
     if (b.dataset.sb === 'open') { if (!await leaveOk(id)) return; fillChars(id); selectChar(id); showTab('character'); syncUrl('character'); }
     else if (b.dataset.sb === 'dup') {
       if (!await leaveOk()) return; ch = CHARS.find(c => c.id === id); if (!ch) return; // a discard puts a new object in its place
-      const p = planner.planFrom(ch); if (brewery) brewery.copyBelt(ch.id, p.id); addChars([p], 'plan', p.id); saveTip('Made a copy: ' + p.name + '.'); renderSavedBuilds(); }
+      const p = planner.planFrom(ch); if (brewery) brewery.copyBelt(ch.id, p.id); carryConfig(ch.id, p.id); addChars([p], 'plan', p.id); saveTip('Made a copy: ' + p.name + '.'); renderSavedBuilds(); }
     else if (b.dataset.sb === 'keep') { await keepOpened(ch); syncSaveBtn(); renderSavedBuilds(); }
     else if (b.dataset.sb === 'del') { await removeChar(id); renderSavedBuilds(); }
   });
@@ -30158,6 +30267,7 @@ window.BOStartApp = function () {
   $('#enemyLevel').addEventListener('input', e => { st.enemyLevel = +e.target.value || null; enemyHints(); render(); });
   $('#enemyRL').addEventListener('input', e => { st.enemyRL = +e.target.value > 0 ? Math.round(+e.target.value) : null; enemyHints(); render(); });
   $('#enemyRarity').addEventListener('change', e => { st.rarity = e.target.value; render(); });
+  $('#enemyPost').addEventListener('change', e => { st.post = POSTS[e.target.value] ? e.target.value : ''; render(); });
   $('#guardianElement').addEventListener('change', e => { st.gElem = e.target.value; render(); });
   $('#guardianWho').addEventListener('change', e => {
     const g = (GD.guardians || {})[e.target.value], idn = (g && g.identity) || {};
@@ -30596,6 +30706,7 @@ window.BOStartApp = function () {
   function saveAsPlan() {
     if (!st.ch || st.ch.plan) return;
     const p = keepSharedTabs(planner.planFrom(liveCopy()));
+    carryConfig(st.ch.id, p.id);
     addChars([p], 'plan', p.id); showTab('character');
     saveTip('Saved as the plan "' + p.name + '" (in the Saved Builds tab). Later edits stay unsaved until you press Save.');
   }
@@ -30614,14 +30725,16 @@ window.BOStartApp = function () {
       dialog.returnValue = ''; dialog.showModal(); input.focus(); input.select();
     });
   }
-  $('#saveBuildBtn').addEventListener('click', async () => {
-    if (!st.ch) { alert('Load a character or start a plan first.'); return; }
+  $('#saveBuildBtn').addEventListener('click', () => saveAsNewBuild());
+
+  async function saveAsNewBuild() {
+    if (!st.ch) { alert('Load a character or start a plan first.'); return false; }
 
 
 
     const src = st.ch, unsaved = !!(src.plan && src.auto), def = src.name.replace(/ \((code|edited|copy)\)$/, '') + (src.plan && !unsaved ? ' (copy)' : '');
     const named = n => { n = (n || def).slice(0, 60).trim().toLowerCase(); const hit = CHARS.filter(c => isSaved(c) && !c.file && String(c.name).trim().toLowerCase() === n); return hit.find(c => c.id === src.id) || hit.sort((x, y) => String(y.savedAt || '').localeCompare(String(x.savedAt || '')))[0] || null; };
-    const name = await askName(def, n => !!named(n)); if (name == null) return;
+    const name = await askName(def, n => !!named(n)); if (name == null) return false;
     const target = named(name), p = planner.planFrom(liveCopy());
     p.name = (name || def).slice(0, 60);
     if (target) {
@@ -30634,11 +30747,13 @@ window.BOStartApp = function () {
 
 
     const back = isSaved(src) && p.id !== src.id && snapDirty(src) ? src : null;
+    carryConfig(src.id, p.id);
     addChars([p], 'plan', p.id);
     snapTake(p, p.savedAt); keepSnaps(); syncUnsaved(); // saved over: this is the build's saved state now
     if (back && await dropChanges(back)) { fillChars(p.id); syncUnsaved(); if (!$('#savedBuildsPane').hidden) renderSavedBuilds(); } // fillChars: the picker shows the old build as saved again
     saveTip((target ? 'Saved over the build "' + p.name + '".' : 'Saved as the plan "' + p.name + '" (in the Saved Builds tab).') + (back ? ' "' + (SNAPS[back.id] && SNAPS[back.id].name || back.name) + '" is back as you last saved it.' : '') + ' Later edits stay unsaved until you press Save.');
-  });
+    return true;
+  }
   $('#shareLinkBtn').addEventListener('click', async () => {
     if (!st.ch) { alert('Load a character or start a plan first.'); return; }
     try {
@@ -32022,7 +32137,7 @@ window.BOStartApp = function () {
       }
       while (i >= ids.length && j < mids.length && performance.now() - t0 < 25) oathScore(GD.masteries[mids[j++]]);
       if (i < ids.length || j < mids.length) { $('#treeStatus').textContent = 'Scoring nodes for ' + skillName + '… ' + Math.round(i / ids.length * 100) + '%'; if (i < ids.length && i % 200 < 30) paintTree(); soon(step); }
-      else { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (st.rarity || 'rare') + ' (level ' + enemyLevelNow() + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; cocBtn(); paintTree(); bestList(); }
+      else { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (postNow() ? postNow().name : rarityNow() || 'rare') + ' (level ' + enemyLevelNow() + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; cocBtn(); paintTree(); bestList(); }
     };
     step();
   }
@@ -32709,7 +32824,7 @@ window.BOStartApp = function () {
 
 
 
-    const fightEl = st.rarity === 'boss' && ['Fire', 'Cold', 'Lightning', 'Poison'].includes(st.gElem) ? st.gElem : null;
+    const fightEl = rarityNow() === 'boss' && !postNow() && ['Fire', 'Cold', 'Lightning', 'Poison'].includes(st.gElem) ? st.gElem : null;
     const fightShare = 1 / 3;
     const elTaken = k => (1 - Math.min(capOf(k), (res[k] || 0) - pen) / 100) * less[k];
     const mix = fightEl ? (1 - fightShare) * physTaken + fightShare * elTaken(fightEl) : 0.5 * physTaken + 0.5 * eleTaken;
@@ -32855,7 +32970,7 @@ window.BOStartApp = function () {
 
   function gsKey() {
     if (!st.ch) return '';
-    const s = JSON.stringify([st.ch.id || st.ch.name, st.skill, optExtra(), st.ch.items, st.ch.passives, st.ch.level, st.supports, st.rarity, st.enemyLevel, enemyRL(), st.res, st.curses, st.charges, [...st.off], GS.set]);
+    const s = JSON.stringify([st.ch.id || st.ch.name, st.skill, optExtra(), st.ch.items, st.ch.passives, st.ch.level, st.supports, st.rarity, st.post, st.enemyLevel, enemyRL(), st.res, st.curses, st.charges, [...st.off], GS.set]);
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return s.length + ':' + h;
   }
@@ -34118,7 +34233,7 @@ window.BOStartApp = function () {
     changed: planChanged,
     edited: buildEdited,
     leave: () => leaveOk(), chars: () => CHARS,
-    add: (p, from) => { if (from && brewery) brewery.copyBelt(from.id, p.id); addChars([p], 'plan', p.id); }, // from: the plan it duplicates
+    add: (p, from) => { if (from && brewery) brewery.copyBelt(from.id, p.id); if (from) carryConfig(from.id, p.id); addChars([p], 'plan', p.id); }, // from: the plan it duplicates
     remove: ch => {
       if (ch.plan && cloud) cloud.removed(ch.id);
       CHARS = CHARS.filter(c => c !== ch); keepChars(); fillChars((CHARS[0] || {}).id);
@@ -34599,7 +34714,7 @@ window.BOStartApp = function () {
   chatbox = window.BOChat({ $, esc, gd: () => GD, current: () => st.ch, tip: saveTip,
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(), api: () => cloud.api,
     commentsBlanked: [...document.scripts].some(s => /\/app\.js(\?|$)/.test(s.src || '')),
-    settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 'same as the character'), enemy_rupture_level: enemyRL() || undefined, enemy_rarity: st.rarity,
+    settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 'same as the character'), enemy_rupture_level: enemyRL() || undefined, enemy_rarity: rarityNow(), enemy_target: postNow() ? postNow().name + ' (as found in the Capital yard)' : undefined,
       guardian_element: st.gElem || undefined, curses: st.curses, charges: st.charges, switched_off: [...(st.off || [])], potions_on: !!st.potionsOn }),
     sim: (id, o) => {
       if (!st.ch) return null;
@@ -34629,8 +34744,10 @@ window.BOStartApp = function () {
   loadEnemy(); fillEnemyInputs(null); // the enemy as last left in this browser
   const startId = [tabStore.get('char', null), store.get('char', null)].find(id => id && CHARS.some(c => c.id === id)); // this tab's build, else the last opened
   fillChars(CHARS.some(c => c.id === startId) ? startId : (CHARS[0] || {}).id);
+  let keepEdits = false; try { keepEdits = sessionStorage.getItem('bods:keepEdits') === '1'; sessionStorage.removeItem('bods:keepEdits'); } catch (e) { /* storage off */ }
+  if (!keepEdits) tabStore.set('work', null);
   if (CHARS.length) { selectChar($('#charSelect').value); workBack(); } else render();
-  snapsReady = true; snapSync(); syncUnsaved();
+  snapsReady = true; snapSync(); syncUnsaved(); dropUnsaved(keepEdits);
   setInterval(syncUnsaved, 3000); // notes, tree tabs and potions change without a redraw of the page
   cloud.start(); // back from Discord sign-in (#login=), or a sync of the account's plans
   chatbox.check(); // the question chat's button, for an account it is open to

@@ -2601,13 +2601,29 @@ window.PAGE_LANGS = {
     const wantRes = typeof cfg.defence === 'function' && !!cfg.maxRes, resTarget = Math.max(1, +cfg.resTarget || 75);
     const scored = defW > 0 || wantRes;
     const def0 = scored ? cfg.defence(ch.items || []) : null, dps0 = scored ? dpsV(ch.items || []) : 0;
-    const V = !scored ? dpsV : items => {
+    const Vnow = !scored ? dpsV : items => {
       const d = dpsV(items); if (!(d > 0) || !(dps0 > 0)) return 0;
       const D = cfg.defence(items);
       let s = defW > 0 ? Math.pow(d / dps0, 1 - defW) * Math.pow(Math.max(1, D.ehp) / Math.max(1, def0.ehp), defW) : d / dps0;
       if (wantRes) s /= 1 + 4 * Math.max(0, D.miss) / resTarget;
       return s;
     };
+
+
+
+
+
+
+    const wornObj = new Set(ch.items || []), valueOf = new Map();
+    const setKey = items => {
+      let str = JSON.stringify(items) + '|'; for (const i of items) str += wornObj.has(i) ? '1' : '0';
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (let i = 0, c; i < str.length; i++) { c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+    };
+    const V = items => { const k = setKey(items); let v = valueOf.get(k); if (v === undefined) { v = Vnow(items); valueOf.set(k, v); } return v; };
 
     const put = (items, key, it) => {
       const s = realSlot(key), n = nthOf(key); let c = -1, placed = false; const out = [];
@@ -2683,6 +2699,12 @@ window.PAGE_LANGS = {
     const sig = b => JSON.stringify([b.Class, (b.Tags || []).filter(t => !/^(Armour|Evasion|EnergyShield|Defences)$/.test(t)).sort(), b.Implicits, b.DamageMin, b.DamageMax, b.AttacksPerSecond, b.Crit, b.bTwoHanded, b.Block]);
     const distinct = list => { const m = new Map(); for (const b of list) { const k = sig(b); const o = m.get(k); if (!o || (b.Level || 0) > (o.Level || 0)) m.set(k, b); } return [...m.values()]; };
 
+    const markGroups = (own, slot, okBase) => {
+      const m = new Map();
+      for (const b of markTwins(own)) if (fitsSlot(b, slot) && okBase(b) && lvOk(b.Level)) { const k = sig(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }
+      return [...m.values()].map(g => g.sort((a, b) => (b.Level || 0) - (a.Level || 0)));
+    };
+
 
 
 
@@ -2726,12 +2748,18 @@ window.PAGE_LANGS = {
 
       for (let step = 0; step < (vow ? vowMax : L.total) && !late(); step++) {
         const u = used(), wearable = v > 0;
-        let best = null, bv = v;
+        let best = null, bv = v, flat = null;
         for (const c of listed || pool) {
           if (u.has(c.g) || !room(c)) continue;
+
+
+
+
+          if (!c.top && flat === c.af) continue;
           cur.affixes.push(c.a);
           const x = V(put(items, slot, cur));
           cur.affixes.pop();
+          flat = c.top && x === v ? c.af : null;
           if (!listed && x > v * (1 + MIN_GAIN)) gains.set(c, x);
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = c; }
           if (due()) yield prog();
@@ -2919,13 +2947,21 @@ window.PAGE_LANGS = {
 
 
 
-        for (const b of [GD.bases[lc(u.BaseId)]].concat(markOk ? markTwins(GD.bases[lc(u.BaseId)]).filter(b => fitsSlot(b, slot) && okBase(b) && lvOk(b.Level)) : [])) {
+
+
+
+
+
+        const own = GD.bases[lc(u.BaseId)];
+        const tryOn = b => {
           const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name });
           rollUnique(it, uRoll);
           const v = V(trial(it)); scored.push({ it, v });
           offer(it, v, 'unique');
-          if (due()) yield prog();
-        }
+          return v;
+        };
+        tryOn(own); if (due()) yield prog();
+        if (markOk) for (const grp of markGroups(own, slot, okBase)) for (const b of grp) { const v = tryOn(b); if (due()) yield prog(); if (v > 0) break; }
       }
       if (useVows) {
         scored.sort((a, b) => b.v - a.v);
@@ -3122,10 +3158,12 @@ window.PAGE_LANGS = {
       }
       for (const c of ones) if (!c.hands) Object.assign(c, { off: offKeep && offOk(baseOf(c.item), baseOf(offKeep)) ? offKeep : null, hands: 1 });
       const rows = two.concat(ones).sort((a, b) => b.v - a.v).slice(0, Math.max(1, +cfg.slotRows || 40));
-      const rm = checkReq && goals[0].r && goals[0].r.mods;
       for (const row of rows) {
         const its = pairOf(row.item, row.off);
         row.gain = row.v / base0 - 1; row.dps = dpsOf(goals[0], its); row.dropsOff = false;
+
+
+        const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
       return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0 };
@@ -3195,7 +3233,7 @@ window.PAGE_LANGS = {
         const r = yield* fillRunes(items, key, bare, V(put(items, key, bare)), sockN);
         if (r.v > withOld * (1 + MIN_GAIN)) item = r.item;
       }
-      const withIt = put(items, key, item), v = V(withIt);
+      const withIt = put(items, key, item), v = Vnow(withIt); // afresh: its sheet's lines are read just below
       const rm = checkReq && goals[0].r && goals[0].r.mods;
       const short = rm ? withIt.filter(i => i !== item && !missed0.has(i)).map(i => { const s = wearShort(GD, ch, rm, i); return s && Object.assign({ item: i }, s); }).filter(Boolean) : [];
       return { onlyItem: key, item, v, v0: base0, gain: v / base0 - 1, better: v > base0 * (1 + MIN_GAIN), dps0: goals[0].base, dps: dpsOf(goals[0], withIt), short, calcs, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, scored, defWeight: defW, multi: multi && goals.length > 1 };
@@ -19230,6 +19268,8 @@ window.BOCharacter = function (ctx) {
     let sk = GD.skills[lc(skillId)];
     const res = { skillId, notes: [], used: new Map() };
     if (!sk) return Object.assign(res, { error: 'Unknown skill ' + skillId });
+
+    const stopEarly = !!o._early; if (stopEarly) { o = Object.assign({}, o); delete o._early; }
     res.skill = sk;
     if (lc(sk.Id) === 'grave_call') return Object.assign(res, { unsupported: 'Grave Call deals no damage itself: your minions deal ' + ((sk.Minion || {}).RallyBuff || 30) + '% more damage and attack 20% faster for ' + ((sk.Minion || {}).RallySeconds || 4) + ' s after each cast. Pick a summon to see it: it is counted in their vs-enemy DPS while Grave Call is on your bar.' });
     if (isSummon(sk) && !(sk.Minion && sk.Minion.MonsterId && sk.SpellMin)) return Object.assign(res, { unsupported: 'This summon has no damage of its own to count.' });
@@ -19280,7 +19320,16 @@ window.BOCharacter = function (ctx) {
 
     let echoSheet = null;
     if (mods.some(m => m.echoAuto) && !o._barProbe) {
-      echoSheet = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
+
+
+
+
+
+
+
+
+      echoSheet = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false },
+        o.vsOnly ? { _early: true, _sheetPass: true, _noSparkPool: true, _noStill: true, _noFort: true, off: new Set([...(o.off || []), 'fortify']) } : null));
       const ph = (echoSheet && echoSheet.hit) || {};
       const mainEl = Object.keys(ph).filter(d => ph[d].avg > 0).sort((a, b) => ph[b].avg - ph[a].avg)[0];
       mods = mods.filter(m => !m.echoAuto || m.echoAuto === mainEl);
@@ -19293,13 +19342,13 @@ window.BOCharacter = function (ctx) {
 
 
     {
-      const tagged = t => col.mods.filter(m => (m.tags || []).includes(t) && m.mode !== 'Flag');
+
+      const still = [], low = [];
+      for (const m of col.mods) { const tg = m.tags; if (!tg || !tg.length || m.mode === 'Flag') continue; if (tg.includes('StandingStill')) still.push(m); if (tg.includes('LowLife')) low.push(m); }
       if (!o.moving && !o._noStill) ctx.gear.add('standingstill');
-      const still = tagged('StandingStill');
       if (still.length && !o._barProbe) res.notes.push(o.moving ? 'Standing-still lines (' + [...new Set(still.map(m => (m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\(.*$/, '')))].join(', ') + ') are not counted in a moving fight.' : 'Standing still: ' + [...new Set(still.map(m => (m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\(.*$/, '')))].join(', ') + ' counted as up (you fight standing; from the line text, not checked in game).');
       const alwaysLow = modsOf(col.mods, 'AlwaysLowLife124').find(m => m.stat === 'AlwaysLowLife124' && m.v > 0);
       if (alwaysLow || o.lowLife) ctx.gear.add('lowlife');
-      const low = tagged('LowLife');
       if (low.length && !o._barProbe) res.notes.push(ctx.gear.has('lowlife') ? 'Low Life: ' + (alwaysLow ? (alwaysLow.src || 'Scab of the Wound') + ' makes you count as on Low Life' : 'counted as below half life (your setting)') + ', so your "while below half life" lines count (from the line texts, not checked in game).' : 'Your "while below half life" lines are not counted: the sim takes you above half life.');
     }
 
@@ -19696,7 +19745,11 @@ window.BOCharacter = function (ctx) {
       if (ascFlag('Asc71_StillWater') && !o.moving) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
 
-      if (ascFlag('Asc71_ArcaneOverflow') && isSpell && own && !o._sheetPass) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
+
+
+
+
+      if (ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host && !o._sheetPass) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
       if (ascFlag('Asc71_Hurricane') && sk.Channel) asc('Hurricane', (R.Hurricane || {}).Cap ?? 25, [], 'Eye of the Hurricane: your channelling hits after 10 s of channelling (counted at the cap)');
       if (ascFlag('Asc71_EndlessHunger') && sk.Channel) asc('EndlessHunger', 20, [], 'Endless Hunger: your channelling skills');
       if (ascFlag('Asc71_HammerAndAnvil') && melee && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && (k.Delivery === 'Orbit' || (k.Tags || []).includes('Orbit')); }))
@@ -20539,7 +20592,8 @@ window.BOCharacter = function (ctx) {
     DT.forEach(d => parts[d] = [0, 0]);
     for (const p of pieces) addPart(p.type, p.min, p.max);
     res.convertedParts = clone(parts);
-    { const seen = new Set(); res.convTrace = convTrace.filter(t => { const k = [t.from, t.to, t.src, t.extra ? 1 : 0, t.pct.toFixed(6)].join('|'); if (seen.has(k)) return false; seen.add(k); return true; }); }
+    if (o.vsOnly) res.convTrace = convTrace; // a search sheet is never shown: the trace stays as gathered, copies and all (speed only, 2 Dec 2026)
+    else { const seen = new Set(); res.convTrace = convTrace.filter(t => { const k = [t.from, t.to, t.src, t.extra ? 1 : 0, t.pct.toFixed(6)].join('|'); if (seen.has(k)) return false; seen.add(k); return true; }); }
     DT.forEach(d => { if (parts[d][1] > 0) ctx.dealt.add(d); });
 
 
@@ -20628,9 +20682,16 @@ window.BOCharacter = function (ctx) {
     const dmgInc = dmgLines('Inc'), dmgMore = dmgLines('More');
     const critPool = [];
     const redMoreAdd = apiBuildAtLeast(GD, 98, '2026-11-30');
+
+
+
+    const incFor = new Map(), moreFor = new Map(), incTypeFor = new Map();
     for (const p of pieces) {
       let inc = intSpell + shieldInc, more = intMore;
-      for (const e of dmgInc) if (!e.types.length || e.types.some(t => p.scales.has(t))) { inc += e.m.v; use(e.m); }
+      const sKey = [...p.scales].join('|');
+      let incL = incFor.get(sKey);
+      if (!incL) { incFor.set(sKey, incL = dmgInc.filter(e => !e.types.length || e.types.some(t => p.scales.has(t)))); for (const e of incL) use(e.m); }
+      for (const e of incL) inc += e.m.v;
 
 
 
@@ -20638,7 +20699,9 @@ window.BOCharacter = function (ctx) {
 
 
       let hitOnlyK = 1;
-      for (const e of dmgMore) if (!e.types.length || e.types.some(t => p.scales.has(t))) { if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100; use(e.m); }
+      let moreL = moreFor.get(sKey);
+      if (!moreL) { moreFor.set(sKey, moreL = dmgMore.filter(e => !e.types.length || e.types.some(t => p.scales.has(t)))); for (const e of moreL) use(e.m); }
+      for (const e of moreL) { if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100; }
       if (redAdd) for (const v of Object.values(redAdd)) more *= 1 + v / 100;
 
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
@@ -20651,7 +20714,9 @@ window.BOCharacter = function (ctx) {
 
 
       let incC = intSpell + shieldInc;
-      for (const e of dmgInc) if (!e.types.length || e.types.includes(p.type)) incC += e.m.v;
+      let incT = incTypeFor.get(p.type);
+      if (!incT) incTypeFor.set(p.type, incT = dmgInc.filter(e => !e.types.length || e.types.includes(p.type)));
+      for (const e of incT) incC += e.m.v;
       if (p.type === 'Physical' && ctx.tags.has('melee')) incC += per10('Str', 'StrMeleePhysPer10');
       const k = Math.max(0, 1 + inc / 100) * more;
       critPool.push({ w: (p.min + p.max) / 2 * more, inc: incC, type: p.type }); // Patch 98 crit rule (below): a crit adds into this pool
@@ -21487,7 +21552,9 @@ window.BOCharacter = function (ctx) {
       const hostSup = supportList.map(s => s.replace('@granted', '')).filter(s => lc(s) !== 'channel_conduit');
 
 
-      const hr = calcSkill(GD, ch, host.skill, { _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, supportsOverride: hostSup, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire });
+
+
+      const hr = calcSkill(GD, ch, host.skill, { vsOnly: true, _early: true, _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, supportsOverride: hostSup, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire });
       const interval = conduitInterval(GD, col.mods);
       if (hr.speed && hr.speed.usesPerSec > 0) {
         const tick = 1 / hr.speed.usesPerSec, ticks = Math.max(1, Math.ceil(interval / tick - 1e-9));
@@ -21535,7 +21602,9 @@ window.BOCharacter = function (ctx) {
       } else {
 
 
-        const ho = { _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, coc: false, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyRes: o.enemyRes, curses: o.curses, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire };
+
+
+        const ho = { vsOnly: true, _early: true, _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, coc: false, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyRes: o.enemyRes, curses: o.curses, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire };
 
 
         const memo = o._searchMemo, mk = memo && memo.col === col ? JSON.stringify([coc.skill, gfHeld, !!o._barProbe, [...(o.off || [])].sort(), o.enemyLevel, o.enemyRarity, o.enemyRes, o.curses, o.enemyHallowedGround, o.flashfire]) : null;
@@ -22715,6 +22784,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+    if (stopEarly && !(o._kindle === undefined && !o.armyProbe && res.supports.some(s => s.ok && !s.hostOnly && lc(s.id) === 'kindling_support' && !(o.off && o.off.has(s.key))))) return res;
     res.barShock = [];
 
 
@@ -22728,15 +22805,19 @@ window.BOCharacter = function (ctx) {
       for (const lid of [...barIds.keys()]) { const k = GD.skills[lid]; if (!k || isSummon(k) || !((k.Tags || []).includes('Attack') || k.SpellMin > 0)) barIds.delete(lid); }
       return barIds;
     };
-    const barSheet = (lid, id) => {
+
+    const barEarly = new Map();
+    const barSheet = (lid, id, early) => {
       if (barSheets.has(lid)) return barSheets.get(lid);
+      if (early && barEarly.has(lid)) return barEarly.get(lid);
       const ho = Object.assign({}, o, { _barProbe: true, _panelPass: true, _risen: true, _col: col, _gfHeld: gfHeld });
+      if (early) ho._early = true;
       for (const k of ['supportsOverride', 'gemLevel', 'projOnTarget', 'totemCount', 'hitsPerSecOverride', 'castsPerSecOverride', 'conduit', 'coc', 'cocSource']) delete ho[k];
 
 
       const memo = o._searchMemo, mk = memo && memo.col === col ? 'bar|' + id + '|' + JSON.stringify(Object.keys(ho).sort().filter(k => k !== '_col' && k !== '_searchMemo').map(k => [k, ho[k] instanceof Set ? [...ho[k]].sort() : ho[k]])) : null;
-      if (mk && memo.map.has(mk)) { const r = memo.map.get(mk); barSheets.set(lid, r); return r; }
-      const r = calcSkill(GD, ch, id, ho); barSheets.set(lid, r); if (mk) memo.map.set(mk, r); return r;
+      if (mk && memo.map.has(mk)) { const r = memo.map.get(mk); (early ? barEarly : barSheets).set(lid, r); return r; }
+      const r = calcSkill(GD, ch, id, ho); (early ? barEarly : barSheets).set(lid, r); if (mk) memo.map.set(mk, r); return r;
     };
 
 
@@ -22745,9 +22826,13 @@ window.BOCharacter = function (ctx) {
     const shockOn = (lid, key) => shockPick ? shockPick !== 'none' && lid === shockPick : !(o.off && o.off.has(key));
     res.barShockNone = [];
     if (A.bEnabled && A.ShockCoef && o.barShock !== false && !o._barProbe) {
+
+
+
+      const shockOnly = !(isBoss && ((byType.Cold || 0) > 0 || res.supports.some(x => x.ok && lc(x.id) === 'frostbreak')));
       for (const [lid, id] of barOthers()) {
         const k = GD.skills[lid];
-        const r = barSheet(lid, id);
+        const r = barSheet(lid, id, shockOnly);
         const s = r && !r.error && !r.unsupported && r.ailments && r.ailments.shock;
         if (!s || !(s.rate > 0)) { res.barShockNone.push({ id, name: k.Name || id }); continue; }
         const key = 'barshock:' + lid;
@@ -23093,6 +23178,13 @@ window.BOCharacter = function (ctx) {
         let stacks = 1;
         for (const m of pickMods(mods, 'IgniteStacks', 'Flat')) { stacks += m.v; use(m, 'ignite stacks'); }
         stacks = Math.max(1, Math.round(stacks));
+
+
+
+
+
+        const IGNITE_CAP = 8;
+        if (stacks > IGNITE_CAP) { res.notes.push('Ignites burning at once: ' + stacks + ' from your lines, the game keeps at most ' + IGNITE_CAP + ' (game log "IgniteTop262" and the skill tooltip, 2 Dec 2026).'); stacks = IGNITE_CAP; }
         let burning = uptime;
         if (stacks > 1) { burning = 0; let p = Math.exp(-mu), cum = 0; for (let k = 0; k < stacks; k++) { cum += p; burning += 1 - cum; p *= mu / (k + 1); } }
 
@@ -23162,7 +23254,7 @@ window.BOCharacter = function (ctx) {
 
         const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20), Math.max(0, mu - 1)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 * igTop1 : 0;
         ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu) };
-        if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). Not checked against the game yet.');
+        if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). The count matches the game\'s "N kept" and its tooltip\'s "up to N at once" (2 Dec 2026).');
 
 
 
@@ -24412,8 +24504,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const postRamp = !!ruleNum(GD, 'r113.META.bPostRamp247', 0);
-    if (res.coc && !o._panelPass) {
+
+
+    const postRamp = !!ruleNum(GD, 'r113.META.bPostRamp247', 0), panelPass = !o._panelPass && !o.vsOnly;
+    if (res.coc && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: postRamp ? o.convergence : false, _convPanel: postRamp, _noSparkPool: true }));
       if (p && isFinite(p.panelDps)) { res.cocPanel = { triggered: res.panelDps }; res.panelDps = p.panelDps; }
     }
@@ -24427,19 +24521,19 @@ window.BOCharacter = function (ctx) {
 
 
 
-    else if (res.convergence && !o._panelPass && o.convergence !== false && !postRamp) {
+    else if (res.convergence && panelPass && o.convergence !== false && !postRamp) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, convergence: false }));
       if (p && isFinite(p.panelDps)) res.panelDps = p.panelDps;
     }
 
 
-    else if (res.brand && res.brand.pool && !o._panelPass) {
+    else if (res.brand && res.brand.pool && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _noSparkPool: true, _convPanel: postRamp }));
       if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; res.brand.panelSparks = p.brand ? p.brand.sparks : null; }
     }
 
 
-    if (postRamp && !o._panelPass && !res.coc && !(res.brand && res.brand.pool) && !res.convergence && res.brand && o.convergence !== false && !['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
+    if (postRamp && panelPass && !res.coc && !(res.brand && res.brand.pool) && !res.convergence && res.brand && o.convergence !== false && !['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _convPanel: true, barShock: false }));
       if (p && (p.convergence || p.convSheetK > 1) && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; }
     }
@@ -26326,7 +26420,13 @@ window.BOCharacter = function (ctx) {
     base.off = new Set([...(o.off || [])].filter(x => !String(x).startsWith('support:')));
     base._col = collectMods(GD, ch, base);
     base._searchMemo = { col: base._col, map: new Map() }; // the Cast on Crit source and bar probe sheets, once per search (calcSkill)
-    const score = sup => { const r = calcSkill(GD, ch, skillId, Object.assign({}, base, { supportsOverride: sup })); return { r, v: opt.target === 'panel' ? r.panelDps : r.totalDps }; };
+
+
+
+
+
+    const fast = opt.target !== 'panel';
+    const score = sup => { const r = calcSkill(GD, ch, skillId, Object.assign({}, base, { supportsOverride: sup }, fast ? { vsOnly: true } : null)); return { r, v: opt.target === 'panel' ? r.panelDps : r.totalDps }; };
     const combos = (() => { let t = 1; for (let i = 0; i < k; i++) t = t * (pool.length - i) / (i + 1); return Math.round(t); })();
     const keep = opt.keep || 15; const results = [];
     let tried = 0;
@@ -26401,12 +26501,18 @@ window.BOCharacter = function (ctx) {
     let guess = exact ? combos : k * pool.length + passSize;
     const gen = exact ? everySetup() : climb();
     let more = k > 0 || pinned.length > 0;
+    let finish = null; // the kept setups still waiting for their panel DPS (fast searches), one a step
     const job = {
       pool, sockets: k + pinned.length, pinned, combos, exact, owned, results, done: !more,
       get tried() { return tried; },
       get total() { return job.done ? tried : Math.max(Math.round(guess), Math.ceil(tried * 1.1)); },
       step(n) {
-        while (n-- > 0 && more) if (gen.next().done) more = false;
+        while (n-- > 0 && more) {
+          if (!finish) { if (!gen.next().done) continue; finish = fast ? results.slice() : []; }
+          const x = finish.pop();
+          if (x) x.panel = calcSkill(GD, ch, skillId, Object.assign({}, base, { supportsOverride: x.sup })).panelDps;
+          if (!finish.length) more = false;
+        }
         job.done = !more; return job;
       },
     };
@@ -27418,10 +27524,12 @@ window.BOStartApp = function () {
 
 
 
+
+
   const soon = (() => {
     const q = [], mc = new MessageChannel();
     mc.port1.onmessage = () => { const fn = q.shift(); if (fn) fn(); };
-    return fn => { if (!document.hidden) { setTimeout(fn, 0); return; } q.push(fn); mc.port2.postMessage(0); };
+    return fn => { q.push(fn); mc.port2.postMessage(0); };
   })();
   function confirmInPage(title, message, action, danger) {
     return askInPage(title, message, action, danger).then(a => a === 'confirm');

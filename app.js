@@ -23645,7 +23645,16 @@ window.BOCharacter = function (ctx) {
           }
         }
         const kp = sumMod('KindlePct', 'Flat');
-        if (kp > 0) {
+
+
+
+
+
+
+
+        const trigOnly = !!(res.coc && !res.coc.selfRepeat && !res.conduit);
+        if (kp > 0 && trigOnly) res.notes.push('Kindled Remains' + (sumMod('Gravesown', 'Flat') > 0 ? ' and Gravesown' : '') + ': nothing counted. Casts made by Cast on Crit sow no Husks and burst no corpses (game log, 1 Dec 2026); only your own casts of this skill do, and those are not counted here.');
+        else if (kp > 0) {
           const channel = !!(sk.Channel && sk.Channel.Tick), sown = sumMod('Gravesown', 'Flat') > 0;
           const husks = sown ? (channel ? 1 / 0.7 : 0.10 * hitsPerSec) : 0;
           const have = noCorpse ? 0 : supply > 0 ? supply : husks, kind = supply > 0 ? kindSet : 'husk';

@@ -3408,8 +3408,11 @@ window.PAGE_LANGS = {
 
 
   function wordings(S, GD, m) {
-    const tags = m.Tags || [], out = new Set([S.modText(GD, { stat: m.Stat, mode: m.Mode, tags, v: V1, v2: V2 })]);
-    const plus = GD.statText && GD.statText[m.Stat + '.' + m.Mode + '+'];
+
+
+    const ck = S.critLineK ? S.critLineK(GD, m) : 1;
+    const tags = m.Tags || [], out = new Set([S.modText(GD, { stat: m.Stat, mode: m.Mode, tags, v: V1, v2: V2, keepNums: true })]);
+    const plus = GD.statText && GD.statText[(ck !== 1 ? 'CritDmg29.Inc' : m.Stat + '.' + m.Mode) + '+'];
     const words = tags.filter(t => t !== 'Gem' && t !== 'GemScaled' && !t.includes('=')).join(' ');
 
     if (plus) for (const sk of new Set(['Skills', words && words + ' Skills', words].filter(Boolean))) for (const pl of ['$1', '$2'])
@@ -3614,6 +3617,9 @@ window.PAGE_LANGS = {
 
       let c = m.c;
       const val = values(m.tpl, text);
+
+      { const md = c.kind === 'affix' ? c.af.Mod : c.kind === 'unique' ? c.um.Mod : null, ck = md && S.critLineK ? S.critLineK(GD, md) : 1;
+        if (ck !== 1) { val.v = +(val.v / ck).toFixed(2); val.v2 = +(val.v2 / ck).toFixed(2); } }
       let misread = '';
       if (c.kind === 'affix') {
         const was = val.v;
@@ -6838,7 +6844,7 @@ window.BOCreator = function (ctx) {
     C.edit = { level: lvl, items: i >= 0 ? [toItem(items()[i])] : [] };
   }
   const codeKind = t => /broked-db\.(?:vercel\.app|pages\.dev)|#b=|^[zj][A-Za-z0-9_-]{40,}$/.test(t) ? 'ItemDatabase link' : /#s=|#build=|lilshrimper\.dev\/(?:[a-z]{2}\/)?b\//.test(t) ? 'share link'
-    : /^BO[PS]1\./.test(t) ? 'plan code' : /^BO1\./.test(t) ? 'tree code' : 'code';
+    : /^BO[PS]1\./.test(t) ? 'plan code' : /^BO1\./i.test(t) ? 'tree code' : 'code';
   async function doImport() {
     const box = $('#crCode'), text = box ? box.value.trim() : '';
     if (!text) { C.err = 'Paste a build code or link first.'; return render(); }
@@ -7132,8 +7138,10 @@ window.BOFossil = function (ctx) {
   function lineText(m, t) {
     const P1 = 918273, P2 = 827364, two = t.Min2 != null && t.Max2 != null;
     try {
-      const s = S().modText(ctx.gd(), { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: P1, v2: two ? P2 : 0 });
-      if (s.includes(String(P1)) && (!two || s.includes(String(P2)))) return s.replace(String(P1), range(t.Min, t.Max)).replace(String(P2), two ? range(t.Min2, t.Max2) : '');
+      const s = S().modText(ctx.gd(), { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: P1, v2: two ? P2 : 0, keepNums: true });
+
+      const ck = S().critLineK ? S().critLineK(ctx.gd(), m) : 1, r = (lo, hi) => range(+(lo * ck).toFixed(2), +(hi * ck).toFixed(2));
+      if (s.includes(String(P1)) && (!two || s.includes(String(P2)))) return s.replace(String(P1), r(t.Min, t.Max)).replace(String(P2), two ? r(t.Min2, t.Max2) : '');
       return S().modText(ctx.gd(), { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: t.Max, v2: t.Max2 || 0 }) + ' [' + t.Min + '–' + t.Max + ']';
     } catch (e) { return m.Stat; }
   }
@@ -9224,6 +9232,10 @@ window.BOItemSearch = function (ctx) {
     if (a2 == null) { a2 = b2 = m.Value2 || 0; }
     if (a === b && a2 === b2) return S.modText(GD, Object.assign(base, { v: a, v2: a2 })).replace(/\+-/g, '-');
 
+    const ck = S.critLineK ? S.critLineK(GD, base) : 1;
+    base.keepNums = true;
+    if (ck !== 1) { a *= ck; b *= ck; a2 *= ck; b2 *= ck; }
+
     if (a < 0 && b <= 0) {
       const lo = Math.min(-a, -b), hi = Math.max(-a, -b);
       return S.modText(GD, Object.assign(base, { v: -MARK, v2: MARK2 })).split('-' + MARK).join(rng(a, b)).split(String(MARK)).join(rng(lo, hi)).split(String(MARK2)).join(rng(a2, b2)).replace(/\+-/g, '-');
@@ -10216,6 +10228,9 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
 
+
+
+
 (function (root) {
   'use strict';
   const CLASSES = ['Warrior', 'Mage', 'Necromancer', 'Paladin', 'Ranger', 'Samurai'];
@@ -10293,11 +10308,15 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       ladder: null, meta: null, metaOpen: true, version: null,
       rosters: {}, rosterBusy: '', // rosters[league][hero id] = { life, es, ehp, uniques: [] }
       hero: null, heroData: null, err: '', loading: false,
+      snap: '', hist: null, // Time machine: snapshot point key ('' = live) and the worker's history list (hist/leagues.json)
     };
     try { S.metaOpen = localStorage.getItem('bods:ladderMetaClosed') !== '1'; S.sort = localStorage.getItem('bods:ladderSort') || 'rank'; } catch (e) { /* storage off */ }
     if (!SORTS.some(s => s[0] === S.sort)) S.sort = 'rank';
     const mem = new Map(); // path -> { at, data } (this page only; the worker does the real caching)
+
+    const SNAP_PATH = /^(ladder|meta|builds|roster)\//;
     async function get(path) {
+      if (S.snap && SNAP_PATH.test(path)) path = 'hist/' + S.snap + '/' + path;
       const m = mem.get(path);
       if (m && Date.now() - m.at < 5 * 60000) return m.data;
 
@@ -10343,15 +10362,20 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     const fmt = x => x == null || !isFinite(x) ? '–' : Math.round(x).toLocaleString('en-US');
     const short = x => x == null || !isFinite(x) || !x ? '–' : x >= 1e6 ? (x / 1e6).toFixed(x >= 1e7 ? 0 : 1) + 'M' : x >= 1e4 ? Math.round(x / 1e3) + 'k' : x >= 1e3 ? (x / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(x) + '';
     const secs = s => s == null ? '–' : s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' m ' + String(Math.round(s % 60)).padStart(2, '0') + ' s';
-    const roster = (lg = S.league) => S.rosters[lg] || (S.rosters[lg] = {});
+    const LK = () => S.league + (S.snap ? '@' + S.snap : ''); // rosters are kept per league and snapshot
+    const roster = (lg = LK()) => S.rosters[lg] || (S.rosters[lg] = {});
+
+    const topN = () => (S.ladder && +S.ladder.builds_per_class) || 200;
     const cap = () => ((GD().scaling || {}).Hero || {}).ResistCap || 75;
 
 
     async function loadLeagues() {
-      const [L, V] = await Promise.all([get('leagues.json'), get('version.json').catch(() => null)]);
-      S.version = V;
+      const [L, V, Hs] = await Promise.all([get('leagues.json'), get('version.json').catch(() => null), get('hist/leagues.json').catch(() => null)]);
+      S.version = V; S.hist = Hs;
       const now = Date.now();
       S.leagues = ((L && L.leagues) || []).map(l => Object.assign({}, l, { running: Date.parse(l.starts_at) <= now && (!l.ends_at || Date.parse(l.ends_at) > now), upcoming: Date.parse(l.starts_at) > now }));
+
+      for (const l of (Hs && Hs.leagues) || []) if (l && l.id && (l.points || []).length && !S.leagues.some(x => x.id === l.id)) S.leagues.push(Object.assign({}, l, { running: false, upcoming: false, archived: true }));
       const cur = S.leagues.find(l => l.id === S.league);
       if (cur) { S.season = cur.season; S.hc = !!cur.hardcore; S.ssf = !cur.trade; }
       if (!S.season || !seasons().some(s => s.id === S.season)) S.season = (seasons()[0] || {}).id || null;
@@ -10361,7 +10385,8 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     function seasons() {
       const by = new Map();
       for (const l of S.leagues || []) {
-        const s = by.get(l.season) || { id: l.season, name: l.season_name || l.name, running: false, upcoming: true, starts: l.starts_at, ends: l.ends_at };
+        const s = by.get(l.season) || { id: l.season, name: l.season_name || l.name, running: false, upcoming: true, starts: l.starts_at, ends: l.ends_at, archived: true };
+        s.archived = s.archived && !!l.archived;
         s.running = s.running || l.running; s.upcoming = s.upcoming && l.upcoming; by.set(l.season, s);
       }
       const rank = s => s.running ? 0 : s.upcoming ? 2 : 1;
@@ -10370,7 +10395,20 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     function pickLeague() {
       const l = (S.leagues || []).find(x => x.season === S.season && !!x.hardcore === S.hc && !!x.trade === !S.ssf);
       S.league = l ? l.id : null;
+      const pts = points();
+      if (S.snap && !pts.some(p => p.key === S.snap)) S.snap = '';
+      if (!S.snap && l && (l.archived || (!l.running && !l.upcoming)) && pts.length) S.snap = pts[0].key;
     }
+
+    function points(lg = S.league) {
+      const h = ((S.hist && S.hist.leagues) || []).find(x => x.id === lg);
+      return ((h && h.points) || []).slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    }
+    const archived = () => !!((S.leagues || []).find(l => l.id === S.league) || {}).archived;
+
+    const ended = () => { const l = (S.leagues || []).find(x => x.id === S.league); return !!l && (l.archived || (!l.running && !l.upcoming)); };
+
+    const unranked = () => !!(S.ladder && (S.ladder.unranked || (S.ladder.snapshot && S.ladder.snapshot.unranked)));
     async function loadLadder() {
       if (!S.league) { S.ladder = null; S.meta = null; return; }
       const [ladder, meta] = await Promise.all([get('ladder/' + S.league + '.json'), get('meta/' + S.league + '.json').catch(() => null)]);
@@ -10415,20 +10453,21 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     };
     async function loadRoster() {
       if (!S.league || !S.ladder) return;
-      const league = S.league;
-      const classes = (S.cls === 'All' ? CLASSES : [S.cls]).filter(c => !rosterLoaded.has(league + '/' + c));
+      const league = S.league, rk = LK();
+      const classes = (S.cls === 'All' ? CLASSES : [S.cls]).filter(c => !rosterLoaded.has(rk + '/' + c));
       if (!classes.length) return;
       const built = c => (S.ladder.heroes || []).filter(r => r.class === c && r.has_build).length;
-      const parts = classes.flatMap(c => built(c) ? (built(c) > 25 ? [[c, 0], [c, 1]] : [[c, 0]]) : []);
+
+      const parts = classes.flatMap(c => Array.from({ length: Math.min(8, Math.ceil(built(c) / 25)) }, (_, p) => [c, p]));
       S.rosterBusy = 'Reading ' + parts.length + ' build file' + (parts.length > 1 ? 's' : '') + '…'; paint();
       const files = await Promise.all(parts.map(([c, p]) => get('roster/' + league + '/' + c + '/' + p + '.json').then(f => [c, f], () => [c, null])));
-      if (S.league !== league) return;
+      if (LK() !== rk) return;
       let n = 0;
       const failed = new Set(files.filter(([, f]) => !f).map(([c]) => c));
       for (const [, f] of files) for (const h of (f && f.heroes) || []) {
         if (!h || !h.build || !h.hero) continue;
         const items = (h.build.items || []).flatMap(itemNames), gems = gemsOf(h.build);
-        if (emptyBuild(h.build)) { roster(league)[h.hero] = { life: null, es: null, ehp: null, sim: null, empty: true, items, gems, find: '' }; continue; }
+        if (emptyBuild(h.build)) { roster(rk)[h.hero] = { life: null, es: null, ehp: null, sim: null, empty: true, items, gems, find: '' }; continue; }
         try {
           const ch = charFromApi(h), d = ctx.defence(ch);
 
@@ -10444,12 +10483,12 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
             try { sim = ctx.simDps ? ctx.simDps(ch, h.rupture_level || 0) : null; } catch (e) { sim = null; }
             if (sim > 0) { simSkill = id; break; }
           }
-          roster(league)[h.hero] = { life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim, simSkill, items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build };
-        } catch (e) { roster(league)[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
+          roster(rk)[h.hero] = { life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim, simSkill, items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build };
+        } catch (e) { roster(rk)[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
         if (++n % 15 === 0) { S.rosterBusy = 'Running the sim on the builds… ' + n; paint(); await new Promise(r => setTimeout(r, 0)); }
       }
 
-      for (const c of classes) if (!failed.has(c)) rosterLoaded.add(league + '/' + c);
+      for (const c of classes) if (!failed.has(c)) rosterLoaded.add(rk + '/' + c);
       S.rosterBusy = '';
       if (failed.size) S.err = 'Could not read the builds of ' + [...failed].join(', ') + ' (the ladder service did not answer), so Sim DPS, item search, Life + ES and EHP miss them. Change a filter to try again.';
     }
@@ -10464,7 +10503,9 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
     const simCell = r => {
       const x = roster()[r.hero];
-      if (!r.has_build) return '<span class="meta" title="Builds are published for the top 50 of each class">–</span>';
+      if (!r.has_build) return '<span class="meta" title="Builds are published for the top ' + topN() + ' of each class">–</span>';
+
+      if (!r.build) return '<span class="meta" title="The game has not uploaded this build yet (usually within the hour)">–</span>';
       if (!x) return '<span class="meta" title="Build not read yet (build files refresh hourly)">' + (S.rosterBusy ? '…' : '–') + '</span>';
       if (x.empty) return '<span class="meta" title="The game published this build without gear, skills or passives">–</span>';
       if (!(x.sim > 0)) return '<span class="meta" title="The sim does not cover this skill or build yet">–</span>';
@@ -10509,6 +10550,19 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       });
       return rows;
     }
+
+    const when = iso => { const t = Date.parse(iso || ''); return t ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''; };
+    const dayLabel = iso => { const t = Date.parse(iso || ''); return t ? new Date(t).toISOString().slice(0, 10) : ''; };
+    const snapName = L => { const p = points().find(x => x.key === S.snap) || {}; return (p.label || S.snap) + ((L && L.generated_at) || p.taken_at ? ' · ' + when((L && L.generated_at) || p.taken_at) : ''); };
+    function snapNote() {
+      if (!S.snap) return '';
+      const p = points().find(x => x.key === S.snap) || {};
+      if (unranked()) { const L = S.ladder; return '<div class="card lad-snap"><p class="hint"><b>Builds seen: no ranking order.</b> No ladder was kept for this league, only the builds this site read from the public API' + (L.seen_from ? ' between ' + esc(dayLabel(L.seen_from)) + ' and ' + esc(dayLabel(L.seen_to)) : '') + ', each hero as last read. They were read on different days, so there is no rank; the list starts with the deepest Rupture only to give it an order. Sim DPS runs today\'s game data on the old builds. A hero whose player has since hidden it or its build is taken out.</p></div>'; }
+      return '<div class="card lad-snap"><p class="hint"><b>Time machine: ' + esc(p.label || S.snap) + '.</b> The ladder, meta and builds as they were' + (S.ladder && S.ladder.generated_at ? ' on ' + esc(when(S.ladder.generated_at)) : '') + '. ' +
+        (p.done === false ? 'Builds are still being copied for this snapshot, so some heroes have none yet. ' : '') +
+        'Sim DPS runs today\'s game data on the old builds, so it can differ from what they did then. A hero whose player has since hidden it or its build is taken out of every snapshot.' +
+        (ended() ? '' : ' <button type="button" class="btn ghost" id="ladLive">Back to the live ladder</button>') + '</p></div>';
+    }
     function header() {
       const rows = (S.ladder && S.ladder.heroes) || [];
       const deepRow = rows.reduce((m, r) => !m || (r.rupture_level || 0) * 1e6 + (riven(r) || 0) > (m.rupture_level || 0) * 1e6 + (riven(m) || 0) ? r : m, null);
@@ -10525,19 +10579,27 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
         '<p class="hint">Rank order and the hero list are the public API\'s (top 200 of each class) and can differ from the in-game ladder.</p>' +
-        '<div class="lad-status"><span class="lad-dot' + (fresh ? ' on' : '') + '" aria-hidden="true"></span>' + (L && L.generated_at ? 'Ladder ' + esc(ago(L.generated_at)) : S.loading ? 'Loading…' : 'Not loaded') + (build ? ' · game build ' + esc(String(build)) : '') + '</div></div>' +
+        '<div class="lad-status"><span class="lad-dot' + (fresh && !S.snap ? ' on' : '') + '" aria-hidden="true"></span>' + (S.snap && L ? 'Snapshot ' + esc(snapName(L)) : L && L.generated_at ? 'Ladder ' + esc(ago(L.generated_at)) : S.loading ? 'Loading…' : 'Not loaded') + (build ? ' · game build ' + esc(String(build)) : '') + '</div></div>' +
         '<div class="build-summary lad-kpis">' +
         kpi('League', lg ? esc((lg.hardcore ? 'Hardcore' : 'Softcore') + ' ' + (lg.trade ? 'Trade' : SOLO)) : '–', lg ? esc(lg.season_name || lg.name) : '') +
-        kpi('Heroes ranked', L ? rows.length : '–', L ? 'with a Rupture completed' : '') +
+        kpi(unranked() ? 'Heroes' : 'Heroes ranked', L ? rows.length : '–', L ? (unranked() ? 'builds seen, no ranking' : 'with a Rupture completed') : '') +
         kpi('Deepest Rupture', L ? deepest : '–', '') +
         kpi('Top Boss DPS', L ? short(best) : '–', L && !best ? 'none measured yet' : 'game\'s own median') +
-        kpi('Highest Est. Sim DPS', L ? (bestSim ? short(bestSim) : S.rosterBusy ? '…' : '–') : '–', L && bestSim ? 'our sim, top-50 builds' : '') +
+        kpi('Highest Est. Sim DPS', L ? (bestSim ? short(bestSim) : S.rosterBusy ? '…' : '–') : '–', L && bestSim ? 'our sim, top-' + topN() + ' builds' : '') +
         '</div></div>';
     }
     const toggle = (id, left, right, on) => '<div class="lad-switch"><span class="' + (on ? '' : 'on') + '">' + left + '</span><button type="button" role="switch" id="' + id + '" aria-checked="' + on + '" aria-label="' + left + ' or ' + right + '"><i></i></button><span class="' + (on ? 'on' : '') + '">' + right + '</span></div>';
+
+    function timeMachine() {
+      const pts = points();
+      if (!pts.length) return '';
+      const opt = (v, label, title) => '<option value="' + esc(v) + '"' + (v === S.snap ? ' selected' : '') + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + '</option>';
+      return '<label class="field lad-time"><span>Time machine</span><select id="ladSnap">' + (ended() ? '' : opt('', 'Latest (live)')) +
+        pts.map(p => opt(p.key, p.label + (p.done === false ? ' (filling in)' : ''), when(p.taken_at || p.at))).join('') + '</select></label>';
+    }
     function controls() {
       const ss = seasons();
-      const sOpt = s => '<option value="' + esc(s.id) + '"' + (s.id === S.season ? ' selected' : '') + '>' + esc(s.name) + (s.running ? '' : s.upcoming ? ' (starts ' + String(s.starts).slice(0, 10) + ')' : ' (ended)') + '</option>';
+      const sOpt = s => '<option value="' + esc(s.id) + '"' + (s.id === S.season ? ' selected' : '') + '>' + esc(s.name) + (s.running ? '' : s.upcoming ? ' (starts ' + String(s.starts).slice(0, 10) + ')' : s.archived ? ' (ended, snapshots)' : ' (ended)') + '</option>';
       const rows = (S.ladder && S.ladder.heroes) || [];
       const skills = [...new Set(rows.filter(r => S.cls === 'All' || r.class === S.cls).map(r => r.main_skill).filter(Boolean))].sort((a, b) => skillName(a).localeCompare(skillName(b)));
 
@@ -10554,7 +10616,8 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       return '<div class="lad-controls">' +
         '<label class="field"><span>Season</span><select id="ladSeason">' + ss.map(sOpt).join('') + '</select></label>' +
         '<div class="lad-switches">' + toggle('ladHc', 'Softcore', 'Hardcore', S.hc) + toggle('ladSsf', 'Trade', SOLO, S.ssf) + '</div>' +
-        '</div>' +
+        timeMachine() +
+        '</div>' + snapNote() +
         '<details class="card lad-meta" id="ladMeta"' + (S.metaOpen ? ' open' : '') + '><summary><b>Meta</b><span class="meta">Most played classes, skills and uniques in this league</span></summary>' + metaBody() + '</details>' +
         '<div class="lad-classes" role="tablist" aria-label="Class">' + ['All', ...CLASSES].map(c => '<button type="button" role="tab" class="lad-class' + (S.cls === c ? ' on' : '') + '" aria-selected="' + (S.cls === c) + '" data-cls="' + c + '">' + clsIco(c) + c + (c !== 'All' && counts[c] ? ' <small>' + counts[c] + '</small>' : '') + '</button>').join('') + '</div>' +
         '<div class="lad-filters">' +
@@ -10590,7 +10653,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       return '<div class="lad-meta-grid">' +
         box('Classes', (M.heroes || 0) + ' heroes active in the last ' + (M.window_days || 7) + ' days with a Rupture Level.', '<ul>' + classes.map(c => li('data-f-cls="' + esc(c.id) + '"', clsIco(c.id) + esc(c.id), '', c.share, 100, cnt(c))).join('') + '</ul>') +
         box('Most played skills', 'Main skill of each active hero. Click one to filter the ladder.', '<ul>' + topSkills.map(s => li('data-f-skill="' + esc(s.skill) + '" data-f-scls="' + esc(s.class || '') + '"', esc(skillName(s.skill)), esc(s.class || ''), s.share, 100, cnt(s))).join('') + '</ul>') +
-        box('Most used uniques', 'Worn by the published builds (top 50 of each class).' + (hiddenU ? ' ' + hiddenU + ' undiscovered.' : ''), uniques.length ? '<ul>' + uniques.map(u => li('data-f-unique="' + esc(u.id) + '"', esc(uniqueName(u.id)), '', u.share, 100, cnt(u))).join('') + '</ul>' : '<p class="meta">None yet.</p>') +
+        box('Most used uniques', 'Worn by the published builds (top ' + topN() + ' of each class).' + (hiddenU ? ' ' + hiddenU + ' undiscovered.' : ''), uniques.length ? '<ul>' + uniques.map(u => li('data-f-unique="' + esc(u.id) + '"', esc(uniqueName(u.id)), '', u.share, 100, cnt(u))).join('') + '</ul>' : '<p class="meta">None yet.</p>') +
         box('Deepest Rupture by top 5 skills', 'The five most played main skills, by the deepest Rupture Level reached (median in brackets).', '<ul>' + deep.map(s => li('data-f-skill="' + esc(s.skill) + '" data-f-scls="' + esc(s.class || '') + '"', esc(skillName(s.skill)), esc(s.class || ''), s.best_rupture_level || 0, maxD, (s.best_rupture_level || 0) + ' <small class="meta">(' + (s.median_rupture_level || 0) + ')</small>')).join('') + '</ul>') +
 
 
@@ -10619,7 +10682,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       }).join('');
       const note = extra ? (extra === 'EHP' ? ' EHP here: (life + energy shield) against elemental hits after the hero\'s resistances (capped at ' + cap() + '%) and evasion (half the hits taken as attacks, monsters at the hero\'s Rupture Level); armour and block are not counted.' : ' Life and energy shield as the Build Planner adds them up from gear and tree.') + ' Only heroes with a published build have one.' : '';
       return '<div class="card lad-table-card"><div class="table-wrap"><table class="tbl lad-table"><thead><tr><th class="num">#</th><th title="Class, with its rank inside the class">Class</th><th>Main skill</th><th class="num">Level</th><th class="num" title="Best Rupture Level">Rupture</th><th class="num" title="The game\'s own median Guardian DPS over its real fights (heroes with a build file)">Boss DPS</th><th class="num" title="Our damage sim on the published build: the skill the hero has dealt the most damage with, against a Guardian at the hero\'s Rupture Level. An estimate">Sim DPS <small class="meta">est.</small></th>' + (extra ? '<th class="num">' + extra + '</th>' : '') + '<th aria-label="Build"></th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-        '<p class="hint">' + rows.length + ' heroes shown. Click a hero to see their build (published for the top 50 of each class). Ladder rank: best Rupture Level, then level, experience, fastest clear and who got there first. Boss DPS is the game\'s own median over its Guardian fights. Sim DPS is our damage sim run on the published build (the skill the hero has dealt the most damage with, named under the number when it is not the listed main skill, against a Guardian at that Rupture Level, curses on the hotbar counted): an estimate, which can be off for skills the sim has not been checked on.' + note + '</p></div>';
+        '<p class="hint">' + rows.length + ' heroes shown. Click a hero to see their build (published for the top ' + topN() + ' of each class). Ladder rank: best Rupture Level, then level, experience, fastest clear and who got there first. Boss DPS is the game\'s own median over its Guardian fights. Sim DPS is our damage sim run on the published build (the skill the hero has dealt the most damage with, named under the number when it is not the listed main skill, against a Guardian at that Rupture Level, curses on the hotbar counted): an estimate, which can be off for skills the sim has not been checked on.' + note + '</p></div>';
     }
     function itemCard(it, classId) {
       const unique = it.unique && it.unique !== 'None';
@@ -10638,7 +10701,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       if (!S.hero) return '<div class="card lad-hero lad-empty"><p class="hint">Click a hero (rows with ›) to see their gear, skills and passives, and open it in the Build Planner to sim it.</p></div>';
       const h = S.heroData;
       if (!h) return '<div class="card lad-hero"><p class="hint">Loading the build…</p></div>';
-      if (h.gone) return '<div class="card lad-hero"><p class="hint">This build is no longer published (the hero left the top 50, or its player hid it).</p></div>';
+      if (h.gone) return '<div class="card lad-hero"><p class="hint">' + (S.snap ? 'This build is not in this snapshot (not copied yet, or its player hid it since).' : 'This build is no longer published (the hero left the top ' + topN() + ', or its player hid it).') + '</p></div>';
       const b = h.build || {}, m = h.measured || {}, main = mainSkillOf(h);
       const arch = archetypeOf(h);
 
@@ -10701,6 +10764,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       el.addEventListener('change', e => {
         const id = e.target.id;
         if (id === 'ladSeason') { S.season = e.target.value; leagueChanged(); }
+        else if (id === 'ladSnap') { S.snap = e.target.value; S.hero = null; S.heroData = null; S.ladder = null; S.meta = null; refresh(loadLadder); }
         else if (id === 'ladSkill') { S.skill = e.target.value; paint(); }
         else if (id === 'ladGem') { S.gem = e.target.value; refresh(async () => {}); }
         else if (id === 'ladSort') { S.sort = e.target.value; try { localStorage.setItem('bods:ladderSort', S.sort); } catch (err) { /* storage off */ } refresh(async () => {}); }
@@ -10720,6 +10784,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       el.addEventListener('click', async e => {
         const sw = e.target.closest('#ladHc, #ladSsf');
         if (sw) { if (sw.id === 'ladHc') S.hc = !S.hc; else S.ssf = !S.ssf; leagueChanged(); return; }
+        if (e.target.closest('#ladLive')) { S.snap = ''; S.hero = null; S.heroData = null; S.ladder = null; S.meta = null; refresh(loadLadder); return; }
         if (e.target.closest('#ladReset')) {
           S.cls = 'All'; S.skill = ''; S.gem = ''; S.item = ''; S.sort = 'rank';
           try { localStorage.setItem('bods:ladderSort', 'rank'); } catch (err) { /* storage off */ }
@@ -10743,7 +10808,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         }
         if (e.target.closest('#ladOpen') && S.heroData && S.heroData.build) { ctx.openBuild(charFromApi(S.heroData)); return; }
         if (e.target.closest('#ladLink') && S.hero) {
-          const url = location.origin + location.pathname + '#hero=' + S.hero.replace(/^builds\//, '').replace(/\.json$/, '');
+          const url = location.origin + location.pathname + '#hero=' + S.hero.replace(/^builds\//, '').replace(/\.json$/, '') + (S.snap ? '@' + S.snap : '');
           try { await navigator.clipboard.writeText(url); e.target.textContent = 'Copied'; } catch (err) { prompt('Copy this link:', url); }
           return;
         }
@@ -10758,13 +10823,20 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       paint();
     }
 
-    const HASH = /^#hero=([a-z0-9-]{1,40})\/([A-Za-z]{2,20})\/([A-Za-z0-9]{8,32})$/;
+
+    const HASH = /^#hero=([a-z0-9-]{1,40})\/([A-Za-z]{2,20})\/([A-Za-z0-9]{8,32})(?:@([a-z0-9]{1,6}))?$/;
     function openFromHash(hash) {
       const m = HASH.exec(hash || ''); if (!m) return false;
       S.league = m[1]; S.cls = CLASSES.includes(m[2]) ? m[2] : 'All';
       const path = 'builds/' + m[1] + '/' + m[2] + '/' + m[3] + '.json';
       started = true;
-      refresh(async () => { await loadLeagues(); S.league = m[1]; await loadLadder(); await loadHero(path); });
+      refresh(async () => {
+        await loadLeagues();
+        const lg = (S.leagues || []).find(l => l.id === m[1]);
+        if (lg) { S.season = lg.season; S.hc = !!lg.hardcore; S.ssf = !lg.trade; }
+        S.league = m[1]; S.snap = m[4] && points().some(p => p.key === m[4]) ? m[4] : ended() && points().length ? points()[0].key : '';
+        await loadLadder(); await loadHero(path);
+      });
       return true;
     }
 
@@ -12201,13 +12273,16 @@ window.BOScaling = function (ctx) {
     }
     return e;
   }
+
+
+  const gemK = (sk, L) => sk.LifeAsBase && window.BOSim && window.BOSim.lifeBaseK ? window.BOSim.lifeBaseK(ctx.gd(), sk, L).gemK : 1;
   const num = x => x >= 10000 ? (x / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : x >= 100 ? String(Math.round(x)) : x >= 10 ? x.toFixed(1).replace(/\.0$/, '') : x.toFixed(2).replace(/0$/, '').replace(/\.0$/, '');
 
 
   function at(sk, G, L) {
     const k = kindOf(sk);
     if (k === 'attack') { const v = effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * (1 + (G.AttackEffectivenessPerLevel || 0) * (L - 1)) * 100; return Math.round(v) + '%'; }
-    if (k === 'spell') { const g = Math.pow(G.DamageGrowth || 1.19, L - 1) * effAt(sk, 1, L); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
+    if (k === 'spell') { const g = Math.pow(G.DamageGrowth || 1.19, L - 1) * effAt(sk, 1, L) * gemK(sk, L); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
     return '';
   }
 
@@ -12216,7 +12291,7 @@ window.BOScaling = function (ctx) {
     if (!window.BOSim || !window.BOSim.gemLevelGrowth) return '';
     const grow = window.BOSim.gemLevelGrowth(GD, k, own, b);
     if (k === 'attack') return Math.round(effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, own + b) * grow * 100) + '%';
-    if (k === 'spell') { const g = grow * effAt(sk, 1, own + b); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
+    if (k === 'spell') { const g = grow * effAt(sk, 1, own + b) * gemK(sk, own + b); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
     return '';
   }
 
@@ -12226,7 +12301,7 @@ window.BOScaling = function (ctx) {
     let grow;
     if (L <= max) grow = k === 'attack' ? 1 + (G.AttackEffectivenessPerLevel || 0) * (L - 1) : Math.pow(G.DamageGrowth || 1.19, L - 1);
     else { if (!window.BOSim || !window.BOSim.gemLevelGrowth) return null; grow = window.BOSim.gemLevelGrowth(GD, k, max, L - max); }
-    return k === 'attack' ? effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * grow : grow * effAt(sk, 1, L);
+    return k === 'attack' ? effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * grow : grow * effAt(sk, 1, L) * gemK(sk, L);
   }
 
 
@@ -12329,7 +12404,19 @@ window.BOScaling = function (ctx) {
     if (l2 && l2.Mult > 0 && l2.Mult !== 1) out.push('late gem levels: x1 up to LV ' + l2.From + ', then a straight line to x' + l2.Mult + ' at LV ' + l2.At + ' and after (gear levels count; already in the numbers above)');
     if (sk.LifeAsBase) {
       const per = sk.Ground && sk.Ground.Tick ? sk.LifeAsBase / sk.Ground.Tick : 0;
-      out.push(sk.LifeAsBase + '% of your maximum life is added to the ' + (kindOf(sk) === 'attack' ? 'weapon\'s base damage' : 'skill\'s base damage') + ' each hit' + (per ? ' (' + +per.toFixed(2) + '% per second at one hit every ' + sk.Ground.Tick + ' s)' : ''));
+
+
+
+      const lk = kindOf(sk) === 'spell' && window.BOSim && window.BOSim.lifeBaseK ? window.BOSim.lifeBaseK(ctx.gd(), sk, 20) : null;
+      let after = '';
+      if (lk && (lk.gemK !== 1 || lk.lifeK !== 1)) {
+        const lm = l2 && l2.Mult > 0 ? l2.Mult : 1, mean = (sk.SpellMin + sk.SpellMax) / 2;
+        const share = life => { const v = life * sk.LifeAsBase / 100 * lk.lifeK; return Math.round(v / (mean * lk.gemK + v) * 100); };
+        after = '. Below LV ' + (l2 ? l2.From : 18) + ' it counts in full. From LV ' + (l2 ? l2.At : 20) + ' (gear levels count) the skill\'s own base counts x' + +(lk.gemK * lm).toFixed(2) +
+          (lk.gemK !== 1 && lm !== 1 ? ' (late gem levels x' + lm + ', game hotfix in build 101 x' + +lk.gemK.toFixed(2) + ')' : '') + ' and the life part only x' + +(lk.lifeK * lm).toFixed(2) +
+          ', so there 3,000 life is about ' + share(3000) + '% of the hit and 10,000 life about ' + share(10000) + '%. The numbers above are the skill\'s own base with all of that in; the life part comes on top';
+      }
+      out.push(sk.LifeAsBase + '% of your maximum life is added to the ' + (kindOf(sk) === 'attack' ? 'weapon\'s base damage' : 'skill\'s base damage') + ' each hit' + (per ? ' (' + +per.toFixed(2) + '% per second at one hit every ' + sk.Ground.Tick + ' s)' : '') + after);
     }
     return out;
   }
@@ -17744,6 +17831,19 @@ window.BOCharacter = function (ctx) {
     }
     return e;
   }
+
+
+
+
+  function lifeBaseK(GD, sk, lvl) {
+    const id = lc(sk.Id || ''), row = (GD.late2 || {})[id];
+    let gemK = 1, lifeK = 1 / late2K(GD, id, lvl);
+    if (id === 'pyre_of_faith' && apiBuildAtLeast(GD, 101, '2026-12-01T19')) {
+      const t = row ? clamp((lvl - row.From) / Math.max(1, row.At - row.From), 0, 1) : (lvl >= 20 ? 1 : 0);
+      gemK = 1 + 2.25 * t; lifeK *= 1 - 0.65 * t;
+    }
+    return { gemK, lifeK };
+  }
   const late2K = (GD, id, lvl) => {
     const x = (GD.late2 || {})[lc(id)];
     if (!x || !bSwitch(GD, 'r98.META.bLate2_98', false)) return 1;
@@ -17963,6 +18063,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
   function characterFromCode(GD, j, opt) {
     opt = opt || {};
     if (!j || !j.c || !Array.isArray(j.p)) throw new Error('This build code has no class or passive tree.');
@@ -17971,7 +18075,8 @@ window.BOCharacter = function (ctx) {
     const warnings = [];
     const bare = [], unknown = [];
     const items = (j.g || []).map(g => {
-      const it = { slot: g.s, base: g.b, rarity: g.r || 'Normal', unique: g.u || 'None', name: g.n || '', level: j.l || 1, affixes: [], runes: [] };
+      const it = { slot: g.s, base: g.b, rarity: g.r || 'Normal', unique: g.u || 'None', name: g.n || '', level: j.l || 1, affixes: [], runes: (Array.isArray(g.w) ? g.w : []).filter(r => r && typeof r === 'string') };
+      if (g.s === 'Idol' && Number.isInteger(g.x) && Number.isInteger(g.y) && g.x >= 0 && g.y >= 0) { it.gx = g.x; it.gy = g.y; }
       if (g.u) {
         const u = GD.uniques[lc(g.u)];
         if (!u) unknown.push(g.u);
@@ -17986,12 +18091,16 @@ window.BOCharacter = function (ctx) {
     const skills = j.s || [];
     const gemLevels = {}; for (const s of skills) if (s.k) gemLevels[s.k] = s.l || 1;
     const hotbar = (j.h || []).filter(x => x != null);
+
+
+    const bar2 = (Array.isArray(j.hb) ? j.hb : []).filter(h => h && typeof h === 'string' && h !== 'move');
+    const oaths = {}; for (const [m, o] of Object.entries(j.om && typeof j.om === 'object' ? j.om : {})) if (m && o && typeof o === 'string') oaths[m] = o;
     const main = skills.slice().sort((a, b) => (b.u || []).length - (a.u || []).length)[0];
     const sig = JSON.stringify([j.c, j.l, j.p.length, j.p.slice(-3), j.t || '']);
     let hash = 0; for (let i = 0; i < sig.length; i++) hash = (hash * 31 + sig.charCodeAt(i)) | 0;
     return {
       id: 'code:' + (hash >>> 0).toString(16), name: (j.t || j.c + ' build') + ' (code)', classId: j.c, level: j.l || 1, league: '', lastZone: '',
-      items, passives: j.p.filter(id => !/^start_/.test(id)), gems: [...new Set([...Object.keys(gemLevels), ...hotbar.filter(h => h && h !== 'move')])], gemLevels,
+      items, passives: j.p.filter(id => !/^start_/.test(id)), gems: [...new Set([...Object.keys(gemLevels), ...hotbar.filter(h => h && h !== 'move'), ...bar2])], gemLevels, oaths,
       sockets: skills.filter(s => (s.u || []).length).map(s => ({ skill: s.k, supports: s.u.filter(x => x && !String(x).includes('@')) })),
       hotbar, weaponId: '', dragonNodes: j.dn || [], dragonAspect: aspectId(GD, j.da), mainSkill: main ? main.k : '', supportGems: [],
       fromCode: true, codeWarnings: warnings,
@@ -20153,7 +20262,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-    if (is079(GD) && (sk.Kind === 'Gem' || (sk.Kind === 'Weapon' && ctx.tags.has('gem'))) && !o.noLinkRule) {
+
+
+
+    if (is079(GD) && (sk.Kind === 'Gem' || (sk.Kind === 'Weapon' && ctx.tags.has('gem'))) && !o.noLinkRule && lc(sk.Id || skillId) !== 'pyre_of_faith') {
       const from = ruleNum(GD, 'r103.MAIN-SKILL.fLinkFrom103', 9);
 
 
@@ -20330,13 +20442,30 @@ window.BOCharacter = function (ctx) {
 
 
 
-      let spellLife = 0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      let spellLife = 0, gemK = 1, lifeK = 1;
       if (sk.LifeAsBase) {
         res.heroLife = heroMaxLife(GD, ch, mods, attr);
         spellLife = res.heroLife * sk.LifeAsBase / 100;
-        res.notes.push(sk.Name + ': ' + sk.LifeAsBase + '% of your ~' + Math.round(res.heroLife) + ' maximum life (+' + spellLife.toFixed(1) + ') joins the spell\'s base damage (checked against the in-game tooltip, 10 Nov 2026).');
+        ({ gemK, lifeK } = lifeBaseK(GD, Object.assign({ Id: skillId }, sk), o._lateOwn ? own : L));
+        const lifeEff = spellLife * lifeK / gemK, share = lifeEff / ((sk.SpellMin + sk.SpellMax) / 2 + lifeEff);
+        res.notes.push(sk.Name + ': ' + sk.LifeAsBase + '% of your ~' + Math.round(res.heroLife) + ' maximum life (+' + spellLife.toFixed(1) + ') joins the spell\'s base damage' + (lifeK !== 1 || gemK !== 1 ? ': ' + Math.round(share * 100) + '% of the base after the gem\'s own part' + (gemK !== 1 ? ' (x' + +gemK.toFixed(2) + ')' : '') + ' and the life part' + (lifeK !== 1 ? ' (x' + +lifeK.toFixed(3) + ')' : '') + ' are scaled (game log PyreLife1D and Copy stats, 2 Dec 2026)' : ' (checked against the in-game tooltip and Copy stats)') + '.');
       }
-      addPart(d, (sk.SpellMin + spellLife) * spellGrowth * eff, (sk.SpellMax + spellLife) * spellGrowth * eff);
+      addPart(d, (sk.SpellMin * gemK + spellLife * lifeK) * spellGrowth * eff, (sk.SpellMax * gemK + spellLife * lifeK) * spellGrowth * eff);
       res.base = { kind: 'spell', min: sk.SpellMin, max: sk.SpellMax, growth: spellGrowth, effectiveness: eff };
 
 
@@ -25502,6 +25631,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+
     {
       const A = GD.scaling.Ailments || {};
       let pChance = 0, dotMulti = 0;
@@ -25512,10 +25642,24 @@ window.BOCharacter = function (ctx) {
       const elig = ((hit.Poison ? hit.Poison.avg : 0) + (hit.Physical ? hit.Physical.avg : 0)) * critFactor;
       if (A.bEnabled && A.bMinionAilments && hit.Poison && elig > 0) {
         pChance = A.PoisonChance || 0;
+
+
+
+
+
+
+
+
+
+        const fitsSkill = m => splitTags(m.tags).conds.every(c => tags.has(lc(c)));
         for (const m of mods) {
-          if (!String(m.key || '').startsWith('support:')) continue;
+          const own = String(m.key || '').startsWith('support:');
+          if (!own && (m.local || m.key === 'engine' || !fitsSkill(m))) continue;
           if (m.stat === 'PoisonChance' && m.mode === 'Flat') { pChance += m.v; use(m, 'minion poison chance'); }
-          else if (m.stat === 'DotMulti' && m.mode === 'Flat') { dotMulti += m.v; use(m, 'minion poison'); }
+          else if (m.stat === 'DotMulti' && m.mode === 'Flat') {
+            const t = splitTags(m.tags).types;
+            if (own || !t.length || t.includes('Poison')) { dotMulti += m.v; use(m, 'minion poison'); }
+          }
         }
         pChance = clamp(pChance, 0, 100);
       }
@@ -26097,7 +26241,18 @@ window.BOCharacter = function (ctx) {
 
 
   const oneWord = t => t.replace(/\b([A-Z][a-z]+) \1\b/g, '$1');
+
+
+
+
+
+
+  const critLineK = (GD, m) => (m.stat || m.Stat) === 'CritMulti' && (m.mode || m.Mode) === 'Flat' && GD.statText && GD.statText['CritDmg29.Inc'] && bSwitch(GD, 'mo29.META.bCrit29', false) ? 2.5 : 1;
   function modText(GD, m) {
+    if (critLineK(GD, m) !== 1) {
+      const k = m.keepNums ? 1 : critLineK(GD, m);
+      m = Object.assign({}, m, { stat: 'CritDmg29', mode: 'Inc', v: (m.v || 0) * k, v2: (m.v2 || 0) * k });
+    }
     const tags = m.tags || [], w = tags.find(t => WHILE_TEXT[t]);
     if (w && tags.length > 1 && !GD.statText[m.stat + '.' + m.mode + '+' + tags.join('+')]) {
       const t = oneWord(modTextOne(GD, Object.assign({}, m, { tags: tags.filter(x => x !== w) })));
@@ -26605,7 +26760,7 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -30727,7 +30882,8 @@ window.BOStartApp = function () {
 
   async function decodeBuildCode(text) {
     const code = String(text || '').trim().replace(/\s+/g, '');
-    if (!/^BO1\./.test(code)) throw new Error('A build code starts with BO1. (copy it from the passive tree).');
+
+    if (!/^BO1\./i.test(code)) throw new Error('A build code starts with BO1. (copy it from the passive tree).');
     let b64 = code.slice(4).replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '=';
     let bin; try { bin = atob(b64); } catch (e) { throw new Error('The code is damaged or cut short.'); }
     const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));

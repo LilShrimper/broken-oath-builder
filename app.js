@@ -27427,7 +27427,7 @@ window.BOChat = function (ctx) {
           const sk = id && gd.skills[lc(id)]; if (!sk || seen.has(lc(id))) continue; seen.add(lc(id));
           const sock = (ch.sockets || []).find(s => lc(s.skill) === lc(id));
           const o = { n: sk.Name, sup: ((sock && sock.supports) || []).map(x => gd.supports[lc(x)]).filter(Boolean).map(x => x.Name) };
-          const lv = (ch.gemLevels || {})[id]; if (lv > 0) o.lv = lv;
+          o.lv = (ch.gemLevels || {})[id] || 1; // a gem the save lists no level for is level 1, as on the Character tab (planner.js)
           if (lc(ch.mainSkill) === lc(id)) o.main = 1;
           skills.push(o);
         }

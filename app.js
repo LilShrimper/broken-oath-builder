@@ -18472,7 +18472,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278 };
+
+
+
+
+
+  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18 };
   const atkAddLift = (GD, sk) => (bSwitch(GD, 'r103.META.bAtkAdd103', false) && ATK_LATE_LIFT_101[lc(sk.Id || '')]) || 1;
 
 
@@ -21905,8 +21910,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const oathPriceOnly = apiBuildAtLeast(GD, 94, '2026-11-27T12');
-    const untaggedTreeLess = m => isAttack && m.key === 'passives' && m.mode === 'More' && m.v < 0 && !(m.tags || []).length && (!oathPriceOnly || /· Oath of /.test(m.src || ''));
+
+
+
+
+
+    const untaggedOn = apiBuildAtLeast(GD, 94, '2026-11-27T12');
+    const untaggedTreeLess = m => !untaggedOn && isAttack && m.key === 'passives' && m.mode === 'More' && m.v < 0 && !(m.tags || []).length;
     for (const m of pickMods(mods, speedStat)) if (applies(ctx, m)) {
       if (untaggedTreeLess(m)) { use(m, 'not applied to attacks by the game'); continue; }
       if (m.mode === 'Inc') speedInc += m.v; else if (m.mode === 'More') speedMore *= 1 + m.v / 100; use(m);
@@ -25290,6 +25300,20 @@ window.BOCharacter = function (ctx) {
         const cyc = T && T.cycle > 0 ? T.cycle : useTime;
         const blow = 1 + g.Duration / g.Tick * g.TickScale * Math.min(1, cyc);
         k *= blow; res.groundSheet = { hits: g.Duration / g.Tick * g.TickScale, perUse: Math.min(1, cyc), blow };
+      }
+
+
+
+
+
+
+
+      if (bSwitch(GD, 'r113.META.bWoeSheet25', false) && res.supports.some(x => x.ok && lc(x.id) === 'woeweaver' && !(o.off && o.off.has(x.key)))) {
+        const bar = new Set((ch.hotbar || []).map(h => lc(h || '')));
+        const woes = Object.values(GD.curses || {}).filter(c => c.Kind === 'Woe' && bar.has(lc(c.Skill || c.Id || ''))).length;
+        const wm = (GD.supports.woeweaver || {}).Mods || [], w1 = (wm.find(m => m.Stat === 'WoeWeave103') || {}).Value || 25, wl = (wm.find(m => m.Stat === 'WoeWeaveLess103') || {}).Value || 15;
+        const more = woes === 1 ? w1 : woes === 2 ? w1 - wl : 0;
+        if (more) { k *= 1 + more / 100; res.woeSheet = { woes, more }; }
       }
       if (res.feeders && res.feeders.F > 0) k *= 1 + res.feeders.F / 100;
       if (k !== 1) {

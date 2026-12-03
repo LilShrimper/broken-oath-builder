@@ -45,7 +45,9 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 .h-ic svg, .tile-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Top bar: brand, view tabs, theme switch */
-.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+/* Solid, no backdrop blur (perf pass, 3 Dec 2026): the bar (the full-height sidebar on desktop) was 82% see-through with
+   blur(10px), which made the browser blur what lay behind it again on every scroll frame; weak graphics stuttered. */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
 .nav { display: flex; align-items: center; gap: 16px; padding: 10px 20px; max-width: 1500px; margin: 0 auto; }
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .logo-home { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 9px; background: transparent; cursor: pointer; }
@@ -2332,9 +2334,9 @@ body.io-open { overflow: hidden; }
 .io-sec { margin-top: 14px; }
 .io-sec h4 { margin: 0 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--dashboard-gold); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
 .io-sec h4 small { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 6px; }
-.io-sec h4 .io-fxkill { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; color: var(--text); font-size: 12.5px; font-weight: 400; letter-spacing: 0; text-transform: none; cursor: pointer; vertical-align: middle; }
+.io-sec h4 .io-fxkill, .io-sec h4 .io-fxon { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; color: var(--text); font-size: 12.5px; font-weight: 400; letter-spacing: 0; text-transform: none; cursor: pointer; vertical-align: middle; }
 .io-sec h4 .io-fxkill[hidden] { display: none; }
-.io-sec h4 .io-fxkill input { margin: 0; }
+.io-sec h4 .io-fxkill input, .io-sec h4 .io-fxon input { margin: 0; }
 .io-imp { padding: 5px 4px; color: var(--text); }
 .io-aff { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 5px 4px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .io-afftext { flex: 1 1 220px; min-width: 0; }
@@ -2423,6 +2425,13 @@ input.io-add::placeholder { color: var(--faint); }
 .bs-cell .bs-pool b { grid-column: 3; font-size: 20px; overflow: visible; font-variant-numeric: lining-nums tabular-nums; }
 .bs-cell b#bsLife { color: var(--life); }
 .bs-cell b#bsMana { color: var(--mana); }
+/* Tooltip DPS over Boss DPS in one summary cell, split by a line like Life / Mana (owner, 3 Dec 2026). Label above the
+   number in each half: DPS numbers are too long to sit beside their label in this column. */
+.bs-cell.bs-dps { padding: 0; gap: 0; justify-content: stretch; }
+.bs-dps-row { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; padding: 6px 14px; flex: 1 1 auto; }
+.bs-dps-row + .bs-dps-row { border-top: 1px solid var(--line); }
+.bs-cell .bs-dps-row b { font-variant-numeric: lining-nums tabular-nums; }
+.bs-cell b#bsPanelDps { color: var(--text); font-size: 16px; }
 
 /* Item Search tab (itemsearch.js) */
 .is-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -2720,6 +2729,7 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 @media (max-width: 1100px) { .lad-top { grid-template-columns: minmax(0, 1fr); } .build-summary.lad-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .build-summary.lad-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad-kpis .bs-cell { padding: 8px 12px; } }
 .lad-filters .lad-reset { align-self: flex-end; min-height: 38px; }
+.lad-filters .lad-simon { align-self: flex-end; align-items: center; min-height: 38px; margin: 0; }
 .lad-filters .lad-reset:disabled { opacity: .45; cursor: default; }
 .ladder-pane .lad-filters input[type=search] { width: 100%; box-sizing: border-box; height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px; }
 .ladder-pane .lad-filters input[type=search]::placeholder { color: var(--faint); }
@@ -3556,6 +3566,7 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 /* Damage Composition and DPS Scaling (moved from Damage Analysis) above the cards; Where the numbers come from below them. */
 .adv-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 12px; align-items: stretch; margin-top: 12px; }
 .adv-top > .card { margin: 0; }
+.adv-top.adv-stale { opacity: .55; transition: opacity .15s; } /* Damage Composition / DPS Scaling being worked out again (advanced.js TOP) */
 .adv-top h2 { font-family: Georgia, "Times New Roman", serif; font-size: 15px; letter-spacing: 0; }
 .adv-where { margin-top: 4px; }
 @media (max-width: 1100px) { .adv-top { grid-template-columns: minmax(0, 1fr); } }
@@ -3674,3 +3685,30 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .pl-tip .sc-tip-row span:last-child { color: var(--text); font-weight: 600; }
 .pl-tip .sc-tip-sum { margin-top: 3px; padding-top: 3px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); color: var(--dashboard-gold); }
 .pl-tip .sc-tip-sum span:last-child { color: var(--dashboard-gold); }
+/* New build class picker (BOClassCards.pick in src/newplayers.js; owner, 3 Dec 2026): Level / Bonus points, then the New Players
+   class cards (np-* styles) as buttons, two a row (one on phones). */
+.class-pick-dialog { width: min(900px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+.cp-wrap { padding: 18px 20px 16px; }
+.cp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.cp-head h2 { margin: 0 0 4px; font-size: 16px; }
+.cp-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.cp-fields { display: flex; gap: 10px; }
+.cp-fields .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.cp-fields input { width: 110px; }
+.cp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cp-card { color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cp-card:hover, .cp-card:focus-visible { border-color: var(--dashboard-gold); outline: none; }
+/* Class colours (ours, after the game's class select): the name and a coloured left edge. */
+.cp-card { --cc: var(--dashboard-gold); border-left: 4px solid var(--cc); }
+.cp-card .np-class-head b { color: var(--cc); }
+.cp-card:hover, .cp-card:focus-visible { border-left-color: var(--cc); }
+.cp-warrior { --cc: #e0703a; } .cp-mage { --cc: #6f86ff; } .cp-necromancer { --cc: #45c9b4; }
+.cp-paladin { --cc: #e2bf4f; } .cp-ranger { --cc: #82c341; } .cp-samurai { --cc: #e0558f; }
+:root[data-theme="light"] .cp-warrior { --cc: #b84c17; } :root[data-theme="light"] .cp-mage { --cc: #3f55d6; } :root[data-theme="light"] .cp-necromancer { --cc: #127f6f; }
+:root[data-theme="light"] .cp-paladin { --cc: #8f6c0c; } :root[data-theme="light"] .cp-ranger { --cc: #3f7d12; } :root[data-theme="light"] .cp-samurai { --cc: #b8255f; }
+.class-pick-dialog .confirm-actions { margin-top: 14px; }
+@media (max-width: 640px) {
+  .cp-grid { grid-template-columns: 1fr; }
+  .cp-wrap { padding: 14px 12px; }
+  .cp-fields { width: 100%; } .cp-fields .field { flex: 1; } .cp-fields input { width: 100%; }
+}

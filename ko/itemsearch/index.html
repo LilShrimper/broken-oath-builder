@@ -53,7 +53,7 @@
   var b = new URL("../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/ko.json'), langCode: 'ko' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../style.css?v=662">
+<link rel="stylesheet" href="../../style.css?v=663">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -179,7 +179,10 @@
     <div class="live-bar" id="liveBar" hidden><span id="liveBarText"></span><button class="btn ghost" type="button" id="liveBarRefresh">Check for a newer build</button><button class="btn" type="button" id="liveBarCopy">Copy to planner</button></div>
     <div class="build-summary" id="buildSummary" hidden aria-label="Build summary">
       <div class="bs-cell bs-wide"><span class="bs-label">Character name</span><b id="bsClass">–</b><small id="bsSpell"></small></div>
-      <div class="bs-cell" title="Total DPS of the selected skill against the enemy set on the Damage tab"><span class="bs-label">Boss DPS (est)</span><b id="bsDps">–</b><a class="bs-dummy" id="bsDummy" href="#">DPS doesn't look like your training dummy?</a></div>
+      <div class="bs-cell bs-dps">
+        <div class="bs-dps-row" title="The number the game's skill panel shows for the selected skill: no enemy resistances or curses"><span class="bs-label">Tooltip DPS</span><b id="bsPanelDps">–</b></div>
+        <div class="bs-dps-row" id="bsDpsRow" title="Total DPS of the selected skill against the enemy set on the Damage tab"><span class="bs-label">Boss DPS (est)</span><b id="bsDps">–</b><a class="bs-dummy" id="bsDummy" href="#">DPS doesn't look like your training dummy?</a></div>
+      </div>
       <div class="bs-cell bs-pools">
         <div class="bs-pool" title="Maximum life from level, Strength and life lines on gear and tree"><span class="bs-label">Life</span><b id="bsLife">–</b></div>
         <div class="bs-pool" id="bsManaCell" tabindex="0" title="Maximum mana from level, Intelligence and mana lines on gear and tree"><span class="bs-label">Mana</span><b id="bsMana">–</b></div>
@@ -458,7 +461,7 @@
         <svg id="treeSvg" xmlns="http://www.w3.org/2000/svg"></svg>
         <div class="tree-tip" id="treeTip" hidden></div>
         <span class="tree-full-pts" id="treeFullPts"></span>
-        <div class="tree-legend" id="treeLegend"><button type="button" class="tl-btn" id="treeLegendBtn" aria-expanded="true" aria-controls="treeLegendBody"><span class="tl-arrow" aria-hidden="true"></span><span>Heat map</span></button><div class="tl-body" id="treeLegendBody" hidden></div></div>
+        <div class="tree-legend" id="treeLegend"><button type="button" class="tl-btn" id="treeLegendBtn" aria-expanded="false" title="Values every passive node for your skill (heavy on big builds)" aria-controls="treeLegendBody"><span class="tl-arrow" aria-hidden="true"></span><span class="tl-lab">Heat map: off</span></button><div class="tl-body" id="treeLegendBody" hidden></div></div>
         <button type="button" class="tree-seats" id="treeSeats" title="Go to the seat and pick an Oath" hidden></button>
         <div class="tree-sheet" id="treeSheet" hidden>
           <div class="tree-sheet-body tree-tip" id="treeSheetBody"></div>
@@ -693,7 +696,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":662,"at":"2026-12-03T18:19:54.341Z"};
+window.SITE_VERSION = {"v":663,"at":"2026-12-03T19:10:50.340Z"};
 window.SITE_LANG = 'ko';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -711,6 +714,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__FAQ__*/
 /*__NEWPLAYERS__*/
 </script>
-<script src="../../app.js?v=662"></script>
+<script src="../../app.js?v=663"></script>
 </body>
 </html>

@@ -3056,7 +3056,7 @@ window.PAGE_LANGS = {
 
     function* bestIdols(items) {
       let fixed = items.filter(i => i.slot === 'Idol' && i.rarity === 'Unique');
-      const worn = new Set(fixed.map(i => lc(i.unique))), usedU = list => new Set(list.filter(m => m.u).map(m => m.u.Id));
+      const worn = new Set(fixed.map(i => lc(i.unique)));
       if (!firstLayout(fixed.map(sizeOfIdol))) fixed = []; // the red idols worn now do not fit the grid (an odd save): leave them out
       const rest = items.filter(i => i.slot !== 'Idol');
       const build = list => rest.concat(fixed, list.map(m => m.it));
@@ -3064,16 +3064,28 @@ window.PAGE_LANGS = {
       const mine = [];
       const fill = function* (list, c) { // the best lines for a new idol of shape c, with `list` already placed
         const cur = build(list), key = 'Idol' + idolCount(cur);
+        if (c.own) return { item: c.own, v: V(put(cur, key, c.own)) }; // an idol the player has: as it is
         if (!c.u) return yield* fillAffixes(cur, key, idolOf(c.b), false, IDOL_L);
         const it = Object.assign(idolOf(c.b), { rarity: 'Unique', unique: c.u.Id, name: c.u.Name });
         rollUnique(it, uRoll);
         return useVows ? yield* fillAffixes(cur, key, it, true) : { item: it, v: V(put(cur, key, it)) };
       };
-      const cand = idolBases.concat(idolUniques.filter(c => !worn.has(lc(c.u.Id)))).map(c => ({ ...c, eff: Infinity, stamp: -1, it: null, gain: 0 }));
-      const candKey = c => c.u ? 'u:' + c.u.Id : c.b.Id;
+
+
+
+
+
+
+
+      const ownIdols = !cfg.onlyIdols ? [] : items.filter(i => i.slot === 'Idol' && i.rarity !== 'Unique').concat((Array.isArray(ch.idolShelf) ? ch.idolShelf : []).filter(i => i && i.base && !(i.rarity === 'Unique' && worn.has(lc(i.unique)))))
+        .map(i => { const b = baseOf(i); if (!b || b.Slot !== 'Idol') return null; const it = Object.assign({}, i, { slot: 'Idol' }); delete it.gx; delete it.gy; return { b, u: i.rarity === 'Unique' ? GD.uniques[lc(i.unique)] || null : null, w: b.Width || 1, h: b.Height || 1, own: it }; }).filter(Boolean);
+      const cand = idolBases.concat(idolUniques.filter(c => !worn.has(lc(c.u.Id))), ownIdols).map((c, n) => ({ ...c, key: c.own ? 'o:' + n : c.u ? 'u:' + c.u.Id : c.b.Id, eff: Infinity, stamp: -1, it: null, gain: 0 }));
+      const candKey = c => c.key;
+
+      const blocked = (list, c) => (c.u && list.some(m => m.u && m.u.Id === c.u.Id)) || (c.own && list.some(m => m.key === c.key));
       let v = V(build(mine));
       for (let iter = 0; iter < GRID_CELLS.length && !late(); iter++) {
-        const taken = usedU(mine), fit = cand.filter(c => !(c.u && taken.has(c.u.Id)) && firstLayout(sizesOf(mine).concat([[c.w, c.h]])));
+        const fit = cand.filter(c => !blocked(mine, c) && firstLayout(sizesOf(mine).concat([[c.w, c.h]])));
         let pick = null;
         while (fit.length && !late()) {
           fit.sort((a, b) => b.eff - a.eff);
@@ -3083,33 +3095,95 @@ window.PAGE_LANGS = {
           top.it = f.item; top.gain = f.v / v - 1; top.eff = top.gain / (top.w * top.h); top.stamp = iter;
         }
         if (!pick || !(pick.gain > MIN_GAIN)) break;
-        mine.push({ b: pick.b, u: pick.u, w: pick.w, h: pick.h, it: pick.it }); v = V(build(mine));
+        mine.push({ key: pick.key, b: pick.b, u: pick.u, w: pick.w, h: pick.h, it: pick.it }); v = V(build(mine));
       }
+
+      const addMore = function* (list, lv) {
+        for (let again = 0; again < GRID_CELLS.length && !late(); again++) {
+          let best = null;
+          for (const c of cand) {
+            if (blocked(list, c) || !firstLayout(sizesOf(list).concat([[c.w, c.h]]))) continue;
+            const f = yield* fill(list, c);
+            if (f.v > (best ? best.f.v : lv) * (1 + MIN_GAIN)) best = { c, f };
+          }
+          if (!best) break;
+          list.push({ key: best.c.key, b: best.c.b, u: best.c.u, w: best.c.w, h: best.c.h, it: best.f.item }); lv = V(build(list));
+        }
+        return lv;
+      };
 
       if (!rush && !late()) {
         let tries = 0;
         for (const kind of [...new Set(mine.map(candKey))]) {
           for (const c of cand) {
             if (late() || tries >= 40 || candKey(c) === kind) continue;
-            const i = mine.map(candKey).lastIndexOf(kind), others = mine.filter((_, j) => j !== i);
-            if (c.u && usedU(others).has(c.u.Id)) continue;
+            const i = mine.map(candKey).lastIndexOf(kind);
+
+
+
+            if (i < 0) break;
+            const others = mine.filter((_, j) => j !== i);
+            if (blocked(others, c)) continue;
             if (!firstLayout(sizesOf(others).concat([[c.w, c.h]]))) continue;
-            tries++;
+            if (!c.own) tries++; // an idol the player has is one sheet: it does not use up the swaps
             const f = yield* fill(others, c);
-            if (f.v > v * (1 + MIN_GAIN)) { mine.splice(i, 1); mine.push({ b: c.b, u: c.u, w: c.w, h: c.h, it: f.item }); v = V(build(mine)); }
+            if (f.v > v * (1 + MIN_GAIN)) { mine.splice(i, 1); mine.push({ key: c.key, b: c.b, u: c.u, w: c.w, h: c.h, it: f.item }); v = V(build(mine)); }
           }
         }
+        v = yield* addMore(mine, v); // cells the swaps freed may take one more
+      }
 
-        for (let again = 0; again < GRID_CELLS.length && !late(); again++) {
-          let best = null;
-          const tk = usedU(mine);
-          for (const c of cand) {
-            if ((c.u && tk.has(c.u.Id)) || !firstLayout(sizesOf(mine).concat([[c.w, c.h]]))) continue;
-            const f = yield* fill(mine, c);
-            if (f.v > (best ? best.f.v : v) * (1 + MIN_GAIN)) best = { c, f };
+
+
+
+
+
+
+
+
+      if (!rush && !late()) {
+        const sigOf = m => m.key + '|' + JSON.stringify(m.it.affixes);
+        for (let round = 0; round < 3 && !late(); round++) {
+          const v0 = v;
+          for (const sg of [...new Set(mine.map(sigOf))]) {
+            if (late()) break;
+            const i = mine.findIndex(m => sigOf(m) === sg); if (i < 0) continue;
+            const m = mine[i]; if (m.own || (m.u && !useVows)) continue;
+            const f = yield* fill(mine.filter((_, j) => j !== i), m);
+            const one = mine.map((x, j) => j === i ? { ...x, it: f.item } : x), v1 = V(build(one));
+            if (!(v1 > v * (1 + MIN_GAIN))) continue;
+            mine.splice(0, mine.length, ...one); v = v1;
+            if (m.u) continue; // a red is there once
+            const all = mine.map(x => sigOf(x) === sg ? { ...x, it: { ...f.item, affixes: f.item.affixes.slice() } } : x), va = V(build(all));
+            if (va > v * (1 + MIN_GAIN)) { mine.splice(0, mine.length, ...all); v = va; }
           }
-          if (!best) break;
-          mine.push({ b: best.c.b, u: best.c.u, w: best.c.w, h: best.c.h, it: best.f.item }); v = V(build(mine));
+          const reps = [], seen = new Map();
+          mine.forEach((m, i) => { const sg = sigOf(m), n = seen.get(sg) || 0; if (n < 2) reps.push(i); seen.set(sg, n + 1); });
+          let quick = [];
+          for (let x = 0; x < reps.length && !late(); x++) for (let y = x + 1; y < reps.length && !late(); y++) {
+            const i = reps[x], j = reps[y], A = mine[i].w * mine[i].h, B = mine[j].w * mine[j].h;
+            const others = mine.filter((_, q) => q !== i && q !== j);
+            for (const c of cand) {
+              const ca = c.w * c.h;
+              if (ca <= Math.max(A, B) || ca > A + B || blocked(others, c) || !firstLayout(sizesOf(others).concat([[c.w, c.h]]))) continue;
+              const guess = c.own || c.it;
+              const q = guess ? V(build(others.concat([{ ...c, it: guess }]))) : Infinity;
+              quick.push({ i, j, c, q });
+              if (due()) yield prog();
+            }
+          }
+          quick = quick.sort((a, b) => b.q - a.q).slice(0, 3);
+          let best = null;
+          for (const t of quick) {
+            if (late()) break;
+            const others = mine.filter((_, q) => q !== t.i && q !== t.j);
+            const f = yield* fill(others, t.c);
+            const list = others.concat([{ key: t.c.key, b: t.c.b, u: t.c.u, w: t.c.w, h: t.c.h, it: f.item }]);
+            const vt = yield* addMore(list, V(build(list)));
+            if (vt > (best ? best.v : v) * (1 + MIN_GAIN)) best = { list, v: vt };
+          }
+          if (best) { mine.splice(0, mine.length, ...best.list); v = best.v; }
+          if (!(v > v0 * (1 + MIN_GAIN))) break;
         }
       }
 
@@ -3407,9 +3481,19 @@ window.PAGE_LANGS = {
 
     if (idolN) {
       const was = (ch.items || []).filter(i => i.slot === 'Idol'), now = items.filter(i => i.slot === 'Idol');
-      for (let k = 0; k < Math.max(was.length, now.length); k++) {
-        const it = now[k] || null, w = was[k] || null, key = 'Idol' + k;
-        const changed = JSON.stringify(it) !== JSON.stringify(w);
+
+
+
+
+      const bare = i => { const c = Object.assign({}, i); delete c.gx; delete c.gy; return JSON.stringify(c); };
+      const pair = new Array(now.length).fill(null), left = was.slice();
+      const take = (k, ok) => { const j = left.findIndex(ok); if (j >= 0) pair[k] = left.splice(j, 1)[0]; };
+      now.forEach((it, k) => take(k, w => bare(w) === bare(it)));
+      now.forEach((it, k) => { if (!pair[k]) { const [sw, sh] = sizeOfIdol(it); take(k, w => { const [ww, wh] = sizeOfIdol(w); return ww === sw && wh === sh; }); } });
+      now.forEach((it, k) => { if (!pair[k]) take(k, () => true); });
+      for (let k = 0; k < now.length + left.length; k++) {
+        const it = now[k] || null, w = k < now.length ? pair[k] : left[k - now.length], key = 'Idol' + k;
+        const changed = !it || !w || bare(it) !== bare(w);
         out.push({ slot: 'Idol', label: 'Idol ' + (k + 1), item: it, was: w, worth: it ? 1 - V(put(items, key, null)) / value : 0, changed, gain: changed && it ? value / (V(put(items, key, w)) || value) - 1 : 0, dpsGain: changed && it ? dpsGainOf(put(items, key, w)) : null });
       }
     }
@@ -4187,13 +4271,20 @@ window.BOPlanner = function (ctx) {
     importing = false; render();
   }
   async function startNewPlan(classId, level) {
+    const defaultLevel = 100; // a new build starts at max, lowered by hand (owner, 26 Nov 2026; was the open character's level or 60)
 
-    if (ctx.current() && !await ctx.confirm('Start a new build?','A new empty build plan will be started. You can keep any existing plans.', 'Start plan')) return false;
+
+    let bonus = null;
+    if (!classId && ctx.pickClass) {
+      const pick = await ctx.pickClass({ level: level || defaultLevel, bonus: MAX_BONUS, maxBonus: MAX_BONUS });
+      if (!pick) return false;
+      classId = pick.cls; level = pick.level; bonus = pick.bonus;
+    } else if (ctx.current() && !await ctx.confirm('Start a new build?','A new empty build plan will be started. You can keep any existing plans.', 'Start plan')) return false; // nothing open (first visit): nothing to lose, so no question
     if (ctx.leave && !await ctx.leave()) return false; // the open build's unsaved changes: save or discard first
     const current = ctx.current();
     const defaultClass = current && current.classId || Object.values(GD.classes)[0].Id;
-    const defaultLevel = 100; // a new build starts at max, lowered by hand (owner, 26 Nov 2026; was the open character's level or 60)
     const p = blankPlan(classId || defaultClass, Math.max(1, Math.min(100, +(level || defaultLevel) || 1)));
+    if (bonus != null) p.bonusPoints = bonus;
     status = 'Empty plan started: add a skill, then gear, then spend points on the Skill tree tab.';
     ctx.add(p);
     return true;
@@ -10437,6 +10528,10 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     };
     try { S.metaOpen = localStorage.getItem('bods:ladderMetaClosed') !== '1'; S.sort = localStorage.getItem('bods:ladderSort') || 'rank'; } catch (e) { /* storage off */ }
     if (!SORTS.some(s => s[0] === S.sort)) S.sort = 'rank';
+
+
+    try { S.simOn = localStorage.getItem('bods:ladderSimOn') === '1'; } catch (e) { S.simOn = false; }
+    const simOn = () => !!S.simOn || S.sort === 'sim';
     const mem = new Map(); // path -> { at, data } (this page only; the worker does the real caching)
 
     const SNAP_PATH = /^(ladder|meta|builds|roster)\//;
@@ -10622,24 +10717,12 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         if (emptyBuild(h.build)) R[h.hero] = { life: null, es: null, ehp: null, sim: null, empty: true, items, gems, find: '' };
         else try {
           const ch = charFromApi(h), d = ctx.defence(ch);
-
-
-
-          const row = rowOf.get(h.hero);
-          const sd = h.build.skill_damage || {};
-          const order = Object.keys(sd).filter(k => !isHidden(k) && sd[k] > 0).sort((a, b) => sd[b] - sd[a]);
-          if (row && row.main_skill && !isHidden(row.main_skill) && !order.includes(row.main_skill)) order.push(row.main_skill);
-          let sim = null, simSkill = '';
-          for (const id of order) {
-            ch.mainSkill = id;
-            try { sim = ctx.simDps ? ctx.simDps(ch, h.rupture_level || 0) : null; } catch (e) { sim = null; }
-            if (sim > 0) { simSkill = id; break; }
-          }
-          R[h.hero] = { life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim, simSkill, items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build };
+          const sm = simOn() ? simHero(h, ch, rowOf.get(h.hero)) : { simWait: h };
+          R[h.hero] = Object.assign({ life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim: null, simSkill: '', items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build }, sm);
         } catch (e) { R[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
         n++; done.push(h.hero);
         if (performance.now() - sliceAt < SLICE_MS) continue;
-        S.rosterBusy = 'Running the sim on the builds… ' + n + ' of ' + todo.length;
+        S.rosterBusy = (simOn() ? 'Running the sim on the builds… ' : 'Reading the builds… ') + n + ' of ' + todo.length;
         drawnAt = showProgress(done, drawnAt); done = [];
         await new Promise(r => setTimeout(r, 0));
         if (LK() !== rk) { if (!rosterRunning(rk)) S.rosterBusy = ''; return; } // another league or snapshot was picked meanwhile
@@ -10649,6 +10732,49 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       for (const c of classes) if (!failed.has(c)) rosterLoaded.add(rk + '/' + c);
       S.rosterBusy = '';
       if (failed.size) S.err = 'Could not read the builds of ' + [...failed].join(', ') + ' (the ladder service did not answer), so Sim DPS, item search, Life + ES and EHP miss them. Change a filter to try again.';
+    }
+
+    function simHero(h, ch, row) {
+
+
+
+
+      const sd = h.build.skill_damage || {};
+      const order = Object.keys(sd).filter(k => !isHidden(k) && sd[k] > 0).sort((a, b) => sd[b] - sd[a]);
+      if (row && row.main_skill && !isHidden(row.main_skill) && !order.includes(row.main_skill)) order.push(row.main_skill);
+      let sim = null, simSkill = '';
+      for (const id of order) {
+        ch.mainSkill = id;
+        try { sim = ctx.simDps ? ctx.simDps(ch, h.rupture_level || 0) : null; } catch (e) { sim = null; }
+        if (sim > 0) { simSkill = id; break; }
+      }
+      return { sim, simSkill, simWait: null };
+    }
+
+
+    let simRun = '';
+    async function runSims() {
+      const rk = LK(); if (!simOn() || simRun === rk) return;
+      const R = roster(), shown = new Map(rowsShown().map((r, i) => [r.hero, i]));
+      const rowOf = new Map(((S.ladder && S.ladder.heroes) || []).map(r => [r.hero, r]));
+      const todo = Object.keys(R).filter(id => R[id] && R[id].simWait).sort((a, b) => (shown.has(a) ? shown.get(a) : 1e6) - (shown.has(b) ? shown.get(b) : 1e6));
+      if (!todo.length) return;
+      simRun = rk;
+      let n = 0, sliceAt = performance.now(), drawnAt = sliceAt, done = [];
+      try {
+        for (const id of todo) {
+          const x = R[id]; if (!x || !x.simWait) continue;
+          let sm; try { sm = simHero(x.simWait, charFromApi(x.simWait), rowOf.get(id)); } catch (e) { sm = { sim: null, simSkill: '', simWait: null }; }
+          Object.assign(x, sm); n++; done.push(id);
+          if (performance.now() - sliceAt < SLICE_MS) continue;
+          S.rosterBusy = 'Running the sim on the builds… ' + n + ' of ' + todo.length;
+          drawnAt = showProgress(done, drawnAt); done = [];
+          await new Promise(r => setTimeout(r, 0));
+          if (LK() !== rk || !simOn()) { S.rosterBusy = ''; return; }
+          sliceAt = performance.now();
+        }
+      } finally { if (simRun === rk) simRun = ''; }
+      S.rosterBusy = '';
     }
 
     function busyText() {
@@ -10674,7 +10800,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     async function refresh(fn) {
       S.loading = true; S.err = ''; paint();
 
-      try { if (!S.leagues) { await loadLeagues(); await loadLadder(); } else if (S.league && !S.ladder) await loadLadder(); await fn(); if (needRoster()) await loadRoster(); } catch (e) { S.err = e.message || String(e); S.rosterBusy = ''; }
+      try { if (!S.leagues) { await loadLeagues(); await loadLadder(); } else if (S.league && !S.ladder) await loadLadder(); await fn(); if (needRoster()) await loadRoster(); if (simOn()) await runSims(); } catch (e) { S.err = e.message || String(e); S.rosterBusy = ''; }
       S.loading = false; paint();
     }
 
@@ -10687,6 +10813,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       if (!r.build) return '<span class="meta" title="The game has not uploaded this build yet (usually within the hour)">–</span>';
       if (!x) return '<span class="meta" title="Build not read yet (build files refresh hourly)">' + (S.rosterBusy ? '…' : '–') + '</span>';
       if (x.empty) return '<span class="meta" title="The game published this build without gear, skills or passives">–</span>';
+      if (x.simWait) return '<span class="meta" title="' + (simOn() ? 'Not simmed yet' : 'Sim DPS is off: tick Sim DPS for every build above') + '">' + (simOn() && S.rosterBusy ? '…' : '–') + '</span>';
       if (!(x.sim > 0)) return '<span class="meta" title="The sim does not cover this skill or build yet">–</span>';
       return '<span title="' + esc(skillName(x.simSkill)) + ' (the skill this hero has dealt the most damage with), sim estimate' + (x.kept ? '. On the hero\'s last full build: the game publishes it empty at the moment' : '') + '">' + short(x.sim) + '</span>' +
         (x.simSkill && x.simSkill !== r.main_skill ? '<br><small class="meta">' + esc(skillName(x.simSkill)) + '</small>' : '');
@@ -10764,7 +10891,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         kpi(unranked() ? 'Heroes' : 'Heroes ranked', L ? rows.length : '–', L ? (unranked() ? 'builds seen, no ranking' : 'with a Rupture completed') : '') +
         kpi('Deepest Rupture', L ? deepest : '–', '') +
         kpi('Top Boss DPS', L ? short(best) : '–', L && !best ? 'none measured yet' : 'game\'s own median') +
-        kpi('Highest Est. Sim DPS', L ? (bestSim ? short(bestSim) : S.rosterBusy ? '…' : '–') : '–', L && bestSim ? 'our sim, top-' + topN() + ' builds' : '') +
+        kpi('Highest Est. Sim DPS', L ? (bestSim ? short(bestSim) : S.rosterBusy && simOn() ? '…' : '–') : '–', L && bestSim ? 'our sim, top-' + topN() + ' builds' : L && !simOn() ? 'Sim DPS is off' : '') +
         '</div></div>';
     }
     const toggle = (id, left, right, on) => '<div class="lad-switch"><span class="' + (on ? '' : 'on') + '">' + left + '</span><button type="button" role="switch" id="' + id + '" aria-checked="' + on + '" aria-label="' + left + ' or ' + right + '"><i></i></button><span class="' + (on ? 'on' : '') + '">' + right + '</span></div>';
@@ -10804,6 +10931,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         '<label class="field"><span>Gem used</span><select id="ladGem"><option value="">Any gem</option>' + (supList.length ? '<optgroup label="Supports">' + gemOpts(supList) + '</optgroup>' : '') + (skList.length ? '<optgroup label="Skills">' + gemOpts(skList) + '</optgroup>' : '') + '</select></label>' +
         '<label class="field lad-item-search"><span>Item worn</span><input id="ladItem" type="search" list="ladItemList" autocomplete="off" placeholder="Unique or base, e.g. Squire\'s Promise" value="' + esc(S.item) + '"><datalist id="ladItemList">' + [...names].sort((a, b) => a.localeCompare(b)).map(nm => '<option value="' + esc(nm) + '"></option>').join('') + '</datalist></label>' +
         '<label class="field"><span>Sort by</span><select id="ladSort">' + SORTS.map(s => '<option value="' + s[0] + '"' + (s[0] === S.sort ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label>' +
+        '<label class="check-row lad-simon" title="Runs the damage sim on every published build of this league (a few seconds)"><input type="checkbox" id="ladSimOn"' + (simOn() ? ' checked' : '') + (S.sort === 'sim' ? ' disabled' : '') + '><span>Sim DPS for every build</span></label>' +
         '<button type="button" class="btn ghost lad-reset" id="ladReset"' + (filtered ? '' : ' disabled') + '>Reset filters</button>' +
         '</div>' + (S.rosterBusy ? '<p class="hint" id="ladBusy">' + esc(S.rosterBusy) + '</p>' : '');
     }
@@ -10946,6 +11074,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         else if (id === 'ladSnap') { S.snap = e.target.value; S.hero = null; S.heroData = null; S.ladder = null; S.meta = null; refresh(loadLadder); }
         else if (id === 'ladSkill') { S.skill = e.target.value; paint(); }
         else if (id === 'ladGem') { S.gem = e.target.value; refresh(async () => {}); }
+        else if (id === 'ladSimOn') { S.simOn = e.target.checked; try { localStorage.setItem('bods:ladderSimOn', S.simOn ? '1' : '0'); } catch (err) { /* storage off */ } refresh(async () => {}); }
         else if (id === 'ladSort') { S.sort = e.target.value; try { localStorage.setItem('bods:ladderSort', S.sort); } catch (err) { /* storage off */ } refresh(async () => {}); }
       });
 
@@ -12431,6 +12560,10 @@ window.BOPatches = function (ctx) {
   let nBusy = false;
   function nCheck() {
     if (nBusy || !canWatch() || !nGet().on || Notification.permission !== 'granted') return;
+
+
+
+    { const s = nGet(), now = Date.now(); if (s.at && now - s.at < NEVERY - 60000 && now >= s.at) return; s.at = now; nSet(s); }
     nBusy = true;
     const url = (window.SITE_BASE || '') + 'patches.json';
     fetch(url, { method: 'HEAD', cache: 'no-store' }).then(r => {
@@ -14066,6 +14199,30 @@ window.BOAdvanced = function (ctx) {
   }
 
 
+
+
+
+
+
+
+  const TOP = { key: null, html: '', timer: 0 };
+  const TOP_WAIT = 150; // ms after the last change
+  function topFill(pane) {
+    const el = pane.querySelector('.adv-top'); if (!el) return;
+    el.innerHTML = TOP.html; el.classList.remove('adv-stale'); el.removeAttribute('aria-busy');
+    ctx.bindPie(el);
+  }
+  function topLater(r, key) {
+    clearTimeout(TOP.timer);
+    TOP.timer = setTimeout(() => {
+      TOP.timer = 0;
+      const pane = $('#advancedPane');
+
+      if (!pane || pane.hidden || ctx.topKey() !== key) return;
+      TOP.html = ctx.topCards(r); TOP.key = key;
+      topFill(pane);
+    }, TOP_WAIT);
+  }
   function render() {
     const pane = $('#advancedPane'); if (!pane) return;
     const ch = ctx.current();
@@ -14082,14 +14239,19 @@ window.BOAdvanced = function (ctx) {
     const offence = okR ? [skillCard(r, info), rateCard(r, used), critCard(r, used), hitCard(r, used), enemyCard(r, used), skillStatsCard(r), manaCard(r)]
       : [card('Skill', note(r && r.unsupported ? esc(r.unsupported) : 'Pick a main skill on the Character tab to see its numbers.'))];
     const defence = D && hd ? [attrCard(hd, dm, ch, H), lifeCard(hd, dm, ch, H), esCard(hd, D, dm, ch, H), armourCard(hd, D, dm, ch, H), evasionCard(hd, D, dm, ch, H, info.enemyLevel), resCard(D, dm), takenCard(D), maxHitCard(D)] : [];
+    const key = okR ? ctx.topKey() : null, fresh = key != null && key === TOP.key;
+    if (fresh || !okR) clearTimeout(TOP.timer);
+    const top = !okR ? '' : fresh ? '<div class="adv-top">' + TOP.html + '</div>'
+      : '<div class="adv-top adv-stale" aria-busy="true">' + (TOP.html || '<p class="hint">Working out Damage Composition and DPS Scaling…</p>') + '</div>';
     pane.innerHTML = '<div class="results-heading adv-head"><div><div class="eyebrow">BUILD PLANNER</div><h2>Advanced</h2>' +
       '<p>Every number behind the build. Rows with a dotted line show where they come from when you hover or tap them. Damage is against the enemy set in Configure Enemy; defences are the EHP\'s.</p></div>' + ctx.enemyBtn() + '</div>' +
       (okR && r.minion ? note('Minion skill: the numbers are the minion\'s. Minion Scaling has more.') : '') +
-      (okR ? '<div class="adv-top">' + ctx.topCards(r) + '</div>' : '') +
+      top +
       '<div class="adv-grid">' + offence.concat(defence).join('') + '</div>' +
       (okR ? '<div class="adv-where">' + ctx.whereFrom(r) + '</div>' : '');
     ctx.bindPie(pane);
     const s = pane.querySelector('.adv-skill'); if (s) s.value = info.skill;
+    if (okR && !fresh) topLater(r, key);
   }
   $('#advancedPane').addEventListener('change', e => { if (e.target.matches('.adv-skill')) { ctx.selectSkill(e.target.value); render(); } });
   return { render };
@@ -15518,6 +15680,70 @@ window.BOFaq = function (ctx) {
 
 
 
+
+
+
+
+
+
+window.BOClassCards = (function () {
+  'use strict';
+  const ATTR = { Str: 'Strength', Dex: 'Dexterity', Int: 'Intelligence' };
+  const weaponName = w => String(w || '').replace(/^OneHand/, 'One-hand ').replace(/^TwoHand/, 'Two-hand ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/ (\w)/g, (m, c) => ' ' + c.toLowerCase());
+
+  const mainAttr = c => ['Str', 'Dex', 'Int'].slice().sort((a, b) => (c[b + 'PerLevel'] || 0) - (c[a + 'PerLevel'] || 0) || (c[b] || 0) - (c[a] || 0))[0];
+  const startGems = (GD, c) => [c.Gem1, c.Gem2, c.Gem3].map(id => (GD.skills || {})[id]).filter(Boolean); // the gems a new hero starts with
+  function startWeapon(GD, c) {
+    const w = (c.WeaponClasses || [])[0]; if (!w) return null;
+    return Object.values(GD.bases || {}).filter(b => b.Class === w).sort((a, b) => (a.Level || 0) - (b.Level || 0))[0] || null;
+  }
+  const fmt = n => String(+n || 0);
+
+
+
+  function pickCard(GD, c, h) {
+    const esc = h.esc, gems = startGems(GD, c), wp = startWeapon(GD, c), main = mainAttr(c);
+    const attrs = ['Str', 'Dex', 'Int'].map(a => '<span class="np-attr' + (a === main ? ' main' : '') + '" title="' + ATTR[a] + ': ' + fmt(c[a]) + ' at level 1, +' + fmt(c[a + 'PerLevel']) + ' a level">' + a + ' ' + fmt(c[a]) + ' <small>+' + fmt(c[a + 'PerLevel']) + '/lvl</small></span>').join('');
+    return '<button type="button" class="np-class cp-card cp-' + esc(c.Id.toLowerCase()) + '" data-cls="' + esc(c.Id) + '">' +
+      '<span class="np-class-head"><b>' + esc(c.Id) + '</b><span class="np-main">' + ATTR[main] + '</span></span>' +
+      '<span class="np-attrs">' + attrs + '</span>' +
+      (wp ? '<span class="np-row"><span class="np-k">Weapon</span><span>' + esc(wp.Name) + '</span></span>' : '') +
+      ((c.WeaponClasses || []).length ? '<span class="np-row"><span class="np-k">Wields</span><span>' + c.WeaponClasses.map(w => esc(weaponName(w))).join(', ') + '</span></span>' : '') +
+      (gems.length ? '<span class="np-row"><span class="np-k">Gems</span><span class="np-gems">' + gems.map(s => '<span class="np-gem">' + (h.skillIcon ? h.skillIcon(s.Id) || '' : '') + esc(s.Name) + '</span>').join('') + '</span></span>' : '') +
+      '</button>';
+  }
+
+
+  function pick(h) {
+    const GD = h.gd, esc = h.esc, list = Object.values(GD.classes || {}).filter(c => c.Id);
+    const maxBonus = h.maxBonus || 60;
+    const dlg = document.createElement('dialog');
+    dlg.className = 'confirm-dialog class-pick-dialog';
+    dlg.setAttribute('aria-labelledby', 'cpTitle');
+    dlg.innerHTML = '<div class="cp-wrap"><div class="cp-head"><div><h2 id="cpTitle">New build: pick a class</h2><p>Click a class to start an empty plan of it. Gear, skills and the passive tree are set after.</p></div>' +
+      '<div class="cp-fields"><label class="field"><span>Level</span><input type="number" id="cpLevel" min="1" max="100" value="' + (h.level || 100) + '"></label>' +
+      '<label class="field" title="Passive points on top of one a level: the Inscribed Quartz from Gates and Rupture milestones (' + maxBonus + ' at most this patch)"><span>Bonus points</span><input type="number" id="cpBonus" min="0" max="60" value="' + (h.bonus != null ? h.bonus : maxBonus) + '"></label></div></div>' +
+      '<div class="cp-grid">' + list.map(c => pickCard(GD, c, h)).join('') + '</div>' +
+      '<div class="confirm-actions"><button type="button" class="btn ghost" data-cp="cancel">Cancel</button></div></div>';
+    document.body.appendChild(dlg);
+    return new Promise(resolve => {
+      let out = null;
+      const num = (id, lo, hi, d) => { const v = Math.round(+dlg.querySelector(id).value); return isFinite(v) && dlg.querySelector(id).value !== '' ? Math.max(lo, Math.min(hi, v)) : d; };
+      dlg.addEventListener('click', e => {
+        if (e.target === dlg) { dlg.close(); return; } // the backdrop: outside the dialog's box
+        if (e.target.closest('[data-cp="cancel"]')) { dlg.close(); return; }
+        const card = e.target.closest('.cp-card'); if (!card) return;
+        out = { cls: card.dataset.cls, level: num('#cpLevel', 1, 100, 100), bonus: num('#cpBonus', 0, 60, maxBonus) };
+        dlg.close();
+      });
+      dlg.addEventListener('close', () => { dlg.remove(); resolve(out); }, { once: true });
+      dlg.showModal();
+      const first = dlg.querySelector('.cp-card'); if (first) first.focus({ preventScroll: true });
+    });
+  }
+  return { ATTR, weaponName, mainAttr, startGems, startWeapon, pick };
+})();
+
 window.BONewPlayers = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -15542,8 +15768,7 @@ window.BONewPlayers = function (ctx) {
     Ranger: 'Bows from a distance: arrows, Ballistas and traps.',
     Samurai: 'Fast blades up close: swords, daggers and claws, plus thrown Shuriken.',
   };
-  const ATTR = { Str: 'Strength', Dex: 'Dexterity', Int: 'Intelligence' };
-  const weaponName = w => String(w || '').replace(/^OneHand/, 'One-hand ').replace(/^TwoHand/, 'Two-hand ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/ (\w)/g, (m, c) => ' ' + c.toLowerCase());
+  const { ATTR, weaponName } = window.BOClassCards;
 
 
 
@@ -15563,8 +15788,7 @@ window.BONewPlayers = function (ctx) {
     const list = Object.values(GD.classes || {}).filter(c => c.Id);
     if (!list.length) return card('np-classes', 'The classes', '<p class="hint">Load the game data first.</p>');
     const cards = list.map(c => {
-      const main = ['Str', 'Dex', 'Int'].slice().sort((a, b) => (c[b + 'PerLevel'] || 0) - (c[a + 'PerLevel'] || 0) || (c[b] || 0) - (c[a] || 0))[0];
-      const start = [c.Gem1, c.Gem2, c.Gem3].map(id => (GD.skills || {})[id]).filter(Boolean); // classes.json Gem1-3: the gems a new hero starts with
+      const main = window.BOClassCards.mainAttr(c), start = window.BOClassCards.startGems(GD, c);
       const attrs = ['Str', 'Dex', 'Int'].map(a => '<span class="np-attr' + (a === main ? ' main' : '') + '" title="' + ATTR[a] + ': ' + (c[a] || 0) + ' at level 1, +' + (c[a + 'PerLevel'] || 0) + ' a level">' + a + ' ' + (c[a] || 0) + ' <small>+' + (c[a + 'PerLevel'] || 0) + '/lvl</small></span>').join('');
       return '<div class="np-class">' +
         '<div class="np-class-head">' + (ctx.classIcon ? ctx.classIcon(c.Id) : '') + '<b>' + esc(c.Id) + '</b><span class="np-main">' + ATTR[main] + '</span></div>' +
@@ -16959,7 +17183,11 @@ window.BOCharacter = function (ctx) {
 
   let FX = { key: '', ch: null, it: null, base: null, fight: null, can: false, memo: new Map() }, fxQueue = [], fxTimer = 0, fxKill = !!LS.get('fxKill', false);
   const fxKillBox = () => '<label class="io-fxkill check-row" hidden title="Compare each line on how fast the Guardian dies (this skill plus the skills filling its freeze bar) instead of this skill\'s own DPS"><input type="checkbox" data-f="fxkill"' + (fxKill ? ' checked' : '') + '><span>View change as kill speed</span></label>';
-  const fxKillShow = root => { for (const el of (root || back).querySelectorAll('.io-fxkill')) el.hidden = !FX.can; };
+  const fxKillShow = root => { for (const el of (root || back).querySelectorAll('.io-fxkill')) el.hidden = !FX.can || !fxOn; };
+
+
+  let fxOn = LS.get('fxOn', true) !== false;
+  const fxOnBox = () => ctx.dps && !HOST ? '<label class="io-fxon check-row" title="Sims the item with and without each line (and each line you could add) for this skill"><input type="checkbox" data-f="fxon"' + (fxOn ? ' checked' : '') + '><span>DPS change per line</span></label>' : '';
   const fxInfo = ch => { try { return ctx.dpsInfo ? ctx.dpsInfo(ch) : { total: (ctx.dps && ctx.dps(ch)) || 0 }; } catch (e) { return { total: 0 }; } };
   const fxDps = ch => { const i = fxInfo(ch); return FX.fight ? (i.fight ? i.fight.dps : 0) : i.total || 0; };
   const fxSpan = k => '<span class="io-fx" data-fx="' + esc(k) + '"></span>';
@@ -16989,6 +17217,7 @@ window.BOCharacter = function (ctx) {
 
   function fxFill(root, addsOnly) {
     if (!M || !back || !ctx.dps || HOST) return;
+    if (!fxOn) { fxQueue = []; fxKillShow(back); return; }
     const ch = H().current(), it = ch && itemNow(ch); if (!it || M.shelf) return; // a spare idol counts for nothing
     const key = ch.id + '|' + M.slot + '|' + fxKill + '|' + JSON.stringify(it);
     if (FX.key !== key) { const i0 = fxInfo(ch); FX = { key, ch, it, base: null, can: !!i0.fight, fight: fxKill && i0.fight ? i0.fight.skills : null, memo: new Map() }; FX.base = FX.fight ? i0.fight.dps : i0.total || 0; fxQueue = []; }
@@ -17231,7 +17460,7 @@ window.BOCharacter = function (ctx) {
       if (vix.length) vows += '<div class="vow-list" data-mv="io">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, 'Vow ' + (++vi), '', G.vowMisfit(pool, it.affixes[ai], M.slot, base, it),
         vix.length > 1 ? G.vowMove('io', ai, n ? vix[n - 1] : null, n < vix.length - 1 ? vix[n + 1] : null) : '')).join('') + '</div>';
       if (u && nV < G.VOW_MAX) vows += addSelect(it, base, '', 'Add a Vow', isIdol, '', true);
-      r += section('Vows <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxKillBox(), vows || '<div class="io-imp meta">None</div>');
+      r += section('Vows <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxOnBox() + fxKillBox(), vows || '<div class="io-imp meta">None</div>');
     } else {
       const lim = G.LIMIT[it.rarity] || 0, type = a => (gd.affixes[lc(a.id)] || {}).Type;
 
@@ -17247,7 +17476,7 @@ window.BOCharacter = function (ctx) {
       }
       if (!lim) body += '<div class="io-imp meta">Normal items have no affixes. Set the rarity to Magic or Rare.</div>';
       else if (room.length) body += addSelect(it, base, room, room.length > 1 ? 'Add a prefix or suffix' : 'Add a ' + room[0].toLowerCase());
-      r += section('Prefixes and suffixes' + (lim ? ' <small>' + counts.join(' · ') + '</small>' : '') + fxKillBox(), body);
+      r += section('Prefixes and suffixes' + (lim ? ' <small>' + counts.join(' · ') + '</small>' : '') + fxOnBox() + fxKillBox(), body);
       rh += 2 + it.affixes.length * 1.3;
 
 
@@ -17339,6 +17568,7 @@ window.BOCharacter = function (ctx) {
     const t = e.target, f = t.dataset.f;
     if (t.id === 'ioFile') { if (t.files[0]) readShot(t.files[0]); t.value = ''; return; }
     if (!M || !f) return;
+    if (f === 'fxon') { fxOn = !!t.checked; LS.set('fxOn', fxOn); FX.key = ''; for (const el of back.querySelectorAll('.io-fx')) { el.textContent = ''; el.className = 'io-fx'; el.removeAttribute('title'); } for (const el of back.querySelectorAll('input[data-f="fxon"]')) el.checked = fxOn; return fxFill(back); }
     if (f === 'fxkill') { fxKill = !!t.checked; LS.set('fxKill', fxKill); FX.key = ''; for (const el of back.querySelectorAll('.io-fx')) { el.textContent = ''; el.className = 'io-fx'; el.removeAttribute('title'); } return fxFill(back); }
     if (f === 'optriven') { optRiven = !!t.checked; if (M.opt) { M.opt.res = null; M.opt.err = ''; } return renderItem(); }
     if (f === 'optbase') { optBase = !!t.checked; if (M.opt) { M.opt.res = null; M.opt.err = ''; } return renderItem(); }
@@ -28099,7 +28329,9 @@ window.BOCloud = function (ctx) {
       else if (Date.now() - lastPull > PULL_EVERY) sync();
     });
     addEventListener('online', () => { if (S.token) sync(); });
-    setInterval(check, CHECK_EVERY);
+
+
+    setInterval(() => { if (!document.hidden) check(); }, CHECK_EVERY);
   }
 
   function badge(id) {
@@ -28330,7 +28562,9 @@ window.BOStartApp = function () {
       else if (live.v === SV.v) $('#siteVersion').textContent = 'Version ' + SV.v + ' · ' + svWhen + ' (latest)';
     }).catch(() => { /* offline: just the number */ });
     checkVersion();
-    setInterval(checkVersion, 5 * 60 * 1000);
+
+
+    setInterval(() => { if (!document.hidden) checkVersion(); }, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   }
 
@@ -29419,7 +29653,18 @@ window.BOStartApp = function () {
     const m = Math.round((Date.now() - Date.parse(ch.liveAt || '')) / 60000), when = !(m >= 0) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
     $('#liveBarText').textContent = 'Live link: ' + ch.name + ', read only' + (when ? ' · updated ' + when : '');
   }
+
+
+
+
+  let soonRaf = 0; const soonPre = new Set();
+  function soonFlush() { if (soonRaf) { cancelAnimationFrame(soonRaf); soonRaf = 0; } if (!soonPre.size) return; const p = [...soonPre]; soonPre.clear(); for (const g of p) g(); }
+  function renderSoon(pre) {
+    if (pre) soonPre.add(pre);
+    if (!soonRaf) soonRaf = requestAnimationFrame(() => { soonRaf = 0; render(); });
+  }
   function render() {
+    soonFlush();
     if (viewOnly() && st.ch !== st.chOrig) { st.ch = st.chOrig; buildCopy = null; liveLock(); }
     liveBar();
     keepFight(); if (advancedTab && !$('#advancedPane').hidden) advancedTab.render(); renderSupportSkillSelect(); renderMain(); renderSupportSearchResults(); treeAfterRender(); renderCompare(); renderBuildStats(); syncUnsaved(); if (!$('#characterPane').hidden) fillOptimizerSlot(); }
@@ -29630,7 +29875,9 @@ window.BOStartApp = function () {
       const dpsOf = x => x.totalDps + (x.risen ? x.risen.dps : 0);
       const tot = ok ? runs.reduce((a, x) => a + dpsOf(x.r), dpsOf(r)) : 0;
       $('#bsDps').textContent = ok ? num(tot) : '–';
-      $('#bsDps').parentNode.title = runs.length ? 'Combined DPS of the selected skill and ' + runs.length + ' included skill' + (runs.length > 1 ? 's' : '') + ' (' + [r.skill ? r.skill.Name : st.skill].concat(runs.map(x => x.r.skill ? x.r.skill.Name : x.id)).join(' + ') + ') against the enemy set on the Damage tab' : 'Total DPS of the selected skill against the enemy set on the Damage tab'; }
+
+      const pd = $('#bsPanelDps'); if (pd) pd.textContent = ok && isFinite(r.panelDps) ? num(r.panelDps) : '–';
+      $('#bsDpsRow').title = runs.length ? 'Combined DPS of the selected skill and ' + runs.length + ' included skill' + (runs.length > 1 ? 's' : '') + ' (' + [r.skill ? r.skill.Name : st.skill].concat(runs.map(x => x.r.skill ? x.r.skill.Name : x.id)).join(' + ') + ') against the enemy set on the Damage tab' : 'Total DPS of the selected skill against the enemy set on the Damage tab'; }
     const { life, mana, es, res, resTip, resParts, attr } = defenceStats(ok ? r : null);
     $('#bsLife').textContent = life; $('#bsMana').textContent = mana; $('#bsEs').textContent = es; $('#bsRes').innerHTML = resParts ? resParts.map(x => '<span style="color:' + typeColor(x[0]) + '">' + x[1] + '</span>').join(' / ') : esc(res);
     $('#bsAttr').textContent = attr ? attr.Str + ' / ' + attr.Dex + ' / ' + attr.Int : '–';
@@ -31010,7 +31257,7 @@ window.BOStartApp = function () {
   $('#savedBuildsPane').addEventListener('input', e => { if (e.target.id !== 'sbSearch') return; buildsFilter = e.target.value; const at = e.target.selectionStart; renderSavedBuilds(); const s = $('#sbSearch'); if (s) { s.focus(); s.setSelectionRange(at, at); } });
   $('#savedBuildsPane').addEventListener('click', async e => {
     const b = e.target.closest('[data-sb]'); if (!b) return;
-    if (b.dataset.sb === 'new') { if (await planner.startNewPlan()) showTab('plan'); return; }
+    if (b.dataset.sb === 'new') { if (await planner.startNewPlan()) openNewPlan(); return; }
     const id = (b.closest('[data-id]') || {}).dataset.id; let ch = CHARS.find(c => c.id === id); if (!ch) return;
     if (b.dataset.sb === 'rename') { nameEditor(b, ch); return; }
     if (b.dataset.sb === 'open') { if (!await leaveOk(id)) return; fillChars(id); selectChar(id); showTab('character'); syncUrl('character'); }
@@ -31127,9 +31374,10 @@ window.BOStartApp = function () {
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'F4' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) { e.preventDefault(); openCharPick(); }
   });
   $('#skillSelect').addEventListener('change', e => selectSkill(e.target.value));
-  $('#gemLevel').addEventListener('input', e => { st.gemLevel = +e.target.value || null; if (st.gemLevel) planSync(); render(); });
-  $('#enemyLevel').addEventListener('input', e => { st.enemyLevel = +e.target.value || null; enemyHints(); render(); });
-  $('#enemyRL').addEventListener('input', e => { st.enemyRL = +e.target.value > 0 ? Math.round(+e.target.value) : null; enemyHints(); render(); });
+  const gemSync = () => { if (st.gemLevel) planSync(); };
+  $('#gemLevel').addEventListener('input', e => { st.gemLevel = +e.target.value || null; renderSoon(gemSync); });
+  $('#enemyLevel').addEventListener('input', e => { st.enemyLevel = +e.target.value || null; enemyHints(); renderSoon(); });
+  $('#enemyRL').addEventListener('input', e => { st.enemyRL = +e.target.value > 0 ? Math.round(+e.target.value) : null; enemyHints(); renderSoon(); });
   $('#enemyRarity').addEventListener('change', e => { st.rarity = e.target.value; render(); });
   $('#enemyPost').addEventListener('change', e => { st.post = POSTS[e.target.value] ? e.target.value : ''; render(); });
   $('#guardianElement').addEventListener('change', e => { st.gElem = e.target.value; render(); });
@@ -31142,20 +31390,20 @@ window.BOStartApp = function () {
 
   $('#guardianStrong').addEventListener('change', e => { st.gStrong = e.target.value; st.gWho = ''; render(); });
   $('#guardianWeak').addEventListener('change', e => { st.gWeak = e.target.value; st.gWho = ''; render(); });
-  $('#extraTaken').addEventListener('input', e => { st.extraTaken = e.target.value; render(); });
-  $('#enemyLife').addEventListener('input', e => { st.enemyLife = e.target.value === '' ? null : +e.target.value; render(); });
-  $('#leechUptime').addEventListener('input', e => { st.leechUptime = e.target.value === '' ? null : e.target.value; render(); });
-  $('#windburstMoves').addEventListener('input', e => { st.windburstMoves = e.target.value === '' ? null : e.target.value; render(); });
+  $('#extraTaken').addEventListener('input', e => { st.extraTaken = e.target.value; renderSoon(); });
+  $('#enemyLife').addEventListener('input', e => { st.enemyLife = e.target.value === '' ? null : +e.target.value; renderSoon(); });
+  $('#leechUptime').addEventListener('input', e => { st.leechUptime = e.target.value === '' ? null : e.target.value; renderSoon(); });
+  $('#windburstMoves').addEventListener('input', e => { st.windburstMoves = e.target.value === '' ? null : e.target.value; renderSoon(); });
   $('#corpseKind').addEventListener('change', e => { st.corpseKind = e.target.value; render(); });
   $('#legionKind').addEventListener('change', e => { st.legionKind = e.target.value; render(); });
   $('#barShockPick').addEventListener('change', e => { st.shockPick = e.target.value; render(); });
-  $('#corpsesPerSec').addEventListener('input', e => { st.corpsesPerSec = e.target.value === '' ? null : e.target.value; render(); });
+  $('#corpsesPerSec').addEventListener('input', e => { st.corpsesPerSec = e.target.value === '' ? null : e.target.value; renderSoon(); });
   $('#flashfire').addEventListener('change', e => { st.flashfire = e.target.checked; render(); });
   $('#graveCall').addEventListener('change', e => { st.graveCall = e.target.checked; render(); });
   $('#otherBleed').addEventListener('change', e => { st.otherBleed = e.target.value; render(); });
-  $('#projOnTarget').addEventListener('input', e => { st.projOnTarget = e.target.value; render(); });
-  $('#totemCount').addEventListener('input', e => { st.totemCount = +e.target.value || null; render(); });
-  $('#hpsOverride').addEventListener('input', e => { st.hps = +e.target.value || null; render(); });
+  $('#projOnTarget').addEventListener('input', e => { st.projOnTarget = e.target.value; renderSoon(); });
+  $('#totemCount').addEventListener('input', e => { st.totemCount = +e.target.value || null; renderSoon(); });
+  $('#hpsOverride').addEventListener('input', e => { st.hps = +e.target.value || null; renderSoon(); });
   $('#cocSelect').addEventListener('change', e => { const v = e.target.value; st.coc = v === 'auto' ? undefined : v === 'none' ? false : v; st.pinned = null; stopSearch(); st.opt = null; render(); });
   const setConduit = on => { st.conduit = on; st.pinned = null; stopSearch(); st.opt = null; resetSupports(); render(); };
   $('#conduitToggle').addEventListener('change', e => setConduit(e.target.checked));
@@ -31185,8 +31433,8 @@ window.BOStartApp = function () {
     document.dispatchEvent(new CustomEvent('bo:temperall'));
   });
   $('#temperAllDmg').innerHTML = temperAllHtml();
-  resGrid.addEventListener('input', e => { const d = e.target.dataset.res; if (d) { st.res[d] = e.target.value; render(); } });
-  document.querySelectorAll('[data-charge]').forEach(el => el.addEventListener('input', e => { st.charges[e.target.dataset.charge] = Math.max(0, +e.target.value || 0); render(); }));
+  resGrid.addEventListener('input', e => { const d = e.target.dataset.res; if (d) { st.res[d] = e.target.value; renderSoon(); } });
+  document.querySelectorAll('[data-charge]').forEach(el => el.addEventListener('input', e => { st.charges[e.target.dataset.charge] = Math.max(0, +e.target.value || 0); renderSoon(); }));
   const controlsChange = e => {
     const t = e.target;
     if (t.dataset.src) { if (t.checked) st.off.delete(t.dataset.src); else st.off.add(t.dataset.src); render(); }
@@ -31756,7 +32004,7 @@ window.BOStartApp = function () {
 
 
 
-  const T = { visible: false, adj: null, built: false, vb: null, full: null, scores: new Map(), job: 0, timer: 0, undo: [], drag: null };
+  const T = { visible: false, adj: null, built: false, vb: null, full: null, scores: new Map(), job: 0, timer: 0, undo: [], drag: null, heat: false };
   const NS = 'http://www.w3.org/2000/svg';
 
 
@@ -32841,6 +33089,7 @@ window.BOStartApp = function () {
 
     const el = $('#treeLegendBody'), btn = $('#treeLegendBtn'); if (!el || !btn) return;
     btn.setAttribute('aria-expanded', heat ? 'true' : 'false'); el.hidden = !heat; $('#treeLegend').classList.toggle('open', heat);
+    const lab = btn.querySelector('.tl-lab'); if (lab) lab.textContent = heat ? 'Heat map: on' : 'Heat map: off';
     if (!heat) return;
     const f = v => '+' + num(v * 100, v < 0.0095 ? 2 : 1) + '%';
     let h = '<div class="tl-t">' + heatUnit() + ' per point</div>' + (vals.length || nLoss || nDead || nUnc ? '' : '<div>' + (st.skill ? 'Scoring…' : 'Pick a damage skill') + '</div>');
@@ -32924,7 +33173,7 @@ window.BOStartApp = function () {
       else h += '<div class="gain ' + cls + '">Take: ' + pct(s.cost > 1 ? s.d / s.cost : s.d) + ' ' + what + (s.cost > 1 ? ' per point · ' + s.cost + ' points (' + pct(s.d) + ' total)' : ' · ' + s.cost + ' point') + '</div>';
       if (!on && !s.swapped && s.via && s.via.length) h += '<div class="tk">With the path: ' + esc(s.via.map(x => GD.nodes[x].Name).join(', ')) + '</div>';
       if (s.def != null) h += '<div class="tk">' + esc(skillName) + ' DPS ' + pct(s.dps) + ' · defence ' + pct(s.def) + ' · ' + esc(gsPrioText(Math.round(heatW() * 100))) + '</div>';
-    } else h += '<div class="tk">' + (on ? 'Click to refund' : 'Click to take') + ' · scoring…</div>';
+    } else h += '<div class="tk">' + (on ? 'Click to refund' : 'Click to take') + (T.heat === false ? '' : ' · scoring…') + '</div>';
     if ((n.Mods || []).some(m => m.Stat === 'MinionOneKind') && optExtra().length) h += '<div class="tk" style="margin-top:5px">Only one kind of minion stands with this node: of the summon skills you count, only ' + legionKept() + ' is counted, the others as 0 (set the kind in the Damage settings).</div>';
     const tw = s && !s.swapped ? totemWhy(n.Mods, s.d) : '';
     if (tw) h += '<div class="tk tk-note" style="margin-top:5px">' + esc(tw) + '</div>';
@@ -32942,6 +33191,12 @@ window.BOStartApp = function () {
 
 
 
+
+    if (T.heat === false) {
+      T.job++; T.scores = new Map(); T.scoreMap = T.scores; T.scoreKey = ''; T.resume = null;
+      if (st.ch) $('#treeStatus').textContent = 'Node values are off. Turn on the Heat map (top right of the tree) to value every node for ' + (st.skill ? optLabel() : 'your skill') + '.';
+      bestList(); return;
+    }
     if (st.ch && st.skill && T.visible) {
       const key = scoreKey();
       if (key === T.scoreKey && T.scores === T.scoreMap && T.job === T.scoreJob) { const go = T.resume; T.resume = null; if (go) go(); return; }
@@ -33037,6 +33292,11 @@ window.BOStartApp = function () {
     step();
   }
   function bestList() {
+    if (T.heat === false) {
+      $('#treeBest').innerHTML = '<h2>Best next picks</h2><p class="hint">Turn on the heat map to value every node and list the best picks here.</p><button type="button" class="btn small" id="treeBestHeat">Turn on heat map</button>';
+      $('#treeBestHeat').onclick = () => setHeat(true);
+      return;
+    }
     const have = allocSet();
     const rows = bestRows(have, 12);
     $('#treeBest').innerHTML = '<h2>Best next picks <span class="hint">' + heatUnit() + ' per point, path included</span></h2>' + (rows.length
@@ -34461,6 +34721,11 @@ window.BOStartApp = function () {
     const ch = buildEditable(), keep = new Set(r.laid.map(e => JSON.stringify(Object.assign({}, e.it, { gx: undefined, gy: undefined }))));
     const sig = it => JSON.stringify(Object.assign({}, it, { gx: undefined, gy: undefined }));
     const gone = ch.items.filter(i => i.slot === 'Idol' && !keep.has(sig(i)));
+
+
+    const wornSigs = ch.items.filter(i => i.slot === 'Idol').map(sig), fromShelf = [];
+    for (const e of r.laid) { const k = sig(e.it), w = wornSigs.indexOf(k); if (w >= 0) wornSigs.splice(w, 1); else fromShelf.push(k); }
+    if (fromShelf.length && Array.isArray(ch.idolShelf)) ch.idolShelf = ch.idolShelf.filter(i => { const j = fromShelf.indexOf(sig(Object.assign({}, i, { slot: 'Idol' }))); if (j < 0) return true; fromShelf.splice(j, 1); return false; });
     ch.items = ch.items.filter(i => i.slot !== 'Idol').concat(r.laid.map(e => Object.assign(JSON.parse(JSON.stringify(e.it)), { slot: 'Idol', gx: e.x, gy: e.y })));
     if (IDO.set.spare && gone.length) ch.idolShelf = (Array.isArray(ch.idolShelf) ? ch.idolShelf : []).concat(gone.map(i => { const c = JSON.parse(JSON.stringify(i)); delete c.gx; delete c.gy; return c; }));
     const n = r.laid.length;
@@ -34510,6 +34775,8 @@ window.BOStartApp = function () {
     const dps0 = r.skills && r.skills[0] ? r.skills[0].base : 0, dps1 = r.skills && r.skills[0] ? r.skills[0].value : 0;
     const wornSig = new Set(r.was.map(i => JSON.stringify(Object.assign({}, i, { gx: undefined, gy: undefined }))));
     const isKept = it => wornSig.has(JSON.stringify(Object.assign({}, it, { gx: undefined, gy: undefined })));
+    const spareSig = new Set((Array.isArray(r.ch.idolShelf) ? r.ch.idolShelf : []).map(i => JSON.stringify(Object.assign({}, i, { slot: 'Idol' }, { gx: undefined, gy: undefined }))));
+    const isSpare = it => !isKept(it) && spareSig.has(JSON.stringify(Object.assign({}, it, { gx: undefined, gy: undefined })));
     let h = '<div class="card cmp-result"><h2>Best idols <span class="hint">' + esc(skillName) + ', vs the configured enemy · up to ' + r.n + ' line' + (r.n === 1 ? '' : 's') + ' per idol</span></h2>';
     h += '<div class="headline small">' + stat('Your idols now', num(dps0), '', '', esc(skillName) + ', total DPS') +
       stat('With these idols', num(dps1), '<div class="delta ' + (r.gain >= 0 ? 'up' : 'down') + '">' + pct(r.gain) + (score ? ' score' : '') + '</div>', 'main', 'found in ' + (r.ms / 1000).toFixed(1) + ' s' + (r.timedOut ? ' (stopped at the time limit)' : '')) +
@@ -34519,9 +34786,9 @@ window.BOStartApp = function () {
       '<div class="ido-col"><h3>With these idols</h3>' + grid(r.laid, 'p', 'The idols found, in the Fossil', true) + '<div class="ido-legend"><span class="ido-key ido-new"></span>new idol</div></div></div>';
     h += '<div class="cmp-actions"><button class="btn" type="button" data-ido="equip">Equip these idols</button><label class="check-row"><input type="checkbox" data-ido-spare' + (IDO.set.spare ? ' checked' : '') + '><span>Keep my idols as spares</span></label><span class="hint">In this page only, in the cells shown.' + (r.ch.plan ? '' : ' Your save is never changed.') + '</span></div>';
     h += '<div class="table-wrap"><table class="tbl gs-table ido-table"><thead><tr><th>Idol</th><th>Size</th><th>Cells</th><th title="' + (score ? 'Score' : 'DPS') + ' lost if this idol were taken out">Worth</th></tr></thead><tbody>' +
-      r.laid.map((e, j) => { const [w, hh] = idoDims(e.it); return '<tr class="' + (isKept(e.it) ? '' : 'gs-changed') + '"><td class="gs-hov" data-ido-tip="p:' + j + '">' + gsItemLabel(e.it) + (isKept(e.it) ? ' <span class="meta">· worn now</span>' : '') +
+      r.laid.map((e, j) => { const [w, hh] = idoDims(e.it); return '<tr class="' + (isKept(e.it) ? '' : 'gs-changed') + '"><td class="gs-hov" data-ido-tip="p:' + j + '">' + gsItemLabel(e.it) + (isKept(e.it) ? ' <span class="meta">· worn now</span>' : isSpare(e.it) ? ' <span class="meta">· from your spares</span>' : '') +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(e.it, 'Idol') + '</div></details></td><td>' + w + 'x' + hh + '</td><td>column ' + (e.x + 1) + ', row ' + (e.y + 1) + '</td><td>' + sp((r.slots.find(s => s.slot === 'Idol' && s.item === e.it) || {}).worth || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-    h += '<p class="hint">' + gsLevelNote(r) + ' Each idol carries the lines that add the most, rolled like the rares\' lines for its size: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare one (up to 3 and 3). Red idols are tried too' + (r.vowMax < 1 ? ', without Vows' : '') + '; red idols you wear stay in their cells. The set always fits the Dwarven Fossil: 5 by 5 without its corners (21 cells), idols never turn or overlap. Your gear, the tree and the supports stay as they are.' +
+    h += '<p class="hint">' + gsLevelNote(r) + ' Each idol carries the lines that add the most, rolled like the rares\' lines for its size: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare one (up to 3 and 3). Red idols are tried too' + (r.vowMax < 1 ? ', without Vows' : '') + '; red idols you wear stay in their cells. The idols you wear and your spare idols are tried as they are, so a new idol only takes a place when it does better. The set always fits the Dwarven Fossil: 5 by 5 without its corners (21 cells), idols never turn or overlap. Your gear, the tree and the supports stay as they are.' +
       (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
@@ -34900,7 +35167,7 @@ window.BOStartApp = function () {
 
   document.querySelectorAll('.tab[data-tab]').forEach(b => b.addEventListener('click', async () => {
     if (b.dataset.tab !== 'plan' && quietLoad(b.dataset.tab === 'build' ? (st.ch ? 'character' : 'build:' + planner.subTab()) : b.dataset.tab)) return;
-    if (b.dataset.tab === 'plan') { if (await planner.startNewPlan()) showTab('plan'); }
+    if (b.dataset.tab === 'plan') { if (await planner.startNewPlan()) openNewPlan(); }
     else if (b.dataset.tab === 'build' && st.ch) showTab('character'); // a section's button always opens its home view, nothing remembered (owner, 23 Nov 2026)
     else if (b.dataset.tab === 'compare') { CMP.mode = 'item'; showTab('compare'); }
     else if (b.dataset.tab === 'skillscaling') { skillsView = 'scaling'; showTab('skillscaling'); }
@@ -35030,8 +35297,10 @@ window.BOStartApp = function () {
   $('#treeSearch').addEventListener('input', paintTree);
 
 
-  T.heat = store.get('treeHeat', true) !== false;
-  $('#treeLegendBtn').onclick = () => { T.heat = T.heat === false; store.set('treeHeat', T.heat); paintTree(); paintDragonHeat(); };
+
+  T.heat = store.get('treeHeatOn', false) === true;
+  function setHeat(on) { T.heat = !!on; store.set('treeHeatOn', T.heat); if (T.heat) { T.scores = new Map(); bestList(); } paintTree(); paintDragonHeat(); scoreTree(); }
+  $('#treeLegendBtn').onclick = () => setHeat(T.heat === false);
 
   $('#treeSeats').onclick = () => { const list = T.unsworn || []; if (list.length) focusSeat(list[(list.indexOf(T.selM) + 1) % list.length]); };
   $('#treeUndo').onclick = () => { if (T.undo.length) { const u = T.undo.pop(); setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect); } };
@@ -35121,12 +35390,17 @@ window.BOStartApp = function () {
     if (open) syncTreeTab();
     return Object.assign({}, ch, { trees: { active: t.active, sets: t.sets.map(s => ({ name: s.name, passives: s.passives.slice() })) } });
   }
+
+
+  const openNewPlan = () => { showTab('character'); window.scrollTo(0, 0); };
   planner = window.BOPlanner({
     beltCard: () => brewery ? brewery.beltCard() : '',
     GD, S, $, esc, gemDot, skillDot, confirm: confirmInPage,
 
     importCode: async text => { const ch = await importAnyCode(text); if (ch) { showTab('character'); window.scrollTo(0, 0); } return ch; },
-    openPlan: () => { showTab('plan'); window.scrollTo(0, 0); }, // the empty Build Planner's "Start fresh", as Start a New Plan
+    openPlan: () => openNewPlan(), // the empty Build Planner's "Start fresh", as Start a New Plan
+
+    pickClass: o => window.BOClassCards ? window.BOClassCards.pick(Object.assign({ gd: GD, esc, skillIcon }, o)) : Promise.resolve(null),
     bestSupports: bestSupportsFor, supMarks: marksFor, temperAll: () => temperAllNow(), temperAllHtml,
 
     withTabs: ch => planWithTabs(ch),
@@ -35429,7 +35703,10 @@ window.BOStartApp = function () {
     calc: () => S.calcSkill(GD, st.ch, st.skill, opts()), defence: () => gsDefence(st.ch, opts()), heroDefence: attr => { const o = opts(), mods = defenceMods(st.ch, S.collectMods(GD, st.ch, o).mods); if (!attr) return heroDefence(st.ch, o); const tot = k => { try { return S.defenceTotal(GD, st.ch, mods, attr, k) || 0; } catch (e) { return 0; } }; return Object.assign(defenceCore(st.ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion') }); },
     defenceMods: () => defenceMods(st.ch, S.collectMods(GD, st.ch, opts()).mods), esRecharge: (es, dm) => esRecharge(es, dm, S.collectMods(GD, st.ch, opts()).mods), maxHits, ehpLessList, enemyBtn: () => enemyBtn(),
 
-    topCards: r => damageMixCard(r) + upgradeCard(S.statWeights(GD, st.ch, st.skill, opts(), r)), whereFrom: r => whereFromCard(r), bindPie: el => bindSourcePie(el) });
+    topCards: r => damageMixCard(r) + upgradeCard(S.statWeights(GD, st.ch, st.skill, opts(), r)),
+
+    topKey: () => { try { return st.skill + '|' + JSON.stringify(st.ch) + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v); } catch (e) { return null; } },
+    whereFrom: r => whereFromCard(r), bindPie: el => bindSourcePie(el) });
   vowsTab = window.BOVows({ $, esc, num, planner, gd: () => GD, current: () => st.ch, skillDot, sim: vowSim });
   faq = window.BOFaq({ $, esc, gd: () => GD, scaling, onSection: () => syncUrl('faq'), sectionUrl: id => routeUrl('faq:' + id), skillIcon, atlas, uniqueTip: id => itemSearch && itemSearch.uniqueTip ? itemSearch.uniqueTip(id) : '',
     skillTip: id => planner.skillTip(null, id, false, true), supTip: id => planner.supTip(id) }); // Gem Levels tiles: the Build tab's tooltips
@@ -35446,7 +35723,7 @@ window.BOStartApp = function () {
       if (!await planner.startNewPlan(cls || undefined)) return;
       const ch = st.ch;
       if (skill && ch && ch.plan && planner.addSkill(ch, skill)) planChanged(ch, {});
-      showTab(cls ? 'character' : 'plan'); window.scrollTo(0, 0);
+      showTab('character'); window.scrollTo(0, 0);
     } });
   character = window.BOCharacter({ afterRender: () => fillOptimizerSlot(), copyGearLink,
     beltCard: () => brewery ? brewery.beltCard() : '',
@@ -35525,7 +35802,7 @@ window.BOStartApp = function () {
   document.querySelectorAll('[data-hero]').forEach(b => b.addEventListener('click', async () => {
     const act = b.dataset.hero;
     if (act === 'saves') { document.body.classList.remove('landing-view'); openSavePicker(); }
-    else if (act === 'plan') { if (await planner.startNewPlan()) showTab('plan'); }
+    else if (act === 'plan') { if (await planner.startNewPlan()) openNewPlan(); }
     else if (act === 'code') showTab('code');
     else if (act === 'savepath') $('#copySavePath').click();
     else if (act === 'savehelp') $('#saveTutorialHelp').click();
@@ -35693,7 +35970,10 @@ window.BOStartApp = function () {
   if (!keepEdits) tabStore.set('work', null);
   if (CHARS.length) { selectChar($('#charSelect').value); workBack(); } else render();
   snapsReady = true; snapSync(); syncUnsaved(); dropUnsaved(keepEdits);
-  setInterval(syncUnsaved, 3000); // notes, tree tabs and potions change without a redraw of the page
+
+
+  setInterval(() => { if (!document.hidden) syncUnsaved(); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncUnsaved(); });
   cloud.start(); // back from Discord sign-in (#login=), or a sync of the account's plans
   chatbox.check(); // the question chat's button, for an account it is open to
 

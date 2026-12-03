@@ -2541,7 +2541,7 @@ window.PAGE_LANGS = {
     const lineRoll = frac(cfg.lineRoll, 1), uRoll = frac(cfg.uniqueRoll, 1), forged = !!cfg.forged;
     const topMax = lim(cfg.topLines, 99), lineMax = lim(cfg.rareLines, LIMIT * 2), runeTierMax = lim(cfg.runeTier, 99);
     const uPool = ['regular', 'common'].includes(cfg.uniquePool) ? cfg.uniquePool : 'all';
-    const newQuality = Math.max(0, Math.min(100, Math.round(+cfg.quality) || 0)), newGrade = Math.max(0, Math.min(100, Math.round(+cfg.grade) || 0));
+    const newQuality = Math.max(0, Math.min(999, Math.round(+cfg.quality) || 0)), newGrade = Math.max(0, Math.min(100, Math.round(+cfg.grade) || 0));
     const COMMON_DROP = 10; // DropWeight from which a unique counts as a common drop (the rarer ones are 1, 4 and 6)
     const runeTier = id => (GD.runes[lc(id)] || {}).Tier || 1;
     const chaseRed = u => !!(u.Primal || u.DwarvenSockets || u.Chase || u.Core || u.Limited || (GD.bases[lc(u.BaseId)] || {}).Slot === 'DwarvenRune');
@@ -2953,7 +2953,7 @@ window.PAGE_LANGS = {
 
 
 
-      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : rarity === 'Unique' ? 30 : (b.Tags || []).includes('CoreTouched') ? 100 : 30);
+      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : rarity === 'Unique' ? 30 : (b.Tags || []).includes('CoreTouched') ? 999 : 30);
       const mk = (b, over) => {
         const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
         it.quality = qOf(b, it.rarity);
@@ -3967,7 +3967,7 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const TRUESWORN = 90, QUALITY_MAX = 100, QUALITY_DEFAULT = 30;
+  const TRUESWORN = 90, QUALITY_MAX = 999, QUALITY_DEFAULT = 30;
 
 
 
@@ -12490,7 +12490,7 @@ window.BOScaling = function (ctx) {
     const m = multAt(sk, G, L);
     if (m == null) return null;
     if (what === 'eff') return m * 100;
-    if (k === 'spell') return (sk.SpellMin + sk.SpellMax) / 2 * m + addedFor('spell');
+    if (k === 'spell') return (sk.SpellMin + sk.SpellMax) / 2 * m + addedFor('spell') * (window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1);
     const w = weaponFor(), a = addedFor('attack');
     if (!(w > 0 || a > 0)) return null;
     const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
@@ -12507,7 +12507,8 @@ window.BOScaling = function (ctx) {
     let f1, f2;
     if (k === 'spell') {
 
-      return num(sk.SpellMin * m + a) + '–' + num(sk.SpellMax * m + a) + '<small class="sc-addv">' + (a > 0 ? 'spell flat ' + plain + ' + ' + num(a) + ' added' : 'spell flat + added damage (none)') + '</small>';
+      const sf = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1, sa = a * sf, ss = Math.round(sf * 100) + '%';
+      return num(sk.SpellMin * m + sa) + '–' + num(sk.SpellMax * m + sa) + '<small class="sc-addv">' + (a > 0 ? 'spell flat ' + plain + ' + ' + num(a) + ' added × ' + ss : 'spell flat + added damage × ' + ss + ' (none)') + '</small>';
     } else {
       const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1, w = weaponFor();
       const p = Math.round(m * 100) + '%', s = Math.round(f * 100) + '%';
@@ -12527,15 +12528,15 @@ window.BOScaling = function (ctx) {
     const fmt = x => Math.round(x).toLocaleString('en-US'), row = (l, r) => '<div class="sc-tip-row"><span>' + l + '</span><span>' + r + '</span></div>';
     let h = '<b>One hit at LV ' + L + '</b><span class="pl-tip-sub">' + esc(sk.Name) + ' · before your damage lines</span>';
     if (k === 'spell') {
-      const lo = sk.SpellMin * m, hi = sk.SpellMax * m;
-      h += row('Spell flat', fmt(lo) + '–' + fmt(hi)) + row('+ added damage', fmt(a)) + '<div class="sc-tip-row sc-tip-sum"><span>= one hit</span><span>' + fmt(lo + a) + '–' + fmt(hi + a) + '</span></div>' +
-        '<ul><li>"Adds X to Spells" lines count as written: gem level does not raise them (developer formula file; checked against the game\'s Copy stats, 29 Nov 2026).</li>';
+      const lo = sk.SpellMin * m, hi = sk.SpellMax * m, sf = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1, ss = Math.round(sf * 100) + '%';
+      h += row('Spell flat', fmt(lo) + '–' + fmt(hi)) + row('+ added ' + fmt(a) + ' × ' + ss, fmt(a * sf)) + '<div class="sc-tip-row sc-tip-sum"><span>= one hit</span><span>' + fmt(lo + a * sf) + '–' + fmt(hi + a * sf) + '</span></div>' +
+        '<ul><li>' + ss + ' = the skill\'s Damage Effectiveness, the game\'s own number from its tooltip (build 101). "Adds X to Spells" lines count at that share; gem level does not raise them (checked against the game\'s Copy stats, 3 Dec 2026).</li>';
     } else {
       const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1, w = weaponFor();
       const p = Math.round(m * 100) + '%', s = Math.round(f * 100) + '%';
       h += row('Weapon ' + fmt(w) + ' × ' + p, fmt(w * m)) + row('+ added ' + fmt(a) + ' × ' + s + ' × ' + p, fmt(a * f * m)) + '<div class="sc-tip-row sc-tip-sum"><span>= one hit</span><span>' + fmt((w + a * f) * m) + '</span></div>' +
         '<ul><li>' + p + ' = the skill\'s damage effectiveness at LV ' + L + ' (game data).</li>' +
-        '<li>' + s + ' = its share of added damage: ' + (f !== 1 ? 'this skill\'s own number, from the developer\'s patch notes or rule file or our own game tests (the public data does not list it).' :'taken as 100%; the game\'s per-skill list is not public, so it can be lower.') + '</li>' +
+        '<li>' + s + ' = its share of added damage: ' + (tipKnown() ? 'the skill\'s Damage Effectiveness, the game\'s own number from its tooltip (build 101).' : f !== 1 ? 'this skill\'s own number, from the developer\'s patch notes or rule file or our own game tests (the public data does not list it).' :'taken as 100%; the game\'s per-skill list is not public, so it can be lower.') + '</li>' +
         '<li>Weapon damage and added damage both take the effectiveness (developer formula file; checked against the game\'s Copy stats, 25 Nov 2026).</li>';
     }
     if (shieldLine(sk)) h += '<li>Shield: 1% increased damage per 5 defence on your shield. It counts with the increased lines that come next, not in this hit.</li>';
@@ -12548,11 +12549,14 @@ window.BOScaling = function (ctx) {
 
 
 
+
+  function tipKnown() { const g = ctx.gd() || {}; return g.apiBuild ? +g.apiBuild >= 101 : String(g.filesAt || '') >= '2026-12-02'; }
   function addedShare(sk, id) {
     const k = kindOf(sk);
-    if (k === 'spell') return { pct: null, text: 'Flat added damage ("Adds X to Spells") counts at face value: gem level does not raise it.' };
-    if (k !== 'attack') return null;
+    if (k !== 'spell' && k !== 'attack') return null;
     const f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
+    if (tipKnown()) return { pct: Math.round(f * 100), known: true, text: 'Flat added damage ("Adds X to ' + (k === 'spell' ? 'Spells' : 'Attacks') + '") counts at ' + Math.round(f * 100) + '%' + (k === 'attack' ? ' of the weapon\'s share' : '') + ': the skill\'s Damage Effectiveness, from its in-game tooltip (build 101).' };
+    if (k === 'spell') return { pct: null, text: 'Flat added damage ("Adds X to Spells") counts at face value: gem level does not raise it.' };
     return { pct: Math.round(f * 100), known: f !== 1, text: 'Flat added damage ("Adds X to Attacks") counts at ' + Math.round(f * 100) + '% of the weapon\'s share' + (f !== 1 ? ' (the game\'s own number for this skill).' : ' (as far as we know: the game\'s per-skill list is not public, so this can be lower).') };
   }
 
@@ -12567,10 +12571,10 @@ window.BOScaling = function (ctx) {
     let t;
     if (k === 'attack') {
       t = '<b>Weapon damage</b>: your weapon\'s own range, its own "Adds" lines and Base Grade included. It counts in full.' +
-        '<br><b>Added damage</b>: "Adds X to Attacks" lines from rings, gloves, the tree and the rest. This skill takes ' + s + ' of them' + (f !== 1 ? '' : ' (as far as we know)') + ', then the same ' + p + '.' +
+        '<br><b>Added damage</b>: "Adds X to Attacks" lines from rings, gloves, the tree and the rest. This skill takes ' + s + ' of them' + (f !== 1 || tipKnown() ? '' : ' (as far as we know)') + ', then the same ' + p + '.' +
         (f !== 1 ? '<br>Changes to the skill\'s base damage are already in the ' + p + '; the ' + s + ' only touches added damage.' : '');
     } else if (k === 'spell') {
-      t = '<b>Added damage</b>: "Adds X to Spells" lines count as written. Gem level and the weapon do not raise them.';
+      t = '<b>Added damage</b>: "Adds X to Spells" lines count at ' + s + ' (the skill\'s Damage Effectiveness). Gem level and the weapon do not raise them.';
     } else return '';
     const sh = shieldLine(sk);
     if (sh) t += '<br><b>Shield</b>: ' + esc(sh) + '.';
@@ -12786,7 +12790,7 @@ window.BOScaling = function (ctx) {
     const aAdd = addedFor(k), adLv = sortLv, adPct = ad ? (ad.pct != null ? ad.pct : k === 'spell' ? 100 : null) : null;
     if (adPct != null) {
       const m = aAdd > 0 ? multAt(sk, G, adLv) : null, f = window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1;
-      const plus = m == null ? null : k === 'spell' ? aAdd : aAdd * m * f, known = ad.known || k === 'spell';
+      const plus = m == null ? null : k === 'spell' ? aAdd * f : aAdd * m * f, known = ad.known || k === 'spell';
       h += '<p class="sc-meta sc-added' + (known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + adPct + '%' + (known ? '' : ' <small>(not confirmed)</small>') + (plus != null ? ' <span class="sc-added-at">(+' + num(plus) + ' at LV ' + adLv + ')</span>' : '') + '</p>';
 
       h += '<div class="sc-row sc-added-row" data-hit="' + esc(id) + '"><div class="on"><span>' + (k === 'spell' ? '' : 'One hit at ') + 'LV ' + adLv + '</span><b>' + cellAt(sk, G, adLv, id) + '</b></div></div>';
@@ -12805,7 +12809,7 @@ window.BOScaling = function (ctx) {
       '<li><b>Attacks</b>: each gem level adds <b>' + Math.round((G.AttackEffectivenessPerLevel || 0) * 100) + '%</b> to the share of weapon damage the skill deals. Some skills also ramp up early or late levels.</li>' +
       '<li>The first <b>5</b> gear levels count like gem levels: spells ×' + (G.DamageGrowth || 1.19) + ', attacks <b>×' + (G.BonusLevelAttackMore || 1.06) + '</b> more each.</li>' +
       '<li>Past +5: spells and minion gems grow ×1.16, ×1.13, ×1.10, then ×1.08 a level (patch notes 6 Nov, unchanged in 0.56.7); attacks only ×1.01 a level. So stacking gear levels pays off most for spells and minions.</li>' +
-      '<li><b>Added damage</b>: flat "Adds X to Attacks" lines grow with an attack\'s share of weapon damage, but some attacks take only part of them (the card\'s <b>Added damage</b> line). "Adds X to Spells" lines count at face value.</li>' +
+      '<li><b>Added damage</b>: flat "Adds X to Attacks" lines grow with an attack\'s share of weapon damage, and each skill takes its own share of them, its Damage Effectiveness from the game\'s tooltip (the card\'s <b>Added damage</b> line). "Adds X to Spells" lines are not raised by gem level but take the spell\'s share too.</li>' +
       '<li>Mana cost goes up with gem level too. Each card\'s second row shows levels ' + (max + 1) + '–' + (max + 20) + '; past ' + (max + 5) + ' it is the sim\'s reading of the patch notes, not yet checked against the game.</li>' +
       '</ul></details>';
   }
@@ -16736,7 +16740,7 @@ window.BOCharacter = function (ctx) {
 
 
   function baseLines(b, it) {
-    const out = [], gm = it && window.BOSim.gradeMult ? window.BOSim.gradeMult(it.grade || 0) : 1, q = it && !b.DamageMin ? Math.max(0, Math.min(100, +it.quality || 0)) : 0;
+    const out = [], gm = it && window.BOSim.gradeMult ? window.BOSim.gradeMult(it.grade || 0) : 1, q = it && !b.DamageMin ? Math.max(0, Math.min(999, +it.quality || 0)) : 0;
     const def = v => {
       if (gm === 1 && !q) return String(v);
       const why = [gm !== 1 ? 'grade ' + Math.round(gm * 100) + '%' : '', q ? 'quality +' + q + '%' : ''].filter(Boolean).join(', ');
@@ -18093,8 +18097,30 @@ window.BOCharacter = function (ctx) {
 
 
   const ADDED_EFF_98 = { cyclone: 0.41, rending_slam: 0.86, lightning_arrow: 1.27, flurry: 1.12, thousand_cuts: 0.93, caustic_arrow: 0.26 };
+
+
+
+
+
+
+
+
+
+  const ADDED_EFF_101 = {
+    shield_throw: 0.95, shuriken_fan: 0.62, hoarfrost_volley: 1.3, glacial_shards: 1.5, summon_ballista: 1.5, fuse_arrow: 1.25,
+    iaido_thrust: 1.5, crescent_slash: 1.5, sheathe: 1.5, viper_fang: 1.5, split_shot: 0.91, arrow_rain: 0.7, wheeling_axe: 0.6,
+    caustic_arrow: 0.26, lightning_arrow: 1.27, blade_vortex: 0.55, cyclone: 0.41, earthshatter: 1.32, ground_slam: 1.5,
+    hallowed_slam: 0.85, holy_charge: 1.5, leap_slam: 1.5, marrow_lance: 1.28, moonfall: 1.5, rending_slam: 0.86, thunderfall: 0.75,
+    wind_vault: 1.5, thousand_cuts: 0.93, strike: 1.5, grave_reap: 1.5, flurry: 1.12, holy_slash: 1.5, shield_charge: 1.5,
+    punch: 1.5, reap: 1.5, slash: 1.5, twin_cuts: 1.21, quick_shot: 1.5, hammer_blow: 1.5,
+
+    zap: 1.5, arc: 1.5, judgement: 1.5, pyre_of_faith: 1.5, vampire_dash: 1.5, pyre_burst: 1.5, ember_spark: 1.29, rime_spark: 1.13,
+    wayward_orb: 0.96, orbiting_hammers: 0.83, storm_brand: 0.8, thousand_sparks: 0.59, ember_bolt: 1.5, frost_nova: 1.5,
+    venom_spark: 0.64, flame_dash: 1.5, death_coil: 1.5, arcane_bolt: 1.5,
+  };
   const addedEffOf = (GD, id) => {
     id = lc(id);
+    if (apiBuildAtLeast(GD, 101, '2026-12-02')) return ADDED_EFF_101[id] != null ? ADDED_EFF_101[id] : 1;
     if (ADDED_EFF_98[id] != null && apiBuildAtLeast(GD, 98, '2026-11-30')) return ADDED_EFF_98[id];
     const s = (GD.rules || {})['r99.META.sAddedEff99'], txt = s && typeof s === 'object' ? s.value : s;
     for (const kv of String(txt || '').split(',')) { const [k, v] = kv.split('='); if (k && lc(k.trim()) === id && isFinite(+v)) return +v; }
@@ -20714,8 +20740,9 @@ window.BOCharacter = function (ctx) {
 
 
     const gemGrowth = isAttack && is079(GD) ? spellLevelGrowth(G.DamageGrowth || 1.19, own, 0, BONUS_FADE_ADDED) : spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, BONUS_FADE_ADDED);
-    const addEff = isAttack ? addedEffOf(GD, skillId) : 1;
-    if (addEff !== 1) res.notes.push(sk.Name + ': "Adds ... to Attacks" lines on gear count x' + addEff + ' (the game\'s added damage effectiveness for this skill; Copy stats, 25 Nov 2026).');
+
+    const addEff = isAttack || apiBuildAtLeast(GD, 101, '2026-12-02') ? addedEffOf(GD, skillId) : 1;
+    if (addEff !== 1) res.notes.push(sk.Name + ': flat "Adds ..." lines on gear and the tree count x' + addEff + ' (the game\'s Damage Effectiveness for this skill, its tooltip on build 101).');
     for (const m of pickMods(mods, 'AddedDamage', 'Flat')) {
       const { types, conds, gemScaled } = splitTags(m.tags);
       if (!condsOk(ctx, conds) || !types.length) continue;
@@ -20723,7 +20750,8 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const k = isAttack ? attackMult * (gemScaled ? gemGrowth : addEff) : (gemScaled ? spellGrowth : 1);
+
+      const k = isAttack ? attackMult * (gemScaled ? gemGrowth : addEff) : (gemScaled ? spellGrowth : addEff);
       addPart(types[0], m.v * k, m.v2 * k); use(m, 'adds ' + types[0]);
     }
     res.baseParts = clone(parts);
@@ -26160,7 +26188,8 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const QUALITY_CAP = 100;
+
+  const QUALITY_CAP = 999;
   const armourQuality = (it, b) => b && !b.DamageMin ? Math.max(0, Math.min(QUALITY_CAP, +it.quality || 0)) : 0;
   const gradeMult = g => g > 0 ? 0.85 + 0.40 * Math.pow(Math.min(100, g) / 100, 1.5) : 1;
 
@@ -33537,7 +33566,7 @@ window.BOStartApp = function () {
     const chk = (f, label, tip, forced) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] || forced ? ' checked' : '') + (off || forced ? ' disabled' : '') + '><span>' + label + '</span></label>';
     return '<div class="gs-top">' + gsTierHtml(off) + '<div class="gs-opts"><div class="gs-controls">' +
       '<label class="field inline" title="Item level of the rares: 84 and up gives the top tier of every line"><span>Item level</span><input type="number" min="1" max="100" id="gsIlvl" value="' + S_.ilvl + '"' + dis + '></label>' +
-      (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, higher with Cogs. Past 30% only Core Touched rares take it (every other item and every unique stays at 30%), Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="100" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
+      (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, higher with Cogs. Past 30% only Core Touched rares take it (every other item and every unique stays at 30%), Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="999" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
       '<label class="field inline" title="The most Vows a unique (red) item may carry (up to 11). Empty: 3"><span>Max Vows on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + (off || !S_.vows ? ' disabled' : '') + '></label>' +
       '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label></div>' +
       (+S_.maxRiven === 0 && S_.maxRiven !== '' ? '<p class="gs-attn-note">Riven mods are off (0). Raise this number to let the search use them, or clear the box for no limit.</p>' : '') +
@@ -34523,7 +34552,7 @@ window.BOStartApp = function () {
       if (t.id === 'gsIdol') { GS.set.idolAffixes = t.value === '' ? '' : Math.max(1, Math.min(6, Math.round(+t.value) || 1)); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxRiven') { const v = String(t.value).trim(); GS.set.maxRiven = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxRiven'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxVows') { const v = String(t.value).trim(); GS.set.maxVows = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(11, Math.round(+v))); gsTierTouch('maxVows'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
-      if (t.id === 'gsQuality') { GS.set.quality = Math.max(0, Math.min(100, Math.round(+t.value) || 0)); gsTierTouch('quality'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
+      if (t.id === 'gsQuality') { GS.set.quality = Math.max(0, Math.min(999, Math.round(+t.value) || 0)); gsTierTouch('quality'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsIlvl') { GS.set.ilvl = Math.max(1, Math.min(100, Math.round(+t.value) || 84)); gsTierTouch('ilvl'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'cmpFile') { if (t.files[0]) cmpReadImage(t.files[0]); return; }
       const s = side(t); if (!s || !t.dataset.f) return;

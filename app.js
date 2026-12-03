@@ -4979,7 +4979,10 @@ window.BOPlanner = function (ctx) {
     const r = own && ctx.sheet ? ctx.sheet(id) : null, ok = r && !r.error && !r.unsupported;
     const lvl = (ok && r.gem) ? r.gem.own + (r.gem.bonus ? ' + ' + r.gem.bonus + ' from gear' : '') : ((ch && ch.gemLevels[id]) || 1);
     let h = '<b>' + esc(sk.Name) + '</b><span class="pl-tip-sub">' + esc((sk.Kind === 'Gem' ? 'Skill gem' : sk.Kind === 'Weapon' ? 'Weapon skill' : sk.Kind === 'Basic' ? 'Basic attack' : 'Skill') + (own ? ' · level ' + lvl : '') + (sk.Attribute ? ' · ' + (own ? sk.Attribute : ATTR_NAME[sk.Attribute] || sk.Attribute) : '')) + '</span>';
-    if (sk.Tags && sk.Tags.length) h += '<span class="pl-tip-tags">' + sk.Tags.concat(sk.DamageType && sk.DamageType !== 'Physical' ? [sk.DamageType] : [], sk.DamageType === 'Physical' ? ['Physical'] : []).map(x => '<i>' + esc(x) + '</i>').join('') + '</span>';
+
+
+    const spellToo = (sk.CountsAs || []).includes('Spell') && (sk.Tags || []).includes('Attack');
+    if (sk.Tags && sk.Tags.length) h += '<span class="pl-tip-tags">' + [...new Set(sk.Tags.concat(spellToo ? ['Spell'] : [], sk.DamageType ? [sk.DamageType] : []))].map(x => '<i>' + esc(x) + '</i>').join('') + '</span>';
     if (sk.Description) h += '<span class="pl-tip-desc">' + esc(skillDesc(sk, (ok && r.gem) ? r.gem.own : (ch && ch.gemLevels[id]) || 1)) + '</span>';
     const lv = ctx.levels && !noScaling ? ctx.levels(id) : { rows: [] };
     if (lv.rows.length) h += '<div class="pl-tip-lv">' + lv.rows.map(x => '<span><small>LV ' + x[0] + '</small>' + esc(x[1]) + '</span>').join('') + '</div>' + (lv.unit ? '<span class="pl-tip-sub">' + esc(lv.unit + '; LV 30 and 40 count gear levels') + '</span>' : '');
@@ -4995,6 +4998,7 @@ window.BOPlanner = function (ctx) {
     if (sk.Chains) lines.push('Chains: ' + sk.Chains);
     if (sk.Strikes) lines.push('Strikes: ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
     if (sk.WeaponKinds && sk.WeaponKinds.length) lines.push('Weapons: ' + sk.WeaponKinds.join(', '));
+    if (spellToo) lines.push('Counts as a spell too: spell damage lines apply to it');
     if (ok && r.speed && r.speed.usesPerSec) lines.push('Uses per second: ' + fmt(r.speed.usesPerSec, 2));
     if (lines.length) h += '<ul class="pl-tip-base">' + lines.map(li).join('') + '</ul>';
 
@@ -5004,7 +5008,7 @@ window.BOPlanner = function (ctx) {
     if (sk.SpellMin > 0) sc.push('Each gem level multiplies the hit by ' + gm + ' (+' + Math.round((gm - 1) * 100) + '%)');
     else if (tg.includes('Attack')) sc.push('Each gem level adds ' + Math.round((Gm.AttackEffectivenessPerLevel || 0) * 100) + '% of the level 1 weapon-damage share');
     if (sk.Minion && Hr.IntMinionDamagePer10) sc.push('Every 10 Intelligence: +' + Hr.IntMinionDamagePer10 + '% minion damage');
-    else if (sk.SpellMin > 0 && Hr.IntSpellDamagePer10) sc.push('Every 10 Intelligence: +' + Hr.IntSpellDamagePer10 + '% spell damage');
+    else if ((sk.SpellMin > 0 || spellToo) && Hr.IntSpellDamagePer10) sc.push('Every 10 Intelligence: +' + Hr.IntSpellDamagePer10 + '% spell damage');
     if (tg.includes('Melee') && Hr.StrMeleePhysPer10) sc.push('Every 10 Strength: +' + Hr.StrMeleePhysPer10 + '% melee physical damage');
     if (tg.includes('Attack') && Hr.DexAttackSpeedPer10) sc.push('Every 10 Dexterity: +' + Hr.DexAttackSpeedPer10 + '% attack speed');
     const exLines = ctx.extras ? ctx.extras(id) : [];
@@ -9438,7 +9442,9 @@ window.BOItemSearch = function (ctx) {
   const COLOR_VAR = { Red: 'var(--gem-str)', Green: 'var(--gem-dex)', Purple: 'var(--gem-int)', Blue: 'var(--gem-blue)' };
   const LABELS = { unique: ['Slot', 'Any slot', 'Type', 'Any type', 'Kind', 'Any kind'], skill: ['Class', 'Any class', 'Tag', 'Any tag', 'Colour', 'Any colour'], support: ['Works with', 'Any skill', 'Excludes', 'Any', 'Colour', 'Any colour'] };
   const skillKind = sk => sk.Kind === 'Weapon' ? 'Weapon skill' : 'Skill gem';
-  const skillTags = sk => (sk.Tags || []).concat(sk.DamageType && !(sk.Tags || []).includes(sk.DamageType) ? [sk.DamageType] : []);
+
+  const spellToo = sk => (sk.CountsAs || []).includes('Spell') && (sk.Tags || []).includes('Attack');
+  const skillTags = sk => [...new Set((sk.Tags || []).concat(spellToo(sk) ? ['Spell'] : [], sk.DamageType ? [sk.DamageType] : []))];
   const gemIcon = col => icon('jewel', 'gemstone', '--ic:' + (COLOR_VAR[col] || 'var(--muted)'));
 
 
@@ -9755,6 +9761,7 @@ window.BOItemSearch = function (ctx) {
       if (sk.Chains) lines.push('Chains: ' + sk.Chains);
       if (sk.Strikes) lines.push('Strikes: ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
       if (sk.WeaponKinds && sk.WeaponKinds.length) lines.push('Weapons: ' + sk.WeaponKinds.map(w => w.replace(/([a-z])([A-Z])/g, '$1 $2')).join(', '));
+      if (spellToo(sk)) lines.push('Counts as a spell too: spell damage lines apply to it');
       body = '<p class="is-chips">' + skillTags(sk).map(chip).join('') + '</p>' + (desc ? '<p class="is-desc">' + esc(desc) + '</p>' : '') +
         (lines.length ? '<ul class="is-lines gemline">' + lines.map(t => li(t)).join('') + '</ul>' : '') +
         (e.slots.length ? '<p class="is-into is-chips"><span>' + (e.slots.length > 1 ? 'Home classes:' : 'Home class:') + '</span>' + e.slots.map(c => '<span class="is-tag">' + esc(c) + '</span>').join('') + '</p>' : '');
@@ -9922,6 +9929,7 @@ window.BOItemSearch = function (ctx) {
     if (sk.Strikes) info.push('Strikes ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
     if (sk.ActionSpeed && !sk.CastTime) info.push('Attack speed ' + sk.ActionSpeed + ' per second');
     if (sk.WeaponKinds && sk.WeaponKinds.length) info.push('Weapons: ' + sk.WeaponKinds.map(w => w.replace(/([a-z])([A-Z])/g, '$1 $2')).join(', '));
+    if (spellToo(sk)) info.push('Counts as a spell too: spell damage lines apply to it');
     const after = e.slots.length ? '<p class="is-into is-chips sc-home"><span>' + (e.slots.length > 1 ? 'Home classes:' : 'Home class:') + '</span>' + e.slots.map(c => '<span class="is-tag">' + esc(c) + '</span>').join('') + '</p>' : '';
     const desc = sk.Description ? (ctx.skillDesc ? ctx.skillDesc(sk, 1) : sk.Description) : '';
     return { badges: addedBadge(e), desc, info, after, foot: histBox(e), home: e.slots, kind: skillKind(sk), detail: () => scaleFor(sk, e.key || e.id) };
@@ -10476,6 +10484,9 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       bonusPoints: b.bonus_passive_points || 0, gems, gemLevels, sockets, hotbar, weaponId: '',
       rupture: +h.rupture_level || 0, // the Dragonling's points on the Ascension 2.0 tree (Dragon Ruptures reached), planner.js dEarned
       dragonNodes: (asc.nodes || []).filter(x => x && !isHidden(x)), dragonAspect: asc.aspect && asc.aspect !== 'None' ? asc.aspect : '',
+
+
+      oaths: Object.fromEntries(Object.entries(b.oaths || {}).filter(([m, o]) => m && typeof o === 'string' && !isHidden(m) && !isHidden(o))),
       mainSkill: mainSkillOf(h), supportGems: [], fromCode: true, fromLadder: true,
       codeWarnings: ['From the ' + (h.league || '') + ' ladder (Data: Broken Oath public API). Undiscovered items, nodes and supports are left out.']
         .concat(h.kept_build ? ['The game publishes this hero\'s build empty at the moment: this is the last full build the site read' + (h.kept_build.updated_at ? ' (' + String(h.kept_build.updated_at).slice(0, 16).replace('T', ' ') + ' UTC)' : '') + ', so the hero may have changed since.'] : []),
@@ -12860,6 +12871,10 @@ window.BOScaling = function (ctx) {
 
     const LT = damageLineTags(GD), names = [];
     for (const t of sk.Tags || []) if (LT.has(t) && !names.includes(t)) names.push(t);
+
+
+    const spellToo = atk && (sk.CountsAs || []).includes('Spell');
+    if (spellToo && !names.includes('Spell')) names.push('Spell');
     const dt = sk.DamageType;
     if (dt && !names.includes(dt)) names.push(dt);
     if (['Fire', 'Cold', 'Lightning'].includes(dt)) names.push('Elemental');
@@ -12869,6 +12884,7 @@ window.BOScaling = function (ctx) {
 
     if (k === 'spell') add('Attribute', '+' + (H.IntSpellDamagePer10 || 2) + '% increased spell damage per 10 ' + (sk.Attribute === 'Str' ? 'Strength' : 'Intelligence') + '.');
     else if (atk && tags.has('Melee') && H.StrMeleePhysPer10) add('Attribute', '+' + H.StrMeleePhysPer10 + '% increased melee physical damage per 10 Strength; +' + (H.DexAttackSpeedPer10 || 1) + '% attack speed per 10 Dexterity.');
+    else if (spellToo) add('Attribute', '+' + (H.IntSpellDamagePer10 || 2) + '% increased spell damage per 10 Intelligence (it counts as a spell); +' + (H.DexAttackSpeedPer10 || 1) + '% attack speed per 10 Dexterity.');
     else if (atk) add('Attribute', '+' + (H.DexAttackSpeedPer10 || 1) + '% attack speed per 10 Dexterity.');
 
 
@@ -13086,6 +13102,7 @@ window.BOScaling = function (ctx) {
     hideTip();
     host.innerHTML = h;
     host.onmousemove = showTip; host.onmouseleave = hideTip;
+    if (!host.dataset.histBound) { host.dataset.histBound = '1'; host.addEventListener('toggle', onHistToggle, true); }
     host.querySelector('#scColour').onclick = e => { const b = e.target.closest('[data-f]'); if (b && b.dataset.f !== colour && opt.set) opt.set({ colour: b.dataset.f }); };
     host.querySelector('#scSort').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== sort && opt.set) opt.set({ sort: b.dataset.s }); };
     host.querySelector('#scLv').onchange = e => { sortLv = +e.target.value; renderList.apply(null, last); };
@@ -13152,6 +13169,7 @@ window.BOScaling = function (ctx) {
     if (!dlg || !host.contains(dlg)) {
       dlg = document.createElement('dialog'); dlg.className = 'sc-detail'; dlg.setAttribute('aria-labelledby', 'scDtTitle');
       host.appendChild(dlg);
+      dlg.addEventListener('toggle', onHistToggle, true);
       dlg.addEventListener('click', e => {
         if (e.target === dlg || e.target.closest('[data-dt-close]')) { dlg.close(); return; }
         const g = e.target.closest('[data-dt-g]'); if (g) showGroup(g.dataset.dtG);
@@ -13237,6 +13255,16 @@ window.BOScaling = function (ctx) {
 
 
 
+
+
+  function onHistToggle(e) {
+    const d = e.target; if (e.boHist || !d || !d.classList || !d.classList.contains('is-hist') || !d.open) return;
+    e.boHist = true; // the dialog can sit inside the tab: fill once
+    const P = ctx.patches && ctx.patches(), body = d.querySelector('.is-hist-body'), k = d.dataset.hist || '', i = k.indexOf(':');
+    if (!P || !body || i < 0) return;
+    const fill = () => { body.innerHTML = P.historyHtml([[k.slice(0, i), k.slice(i + 1)]], 50); };
+    if (P.ready()) fill(); else { body.innerHTML = '<p class="hint">Loading the patch history…</p>'; P.load().then(fill); }
+  }
   let patchWait = false;
   function patchTiles() {
     const P = ctx.patches && ctx.patches(); if (!P || !P.latestIn) return;
@@ -25574,9 +25602,18 @@ window.BOCharacter = function (ctx) {
 
 
       const gearMinionConvert = m => !String(m.key || '').startsWith('support:') && (m.tags || []).some(t => lc(t) === 'minion');
-      for (const m of mods) if ((String(m.key || '').startsWith('support:') || gearMinionConvert(m)) && m.stat === 'Convert' && m.mode === 'Flat') {
+
+
+
+
+
+      const convIs = m => (String(m.key || '').startsWith('support:') || gearMinionConvert(m)) && m.stat === 'Convert' && m.mode === 'Flat';
+      const convSum = mods.reduce((a, m) => { if (!convIs(m)) return a; const t = splitTags(m.tags).types, to = t[t.length - 1]; return to && pre[to] ? a + Math.max(0, m.v) : a; }, 0);
+      const convScale = convSum > 100 ? 100 / convSum : 1, pre0 = {};
+      for (const d of DT) pre0[d] = pre[d].slice();
+      for (const m of mods) if (convIs(m)) {
         const t = splitTags(m.tags).types, to = t[t.length - 1]; if (!to || !pre[to]) continue;
-        for (const d of DT) { if (d === to || d === 'Poison' || !(pre[d][1] > 0)) continue; const cf = { from: d, to, amt: [0, 0] }; for (const i of [0, 1]) { const a = pre[d][i] * m.v / 100; pre[d][i] -= a; convBase[to][i] += a; conv[to][i] += a * typedK[d] * typedK[to]; cf.amt[i] = a * typedK[d] * typedK[to]; } convFrom.push(cf); }
+        for (const d of DT) { if (d === to || d === 'Poison' || !(pre0[d][1] > 0)) continue; const cf = { from: d, to, amt: [0, 0] }; for (const i of [0, 1]) { const a = pre0[d][i] * m.v * convScale / 100; pre[d][i] -= a; convBase[to][i] += a; conv[to][i] += a * typedK[d] * typedK[to]; cf.amt[i] = a * typedK[d] * typedK[to]; } convFrom.push(cf); }
         use(m, 'minion'); res.notes.push(m.src.replace(/^Support · /, '') + ': ' + m.v + '% of the minion damage is converted to ' + to + ' and keeps its Physical lines (skill tooltips in the game, build 84).');
       }
       const heraldExtra = m => /^vow:/.test(String(m.key || '')) && /herald/i.test(String(m.key));
@@ -25992,6 +26029,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+    const sheetK = shotRepeats && strikes > 1 ? 1 / strikes : 1;
+
+
+
+
+
+
+
 
 
 
@@ -26083,7 +26128,7 @@ window.BOCharacter = function (ctx) {
 
       const one = takenRule(GD, isBoss);
       curseK = Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gExtra), 0);
-      res.notes.push('Curses on minion blows: ' + activeCurses.map(r => r.name).join(' + ') + ' make the enemy take x' + curseK.toFixed(3) + ' on these hits. Counted in the vs-enemy DPS only (not the game\'s panel number, which comes before curses, nor the enemy\'s resistances). Checked only in direction against a Guardian fight on 11 Nov 2026.');
+      res.notes.push('Curses on minion blows: ' + activeCurses.map(r => r.name).join(' + ') + ' make the enemy take x' + curseK.toFixed(3) + ' on these hits. Counted in the vs-enemy DPS (the game\'s panel number takes only the Sentence; neither has the enemy\'s resistances). Checked only in direction against a Guardian fight on 11 Nov 2026.');
     }
     res.enemy = { level: o.enemyLevel || ch.level, rarity, curses: curseRows, activeCurses: activeCurses.map(r => r.id), curseEffInc: curseInc };
 
@@ -26093,7 +26138,19 @@ window.BOCharacter = function (ctx) {
     const gAil = golem && is088(GD) ? (golem.shock || 0) + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) * (golem.chill || 0) : 0;
     if (gAil > 0) { curseK *= 1 + gAil / 100; res.notes.push('Your ' + golem.name + ' ' + (golem.shock ? 'shocks' : 'chills') + ' enemies near it: minion hits deal ' + gAil.toFixed(1) + '% more (counted as if it always stands by the enemy; patch 88 gem text, not checked in game).'); }
     res.minionCurseK = curseK;
-    res.sheetHitDps = res.panelDps = dps;
+
+
+    const sentRows = activeCurses.filter(r => kindOf(r) === 'Sentence');
+
+    const sentK = sentRows.reduce((a, r) => a * (1 + ((GD.curses[r.id] || {}).TakenPct || 0) * curseEffK(GD, r.why.inc || 0, 0) * (1 + (r.why.more || 0) / 100) / 100), 1);
+
+
+
+
+    const hubK = lvlK > 0 ? minionLevelFactor(GD, sk, ch.level, ch.level, minionGem) / lvlK : 1;
+    res.sheetHitDps = dps * sheetK;
+    res.panelDps = dps * sheetK * sentK * hubK;
+    res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
     res.hitDps = res.totalDps = dps * gcK * curseK;
 
 
@@ -26148,15 +26205,15 @@ window.BOCharacter = function (ctx) {
     }
 
     res.minion = { specAvg: DT.reduce((a, d) => a + (scaled[d][0] + scaled[d][1]) / 2, 0) * (1 + specInc / 100), specInc, soloK, monster: mi.MonsterId, alive, strikes, pace, cadence: cadenceAt(spd), swingBound, heldBy, attackTime: body ? pace - MINION_SHEET_REST : pace, sheetRest: body ? MINION_SHEET_REST : 0, every: mi.AttackEvery, dmgMult: mi.DamageMult || 1, affinity: aff, affinityAttr: mi.Affinity, near, inc: incFor(d0), more: minionMore / (golem && golem.more > 0 ? 1 + golem.more / 100 : 1) * moreFor(d0), kind, kinds, golem, ruthless: ruthK, level: lvlK, growth, oneKind, chosen: !!legionPick && !dismissed, dismissed };
-    res.notes.push('Minions: ' + alive + ' ' + (alive === 1 ? 'stands' : 'stand') + ' at once' + (strikes > 1 ? ', each blow striking ' + strikes + ' times' : '') + ', each attacking every ' + pace.toFixed(3) + ' s (' + mi.AttackEvery + ' s x 0.72' + (spInc || spMore !== 1 ? ' / minion speed x' + ((1 + spInc / 100) * spMore).toFixed(2) : '') + (!body ? '' : ' = ' + cadenceAt(spd).toFixed(3) + ' s' + (heldBy === 'clip' ? '; the attack itself takes longer, ' + clipAt(spd).toFixed(3) + ' s: half of its ' + (+body.clip.toFixed(2)) + ' s animation / the minion speed + ' + MINION_CLIP_REST + ' s' : heldBy === 'blow' ? '; the attack itself takes longer, ' + blowAt(spd).toFixed(3) + ' s: the blow lands ' + body.blow + ' s into the animation, which plays at ' + MINION_ANIM_RATE + ' x the minion speed, + ' + MINION_SWING_REST + ' s' : '') + '; + ' + MINION_SHEET_REST + ' s the game\'s minion sheet adds to every attack; game log 18-26 Nov 2026') + '). The DPS is the game\'s own skill panel number: every minion attacking nonstop, before the enemy\'s resistances and curses. In fights they also walk and pick targets (the log\'s MinionPace counts their real blows).');
+    res.notes.push('Minions: ' + alive + ' ' + (alive === 1 ? 'stands' : 'stand') + ' at once' + (strikes > 1 ? ', each blow striking ' + strikes + ' times' : '') + ', each attacking every ' + pace.toFixed(3) + ' s (' + mi.AttackEvery + ' s x 0.72' + (spInc || spMore !== 1 ? ' / minion speed x' + ((1 + spInc / 100) * spMore).toFixed(2) : '') + (!body ? '' : ' = ' + cadenceAt(spd).toFixed(3) + ' s' + (heldBy === 'clip' ? '; the attack itself takes longer, ' + clipAt(spd).toFixed(3) + ' s: half of its ' + (+body.clip.toFixed(2)) + ' s animation / the minion speed + ' + MINION_CLIP_REST + ' s' : heldBy === 'blow' ? '; the attack itself takes longer, ' + blowAt(spd).toFixed(3) + ' s: the blow lands ' + body.blow + ' s into the animation, which plays at ' + MINION_ANIM_RATE + ' x the minion speed, + ' + MINION_SWING_REST + ' s' : '') + '; + ' + MINION_SHEET_REST + ' s the game\'s minion sheet adds to every attack; game log 18-26 Nov 2026') + '). The Tooltip DPS is the game\'s own skill panel number: every minion attacking nonstop, before the enemy\'s resistances, with the Sentence on your bar and this skill\'s own poison on one enemy (in-game tooltip, 3 Dec 2026). In fights they also walk and pick targets (the log\'s MinionPace counts their real blows).');
     if (dismissed) res.notes.push('Legion of One: you set ' + ((GD.skills[legionPick] || {}).Name || legionPick) + ' as the one kind of minion that stands, so ' + sk.Name + ' is dismissed and counted as 0. Change it under Legion of One in the Damage settings.');
     else if (oneKind) res.notes.push('Legion of One: only one kind of minion stands, counted here as ' + sk.Name + ' alone' + (legionPick ? ' (the kind you set)' : '') + ': ' + alive + ' at once (' + aliveBefore + ' doubled, at least +2), dealing 30% less. Your other summons are dismissed when you raise these' + (mi.GolemAuras ? '' : ', the Grave Golem and its blessing with them') + ' (game log, 12 Nov 2026).');
     if (near > 1) res.notes.push('Counted at your side: minions deal ' + MINION_NEAR + '% more within 7 m of you (fading to none at 12 m), as the game\'s panel counts it.');
-    if (mi.LevelDamage) res.notes.push(sk.Name + ' also grows with the level of the zone it fights in (the Monster level box): x' + lvlK.toFixed(3) + ' at level ' + zoneLevel + ' with the gem at level ' + minionGem + '. It makes up for the gap between the monsters there (taken halfway to your own level) and the gem, so a higher gem level gets less of it. Set the Monster level box to the Rupture you run: the game shows this number for where you stand (in the hub, your own level). The game\'s own rule (developer\'s formulas file), checked against the game log in the hub and Ruptures 31 to 69 (11 Nov 2026).');
+    if (mi.LevelDamage) res.notes.push(sk.Name + ' also grows with the level of the zone it fights in (the Monster level box): x' + lvlK.toFixed(3) + ' at level ' + zoneLevel + ' with the gem at level ' + minionGem + (zoneLevel !== ch.level ? ' (the Tooltip DPS is read at your own level, ' + ch.level + ', as the game shows it in the hub)' : '') + '. It makes up for the gap between the monsters there (taken halfway to your own level) and the gem, so a higher gem level gets less of it. Set the Monster level box to the Rupture you run: the game shows this number for where you stand (in the hub, your own level). The game\'s own rule (developer\'s formulas file), checked against the game log in the hub and Ruptures 31 to 69 (11 Nov 2026).');
     if (specInc) res.notes.push('Increased damage of the summon skill itself: ' + Math.round(specInc) + '% (its supports and lines that name Minion skills). It multiplies the increased Minion Damage (game log, 11 Nov 2026).');
     if (soloK !== 1) res.notes.push('One golem: each +1 to maximum minions it cannot use gives it 30% more damage, x' + soloK.toFixed(1) + ' here (game log, 11 Nov 2026).');
     if (kind !== 1) res.notes.push('Harmony: ' + kinds + ' kind' + (kinds > 1 ? 's' : '') + ' of minion on your bar, ' + Math.round((kind - 1) * 100) + '% more damage.');
-    if (shotRepeats) res.notes.push('Multistrike on ' + sk.Name + ': each blow strikes ' + strikes + ' times at Multistrike\'s ' + (is070(GD) ? 56 : 52) + '% less, as the game\'s panel counts it. Since the 5 Nov patch the mage throws a bolt for each repeat.');
+    if (shotRepeats) res.notes.push('Multistrike on ' + sk.Name + ': each blow strikes ' + strikes + ' times at Multistrike\'s ' + (is070(GD) ? 56 : 52) + '% less (the mage throws a bolt for each repeat; game log, 2 Dec 2026). The game\'s panel shows one of them, so the Tooltip DPS counts one strike and the DPS against the enemy all ' + strikes + ' (in-game tooltip, 3 Dec 2026).');
     if (golem && (golem.more > 0 || golem.speed > 0)) res.notes.push('Your ' + golem.name + ' blesses minions near it, itself included (counted, as the game\'s panel does): ' + golem.text + '.');
     else if (golem && is088(GD)) res.notes.push('Your ' + golem.name + '\'s blessing: ' + golem.text + '.');
     if (army && (army.parts.length > 1 || army.total > AR.full)) {
@@ -26222,6 +26279,18 @@ window.BOCharacter = function (ctx) {
       }
       const row = { name: sk.Name, lay: hitsPerSec * pChance / 100, stack: elig * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
       res.minion.poisonRow = row;
+
+
+
+
+
+
+      if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
+        const pStacks = Math.min(A.PoisonMaxStacks || 40, row.lay * sheetK * (A.PoisonSeconds || 2));
+        const pPanel = pStacks * row.stack / critFactor * res.minionPanel.hubK;
+        res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
+        res.panelDps += pPanel;
+      }
       const rows = [row].concat(army && !oneKind ? army.parts.map(p => p.poison).filter(p => p && p.lay > 0) : []).filter(p => p.lay > 0 && p.stack > 0);
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe) {
         const dur = A.PoisonSeconds || 2, cap = A.PoisonMaxStacks || 40;
@@ -26244,7 +26313,7 @@ window.BOCharacter = function (ctx) {
         res.poisonDps = poisonDps + (burstUsesUp(GD) ? 0 : burstDps);
         res.totalDps += res.poisonDps;
         res.ailments.poison = { chance: pChance, eligible: elig, duration: dur, tipDuration: dur, virulence: false, perStack: row.stack, stacks: myStacks, stacksRaw: row.lay * dur, cap, panelStacks: myStacks, inc: 0, more: 1, dps: res.poisonDps, burstDps, burstPct, perHitTotal: row.stack * dur, army: { rate: R, stacks, plain: plain * taken, hold: plain * remain, burst: burstAll, kinds: rows.length } };
-        res.notes.push('Minion poison: ' + Math.round(pChance) + '% of blows poison (' + row.lay.toFixed(1) + ' a second), each stack ' + Math.round(row.stack).toLocaleString('en-US') + ' a second for ' + dur + ' s. ' + (rows.length > 1 ? 'Your whole army lays ' + R.toFixed(0) + ' a second on one enemy' : 'That is ' + R.toFixed(0) + ' a second on one enemy') + (R * dur > cap ? ', more than its ' + cap + ' stacks can hold: the strongest stay, ' + myStacks.toFixed(1) + ' of them from ' + sk.Name : ', ' + myStacks.toFixed(1) + ' stacks from ' + sk.Name) + ' = ' + Math.round(poisonDps).toLocaleString('en-US') + ' DPS. Not in the game\'s panel. Fitted to one Training Post test (game log, 14 Nov 2026).');
+        res.notes.push('Minion poison: ' + Math.round(pChance) + '% of blows poison (' + row.lay.toFixed(1) + ' a second), each stack ' + Math.round(row.stack).toLocaleString('en-US') + ' a second for ' + dur + ' s. ' + (rows.length > 1 ? 'Your whole army lays ' + R.toFixed(0) + ' a second on one enemy' : 'That is ' + R.toFixed(0) + ' a second on one enemy') + (R * dur > cap ? ', more than its ' + cap + ' stacks can hold: the strongest stay, ' + myStacks.toFixed(1) + ' of them from ' + sk.Name : ', ' + myStacks.toFixed(1) + ' stacks from ' + sk.Name) + ' = ' + Math.round(poisonDps).toLocaleString('en-US') + ' DPS. Fitted to one Training Post test (game log, 14 Nov 2026).' + (res.minionPanel && res.minionPanel.poison > 0 ? ' The game\'s panel counts ' + Math.round(res.minionPanel.poison).toLocaleString('en-US') + ' of poison: ' + res.minionPanel.stacks.toFixed(1) + ' stacks at the panel\'s hit rate, without crit or curses (in-game tooltip, 3 Dec 2026).' : ''));
         if (burstPct > 0) res.notes.push('Poison burst: every ' + every + 'th poison the army lays (' + (R / every).toFixed(1) + ' bursts a second) hits for ' + Math.round(burstPct) + '% of the ' + Math.round(plain * remain).toLocaleString('en-US') + ' the stacks still hold = ' + Math.round(burstAll).toLocaleString('en-US') + ' DPS for the whole army, ' + Math.round(burstDps).toLocaleString('en-US') + (burstUsesUp(GD) ? ' of it brought forward for ' + sk.Name + '\'s share of the poisons laid. Patch 80: the burst uses up those poisons, so it adds no damage on a lasting target.' : ' of it counted here (' + sk.Name + '\'s share of the poisons laid). The Training Post log gave about the same (14 Nov 2026).'));
       }
     }
@@ -31770,7 +31839,7 @@ window.BOStartApp = function () {
     return ch;
   }
   async function openBroked(code, shortId) {
-    try { const ch = characterFromBroked(await decodeBroked(code || await fetchBroked(shortId))); if (!await leaveOk(ch.id)) return; addChars([ch], 'code', ch.id); showTab('damage'); }
+    try { const ch = characterFromBroked(await decodeBroked(code || await fetchBroked(shortId))); if (!await leaveOk(ch.id)) return; addChars([ch], 'code', ch.id); showTab('character'); }
     catch (err) { alert('Could not load that planner link:\n' + err.message); }
   }
   const linkCode = text => { const m = String(text || '').match(/#build=(BO[PS]1\.[\w-]+)/); return m ? m[1] : null; };
@@ -31972,7 +32041,7 @@ window.BOStartApp = function () {
       const ch = S.characterFromCode(GD, await decodeBuildCode($('#codeInput').value));
       if (!await leaveOk(ch.id)) return;
       CHARS = CHARS.filter(c => c.id !== ch.id); CHARS.unshift(ch);
-      addChars([ch], 'code', ch.id); $('#codeInput').value = ''; showTab('damage');
+      addChars([ch], 'code', ch.id); $('#codeInput').value = ''; showTab('character') /* not 'damage': that is the Advanced tab since 25 Nov 2026 (owner, 3 Dec 2026) */;
     } catch (err) { alert('Could not load that build code:\n' + err.message); }
   });
   window.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
@@ -35430,7 +35499,7 @@ window.BOStartApp = function () {
     GD, $, esc, planner, savePath: SAVE_PATH, sim: S, skillDot, itemWindow: (host, o) => character && character.openItemFor(host, o),
 
     chars: () => CHARS, importCode: text => importAnyCode(text, { add: false }), belt: id => brewery && brewery.belt(id), ownBelt: id => brewery && brewery.ownBelt(id),
-    preview: async ch => { if (!await leaveOk(ch.id)) return; ch.preview = true; addChars([ch], 'file', ch.id); showTab('damage'); saveTip('Showing ' + ch.name + ' as the Save Creator would write it. Your save file is unchanged until you put the new one in place.'); },
+    preview: async ch => { if (!await leaveOk(ch.id)) return; ch.preview = true; addChars([ch], 'file', ch.id); showTab('character'); saveTip('Showing ' + ch.name + ' as the Save Creator would write it. Your save file is unchanged until you put the new one in place.'); },
   });
 
   fossil = window.BOFossil({ $, esc, gd: () => GD, chars: () => CHARS });

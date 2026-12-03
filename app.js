@@ -12334,7 +12334,7 @@ window.BOPatches = function (ctx) {
       return;
     }
     h += '<div class="cmp-modes pt-views" role="tablist">' + [['patch', 'Patch changes'], ['tldr', 'TLDR'], ['history', 'Change history']].map(v => '<button type="button" role="tab" class="cmp-mode' + (V.view === v[0] ? ' on' : '') + '" data-pt="view" data-v="' + v[0] + '" aria-selected="' + (V.view === v[0]) + '">' + v[1] + '</button>').join('') + '</div>';
-    el.innerHTML = h + (V.view === 'patch' ? patchView() : V.view === 'tldr' ? tldrView() : historyView());
+    el.innerHTML = h + notifyBox() + (V.view === 'patch' ? patchView() : V.view === 'tldr' ? tldrView() : historyView());
   }
   function keepFocus(id, fn) {
     const a = document.activeElement, pos = a && a.id === id ? a.selectionStart : null;
@@ -12391,6 +12391,85 @@ window.BOPatches = function (ctx) {
     return '<b>' + esc(c.name) + '</b><span class="pl-tip-sub">' + KIND[c.kind] + ' in ' + esc(L ? L.label : cur.label) + ' · ' + esc(day(cur.day)) + '</span>' +
       '<div class="pt-tip-lines">' + linesHtml(c, false) + '</div><span class="pl-tip-desc pt-tip-now">Click for the full change history.</span>';
   }
+
+
+
+
+
+
+
+  const NKEY = 'bods:patchNotify', NEVERY = 15 * 60 * 1000;
+  const canWatch = () => /^https?:$/.test(location.protocol) && !window.PATCH_LOG && 'Notification' in window;
+  const nGet = () => { try { return JSON.parse(localStorage.getItem(NKEY)) || {}; } catch (e) { return {}; } };
+  const nSet = s => { try { localStorage.setItem(NKEY, JSON.stringify(s)); } catch (e) { /* private window: the box stays off */ } };
+  const newest = () => LOG && LOG.builds.length ? LOG.builds[LOG.builds.length - 1] : null;
+  const hasTl = b => !!(LOG && LOG.tldr && LOG.tldr[b] && (LOG.tldr[b].lines || []).length);
+  function notify(title, body, tag, b) {
+    try {
+      const n = new Notification(title, { body, tag, icon: (window.SITE_BASE || '') + 'assets/favicon-192.png' });
+      n.onclick = () => { try { window.focus(); } catch (e) { /* focus refused */ } V.view = 'tldr'; V.b = b; n.close(); if (ctx.openTab) ctx.openTab(); else render(); };
+    } catch (e) { /* notifications refused here */ }
+  }
+
+  function nCompare() {
+    const s = nGet(), cur = newest(); if (!s.on || !cur) return;
+    s.tl = Array.isArray(s.tl) ? s.tl : [];
+    if (!s.b) { s.b = cur.b; if (hasTl(cur.b)) s.tl.push(cur.b); return nSet(s); }
+    const msgs = [];
+    if (cur.b > s.b) {
+      msgs.push([cur.label + ' is up', 'The Recent Patch tab lists what it changed.', 'bo-patch-' + cur.b]);
+      s.b = cur.b;
+    }
+    if (hasTl(cur.b) && !s.tl.includes(cur.b)) {
+      s.tl.push(cur.b);
+      if (!msgs.length) msgs.push([cur.label + ': In short is up', 'Our short summary of the patch is on the Recent Patch tab (TLDR).', 'bo-patch-tl-' + cur.b]);
+    }
+    s.tl = s.tl.slice(-10);
+    nSet(s); // written before notifying, so another open tab finds it seen (the tag also folds doubles into one)
+    for (const m of msgs) notify(m[0], m[1], m[2], cur.b);
+  }
+  let nBusy = false;
+  function nCheck() {
+    if (nBusy || !canWatch() || !nGet().on || Notification.permission !== 'granted') return;
+    nBusy = true;
+    const url = (window.SITE_BASE || '') + 'patches.json';
+    fetch(url, { method: 'HEAD', cache: 'no-store' }).then(r => {
+      if (!r.ok) return;
+      const tag = r.headers.get('etag') || r.headers.get('last-modified') || r.headers.get('content-length') || '';
+      const s = nGet();
+      if (tag && tag === s.tag) return; // nothing new since the last full read (by this tab or another)
+      return fetch(url, { cache: 'no-cache' }).then(x => x.ok ? x.json() : null).then(j => {
+        if (!j || !Array.isArray(j.builds)) return;
+        LOG = j; failed = false;
+        const t = nGet(); t.tag = tag; nSet(t);
+        nCompare();
+        const el = $('#patchPane'); if (el && !el.hidden) render();
+      });
+    }).catch(() => { /* offline: try again next time */ }).then(() => { nBusy = false; });
+  }
+  setInterval(nCheck, NEVERY); // nCheck returns at once where the box is off or there is nothing to watch
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nCheck(); });
+  setTimeout(nCheck, 20000); // after the page has settled; the first look only takes note
+  function notifyBox() {
+    if (!canWatch()) return '';
+    const s = nGet(), perm = Notification.permission, on = !!s.on && perm === 'granted';
+    const note = perm === 'denied' ? 'Notifications are blocked for this site in your browser. Allow them in the site settings (the icon left of the address), then tick the box again.'
+      : on ? 'You get a browser notification when a new game patch is up here, and another when our short summary of it is. Only while a tab of this site is open (it can be in the background).'
+      : 'A browser notification when a new game patch is up on this tab. Works while a tab of this site is open.';
+    return '<div class="card pt-notify"><label class="check"><input type="checkbox" id="ptNotify"' + (on ? ' checked' : '') + (perm === 'denied' ? ' disabled' : '') + '> Notify me when a new patch is up</label><p class="hint">' + esc(note) + '</p></div>';
+  }
+  function setNotify(want) {
+    const s = nGet();
+    if (!want) { s.on = false; nSet(s); return render(); }
+    Promise.resolve(Notification.permission === 'granted' ? 'granted' : Notification.requestPermission()).then(p => {
+      const t = nGet();
+      t.on = p === 'granted';
+      if (t.on) { const cur = newest(); t.b = cur ? cur.b : 0; t.tl = cur && hasTl(cur.b) ? [cur.b] : []; }
+      nSet(t); render();
+    }).catch(() => render());
+  }
+  document.addEventListener('change', e => { if (e.target && e.target.id === 'ptNotify') setNotify(e.target.checked); });
+
   return { render, load, historyHtml, openHistory, countOf, latestIn, latestTip, ready: () => !!LOG };
 };
 
@@ -35236,7 +35315,7 @@ window.BOStartApp = function () {
     if (sec === 'potions') { const p = byId('potions'); return p ? head(p.Name, 'Potion') + (p.Text || p.Description ? '<span class="pl-tip-desc">' + esc(p.Text || p.Description) + '</span>' : '') : ''; }
     return '';
   }
-  patches = window.BOPatches({ $, esc, skillDot, gemDot, tip: patchTip });
+  patches = window.BOPatches({ $, esc, skillDot, gemDot, tip: patchTip, openTab: () => showTab('patch') });
   ladder = window.BOLadder({ $, esc, gd: () => GD, num, gemDot, skillDot, classIcon,
     api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/',
 

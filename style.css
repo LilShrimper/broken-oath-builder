@@ -2998,6 +2998,9 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 
 /* ---------- Recent Patch tab (patches.js) ---------- */
 .patch-pane .pt-views { margin: 0 0 12px; }
+.pt-notify { padding: 10px 14px; }
+.pt-notify .check { margin: 0 0 4px; font-size: 13.5px; }
+.pt-notify .hint { margin: 0; }
 .pt-controls .pt-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .pt-controls select { max-width: 100%; }
 .pt-search input { font-size: 15px; padding: 10px 12px; border: 1px solid var(--dashboard-gold); border-radius: 8px; }

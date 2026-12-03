@@ -3371,10 +3371,24 @@ window.PAGE_LANGS = {
           if (!isU) it.runes = (it0.runes || []).slice(0, runeSlots(b));
           return it; };
         curPhase = 'Choosing a base';
+
+
+
+
+
+
+        const v0 = V(put(items, key, it0)), n0 = (it0.affixes || []).length, r0 = (it0.runes || []).length;
         const sc = [];
-        for (const b of list) { if (late()) break; const it = moved(b); sc.push({ it, v: V(put(items, key, it)) }); if (due()) yield prog(); }
+        for (const b of list) { if (late()) break; const it = moved(b); sc.push({ it, b, v: V(put(items, key, it)), all: it.affixes.length === n0 && (it.runes || []).length === r0 }); if (due()) yield prog(); }
         sc.sort((p, q) => q.v - p.v);
-        for (const s of sc.slice(0, 3)) if (s.v > 0) cands.push(s.it);
+        const took = [];
+        for (const s of sc) {
+          if (took.length >= 3) break;
+          if (!isU) { if (s.v > 0) cands.push(s.it); took.push(s); continue; }
+          if (!(s.v > 0) || (s.all && s.v <= v0 * (1 + MIN_GAIN))) continue;
+          if (took.some(t => sig(t.b) === sig(s.b) && Math.abs(s.v - t.v) <= t.v * MIN_GAIN)) continue;
+          took.push(s); cands.push(s.it);
+        }
       }
       let item = it0, bestV = -1;
       for (const src of cands) {
@@ -17575,8 +17589,8 @@ window.BOCharacter = function (ctx) {
     const ch = H().current(), it = ch && itemNow(ch); if (!optOk(it)) return;
     optStop();
     const isU = it.rarity === 'Unique', me = M.opt = { job: null, pct: 0, res: null, err: '', of: JSON.stringify(bare(it)) };
-    const job = ctx.itemOpt(ch, optKey(ch, it), isU ? optN(it) : 0, it.level || ch.level, p => {
-      if (!M || M.opt !== me) return; me.pct = p; const e = back && back.querySelector('#ioOptProg'); if (e) e.textContent = 'Searching… ' + p + '%';
+    const job = ctx.itemOpt(ch, optKey(ch, it), isU ? optN(it) : 0, it.level || ch.level, (p, phase) => {
+      if (!M || M.opt !== me) return; me.pct = p; me.phase = phase || ''; const e = back && back.querySelector('#ioOptProg'); if (e) e.textContent = optProgText(me);
     }, { riven: optRivenOn(), runes: optGear() && optRunesOn(), oath: optGear() && it.rarity === 'Rare' && optOathOn(), base: optGear() && optBaseOn() });
     me.job = job; renderItem();
     job.done.then(r => {
@@ -17585,6 +17599,8 @@ window.BOCharacter = function (ctx) {
       renderItem();
     });
   }
+
+  const optProgText = O => 'Searching… ' + (O.pct || 0) + '%' + (O.phase ? ' · ' + O.phase : '');
   function optStop() { if (M && M.opt && M.opt.job) { M.opt.job.cancel(); M.opt.job = null; } }
   function optUse() {
     const ch = H().editable(), it = ch && itemNow(ch), r = M.opt && M.opt.res; if (!it || !r) return;
@@ -17594,7 +17610,10 @@ window.BOCharacter = function (ctx) {
     M.opt.res = null; M.msg = 'The lines found are on the item now. Undo puts the old ones back.';
     commit(ch);
   }
-  const sameLine = (a, b) => lc(a.id) === lc(b.id) && a.tier === b.tier && +a.v === +b.v && +(a.v2 || 0) === +(b.v2 || 0);
+
+
+
+  const sameLine = (a, b) => !!a && !!b && lc(a.id) === lc(b.id) && a.tier === b.tier && +a.v === +b.v && +(a.v2 || 0) === +(b.v2 || 0);
   function optHtml(ch, it) {
     if (!optOk(it)) return '';
     const O = M.opt || {}, isU = it.rarity === 'Unique', gd = GD();
@@ -17606,7 +17625,7 @@ window.BOCharacter = function (ctx) {
       (optGear() ? '<label class="check-row" title="' + (isU ? 'Also try this red on the Marked (Core Touched) bases the Cube can move it to' : 'Also try this item on the other bases of its slot (a planner what-if: the item found is one to look for)') + '"><input type="checkbox" data-f="optbase"' + (optBaseOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Base</span></label>' : '') +
       (optGear() ? '<label class="check-row" title="Also choose the runes in this item\'s sockets (at the Item Simulator\'s rune tier)"><input type="checkbox" data-f="optrunes"' + (optRunesOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Runes</span></label>' : '') +
       (optGear() && it.rarity === 'Rare' ? '<label class="check-row" title="Also choose this rare\'s Oathsworn line (the Cube\'s 7th line, from the item\'s own pool at the best tier its item level allows). Not on a rare with a Scarred line."><input type="checkbox" data-f="optoath"' + (optOathOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Oathsworn line</span></label>' : '') +
-      (O.job ? '<button class="btn small ghost" type="button" data-io="optstop">Stop</button><span class="hint" id="ioOptProg" role="status">Searching… ' + (O.pct || 0) + '%</span>'
+      (O.job ? '<button class="btn small ghost" type="button" data-io="optstop">Stop</button><span class="hint" id="ioOptProg" role="status">' + esc(optProgText(O)) + '</span>'
         : '<button class="btn small" type="button" data-io="opt">Optimize this item</button><span class="hint">Finds ' + what + (optGear() && it.rarity === 'Rare' && optOathOn() ? ', its Oathsworn line' : '') + (optGear() && optRunesOn() ? ' and runes' : '') + (optGear() && optBaseOn() ? (isU ? ', trying its Marked bases' : ', trying other bases') : '') + (isU ? ', Vows in their best order' : '') + ' for this item only, ' + (isU ? 'from rares of item level ' + (vowLv || 84) : 'item level ' + (it.level || 1)) + ', top tier and roll' + (rv ? ', Riven lines included' : '') + '. Scored for ' + esc(ctx.itemOptNote ? ctx.itemOptNote() : 'DPS') + ', as in the Item Simulator.</span>') + '</div>';
     if (O.err) h += '<p class="hint bad">' + esc(O.err) + '</p>';
     const r = O.res;
@@ -17999,6 +18018,7 @@ window.BOCharacter = function (ctx) {
   const ELEMENTS = ['Fire', 'Cold', 'Lightning'];
   const isNoElem = m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('NoElemental');
   const lc = s => String(s == null ? '' : s).toLowerCase();
+  const RESIST_FLOOR = -100; // the lowest an enemy's resistance counts after cuts and penetration (see mitig in calcSkill)
 
 
 
@@ -18333,6 +18353,20 @@ window.BOCharacter = function (ctx) {
     const line = modsOf(mods, 'WarBanner').find(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'));
     const b = line && Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
     if (!b || (cur[b.Id] && cur[b.Id].on)) return cur;
+
+
+
+
+
+
+
+    {
+      const bar = (ch.hotbar || []).filter(Boolean);
+      if (bar.length && !bar.some(id => ((GD.skills[lc(id)] || {}).Tags || []).includes('Banner'))) {
+        if (!o._barProbe) res.notes.push((line.src || 'A line') + ' plants your War Banner, but its gem is not on your skill bar and the game ends a planted Banner there (game log "SlotAll97", and a Guardian Post fight of 3 Dec 2026 where it added nothing): not counted. Put War Banner on the bar, or tick it in the curse list, to count it.');
+        return cur;
+      }
+    }
     const full = b.Dread ? Math.max(b.Dread.Cap || 0, b.Dread.BossCap || 0) + bannerValourMax(GD, ch, b, mods) : 0, boss = o.enemyRarity === 'boss';
     res.used.set(line, 'War Banner planted');
     if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with the Valour it lands with on a Guardian (' + Math.min(bannerStartValour(GD, ch, b), full) + ': nothing dies near it; game log 3 Dec 2026, Guardian Post)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
@@ -18608,6 +18642,9 @@ window.BOCharacter = function (ctx) {
 
 
   const curseTakenK = (rows, d, dot, one, extras) => {
+
+
+
 
     if (dot && rows.some(r => r.kind === 'Mark')) rows = rows.filter(r => r.kind !== 'Mark');
     const typedOf = r => (d ? r.elem[d] || 0 : 0) + (dot ? r.dot || 0 : 0);
@@ -19732,6 +19769,9 @@ window.BOCharacter = function (ctx) {
       }
       for (const m of b.Mods || []) add(m, (m.Value || 0) * (m.PerStack ? n : 1), m.Value2, b.Name + ' x' + n, 'charge:' + id);
     }
+
+
+
 
 
 
@@ -23247,6 +23287,13 @@ window.BOCharacter = function (ctx) {
 
 
       const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse };
+
+
+
+
+
+
+
       const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
 
@@ -23399,13 +23446,16 @@ window.BOCharacter = function (ctx) {
       if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase()).join(', ') + ' damage at full stacks (counted for this spell\'s hits, added with your other "takes more damage" effects; ailments left out).');
     }
     res.unravel = Object.keys(unravel).length ? unravel : null;
+    const golemTakenAll = golemTaken, markPctAll = markPct;
 
 
 
-    const takenOf = (d, phys, dot, nohit, skipKind) => {
+
+    const takenOf = (d, phys, dot, nohit, skipKind, igRoll) => {
 
       const onHit = !dot && !nohit;
       const rowsIn = skipKind ? activeCurses.filter(r => r.kind !== skipKind) : activeCurses;
+      const golemTaken = igRoll ? 1 : golemTakenAll, markPct = igRoll ? 0 : markPctAll;
 
 
 
@@ -23467,7 +23517,20 @@ window.BOCharacter = function (ctx) {
 
 
       const down = activeCurses.reduce((a, r) => a + (r.resDown[d] || 0), 0), base = resist[d] - down;
-      const effRes = o.penFloor ? Math.min(base, Math.max(0, base - pen[d])) : base - pen[d];
+
+
+
+
+
+
+
+
+
+
+
+      const effRes0 = o.penFloor ? Math.min(base, Math.max(0, base - pen[d])) : base - pen[d];
+      const effRes = Math.max(RESIST_FLOOR, effRes0);
+      if (effRes0 < RESIST_FLOOR && hit[d] && hit[d].avg > 0 && !o._barProbe) res.notes.push(d + ' resistance: your curses and penetration take the enemy to ' + Math.round(effRes0) + '%, counted as ' + RESIST_FLOOR + '% (a hit doubles at most; Guardian Post fights, 3 Dec 2026).');
       let k = 1 - Math.min(H.ResistHardCap || 90, effRes) / 100;
       if (d === 'Physical') {
         const ph = hit.Physical ? hit.Physical.avg * critFactor : 0;
@@ -24285,7 +24348,11 @@ window.BOCharacter = function (ctx) {
 
 
         const ig100 = apiBuildAtLeast(GD, 100, '2026-12-01T03') && (rule === 'add' || rule === 'kinds');
-        const igRollTaken = ig100 && mitig.Fire ? takenOf('Fire', false, false, false, 'Sentence') : mitig.Fire ? mitig.Fire.taken : 1;
+
+
+
+
+        const igRollTaken = ig100 && mitig.Fire ? takenOf('Fire', false, false, false, 'Sentence', apiBuildAtLeast(GD, 101, '2026-12-02')) : mitig.Fire ? mitig.Fire.taken : 1;
         const igDealtK = apiBuildAtLeast(GD, 99, '2026-11-30T15') && mitig.Fire ? mitig.Fire.k * igRollTaken * groundTaken : 1;
         if (igDealtK !== 1) res.notes.push('Ignite (game build 99): rolled from the hit as dealt, after the enemy resistance and the takes-more effects (x' + igDealtK.toFixed(2) + (ig100 ? '; from build 100 without your Sentence' : '') + '), and its ticks take the damage-over-time effects again' + (ig100 ? ', not the curses\' Fire lines (game log, 1 Dec 2026).' : ' (game log, 30 Nov 2026).'));
         const igTickTaken = ig100 ? takenOf(undefined, false, true) * dotShockF : dotTakenFor('Fire');
@@ -24936,7 +25003,7 @@ window.BOCharacter = function (ctx) {
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0; const why = [];
+      let F = 0, Fnoig = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -24947,6 +25014,13 @@ window.BOCharacter = function (ctx) {
         if (st === 'Feed85_WoeEffectMatch') { use(m, 'engine feeder: nothing in a fight (game test, 1 Dec 2026)'); continue; }
         const [n, what] = COUNT[st] || lazy[st]();
         if (!(n > 0)) { use(m, 'engine feeder: none held'); continue; }
+
+
+
+
+
+
+        if (st === 'Feed85_IgniteStacks' || st === 'Feed85_MarkStacks') Fnoig += m.v * n;
         use(m, 'engine feeder'); F += m.v * n; why.push((m.src || st).replace(/^[^·]*·\s*/, '') + ' ' + m.v + '% x ' + +n.toFixed(1) + ' ' + what);
       }
 
@@ -24969,10 +25043,10 @@ window.BOCharacter = function (ctx) {
         const kh = kOf(F);
         for (const d of Object.keys(byType)) byType[d] *= kh;
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
-        poisonDps *= kOf(F + ailF.poison); igniteDps *= kh; bleedDps *= kOf(F + ailF.bleed);
+        poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
         res.feeders = { F, ail: ailF, engineU, hitFactor: kh };
-        res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
+        res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
 
@@ -25071,6 +25145,9 @@ window.BOCharacter = function (ctx) {
         res.notes.push('Patch 88 red lines: ' + why88.join('; ') + ' = x' + k88.toFixed(3) + ' on hits (from the lines\' texts, not checked in game).');
       }
       const igs = sumOf88('IgniteVsSentenced114');
+
+
+
       if (igs && sentenced && igniteDps > 0) { igniteDps *= 1 + igs / 100; if (ail.ignite) ail.ignite.dps = igniteDps; res.notes.push('Ignite: ' + igs + '% more against the Sentenced enemy (patch 88 red line, from its text).'); }
       const cc = clamp(critChance, 0, 100) / 100;
       for (const [st, key, name] of [['CritPoisonSure', 'poison', 'Poison'], ['CritIgniteSure', 'ignite', 'Ignite'], ['CritBleedSure', 'bleed', 'Bleeding']]) {
@@ -29887,6 +29964,9 @@ window.BOStartApp = function () {
       const onBar = curseOnBar(ch, c);
       const parts = row ? [].concat(row.taken ? ['+' + num(row.taken, 1) + '% taken'] : [],
         Object.entries(row.elem).map(([d, v]) => '+' + num(v, 1) + '% ' + d + ' taken'),
+
+
+        row.dot ? ['+' + num(row.dot, 1) + '% Bleed, Poison and Ignite taken'] : [],
         Object.entries(row.resDown || {}).map(([d, v]) => '-' + num(v, 1) + '% ' + d + ' resistance')) : [];
 
 
@@ -29907,7 +29987,9 @@ window.BOStartApp = function () {
       const half = why.length ? '<span class="why"> (' + why.map(esc).join(', ') + ')</span>' : '';
       const effect = row ? (parts.length ? 'now: ' + parts.join(', ') : 'does not change your damage')
         : curseText(c) || 'does not change your damage';
-      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + half + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar, counted anyway</span>' : '') + (cs.on && row && r.enemy.activeCurses.indexOf(c.Id) < 0 ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
+
+
+      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + half + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + (c.Kind === 'Banner' || c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + (cs.on && row && r.enemy.activeCurses.indexOf(c.Id) < 0 ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
         (c.Dread && c.Dread.Cap && cs.on ? (() => {
           const max = row && row.dreadCap ? row.dreadCap : c.Dread.Cap + S.bannerValourMax(GD, ch, c);
 
@@ -36229,7 +36311,8 @@ window.BOStartApp = function () {
         const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
         const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
         const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
-        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: 40 }, GS.set, { idolAffixes: '', maxRes: false, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
+        const LIMIT = 40; // seconds; the bar is the share of it used (3 Dec 2026: it read elapsed / 100 ms and sat at 95% from 9.5 s on)
+        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { idolAffixes: '', maxRes: false, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
           onlyItem: { key }, maxVows: vows, vows: true, ilvl: vows ? +GS.set.ilvl || 84 : ilvl || ch.level || 84, maxRiven: more0 && more0.riven ? '' : 0, lineRoll: 1, topLines: '', rareLines: '', vowLines: planner.gear.vowAffixes,
 
           runes: true, itemRunes: !!(more0 && more0.runes), oathsworn: !!(more0 && more0.oath), itemOath: !!(more0 && more0.oath),
@@ -36241,7 +36324,7 @@ window.BOStartApp = function () {
           const t = performance.now(); let r;
           try { do { r = gen.next(); } while (!r.done && performance.now() - t < 30); }
           catch (err) { return resolve({ error: 'The search failed: ' + err.message }); }
-          if (!r.done) { if (onP) onP(Math.min(95, Math.round((performance.now() - t0) / 100))); return soon(step); }
+          if (!r.done) { if (onP) onP(Math.min(99, Math.round((performance.now() - t0) / (LIMIT * 10))), (r.value && r.value.phase) || ''); return soon(step); }
           resolve(Object.assign(r.value, { skill: st.skill, prio: GS.set.prio }));
         };
         soon(step);

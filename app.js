@@ -12538,6 +12538,7 @@ window.BOScaling = function (ctx) {
         '<li>' + s + ' = its share of added damage: ' + (f !== 1 ? 'this skill\'s own number, from the developer\'s patch notes or rule file or our own game tests (the public data does not list it).' :'taken as 100%; the game\'s per-skill list is not public, so it can be lower.') + '</li>' +
         '<li>Weapon damage and added damage both take the effectiveness (developer formula file; checked against the game\'s Copy stats, 25 Nov 2026).</li>';
     }
+    if (shieldLine(sk)) h += '<li>Shield: 1% increased damage per 5 defence on your shield. It counts with the increased lines that come next, not in this hit.</li>';
     return h + '<li>Increased and more damage, crit, conversion and the enemy come after this, as in the sim.</li></ul>';
   }
   const SORTS = [['name', 'Name'], ['flat', 'Flat damage'], ['eff', 'Damage effectiveness']];
@@ -12571,7 +12572,17 @@ window.BOScaling = function (ctx) {
     } else if (k === 'spell') {
       t = '<b>Added damage</b>: "Adds X to Spells" lines count as written. Gem level and the weapon do not raise them.';
     } else return '';
+    const sh = shieldLine(sk);
+    if (sh) t += '<br><b>Shield</b>: ' + esc(sh) + '.';
     return '<p class="sc-unit sc-added-how">' + t + '</p>';
+  }
+
+
+
+
+  function shieldLine(sk) {
+    if (sk.Id !== 'shield_throw') return '';
+    return '+1% increased damage per 5 armour, evasion and energy shield on your shield (its own defence only: base with Base Grade, its own defence lines and quality). It is not part of this hit: it joins your other increased damage lines, so the hit above × (1 + all increased, shield bonus included). Example: 500 shield defence = +100% increased';
   }
 
 
@@ -12597,6 +12608,10 @@ window.BOScaling = function (ctx) {
       }
       out.push(sk.LifeAsBase + '% of your maximum life is added to the ' + (kindOf(sk) === 'attack' ? 'weapon\'s base damage' : 'skill\'s base damage') + ' each hit' + (per ? ' (' + +per.toFixed(2) + '% per second at one hit every ' + sk.Ground.Tick + ' s)' : '') + after);
     }
+
+
+
+    if (sk.Id === 'shield_throw') out.push('1% increased damage per 5 armour, evasion and energy shield on your shield. Only the shield\'s own defence counts (its base with Base Grade, its own defence lines and quality), not defence from the tree or other gear. It adds to your other increased damage. The gem\'s text no longer says so, but the game still does it (build 101)');
     return out;
   }
 

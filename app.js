@@ -27340,6 +27340,53 @@ window.BOChat = function (ctx) {
     const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
     const linkOf = id => ctx.siteUrl() + 'live/' + id;
 
+
+
+
+
+
+
+    const lc = s => String(s == null ? '' : s).toLowerCase();
+    const TIP_TAGS = { B: 'b', SPAN: 'span', UL: 'ul', LI: 'li', I: 'i', SMALL: 'small', DIV: 'div', P: 'p' };
+    function tipTree(html) {
+      const t = document.createElement('template'); t.innerHTML = html;
+      const walk = n => { const out = [];
+        for (const c of n.childNodes) {
+          if (c.nodeType === 3) { if (c.nodeValue) out.push(c.nodeValue); }
+          else if (c.nodeType === 1 && TIP_TAGS[c.tagName]) out.push([TIP_TAGS[c.tagName], (c.getAttribute('class') || '').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 60)].concat(walk(c)));
+          else if (c.nodeType === 1) out.push(...walk(c)); // any other tag: its text only
+        }
+        return out; };
+      return walk(t.content);
+    }
+    const VIEW_BIG = { MainHand: 1, OffHand: 1, Chest: 1 }; // the slots drawn large (character.js BIG_SLOTS)
+    function view(ch) {
+      try {
+        const gd = ctx.gd(), P = ctx.planner, ic = gd.itemIcons || {}, gear = [], skills = [];
+        for (const it of ch.items || []) {
+          if (!it || !it.slot || it.slot === 'Idol') continue;
+          const base = gd.bases[lc(it.base)], u = it.rarity === 'Unique' && gd.uniques[lc(it.unique)], word = P.oathwordForItem(it, it.slot);
+          const f = (u && (ic.uniq || {})[lc(it.unique)]) || (ic.base || {})[lc(it.base)] || '';
+          const kind = f && window.BO_ART_KIND ? window.BO_ART_KIND(it, it.slot) : '';
+          const tint = kind && ic.tint && ic.tint[kind] && Object.values(ic.base || {}).includes(f) ? ic.tint[kind] : '';
+          const g = { s: it.slot, l: P.slotName[it.slot] || it.slot, n: u ? u.Name : word ? word.Name : (it.name || (base && base.Name) || it.base), b: (base && base.Name) || it.base,
+            r: u ? 'unique' : word ? 'oathword' : lc(it.rarity), tip: tipTree(P.itemTip(it, it.slot)) };
+          if (f) { g.a = f + tint + (ic.ext || '.webp'); if (VIEW_BIG[it.slot] && (ic.lg || []).includes(f)) g.lg = 1; }
+          gear.push(g);
+        }
+        const seen = new Set();
+        for (const id of ch.hotbar || []) {
+          const sk = id && gd.skills[lc(id)]; if (!sk || seen.has(lc(id))) continue; seen.add(lc(id));
+          const sock = (ch.sockets || []).find(s => lc(s.skill) === lc(id));
+          const o = { n: sk.Name, sup: ((sock && sock.supports) || []).map(x => gd.supports[lc(x)]).filter(Boolean).map(x => x.Name) };
+          const lv = (ch.gemLevels || {})[id]; if (lv > 0) o.lv = lv;
+          if (lc(ch.mainSkill) === lc(id)) o.main = 1;
+          skills.push(o);
+        }
+        return { v: 1, name: ch.name, cls: ch.classId || '', level: ch.level || 0, gear, skills };
+      } catch (e) { return null; } // the link still gets its build; the extension shows "no gear view yet"
+    }
+
     async function load() {
       const r = await ctx.call('GET', '/me/live');
       if (r.s !== 200 || !r.j) { note = r.s === 401 ? 'Sign in again to manage your live links.' : 'Could not reach your account (' + (r.s || 'offline') + ').'; links = []; return false; }
@@ -27373,7 +27420,7 @@ window.BOChat = function (ctx) {
         for (const l of links) {
           const ch = chars.find(c => c.id === l.char_id);
           if (!ch) { missing.push(l.name); continue; }
-          const r = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code: await ctx.code(ch) });
+          const r = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code: await ctx.code(ch), view: view(ch) });
           if (r.s === 200) { l.updated_at = r.j.updated_at; l.name = ch.name; done.push(ch.name + ' (level ' + ch.level + ')'); }
           else missing.push(l.name + ': ' + ((r.j && r.j.error) || 'not sent'));
         }
@@ -27386,7 +27433,7 @@ window.BOChat = function (ctx) {
         const chars = await pick(); if (!chars) { say(''); return; }
         const ch = await choose(chars.filter(c => !links.some(l => l.char_id === c.id)));
         if (!ch) { say(''); return; }
-        const r = await ctx.call('POST', '/me/live', { char_id: ch.id, name: ch.name, code: await ctx.code(ch) });
+        const r = await ctx.call('POST', '/me/live', { char_id: ch.id, name: ch.name, code: await ctx.code(ch), view: view(ch) });
         if (r.s !== 200 || !r.j || !r.j.id) { say((r.j && r.j.error) || 'Could not make the link (' + (r.s || 'offline') + ').'); return; }
         links.push({ id: r.j.id, char_id: ch.id, name: ch.name, updated_at: r.j.updated_at });
         await copy(r.j.id, 'Live link for ' + ch.name + ' made and copied.');
@@ -27451,7 +27498,7 @@ window.BOChat = function (ctx) {
       if (!j || typeof j.code !== 'string') throw new Error('This live link holds no build.');
       return j;
     }
-    return { open, read, idFromPath, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
+    return { open, read, idFromPath, view, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
   }
   root.BOLive = BOLive;
 })(window);
@@ -35243,7 +35290,7 @@ window.BOStartApp = function () {
 
 
   const live = window.BOLive({ $, esc, api: () => cloud ? cloud.api : SHARE_API, // the account's worker (local under ?cloudapi=local)
-    tip: saveTip, savePath: SAVE_PATH,
+    tip: saveTip, savePath: SAVE_PATH, gd: () => GD, planner, // gd, planner: the gear view sent with each build (livelink.js view)
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(),
     confirm: (msg, action) => confirmInPage('Live link', msg, action, true),
     siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
@@ -35262,6 +35309,11 @@ window.BOStartApp = function () {
       inp.click();
     }),
   });
+
+
+  if (window.SITE_VERSION && window.SITE_VERSION.local) window.BO_LIVE_VIEW = () => { const v = live.view(st.ch);
+    try { localStorage.setItem('bods:extdemo', JSON.stringify({ name: st.ch.name, updated_at: new Date().toISOString(), view: v })); } catch (e) { /* shown only */ }
+    return v; };
   cloud = window.BOCloud({
     $, esc, api: SHARE_API, confirm: confirmInPage, tip: saveTip, onAccount: () => { if (chatbox) chatbox.check(); },
     extra: () => live.menuItem(),

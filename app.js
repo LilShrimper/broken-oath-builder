@@ -4719,6 +4719,10 @@ window.BOPlanner = function (ctx) {
     let h = '<b>' + esc(u ? u.Name : word ? word.Name : it.rarity + ' ' + ((base && base.Name) || it.base)) + (word ? wordRunes(it) : '') + '</b>';
     const bTier = u && window.BOItemSearch && window.BOItemSearch.redTier ? window.BOItemSearch.redTier(GD, u) : 0; // Red Tier, as the game's Collection (itemsearch.js redTier)
     h += '<span class="pl-tip-sub">' + esc(SLOT_NAME[slot] + (u || word ? ' · ' + ((base && base.Name) || it.base) : '') + (bTier ? ' · ' + window.BOItemSearch.redTierName(bTier) : '') + ' · item level ' + (it.level || 1)) + '</span>';
+
+
+    if (u && window.BOGrail && window.BOGrail.noKnownSource && window.BOGrail.noKnownSource(GD, u))
+      h += '<span class="pl-tip-nosrc">Might not be obtainable: no known source in the game data</span>';
     const bs = baseStats(it, slot);
 
     const grade = it.grade > 0 && base && (base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) && S.gradeMult ? li('Base Grade: ' + it.grade + ', ' + Math.round(S.gradeMult(it.grade) * 100) + '% of the base', 'meta') : '';
@@ -9431,8 +9435,11 @@ window.BOItemSearch = function (ctx) {
         'You can get it from any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + ' (very rare), the Core\'s jackpot' + (P.CorePrimalChance ? ' (' + pc(P.CorePrimalChance) + ')' : '') + ', a Riven Lord' + (P.LordPrimalChance ? ' (' + pc(P.LordPrimalChance) + ')' : '') + ', or by unswearing a unique, which can turn it into its Primal copy.']],
       Limited: ['Marked "limited" in the game data', ['We don\'t know what this means yet. Many are rare prizes from the Core areas, but not all: players have found Slimeheart Idol on a plain rare monster.']],
 
-      'Might not be obtainable': ['No known way to get it', ['Its drop weight in the game data is 0, so it never drops at random, and no Guardian, Core area or other source lists it.',
-        'It may be unused, kept for later, or come from a place the game data doesn\'t show. If you find one, please report where.']],
+
+
+      'No known source': ['No known way to get it', ['Its drop weight in the game data is 0, so it never drops at random, and no Guardian, Core area or other source lists it.',
+        'Items like this were often droppable in an earlier patch. It may also be unused, kept for later, or come from a place the game data doesn\'t show. If you find one, please report where.',
+        'You can still plan with it here: the gear window says it might not be obtainable.']],
     }[t];
     if (!text) return '';
     return '<b>' + esc(t) + '</b><span class="pl-tip-sub">' + esc(text[0]) + '</span>' + text[1].map(d).join('') + '<span class="pl-tip-desc pl-tip-flavour">The game doesn\'t explain this tag. This is our reading of its data.</span>';
@@ -9520,8 +9527,10 @@ window.BOItemSearch = function (ctx) {
       if (u.Limited) badges.push(tagBadge(GD, 'Limited', 'muted'));
 
 
-      const sourced = from.length && !/not in the game files/.test(from[0]);
-      if (u.DropWeight === 0 && !/players' find/.test(from[0] || '')) badges.push(sourced ? badge('No random drops', 'muted') : tagBadge(GD, 'Might not be obtainable', 'muted'));
+
+      const noSrc = window.BOGrail && window.BOGrail.noKnownSource ? window.BOGrail.noKnownSource(GD, u) : false;
+      if (noSrc) badges.push(tagBadge(GD, 'No known source', 'nosrc'));
+      else if (u.DropWeight === 0 && !/players' find/.test(from[0] || '')) badges.push(badge('No random drops', 'muted'));
       badges.push(weightBadge(e));
     } else if (e.cat === 'oathword') {
       const w = e.w, hide = e.secret && !F.secrets;
@@ -9926,6 +9935,66 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   'use strict';
   const lc = s => String(s || '').toLowerCase();
 
+
+
+
+  const nice = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const fmtChance = c => !c ? '?' : c >= 0.01 ? Math.round(c * 1000) / 10 + '%' : '1 in ' + Math.round(1 / c);
+
+  const NO_SOURCE = 'No known source';
+
+
+
+
+  const flagged = u => !!(u.Chase || u.Core || u.Primal || u.Signature || u.Limited || u.DwarvenSockets);
+
+
+
+
+  const CORE_SOURCE = { tundra95: 'The Tundra Desert (only here)', ancient_catacombs: 'The Catacombs', gnome_realms: 'Gnome Realms',
+    pinnacle91: 'The Pinnacle', sundered_sky: 'The Core (Sundered Sky)', oathborn: 'Oathborn chase, from Rupture 100' };
+
+
+  const REPORTED_SOURCE = { u200_slimeheart_idol: 'Rare monsters (players\' find, not in the game data)' };
+
+  function sourceLines(g, u) {
+    const out = [], gs = Object.values((g || {}).guardians || {});
+
+
+
+    const redK = +g.apiBuild >= 79 ? 0.5 : 1;
+    for (const x of gs) if (lc(x.chase) === lc(u.Id)) out.push(x.name + ' (chase, ' + fmtChance(x.chaseChance >= 1 ? x.chaseChance : x.chaseChance * redK) + ' a kill)');
+    const sig = gs.filter(x => (x.sig || []).map(lc).includes(lc(u.Id))).map(x => x.name);
+    if (sig.length) out.push('Signature drop: ' + sig.join(', '));
+
+
+    if (u.Primal) { const P = (g.loot || {}).primal || {}; out.push('Any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + " (very rare), the Core's jackpot, Riven Lords"); }
+    else if (u.DwarvenSockets) out.push("The Core's jackpot (Deep-forged)");
+    else if (u.Core) out.push(CORE_SOURCE[u.Core] || 'The Core' + (typeof u.Core === 'string' ? ' (' + nice(u.Core) + ')' : ''));
+    const slot = ((g.bases || {})[lc(u.BaseId)] || {}).Slot;
+    if (!out.length && slot === 'DwarvenRune' && u.DropWeight === 0) out.push("The Core's jackpot (red Dwarven Rune)");
+    if (!out.length && /^community_/.test(u.Id)) out.push("The Core's jackpot (community red)");
+    if (!out.length && /^idol_/.test(u.Id) && u.DropWeight === 0) out.push("The Core's jackpot (unique idol)");
+    if (!out.length && REPORTED_SOURCE[u.Id]) out.push(REPORTED_SOURCE[u.Id]);
+    if (!out.length && u.DropWeight > 0) out.push('Drops anywhere from item level ' + (u.Level || 1));
+    if (!out.length) out.push(flagged(u) ? 'Source not in the game files' : NO_SOURCE);
+    return out;
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const noKnownSource = (g, u) => !!u && !!g && sourceLines(g, u)[0] === NO_SOURCE;
+
   function compact(save, file, savedAt) {
     const P = (save && save.props) || {};
     const inv = items => {
@@ -10039,7 +10108,6 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     }
 
     const SLOT_GROUP = { MainHand: 'Weapons', OffHand: 'Shields and off-hands', Helm: 'Armour', Chest: 'Armour', Gloves: 'Armour', Boots: 'Armour' };
-    const nice = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     function groups() {
       const g = GD(), U = Object.values(g.uniques || {});
       const slot = u => (g.bases[lc(u.BaseId)] || {}).Slot || '';
@@ -10060,49 +10128,18 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     }
 
 
-
-
-    const CORE_SOURCE = { tundra95: 'The Tundra Desert (only here)', ancient_catacombs: 'The Catacombs', gnome_realms: 'Gnome Realms',
-      pinnacle91: 'The Pinnacle', sundered_sky: 'The Core (Sundered Sky)', oathborn: 'Oathborn chase, from Rupture 100' };
-
-
-    const REPORTED_SOURCE = { u200_slimeheart_idol: 'Rare monsters (players\' find, not in the game data)' };
-
-    function dropText(u) {
-      const g = GD(), out = [], gs = Object.values(g.guardians || {});
-
-
-
-      const redK = +g.apiBuild >= 79 ? 0.5 : 1;
-      for (const x of gs) if (lc(x.chase) === lc(u.Id)) out.push(x.name + ' (chase, ' + fmtChance(x.chaseChance >= 1 ? x.chaseChance : x.chaseChance * redK) + ' a kill)');
-      const sig = gs.filter(x => (x.sig || []).map(lc).includes(lc(u.Id))).map(x => x.name);
-      if (sig.length) out.push('Signature drop: ' + sig.join(', '));
-
-
-      if (u.Primal) { const P = (g.loot || {}).primal || {}; out.push('Any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + " (very rare), the Core's jackpot, Riven Lords"); }
-      else if (u.DwarvenSockets) out.push("The Core's jackpot (Deep-forged)");
-      else if (u.Core) out.push(CORE_SOURCE[u.Core] || 'The Core' + (typeof u.Core === 'string' ? ' (' + nice(u.Core) + ')' : ''));
-      const slot = (g.bases[lc(u.BaseId)] || {}).Slot;
-      if (!out.length && slot === 'DwarvenRune' && u.DropWeight === 0) out.push("The Core's jackpot (red Dwarven Rune)");
-      if (!out.length && /^community_/.test(u.Id)) out.push("The Core's jackpot (community red)");
-      if (!out.length && /^idol_/.test(u.Id) && u.DropWeight === 0) out.push("The Core's jackpot (unique idol)");
-      if (!out.length && REPORTED_SOURCE[u.Id]) out.push(REPORTED_SOURCE[u.Id]);
-      if (!out.length && u.DropWeight > 0) out.push('Drops anywhere from item level ' + (u.Level || 1));
-      if (!out.length) out.push('Source not in the game files');
-      return out;
-    }
-    const fmtChance = c => !c ? '?' : c >= 0.01 ? Math.round(c * 1000) / 10 + '%' : '1 in ' + Math.round(1 / c);
+    const dropText = u => sourceLines(GD(), u);
 
 
     const icons = () => ctx.icons && ctx.icons();
     function tile(u, have) {
       const I = icons(), b = GD().bases[lc(u.BaseId)];
-      const where = dropText(u);
+      const where = dropText(u), noSrc = noKnownSource(GD(), u); // nothing in the data places it: say so in the tile
       const show = V.show === 'all' || (V.show === 'found') === have;
       if (!show || (V.q && !lc(u.Name + ' ' + (b ? b.Name : '') + ' ' + where.join(' ')).includes(lc(V.q)))) return '';
       return '<div class="gr-tile' + (have ? ' have' : '') + '" title="' + esc(u.Name + (b ? ' · ' + b.Name : '') + '\n' + where.join('\n')) + '">' +
         (I ? I.uniqueIcon(u) : '') + '<div class="gr-body"><b>' + esc(u.Name) + '</b><small>' + esc(b ? b.Name : '') + ' · Lvl ' + (u.Level || 1) + '</small>' +
-        '<small class="gr-where">' + esc(where.join(' · ')) + '</small></div>' + (have ? '<span class="gr-check" aria-label="Found">✓</span>' : '') + '</div>';
+        '<small class="gr-where' + (noSrc ? ' nosrc' : '') + '">' + esc(where.join(' · ')) + '</small></div>' + (have ? '<span class="gr-check" aria-label="Found">✓</span>' : '') + '</div>';
     }
     function section(name, list, inv, note) {
       const n = list.filter(u => inv.found.has(lc(u.Id))).length;
@@ -10204,11 +10241,15 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
     return { render: () => { bind(); render(); }, dropText, setSources, addSources, clear, inventory, wordStatus, league, leagueName };
   }
+
+  BOGrail.sourceLines = sourceLines;
+  BOGrail.noKnownSource = noKnownSource;
+  BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, noKnownSource, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -16623,11 +16664,15 @@ window.BOCharacter = function (ctx) {
     const range = (lo, hi) => lo == null ? '0' : lo === hi ? String(lo) : lo + '-' + hi;
     return (u.Mods || []).map((m, i) => m.Gone ? {} : window.BOSim.uniqueLineShown(u.Id, i, m)).map(m => m.Text ? m.Text.replace(/\{(0|v)\}/g, range(m.Min, m.Max)).replace(/\{1\}/g, range(m.Min2, m.Max2)) : m.Mod ? safe(() => G.modLine(m.Mod, m.Max, m.Max2)) : '').filter(Boolean);
   }
-  const card = (kind, id, name, cls, sub, lines, a, tag) => '<button type="button" class="io-card ' + cls + withArt(a) + '" data-io="pick" data-kind="' + kind + '" data-id="' + esc(id) + '">' + (a || '') + '<b>' + esc(name) + (tag ? ' <span class="is-badge tier io-tier">' + esc(tag) + '</span>' : '') + '</b><span class="io-sub">' + esc(sub) + '</span>' +
+  const card = (kind, id, name, cls, sub, lines, a, tag, warn) => '<button type="button" class="io-card ' + cls + withArt(a) + '" data-io="pick" data-kind="' + kind + '" data-id="' + esc(id) + '">' + (a || '') + '<b>' + esc(name) + (tag ? ' <span class="is-badge tier io-tier">' + esc(tag) + '</span>' : '') + (warn ? ' <span class="is-badge nosrc io-tier">' + esc(warn) + '</span>' : '') + '</b><span class="io-sub">' + esc(sub) + '</span>' +
     lines.slice(0, 8).map(l => '<span class="io-line">' + esc(l) + '</span>').join('') + (lines.length > 8 ? '<span class="io-line meta">+' + (lines.length - 8) + ' more</span>' : '') + '</button>';
 
   const gtOfU = u => (window.BOItemSearch && window.BOItemSearch.redTier ? window.BOItemSearch.redTier(GD(), u) : 0);
   const tierOf = u => (window.BOItemSearch && window.BOItemSearch.tierOf ? window.BOItemSearch.tierOf(u) : '');
+
+
+
+  const noSrcOf = u => !!(u && window.BOGrail && window.BOGrail.noKnownSource && window.BOGrail.noKnownSource(GD(), u));
   function listFor() {
     const q = M.q.trim().toLowerCase(), has = (...s) => !q || s.join(' ').toLowerCase().includes(q);
     const inCat = b => !M.cat || catOf(b) === M.cat;
@@ -16664,7 +16709,7 @@ window.BOCharacter = function (ctx) {
       const gl = Object.keys(gc).map(Number).sort((a, b) => a - b);
       if (gl.length > 1 || M.gtier) h += '<div class="cmp-modes io-tiers" role="radiogroup" aria-label="Red Tier">' + [0].concat(gl).map(t => '<button type="button" class="cmp-mode' + (M.gtier === t ? ' on' : '') + '" role="radio" aria-checked="' + (M.gtier === t) + '" data-io="gtier" data-v="' + t + '"><span>' + (t ? window.BOItemSearch.redTierName(t) : 'All tiers') + ' <small>' + (t ? gc[t] : L.uniquesAll.length) + '</small></span></button>').join('') + '</div>';
       if (here.length > 1 || M.utier) h += '<div class="cmp-modes io-tiers" role="radiogroup" aria-label="Kind">' + [''].concat(here).map(t => '<button type="button" class="cmp-mode' + (M.utier === t ? ' on' : '') + '" role="radio" aria-checked="' + (M.utier === t) + '" data-io="utier" data-v="' + t + '"><span>' + (t || 'All kinds') + ' <small>' + (t ? cnt[t] : L.uniquesAll.length) + '</small></span></button>').join('') + '</div>';
-      cards = L.uniques.map(u => { const b = gd.bases[lc(u.BaseId)], t = tierOf(u); const bt = gtOfU(u); return card('unique', u.Id, u.Name, 'unique', baseTypeName(b) + (bt ? ' · ' + window.BOItemSearch.redTierName(bt) : '') + (b.Level ? ' · level ' + b.Level : ''), uniqueDps(u, b).concat(uniqueLines(u)), uniqArt(u), t !== 'Standard' ? t : ''); }).join('');
+      cards = L.uniques.map(u => { const b = gd.bases[lc(u.BaseId)], t = tierOf(u); const bt = gtOfU(u); return card('unique', u.Id, u.Name, 'unique', baseTypeName(b) + (bt ? ' · ' + window.BOItemSearch.redTierName(bt) : '') + (b.Level ? ' · level ' + b.Level : ''), uniqueDps(u, b).concat(uniqueLines(u)), uniqArt(u), t !== 'Standard' ? t : '', noSrcOf(u) ? 'No known source' : ''); }).join('');
     }
     else if (M.word) {
       const w = G.oathwordsFor(M.slot, H().current()).find(x => lc(x.Id) === lc(M.word));
@@ -16931,6 +16976,9 @@ window.BOCharacter = function (ctx) {
       '<div class="io-acts"><button class="btn small ghost" type="button" data-io="saveitem" title="Keeps this item in this browser. Put it on again from Select, under Saved, on any character or plan.">Save item</button>' + (M.slot === 'Idol' && !HOST ? '<button class="btn small ghost" type="button" data-io="dupidol" title="' + (M.shelf ? 'Adds a copy of this idol to the spare idols.' : 'Puts a copy of this idol in the first free room of the Fossil.') + ' Holding Ctrl while dragging an idol copies it too.">Duplicate</button>' +
         (M.shelf ? '<button class="btn small ghost" type="button" data-io="wearidol" title="Puts this idol in the first free room of the Fossil, where it counts">Put in Fossil</button>' : '<button class="btn small ghost" type="button" data-io="spareidol" title="Takes this idol out of the Fossil to the spare idols (not counted)">Move to spares</button>') : '') + '<button class="btn small ghost" type="button" data-io="change">⟳ Change item</button><button class="btn small ghost" type="button" data-io="unequip">✕ ' + (M.slot === 'Idol' ? 'Remove' : 'Unequip') + '</button></div></div>';
     if (M.msg) h += '<p class="hint pl-status" role="status">' + esc(M.msg) + '</p>';
+
+    if (noSrcOf(u)) h += '<p class="io-nosource" role="note"><b>Might not be obtainable.</b> Nothing in the game data drops ' + esc(u.Name) +
+      ': its drop weight is 0 and no Guardian, Core area or other source lists it. Items like this were often droppable in an earlier patch. The Database tab says what we know.</p>';
 
 
 

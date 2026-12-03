@@ -2644,6 +2644,12 @@ input.io-add::placeholder { color: var(--faint); }
 :root[data-theme="light"] .is-badge.held { color: #b2522f; }
 /* New this patch (GD.itemAdded) */
 .is-badge.new { border-color: var(--dashboard-gold); background: color-mix(in srgb, var(--dashboard-gold) 18%, transparent); color: var(--dashboard-gold); font-weight: 700; }
+/* "No known source": a unique nothing in the game data drops (grail.js noKnownSource). Item Search chip, gear window chip and note. */
+.is-badge.nosrc { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); color: var(--bad); }
+.gr-body .gr-where.nosrc { color: var(--bad); }
+.io-nosource { margin: 6px 0 0; padding: 8px 10px; border-left: 3px solid var(--bad); background: var(--panel-2); border-radius: 6px; color: var(--muted); font-size: 12px; }
+.io-nosource b { color: var(--bad); }
+.pl-tip-nosrc { display: block; color: var(--bad); font-size: 11px; margin-bottom: 4px; }
 :root[data-theme="light"] .is-badge.new { color: #7a5a14; }
 .is-tag.new { --tag: #e6c13a; }
 .is-have { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 999px; color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }

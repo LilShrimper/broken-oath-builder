@@ -2425,6 +2425,7 @@ window.PAGE_LANGS = {
 
 
 
+
 (function (root) {
   'use strict';
 
@@ -2951,9 +2952,11 @@ window.PAGE_LANGS = {
       };
 
 
-      const qOf = b => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 100);
+
+      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : rarity === 'Unique' ? 30 : (b.Tags || []).includes('CoreTouched') ? 100 : 30);
       const mk = (b, over) => {
-        const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: qOf(b), ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
+        const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
+        it.quality = qOf(b, it.rarity);
         if (it.rarity === 'Unique') delete it.grade;
         return it;
       };
@@ -3969,8 +3972,20 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const ASHEN_QUALITY_MAX = 10;
-  const qualityMaxOf = base => !base || !(base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) ? 0 : (base.Tags || []).includes('Ashen') ? ASHEN_QUALITY_MAX : QUALITY_MAX;
+
+
+
+
+
+
+
+
+
+  const ASHEN_QUALITY_MAX = 10, QUALITY_PLAIN_MAX = 30;
+  const qualityMaxOf = (base, it) => !base || !(base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) ? 0
+    : (base.Tags || []).includes('Ashen') ? ASHEN_QUALITY_MAX
+    : it && it.rarity === 'Unique' ? QUALITY_PLAIN_MAX
+    : (base.Tags || []).includes('CoreTouched') ? QUALITY_MAX : QUALITY_PLAIN_MAX;
   const newUnique = it => { rollUnique(it, 1); const q = Math.min(QUALITY_DEFAULT, qualityMaxOf(GD.bases[lc(it.base)])); if (q) it.quality = q; else delete it.quality; return it; };
 
   const gradeField = (it, base, dis, qualityOnly) => {
@@ -3980,7 +3995,7 @@ window.BOPlanner = function (ctx) {
 
 
       '<label class="field inline" title="Type the % the game shows on the item: Base Grade: 98 Truesworn, 124% of the base. 85% to 125%; 119% or more is Truesworn"><span>% of base</span><input type="number" min="85" max="125" data-f="gradepct" value="' + (g > 0 && S.gradeMult ? Math.round(S.gradeMult(g) * 100) : '') + '" placeholder="100"' + (dis || '') + '></label>') +
-      '<label class="field inline" title="Quality: up to 20% from stones and the Forge, higher with Cogs. A weapon\'s counts as increased physical damage of that weapon, armour\'s as increased defences of that piece"><span>Quality</span><input type="number" min="0" max="' + (qualityMaxOf(base) || QUALITY_MAX) + '" data-f="quality" value="' + (it.quality || 0) + '"' + (dis || '') + '></label>' +
+      '<label class="field inline" title="Quality: up to 20% from stones and the Forge, 30% with Clockwork Cogs. Past 30% only on a Core Touched item (not a unique); Ashen bases stop at 10%. A weapon\'s counts as increased physical damage of that weapon, armour\'s as increased defences of that piece"><span>Quality</span><input type="number" min="0" max="' + (qualityMaxOf(base, it) || QUALITY_PLAIN_MAX) + '" data-f="quality" value="' + (it.quality || 0) + '"' + (dis || '') + '></label>' +
       (qualityOnly ? '' : '<label class="check-row pl-truesworn" title="Truesworn: Base Grade 90 or more"><input type="checkbox" data-f="truesworn"' + (ts ? ' checked' : '') + (dis || '') + '><span>Truesworn</span></label>');
   };
 
@@ -4001,7 +4016,7 @@ window.BOPlanner = function (ctx) {
       it.grade = Math.max(1, Math.min(100, Math.round(100 * Math.pow(r, 2 / 3))));
       return true;
     }
-    if (f === 'quality') { it.quality = Math.max(0, Math.min(qualityMaxOf(GD.bases[lc(it.base)]) || QUALITY_MAX, Math.round(+v) || 0)); return true; }
+    if (f === 'quality') { it.quality = Math.max(0, Math.min(qualityMaxOf(GD.bases[lc(it.base)], it) || QUALITY_PLAIN_MAX, Math.round(+v) || 0)); return true; }
     return false;
   }
   const modLine = (m, v, v2) => S.modText(GD, { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: v != null ? v : m.Value || 0, v2: v2 != null ? v2 : m.Value2 || 0 });
@@ -5539,7 +5554,7 @@ window.BOPlanner = function (ctx) {
     return p;
   }
 
-  const gear = { newKit, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMovesTo, vowMove, moveAffix, fixHands, handOk,
+  const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMovesTo, vowMove, moveAffix, fixHands, handOk,
 
     oathwordsFor, oathwordBases, rollUnique, newUnique, topTier, runeSlots, runeSockets, runeList, modLine, LIMIT, VOW_MAX };
 
@@ -6618,6 +6633,8 @@ window.BOCreator = function (ctx) {
     C.kit = g.newKit(true); C.read = r;
     render();
   }
+
+  const crQualityMax = it => (g.qualityMaxOf && g.qualityMaxOf(baseOf(it.base), it)) || 30;
   function editorHtml() {
     if (!C.edit) return '';
     const isNew = C.editIdx < 0, it = C.edit.items[0] || null, slot = it ? it.slot : C.newSlot, at = (isNew && C.at) || {};
@@ -6626,7 +6643,7 @@ window.BOCreator = function (ctx) {
     h += readBoxHtml();
     if (it) h += '<div class="cmp-tip pl-tip">' + g.tip(it, slot) + '</div>';
     h += '<div class="pl-gear-grid" data-cred="1">' + g.editor(it, slot, it ? 0 : -1, true, '', C.kit) + '</div>';
-    if (it) h += '<label class="field inline"><span>Quality</span><input type="number" min="0" max="100" id="crQuality" value="' + (it.quality || 0) + '"></label>';
+    if (it) h += '<label class="field inline" title="Up to 30%; past 30% only a Core Touched item (not a unique), Ashen bases at most 10%"><span>Quality</span><input type="number" min="0" max="' + crQualityMax(it) + '" id="crQuality" value="' + (it.quality || 0) + '"></label>';
     h += '<div class="cmp-actions">' + (isNew ? '<button class="btn" type="button" data-cr="tobag"' + (it ? '' : ' disabled') + '>' + (at.slot ? 'Wear it' : at.idol ? 'Put it in the Fossil' : 'Put it in the bag') + '</button>' : '<button class="btn" type="button" data-cr="saveitem"' + (it ? '' : ' disabled') + '>Keep the changes</button>') +
       '<button class="btn ghost" type="button" data-cr="cancel">Cancel</button></div></div>';
     return h;
@@ -6996,7 +7013,7 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crRiven' && mapProps()) { setRiven(t.checked); changed(t.checked ? 'Riven Tiers unlocked (Rupture Level ' + RT_AT + ').' : 'Riven Tier unlock removed.'); return render(); }
       if (t.id === 'crTier' && mapProps()) { const n = setTier(t.value); changed('Riven Tier ' + n + ' unlocked.'); return render(); }
       if (t.id === 'crSlot') { C.newSlot = t.value; C.edit = { level: C.edit.level, items: [] }; C.kit = g.newKit(true); return render(); }
-      if (t.id === 'crQuality') { const it = C.edit && C.edit.items[0]; if (it) it.quality = Math.max(0, Math.min(100, Math.round(+t.value) || 0)); return render(); }
+      if (t.id === 'crQuality') { const it = C.edit && C.edit.items[0]; if (it) it.quality = Math.max(0, Math.min(crQualityMax(it), Math.round(+t.value) || 0)); return render(); }
       if (C.edit && t.closest('[data-cred]') && t.dataset.f) g.change(C.edit, t, C.kit, render, render);
     });
     el.addEventListener('click', e => {
@@ -14969,7 +14986,7 @@ window.BOFaq = function (ctx) {
       '<b>Forge level 3:</b> Reforge, Crown of Steel (magic to rare), Deep Quench (every mod rolls a new tier).',
       '<b>Forge level 4:</b> Prefix Ward and Suffix Ward (keep one side, reroll the other), and Unswear.',
       '<b>Forge Tablets:</b> the land recipes (resistances, added damage, minion and spell lines) come from a tablet found in that land; the Oathsteel ones (Oathward, Deathblow, Widening Glyph, Fletcher\'s Oath, Vowkeeper\'s Blessing, Oathsteel Temper) from a Guardian.',
-      '<b>Quality:</b> Hone and Oathsteel Hone raise quality 1% at a time, to 10% and then to 20%. Past 20% only the Skyforged Hone works: 3 Core Embers, and three times more for each further point.',
+      '<b>Quality:</b> Hone and Oathsteel Hone raise quality 1% at a time, to 10% and then to 20%. Past 20% only the Skyforged Hone works: 3 Core Embers, and 3 more for each further point (6, 9, 12 ...). Clockwork Cogs also go past 20%, up to 30%. Past 30% only the Skyforged Hone, on a Core Touched item; uniques stop at 30% (ladder gear never shows more), Ashen bases at 10%.',
     ]));
     return h;
   }
@@ -33463,12 +33480,12 @@ window.BOStartApp = function () {
   const GEAR_TIER_FIELDS = { lineRoll: 1, topLines: '', rareLines: '', runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: false, quality: 30, grade: 100 };
   const GEAR_TIERS = {
     mid: { name: 'Midgame', set: { ilvl: 70, limited: false, vows: false, maxVows: 0, runes: true, rareSockets: 2, maxRiven: 0, basicOnly: true, oathsworn: false, lineRoll: 0.5, topLines: 1, rareLines: 4, runeTier: 3, uniquePool: 'common', uniqueRoll: 0.5, forged: false, quality: 30, grade: 100 },
-      text: 'Gear you can expect to find while working through the Rupture. Rares are item level 70 with up to 4 lines, at most one on its best tier and the rest one tier lower, rolled mid-range. Uniques that drop often (no chase uniques), rolled mid-range, no Vows. Runes up to tier 3, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods, basic bases only (no Core Touched or Ashen).' },
+      text: 'Gear you can expect to find while working through the Rupture. Rares are item level 70 with up to 4 lines, at most one on its best tier and the rest one tier lower, rolled mid-range. Uniques that drop often (no chase uniques), rolled mid-range, no Vows. Runes up to tier 3, 2 sockets, 30% quality on weapons and armour (the Quality box; past 30% only Core Touched rares) on Truesworn bases (Base Grade 100), no Riven mods, basic bases only (no Core Touched or Ashen).' },
     end: { name: 'Endgame', set: { ilvl: 84, limited: false, vows: true, maxVows: 3, runes: true, rareSockets: 2, maxRiven: 0, basicOnly: false, oathsworn: true, lineRoll: 0.75, topLines: 3, rareLines: 6, runeTier: 5, uniquePool: 'regular', uniqueRoll: 0.75, forged: false, quality: 30, grade: 100 },
-      text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), rolled at 75%, up to 3 Vows. Runes up to tier 5, 3 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods.' },
+      text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), rolled at 75%, up to 3 Vows. Runes up to tier 5, 3 sockets, 30% quality on weapons and armour (the Quality box; past 30% only Core Touched rares) on Truesworn bases (Base Grade 100), no Riven mods.' },
     bis: { name: 'BiS', set: { ilvl: 84, limited: true, vows: true, maxVows: 4, runes: true, rareSockets: 2, maxRiven: '', basicOnly: false, oathsworn: true, lineRoll: 1, topLines: '', rareLines: 6, runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: true, quality: 30, grade: 100 },
-      text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Vows. Every rune, 4 sockets on two-handers, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
-    custom: { name: 'Custom', set: GEAR_TIER_FIELDS, text: 'Set the boxes yourself. Every line and unique rolls at its best, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
+      text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Vows. Every rune, 4 sockets on two-handers, 30% quality on weapons and armour (the Quality box; past 30% only Core Touched rares) on Truesworn bases (Base Grade 100).' },
+    custom: { name: 'Custom', set: GEAR_TIER_FIELDS, text: 'Set the boxes yourself. Every line and unique rolls at its best, 30% quality on weapons and armour (the Quality box; past 30% only Core Touched rares) on Truesworn bases (Base Grade 100).' },
   };
   const gsStored = store.get('gearSim', null);
   const GS = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', set: Object.assign({ ilvl: 84, ignoreLevel: false, limited: true, vows: true, runes: true, prio: 0, maxRes: false, resTarget: 0, resPoison: false, maxVows: '', maxRiven: 0, noCore: false, rareSockets: 2, idolAffixes: '', layers: { life: true, es: true, armour: true, evasion: true, block: true } }, GEAR_TIER_FIELDS, gsStored || {}) };
@@ -33485,7 +33502,10 @@ window.BOStartApp = function () {
   if (GS.set.oathsworn == null) GS.set.oathsworn = !!GEAR_TIERS[GS.set.tier].set.oathsworn; // the same for Oathsworn rares (23 Nov 2026)
 
 
-  Object.assign(GS.set, { quality: 30, grade: 100 });
+
+  GS.set.grade = 100;
+  if (!gsStored || gsStored.qualityBox == null) GS.set.quality = 30;
+  GS.set.qualityBox = 1;
 
   const gsTierTouch = f => { if (GS.set.tier !== 'custom' && f in GEAR_TIERS[GS.set.tier].set) GS.set.tierEdited = true; };
   const gsTierHtml = off => {
@@ -33502,6 +33522,7 @@ window.BOStartApp = function () {
     const chk = (f, label, tip, forced) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] || forced ? ' checked' : '') + (off || forced ? ' disabled' : '') + '><span>' + label + '</span></label>';
     return '<div class="gs-top">' + gsTierHtml(off) + '<div class="gs-opts"><div class="gs-controls">' +
       '<label class="field inline" title="Item level of the rares: 84 and up gives the top tier of every line"><span>Item level</span><input type="number" min="1" max="100" id="gsIlvl" value="' + S_.ilvl + '"' + dis + '></label>' +
+      (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, higher with Cogs. Past 30% only Core Touched rares take it (every other item and every unique stays at 30%), Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="100" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
       '<label class="field inline" title="The most Vows a unique (red) item may carry (up to 11). Empty: 3"><span>Max Vows on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + (off || !S_.vows ? ' disabled' : '') + '></label>' +
       '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label></div>' +
       (+S_.maxRiven === 0 && S_.maxRiven !== '' ? '<p class="gs-attn-note">Riven mods are off (0). Raise this number to let the search use them, or clear the box for no limit.</p>' : '') +
@@ -33881,7 +33902,7 @@ window.BOStartApp = function () {
     else t += 'rare lines are item level ' + r.ilvl + ', ' + (g.topLines > 0 ? 'at most ' + g.topLines + ' on their best tier and the rest one tier lower' : 'one tier under their best') + ', rolled at ' + pc(g.lineRoll) + ' of their range' + (g.rareLines < 6 ? ', up to ' + g.rareLines + ' lines' : '') + '; uniques are rolled at ' + pc(g.uniqueRoll) + (g.uniquePool === 'common' ? ', only the ones that drop often' : g.uniquePool === 'regular' ? ', no chase uniques' : '') + '.';
     if (g.oathsworn) t += ' Rares found here carry an Oathsworn line (a 7th line from the Cube).';
     if (g.runeTier < 6) t += ' Runes up to tier ' + g.runeTier + '.';
-    if (g.quality || g.grade) t += ' Items found here have ' + [g.quality ? g.quality + '% quality on weapons and armour' : '', g.grade ? 'Base Grade ' + g.grade + (g.grade >= 90 ? ' (Truesworn)' : '') : ''].filter(Boolean).join(' and ') + '.';
+    if (g.quality || g.grade) t += ' Items found here have ' + [g.quality ? g.quality + '% quality on weapons and armour' + (g.quality > 30 ? ' (30% on everything but Core Touched rares)' : '') : '', g.grade ? 'Base Grade ' + g.grade + (g.grade >= 90 ? ' (Truesworn)' : '') : ''].filter(Boolean).join(' and ') + '.';
     return t;
   }
   function gsResultHtml(r) {
@@ -34487,6 +34508,7 @@ window.BOStartApp = function () {
       if (t.id === 'gsIdol') { GS.set.idolAffixes = t.value === '' ? '' : Math.max(1, Math.min(6, Math.round(+t.value) || 1)); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxRiven') { const v = String(t.value).trim(); GS.set.maxRiven = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxRiven'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxVows') { const v = String(t.value).trim(); GS.set.maxVows = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(11, Math.round(+v))); gsTierTouch('maxVows'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
+      if (t.id === 'gsQuality') { GS.set.quality = Math.max(0, Math.min(100, Math.round(+t.value) || 0)); gsTierTouch('quality'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsIlvl') { GS.set.ilvl = Math.max(1, Math.min(100, Math.round(+t.value) || 84)); gsTierTouch('ilvl'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'cmpFile') { if (t.files[0]) cmpReadImage(t.files[0]); return; }
       const s = side(t); if (!s || !t.dataset.f) return;

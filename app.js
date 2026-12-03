@@ -2894,15 +2894,21 @@ window.PAGE_LANGS = {
 
       const affs = f.item.affixes.slice(); let fv = f.v;
       const kind = a => (GD.affixes[lc(a.id)] || {}).Type, grp = a => (GD.affixes[lc(a.id)] || {}).Group;
+
+      const pool = new Set((isU && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(key), baseOf(it0), it0) : affixesFor(baseOf(it0))).map(af => lc(af.Id)));
+      let added = false;
       for (const a of it0.affixes || []) {
-        if (keep.includes(a) || affs.some(b => grp(b) === grp(a))) continue;
+        if (keep.includes(a) || affs.some(b => grp(b) === grp(a)) || !pool.has(lc(a.id))) continue;
         const n = affs.filter(b => !b.id.startsWith('unique:') && !b.oath && !b.scar && (isU || kind(b) === kind(a))).length;
         if (n >= (isU ? vowMax : per)) continue;
         const x = V(put(items, key, Object.assign({}, it0, { affixes: affs.concat([a]) })));
-        if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); }
+        if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); added = true; }
         if (due()) yield prog();
       }
-      return Object.assign({}, it0, { affixes: affs });
+      const out = Object.assign({}, it0, { affixes: affs });
+
+      if (isU && added && !late()) yield* vowOrder(items, key, out, V(put(items, key, out)), false);
+      return out;
     }
 
 
@@ -3234,24 +3240,65 @@ window.PAGE_LANGS = {
 
 
       const gearKey = it0.slot !== 'Idol' && it0.slot !== 'DwarvenRune';
-      const doOath = gearKey && !isU && it0.rarity === 'Rare' && cfg.itemOath !== false && useOath && !(it0.affixes || []).some(a => a.scar);
-      const oldOath = doOath ? (it0.affixes || []).find(a => a.oath) : null;
-      let item = yield* refillItem(items, key, doOath ? Object.assign({}, it0, { affixes: it0.affixes.filter(a => !a.oath) }) : it0);
-      if (doOath && !late()) {
-        const o = yield* fillOath(items, key, item, V(put(items, key, item)));
-        let best = o.item, bv = o.v;
-        if (oldOath && !item.affixes.some(a => (GD.affixes[lc(a.id)] || {}).Group === (GD.affixes[lc(oldOath.id)] || {}).Group)) {
-          const keepOld = Object.assign({}, item, { affixes: item.affixes.concat([oldOath]) }), x = V(put(items, key, keepOld));
-          if (x >= bv) { best = keepOld; bv = x; }
+
+      function* fullFor(src) {
+        const doOath = gearKey && !isU && src.rarity === 'Rare' && cfg.itemOath !== false && useOath && !(src.affixes || []).some(a => a.scar);
+        const oldOath = doOath ? (src.affixes || []).find(a => a.oath) : null;
+        let item = yield* refillItem(items, key, doOath ? Object.assign({}, src, { affixes: src.affixes.filter(a => !a.oath) }) : src);
+        if (doOath && !late()) {
+          const o = yield* fillOath(items, key, item, V(put(items, key, item)));
+          let best = o.item, bv = o.v;
+          if (oldOath && affixesFor(baseOf(item)).some(af => lc(af.Id) === lc(oldOath.id)) && !item.affixes.some(a => (GD.affixes[lc(a.id)] || {}).Group === (GD.affixes[lc(oldOath.id)] || {}).Group)) {
+            const keepOld = Object.assign({}, item, { affixes: item.affixes.concat([oldOath]) }), x = V(put(items, key, keepOld));
+            if (x >= bv) { best = keepOld; bv = x; }
+          }
+          item = best;
         }
-        item = best;
+        const sockN = gearKey && cfg.itemRunes !== false && useRunes ? (isU ? (src.runes || []).length : Math.max((src.runes || []).length, rareSockets(baseOf(src)))) : 0;
+        if (sockN > 0 && !late()) {
+          curPhase = 'Choosing runes';
+          const withOld = V(put(items, key, item)), bare = Object.assign({}, item, { runes: [] });
+          const r = yield* fillRunes(items, key, bare, V(put(items, key, bare)), sockN);
+          if (r.v > withOld * (1 + MIN_GAIN)) item = r.item;
+        }
+        return { item, v: V(put(items, key, item)) };
       }
-      const sockN = gearKey && cfg.itemRunes !== false && useRunes ? (isU ? (it0.runes || []).length : Math.max((it0.runes || []).length, rareSockets(baseOf(it0)))) : 0;
-      if (sockN > 0 && !late()) {
-        curPhase = 'Choosing runes';
-        const withOld = V(put(items, key, item)), bare = Object.assign({}, item, { runes: [] });
-        const r = yield* fillRunes(items, key, bare, V(put(items, key, bare)), sockN);
-        if (r.v > withOld * (1 + MIN_GAIN)) item = r.item;
+
+
+
+
+
+
+      const own0 = baseOf(it0), cands = [it0];
+      if (cfg.itemBase && gearKey && own0) {
+        const mainB = baseOf(at(items, 'MainHand')), offB = baseOf(at(items, 'OffHand'));
+        const baseOk = b => b !== own0 && lvOk(b.Level) && !ctBan(b) && (key === 'MainHand' ? mainOk(b) && offOk(b, offB) : key === 'OffHand' ? offOk(mainB, b) && (!oneHandWeapon(b) || mainOk(b)) : true);
+        let list;
+        if (isU) { const u = GD.uniques[lc(it0.unique)], ub = u && GD.bases[lc(u.BaseId)]; list = (ub && ub !== own0 && fitsSlot(ub, key) && baseOk(ub) ? [ub] : []).concat(markOk && ub ? markGroups(ub, key, baseOk).flat() : []); }
+        else { const l = baseList(key).filter(b => baseOk(b) && !isAshen(b)); list = defW > 0 ? l : distinct(l).filter(b => sig(b) !== sig(own0)); }
+        const poolOf = (b, it) => new Set((isU && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(key), b, it) : affixesFor(b)).map(af => lc(af.Id)));
+        const moved = b => { const it = Object.assign({}, it0, { base: b.Id }), p = poolOf(b, it);
+          it.affixes = (it0.affixes || []).filter(a => a.id.startsWith('unique:') || a.scar || p.has(lc(a.id)));
+          if (!isU) it.runes = (it0.runes || []).slice(0, runeSlots(b));
+          return it; };
+        curPhase = 'Choosing a base';
+        const sc = [];
+        for (const b of list) { if (late()) break; const it = moved(b); sc.push({ it, v: V(put(items, key, it)) }); if (due()) yield prog(); }
+        sc.sort((p, q) => q.v - p.v);
+        for (const s of sc.slice(0, 3)) if (s.v > 0) cands.push(s.it);
+      }
+      let item = it0, bestV = -1;
+      for (const src of cands) {
+        if (src !== it0 && late()) break;
+        curPhase = src === it0 ? 'Choosing lines' : 'Trying ' + (baseOf(src) || {}).Name;
+        const f = yield* fullFor(src);
+        if (f.v > bestV * (1 + MIN_GAIN)) { item = f.item; bestV = f.v; }
+      }
+
+
+      if (isU && !late()) {
+        const re = Object.assign({}, it0, { affixes: (it0.affixes || []).slice() }), rv = yield* vowOrder(items, key, re, V(put(items, key, re)), false);
+        if (rv > bestV * (1 + MIN_GAIN)) { item = re; bestV = rv; }
       }
       const withIt = put(items, key, item), v = Vnow(withIt); // afresh: its sheet's lines are read just below
       const rm = checkReq && goals[0].r && goals[0].r.mods;
@@ -16904,6 +16951,10 @@ window.BOCharacter = function (ctx) {
   let optRunes = null, optOath = null;
   const optRunesOn = () => optRunes != null ? optRunes : !(ctx.itemOptRunes && !ctx.itemOptRunes());
   const optOathOn = () => optOath != null ? optOath : !!(ctx.itemOptOath && ctx.itemOptOath());
+
+
+  let optBase = null;
+  const optBaseOn = () => optBase != null ? optBase : true;
   const optGear = () => M.slot !== 'Idol' && M.slot !== 'DwarvenRune';
   const vowsOf = it => it.affixes.filter(a => !a.id.startsWith('unique:')).length;
   const optKey = (ch, it) => M.slot === 'Idol' ? 'Idol' + ch.items.filter(x => x.slot === 'Idol').indexOf(it) : M.slot;
@@ -16915,7 +16966,7 @@ window.BOCharacter = function (ctx) {
     const isU = it.rarity === 'Unique', me = M.opt = { job: null, pct: 0, res: null, err: '', of: JSON.stringify(bare(it)) };
     const job = ctx.itemOpt(ch, optKey(ch, it), isU ? optN(it) : 0, it.level || ch.level, p => {
       if (!M || M.opt !== me) return; me.pct = p; const e = back && back.querySelector('#ioOptProg'); if (e) e.textContent = 'Searching… ' + p + '%';
-    }, { riven: optRivenOn(), runes: optGear() && optRunesOn(), oath: optGear() && it.rarity === 'Rare' && optOathOn() });
+    }, { riven: optRivenOn(), runes: optGear() && optRunesOn(), oath: optGear() && it.rarity === 'Rare' && optOathOn(), base: optGear() && optBaseOn() });
     me.job = job; renderItem();
     job.done.then(r => {
       if (!M || M.opt !== me || me.job !== job) return;
@@ -16928,6 +16979,7 @@ window.BOCharacter = function (ctx) {
     const ch = H().editable(), it = ch && itemNow(ch), r = M.opt && M.opt.res; if (!it || !r) return;
     it.affixes = JSON.parse(JSON.stringify(r.item.affixes));
     it.runes = (r.item.runes || []).slice();
+    if (r.item.base) it.base = r.item.base;
     M.opt.res = null; M.msg = 'The lines found are on the item now. Undo puts the old ones back.';
     commit(ch);
   }
@@ -16940,19 +16992,25 @@ window.BOCharacter = function (ctx) {
     let h = '<div class="io-opt"><div class="io-opt-bar">' +
       (isU ? '<label class="field inline io-opt-n" title="How many Vows to put on this item (1 to ' + G.VOW_MAX + '). Its Vows now are chosen again."><span>Vows</span><input class="mini" type="number" min="1" max="' + G.VOW_MAX + '" step="1" data-f="optvows" value="' + optN(it) + '"' + (O.job ? ' disabled' : '') + '></label>' : '') +
       '<label class="check-row" title="Let the search use Riven lines (one tier above the best normal tier; item level 84 and up)' + (isU ? ', taken as Vows from a rare that has them' : '') + '"><input type="checkbox" data-f="optriven"' + (rv ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Riven lines</span></label>' +
+      (optGear() ? '<label class="check-row" title="' + (isU ? 'Also try this red on the Marked (Core Touched) bases the Cube can move it to' : 'Also try this item on the other bases of its slot (a planner what-if: the item found is one to look for)') + '"><input type="checkbox" data-f="optbase"' + (optBaseOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Base</span></label>' : '') +
       (optGear() ? '<label class="check-row" title="Also choose the runes in this item\'s sockets (at the Item Simulator\'s rune tier)"><input type="checkbox" data-f="optrunes"' + (optRunesOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Runes</span></label>' : '') +
       (optGear() && it.rarity === 'Rare' ? '<label class="check-row" title="Also choose this rare\'s Oathsworn line (the Cube\'s 7th line, from the item\'s own pool at the best tier its item level allows). Not on a rare with a Scarred line."><input type="checkbox" data-f="optoath"' + (optOathOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Oathsworn line</span></label>' : '') +
       (O.job ? '<button class="btn small ghost" type="button" data-io="optstop">Stop</button><span class="hint" id="ioOptProg" role="status">Searching… ' + (O.pct || 0) + '%</span>'
-        : '<button class="btn small" type="button" data-io="opt">Optimize this item</button><span class="hint">Finds ' + what + (optGear() && it.rarity === 'Rare' && optOathOn() ? ', its Oathsworn line' : '') + (optGear() && optRunesOn() ? ' and runes' : '') + ' for this item only, ' + (isU ? 'from rares of item level ' + (vowLv || 84) : 'item level ' + (it.level || 1)) + ', top tier and roll' + (rv ? ', Riven lines included' : '') + '. Scored for ' + esc(ctx.itemOptNote ? ctx.itemOptNote() : 'DPS') + ', as in the Item Simulator.</span>') + '</div>';
+        : '<button class="btn small" type="button" data-io="opt">Optimize this item</button><span class="hint">Finds ' + what + (optGear() && it.rarity === 'Rare' && optOathOn() ? ', its Oathsworn line' : '') + (optGear() && optRunesOn() ? ' and runes' : '') + (optGear() && optBaseOn() ? (isU ? ', trying its Marked bases' : ', trying other bases') : '') + (isU ? ', Vows in their best order' : '') + ' for this item only, ' + (isU ? 'from rares of item level ' + (vowLv || 84) : 'item level ' + (it.level || 1)) + ', top tier and roll' + (rv ? ', Riven lines included' : '') + '. Scored for ' + esc(ctx.itemOptNote ? ctx.itemOptNote() : 'DPS') + ', as in the Item Simulator.</span>') + '</div>';
     if (O.err) h += '<p class="hint bad">' + esc(O.err) + '</p>';
     const r = O.res;
     if (r) {
       const mine = l => !l.id.startsWith('unique:') && !l.scar;
       const ord = a => ((gd.affixes[lc(a.id)] || {}).Type === 'Suffix' ? 1 : 0), byKind = list => isU ? list : list.slice().sort((a, b) => ord(a) - ord(b)); // prefixes first
       const now = byKind(it.affixes.filter(mine)), found = byKind(r.item.affixes.filter(mine));
-      const text = a => { const af = gd.affixes[lc(a.id)]; return af ? (a.oath ? 'Oathsworn' : isU ? 'Vow' : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => G.modLine(af.Mod, a.v, a.v2)) : a.id; };
+
+      const text = (a, on) => { const af = gd.affixes[lc(a.id)]; if (!af) return a.id; const gs = isU ? safe(() => window.BOSim.affixLineShown(gd, on, a)) : null, n = isU ? on.affixes.filter(mine).indexOf(a) : -1;
+        return (a.oath ? 'Oathsworn' : isU ? 'Vow' + (n >= 0 ? ' ' + (n + 1) + (gs && gs.sh < 1 ? ' · counts ' + Math.round(gs.sh * 100) + '%' : '') : '') : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => G.modLine(af.Mod, gs ? gs.v : a.v, gs ? gs.v2 : a.v2)); };
       const runeN = l => (l || []).map(r => (gd.runes[lc(r)] || { Name: r }).Name).join(' · '), runesNow = runeN(it.runes), runesFound = runeN(r.item.runes);
-      const same = found.length === now.length && found.every(a => now.some(b => sameLine(a, b))) && runesNow === runesFound;
+      const baseNow = (gd.bases[lc(it.base)] || { Name: it.base }).Name, baseFound = (gd.bases[lc(r.item.base || it.base)] || { Name: r.item.base }).Name, baseMoved = lc(r.item.base || it.base) !== lc(it.base);
+
+      const inPlace = isU ? (a, i) => sameLine(a, now[i]) : a => now.some(b => sameLine(a, b)), moved = isU && found.length === now.length && found.every(a => now.some(b => sameLine(a, b))) && !found.every((a, i) => sameLine(a, now[i]));
+      const same = found.length === now.length && found.every(inPlace) && runesNow === runesFound && !baseMoved;
       h += '<div class="io-opt-res">';
       if (same) h += '<p class="hint">This item already has the lines the search found best.</p>';
       else {
@@ -16961,8 +17019,10 @@ window.BOCharacter = function (ctx) {
           ' <span class="meta">· DPS ' + ctx.num(r.dps0) + ' → ' + ctx.num(r.dps) + (r.timedOut ? ' · stopped at the time limit' : '') + '</span></span>' +
           '<button class="btn small" type="button" data-io="optuse" title="Puts these lines on the item. Undo puts the old ones back.">Use these lines</button><button class="btn small ghost" type="button" data-io="optclear">Dismiss</button></div>' +
           '<ul class="io-opt-lines" title="New lines are green; struck-through ones come off">' +
-          found.map(a => '<li' + (now.some(b => sameLine(a, b)) ? '' : ' class="new"') + '>' + esc(text(a)) + '</li>').join('') +
-          now.filter(b => !found.some(a => sameLine(a, b))).map(b => '<li class="gone">' + esc(text(b)) + '</li>').join('') +
+          (baseMoved ? '<li class="new">Base: ' + esc(baseFound) + '</li><li class="gone">Base: ' + esc(baseNow) + '</li>' : '') +
+          (moved ? '<li class="hint">Same Vows in a better order: Vow 1 counts in full, each later one less.</li>' : '') +
+          found.map((a, i) => '<li' + (inPlace(a, i) ? '' : ' class="new"') + '>' + esc(text(a, r.item)) + '</li>').join('') +
+          now.filter(b => !found.some(a => sameLine(a, b))).map(b => '<li class="gone">' + esc(text(b, it)) + '</li>').join('') +
           (runesFound !== runesNow ? (runesFound ? '<li class="new">Runes: ' + esc(runesFound) + '</li>' : '') + (runesNow ? '<li class="gone">Runes: ' + esc(runesNow) + '</li>' : '') : '') + '</ul>' +
           (r.short || []).map(s => '<p class="hint bad">With these lines your ' + esc(itemName(s.item, s.item.slot).name) + ' needs ' + s.need + ' ' + ({ Str: 'Strength', Dex: 'Dexterity', Int: 'Intelligence' }[s.attr] || s.attr) + ' and you would have ' + s.have + '.</p>').join('');
       }
@@ -17166,6 +17226,7 @@ window.BOCharacter = function (ctx) {
     if (!M || !f) return;
     if (f === 'fxkill') { fxKill = !!t.checked; LS.set('fxKill', fxKill); FX.key = ''; for (const el of back.querySelectorAll('.io-fx')) { el.textContent = ''; el.className = 'io-fx'; el.removeAttribute('title'); } return fxFill(back); }
     if (f === 'optriven') { optRiven = !!t.checked; if (M.opt) { M.opt.res = null; M.opt.err = ''; } return renderItem(); }
+    if (f === 'optbase') { optBase = !!t.checked; if (M.opt) { M.opt.res = null; M.opt.err = ''; } return renderItem(); }
     if (f === 'optrunes' || f === 'optoath') { if (f === 'optrunes') optRunes = !!t.checked; else optOath = !!t.checked; if (M.opt) { M.opt.res = null; M.opt.err = ''; } return renderItem(); }
     if (f === 'optvows') { optVows = Math.max(1, Math.min(G.VOW_MAX, Math.round(+t.value) || 1)); if (M.opt) { M.opt.res = null; M.opt.err = ''; } return renderItem(); }
     const ch = H().editable(), it = ch && itemNow(ch); if (!it) return;
@@ -20094,7 +20155,12 @@ window.BOCharacter = function (ctx) {
     {
       const fMain = modsOf(mods, 'FocusMain98').filter(m => m.stat === 'FocusMain98'), fOther = modsOf(mods, 'FocusOther98').filter(m => m.stat === 'FocusOther98');
       if (fMain.length || fOther.length) {
-        const mainId = o.mainSkill || ch.mainSkill || '';
+
+
+
+
+        const pinOk = ch.mainSkill && (ch.sockets || []).some(s => lc(s.skill || '') === lc(ch.mainSkill));
+        const mainId = o.mainSkill || (pinOk ? ch.mainSkill : '') || '';
         const isMain = !mainId || lc(mainId) === lc(skillId);
         const pick = isMain ? fMain : fOther;
         const v = pick.reduce((s, m) => s + (m.v || 0), 0);
@@ -35274,7 +35340,9 @@ window.BOStartApp = function () {
         const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: 40 }, GS.set, { idolAffixes: '', maxRes: false, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
           onlyItem: { key }, maxVows: vows, vows: true, ilvl: vows ? +GS.set.ilvl || 84 : ilvl || ch.level || 84, maxRiven: more0 && more0.riven ? '' : 0, lineRoll: 1, topLines: '', rareLines: '', vowLines: planner.gear.vowAffixes,
 
-          runes: true, itemRunes: !!(more0 && more0.runes), oathsworn: !!(more0 && more0.oath), itemOath: !!(more0 && more0.oath) }));
+          runes: true, itemRunes: !!(more0 && more0.runes), oathsworn: !!(more0 && more0.oath), itemOath: !!(more0 && more0.oath),
+
+          itemBase: !!(more0 && more0.base) }));
         const t0 = performance.now();
         const step = () => {
           if (stop) return resolve(null);

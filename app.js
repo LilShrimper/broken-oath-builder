@@ -29169,11 +29169,12 @@ window.BOStartApp = function () {
   };
   document.addEventListener('click', liveStop('.cr-bar-put, .fo-cell, .bw-belt-slot, .ch-slot.empty, .ch-idol, .ch-skill, input[data-vwon], input[data-vw]'), true);
   document.addEventListener('pointerdown', liveStop('.cr-bar-put, .fo-cell, .ch-idol, .ch-slot'), true);
+  let addrReady = false, liveBusy = 0; // liveAddress (by syncUrl): set once the page's addresses work; a live link being fetched
   function liveBar() {
     const b = $('#liveBar'); if (!b) return;
     const ch = viewOnly() && st.chOrig;
 
-    document.body.classList.toggle('live-view', !!ch);    b.hidden = !ch; if (!ch) return;
+    document.body.classList.toggle('live-view', !!ch);    b.hidden = !ch; liveAddress(); if (!ch) return;
     const m = Math.round((Date.now() - Date.parse(ch.liveAt || '')) / 60000), when = !(m >= 0) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
     $('#liveBarText').textContent = 'Live link: ' + ch.name + ', read only' + (when ? ' · updated ' + when : '');
   }
@@ -31435,6 +31436,7 @@ window.BOStartApp = function () {
   async function openLive(id, back) {
     const show = () => { noPush = true; try { showTab('character'); } finally { noPush = false; } };
     const pick = async c => { if (st.ch && st.ch.id === c.id) return true; if (!await leaveOk(c.id)) return false; fillChars(c.id); selectChar(c.id); return true; };
+    liveBusy++; // the address is left alone until the link is on screen (liveAddress)
     try {
       const had = CHARS.find(c => c.liveId === id);
       if (back) { if (had && !await pick(had)) return; return show(); }
@@ -31451,6 +31453,7 @@ window.BOStartApp = function () {
       const m = Math.round((Date.now() - Date.parse(j.updated_at)) / 60000);
       saveTip('Live link: ' + (j.name || 'this character') + ' as its owner last updated it (' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago') + '). Open the link again later for a newer copy.');
     } catch (err) { alert('Could not open that live link:\n' + err.message); }
+    finally { liveBusy--; liveAddress(); }
   }
 
   $('#liveBarCopy').addEventListener('click', () => saveAsNewBuild());
@@ -34537,8 +34540,18 @@ window.BOStartApp = function () {
     const key = tab === 'build' ? 'build:' + planner.subTab() : tab === 'skillscaling' && skillsView !== 'scaling' ? skillsView : tab === 'faq' ? 'faq:' + faq.current() : tab, route = routeOf(key); if (!route) return;
     document.title = titleOf(key) + ' · Broken Oath Builder';
     if (!ROUTING || !routingReady || noPush) return;
-    const url = siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + route + '/';
+
+
+    const url = tab === 'character' && viewOnly() ? liveUrl(st.chOrig.liveId) : siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + route + '/';
     if (location.pathname !== url) history.pushState(null, '', url + location.search);
+  }
+  const liveUrl = id => siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + 'live/' + id;
+
+
+  function liveAddress() {
+    if (!addrReady || liveBusy || !ROUTING || noPush || $('#characterPane').hidden) return;
+    const want = viewOnly() ? liveUrl(st.chOrig.liveId) : /\/live\/[A-Za-z0-9]{10}\/?$/.test(location.pathname) ? liveUrl('').replace(/live\/$/, ROUTES.character + '/') : '';
+    if (want && location.pathname !== want) history.replaceState(null, '', want + location.search);
   }
 
   function routeUrl(key) {
@@ -35439,7 +35452,7 @@ window.BOStartApp = function () {
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
   const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
-  routingReady = true; // from here on, switching tabs changes the address
+  routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 
   const bdbHash = /^#b=/.test(location.hash) && brokedCode(location.hash);
   if (bdbHash) { history.replaceState(null, '', location.pathname + location.search); openBroked(bdbHash); }

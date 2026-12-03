@@ -673,6 +673,18 @@ window.PAGE_LANGS = {
         guardians[id] = { sigRune: rune, name: m.Name, variants: [], sig: [], chase: '', chaseChance: 0, added: true, baseResist: m.Resist || {} };
       }
     }
+
+
+
+    {
+      const mons = (J('Gameplay/monsters.json').monsters || []), monArr = Array.isArray(mons) ? mons : Object.values(mons);
+      for (const [id, g] of Object.entries(guardians)) {
+        const mid = ((B.guardians || []).find(x => x.Id === id) || {}).Monster || 'g_' + id;
+        const m = monArr.find(x => x.bGuardian && (x.Id === mid || x.Id === 'g_' + id || ('g_' + id).startsWith(x.Id + '_')));
+        if (m) g.mon = Object.assign(pick(m, ['DamageMin', 'DamageMax', 'Armour', 'XP', 'WalkSpeed', 'RunSpeed', 'ChaseSpeed', 'StaggerResist']),
+          { Attacks: (m.Attacks || []).map(a => pick(a, ['Kind', 'Range', 'Damage', 'Cooldown', 'Element', 'MinRL'])) });
+      }
+    }
     const ward = (B.Tiers || []).filter(t => t.Id === 'ward').map(t => ({ fromRL: t.FromRL, gateFromRL: t.GateFromRL, resist: t.Resist })).sort((a, b) => a.fromRL - b.fromRL);
 
 
@@ -780,7 +792,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^r\d+b?\.(SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^r\d+b?\.(SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
     let trapPrice = {};
@@ -10450,6 +10462,230 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
 
+window.BOBosses = function (ctx) {
+  'use strict';
+  const { $, esc } = ctx;
+  const lc = s => String(s || '').toLowerCase();
+  const r1 = x => String(Math.round(x * 10) / 10).replace(/\.0$/, '');
+  const pct = x => String(Math.round(x * 1000) / 10).replace(/\.0$/, '');
+  const big = n => n >= 1e9 ? r1(n / 1e9) + 'B' : n >= 1e6 ? (n >= 1e8 ? Math.round(n / 1e6) : r1(n / 1e6)) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : Math.round(n).toLocaleString('en-US');
+  const fmtChance = c => !c ? '?' : c >= 0.01 ? Math.round(c * 1000) / 10 + '%' : '1 in ' + Math.round(1 / c);
+  const ELEMENTS = ['Physical', 'Fire', 'Cold', 'Lightning', 'Poison', 'Chaos'];
+  const ELEMENTAL = ['Fire', 'Cold', 'Lightning'];
+  const RES_CAP = 75; // a Guardian resists at most 75% (sim.js GUARDIAN_RES_CAP, target frames 12 Nov 2026)
+  const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } };
+  const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  let element = load('bo_boss_element') || '';
+  if (!ELEMENTS.includes(element)) element = '';
+  let rl = Math.max(1, Math.min(250, +load('bo_boss_rl') || 200));
+  let sel = load('bo_boss_sel') || '';
+  let query = '';
+
+  const list = GD => Object.entries(GD.guardians || {}).map(([id, g]) => Object.assign({ id }, g)).sort((a, b) => a.name.localeCompare(b.name));
+
+  const mlAt = (GD, r) => { const D = GD.deep || {}, max = D.MapMaxLevel || 80, mls = D.LadderMonsterLevels || [81, 82, 83, 84]; return r <= max ? r : Math.min(r, mls[mls.length - 1] || 84); };
+  const wardAt = (GD, r) => { let w = 0; for (const t of GD.ward || []) if (r >= t.fromRL) w = t.resist; return w; };
+
+  function baseRes(GD, E, r) {
+    const M = (GD.scaling || {}).Monster || {}, ml = mlAt(GD, r);
+    if (E === 'Physical') return 0;
+    if (E === 'Chaos') return (+M.ChaosResPerRL || 0) * r;
+    let v = Math.min(+M.ResistMax || 25, ml * (+M.ResistPerLevel || 0));
+    if (ELEMENTAL.includes(E) && +M.ResistPerRL > 0 && r > +M.ResistRLFrom) v += Math.min(+M.ResistRLMax || Infinity, (r - M.ResistRLFrom) * M.ResistPerRL);
+    return v;
+  }
+
+  const coloursOf = (g, E) => g.variants.length ? g.variants.filter(v => v.element === E).map(v => ({ name: v.name, resist: v.resist })) : ((g.baseResist || {})[E] ? [{ name: 'Game data', resist: g.baseResist[E], unconfirmed: true }] : []);
+  const idOf = (g, E) => (g.identity || {})[E] || 0;
+
+  const standing = (g, E) => { const v = idOf(g, E); return v < 0 ? 1 : v > 0 ? -1 : 0; };
+
+  function tagsFor(g, E) {
+    const t = [];
+    if (!E) {
+      for (const [el, v] of Object.entries(g.identity || {})) t.push('<span class="bs-tag mute"><i class="bs-dot" style="--el:var(--t-' + lc(el) + ')"></i>' + (v > 0 ? 'Strong ' : 'Weak ') + esc(el) + '</span>');
+      return t.join('');
+    }
+    const v = idOf(g, E);
+    if (v < 0) t.push('<span class="bs-tag good">Weak to ' + esc(E) + ' ' + v + '%</span>');
+    if (v > 0) t.push('<span class="bs-tag bad">Resists ' + esc(E) + ' +' + v + '%</span>');
+    for (const c of coloursOf(g, E)) t.push('<span class="bs-tag warn" title="When it spawns as this colour, it resists ' + esc(E) + ' this much more">' + esc(c.name) + (c.unconfirmed ? '' : ' colour') + ': ' + esc(E) + ' +' + c.resist + '%</span>');
+    return t.join('');
+  }
+
+  function controls() {
+    const el = ['', ...ELEMENTS].map(E => '<button type="button" class="cmp-mode' + (element === E ? ' on' : '') + '" role="radio" aria-checked="' + (element === E) + '" data-el="' + E + '">' +
+      (E ? '<i class="bs-dot" style="--el:var(--t-' + lc(E) + ')"></i>' + E : 'None') + '</button>').join('');
+    return '<div class="card bs-controls">' +
+      '<div class="bs-ctl"><span class="bs-lbl" id="bsElLbl">My main damage element</span><div class="cmp-modes bs-els" role="radiogroup" aria-labelledby="bsElLbl">' + el + '</div></div>' +
+      '<div class="bs-ctl-row"><label class="bs-ctl"><span class="bs-lbl">Rupture Level</span><input type="number" id="bsRl" min="1" max="250" step="1" value="' + rl + '"></label>' +
+      '<label class="bs-ctl bs-grow"><span class="bs-lbl">Search</span><input type="search" id="bsFind" placeholder="Guardian, unique or rune" value="' + esc(query) + '"></label></div></div>';
+  }
+
+  function elementNote(GD) {
+    if (element === 'Physical') return '<p class="hint">No Guardian resists Physical or is weak to it: Physical resistance is 0% on all of them. Their armour cuts Physical hits the same on every Guardian, and the <b>Armoured</b> mod cuts all damage.</p>';
+    if (element === 'Chaos') return '<p class="hint">No Guardian has its own Chaos strength or weakness. Chaos resistance comes only from the Rupture Level: ' + r1(baseRes(GD, 'Chaos', rl)) + '% at Rupture ' + rl + ' on every Guardian.</p>';
+    if (element) return '<p class="hint"><span class="bs-tag good">green</span> Guardians are weak to ' + esc(element) + ' (−20% resistance, whatever colour they spawn as). <span class="bs-tag bad">red</span> ones resist it +20%. <span class="bs-tag warn">colour</span> tags: the colour it can spawn as that resists ' + esc(element) + ' more' + ((GD.ward || []).length ? ', plus Ward from Rupture ' + GD.ward[0].fromRL : '') + '. Weak ones are listed first.</p>';
+    return '';
+  }
+
+  function matches(GD, g) {
+    if (!query) return true;
+    const q = lc(query), U = GD.uniques || {}, R = GD.runes || {};
+    const names = [g.name, g.chase && (U[lc(g.chase)] || {}).Name, g.sigRune && (R[lc(g.sigRune)] || {}).Name].concat((g.sig || []).map(id => (U[lc(id)] || {}).Name));
+    return names.some(n => n && lc(n).includes(q));
+  }
+
+  function cards(GD) {
+    let gs = list(GD).filter(g => matches(GD, g));
+    if (element) gs = gs.map((g, i) => ({ g, i })).sort((a, b) => standing(b.g, element) - standing(a.g, element) || coloursOf(a.g, element).length - coloursOf(b.g, element).length || a.i - b.i).map(x => x.g);
+    if (!gs.length) return '<p class="hint">No Guardian matches that search.</p>';
+    return gs.map(g => {
+      const s = element ? standing(g, element) : 0;
+      const cols = g.variants.length ? g.variants.map(v => '<i class="bs-dot" title="' + esc(v.name + ': ' + v.element + ' +' + v.resist + '%') + '" style="--el:var(--t-' + lc(v.element) + ')"></i>').join('') : '<small>colours not known</small>';
+      return '<button type="button" class="bs-card' + (s > 0 ? ' weak' : s < 0 ? ' strong' : '') + (sel === g.id ? ' on' : '') + '" data-g="' + esc(g.id) + '" aria-pressed="' + (sel === g.id) + '">' +
+        '<span class="bs-card-head"><b>' + esc(g.name) + '</b><span class="bs-cols">' + cols + '</span></span>' +
+        '<span class="bs-tags">' + tagsFor(g, element) + '</span></button>';
+    }).join('');
+  }
+
+  const table = (head, rows, cls) => '<div class="table-wrap"><table class="tbl faq-tbl' + (cls ? ' ' + cls : '') + '"><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr' + (r.cls ? ' class="' + r.cls + '"' : '') + '>' + (r.cells || r).map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  const sec = (title, body, sub) => '<section class="bs-sec"><h3>' + title + (sub ? ' <small>' + sub + '</small>' : '') + '</h3>' + body + '</section>';
+
+  function detail(GD) {
+    const g = list(GD).find(x => x.id === sel);
+    if (!g) return '<div class="bs-empty"><p>Pick a Guardian to see its life, resistances, attacks, loot and the mods it can roll.</p></div>';
+    const SIM = ctx.sim() || {}, ml = mlAt(GD, rl), ward = wardAt(GD, rl), M = (GD.scaling || {}).Monster || {};
+    let h = '<div class="bs-detail-head"><h2>' + esc(g.name) + '</h2>' + (element ? '<span class="bs-tags">' + tagsFor(g, element) + '</span>' : '') + '</div>';
+
+    const life = SIM.guardianLifeAt ? SIM.guardianLifeAt(GD, rl, 'guardian') : 0, gate = SIM.guardianIsGate && SIM.guardianIsGate(rl) && SIM.guardianLifeAt ? SIM.guardianLifeAt(GD, rl, 'gate') : 0;
+    const m = g.mon || {};
+    const stat = (k, v, t) => '<div class="bs-stat"' + (t ? ' title="' + esc(t) + '"' : '') + '><span>' + k + '</span><b>' + v + '</b></div>';
+    h += sec('Stats', '<div class="bs-stats">' +
+      (life ? stat('Life', big(life), 'Rupture ' + rl + ': target fight time x the game\'s model DPS x the Deep\'s life multiplier (game log rule). Each Guardian has its own share on top, usually x0.95 to x1.10, not known per Guardian.') : '') +
+      (gate ? stat('Life as a Gate', big(gate)) : '') +
+      stat('Monster level', ml) +
+      stat('Armour', Math.round(ml * (+M.ArmourPerLevel || 0)).toLocaleString('en-US'), (M.ArmourPerLevel || 0) + ' per monster level, as the sim counts it') +
+      (m.DamageMin != null ? stat('Base hit', r1(m.DamageMin) + '–' + r1(m.DamageMax), 'The game file\'s base hit, before monster level scaling; attacks below hit for a multiple of it') : '') +
+      (m.StaggerResist != null ? stat('Stagger resistance', m.StaggerResist) : '') +
+      (m.RunSpeed ? stat('Speed', m.WalkSpeed + ' walk · ' + m.RunSpeed + ' run') : '') +
+      '</div><p class="hint">Life at Rupture ' + rl + ' from the game log\'s Guardian rule, without this Guardian\'s own share (usually ×0.95 to ×1.10) or Empowered and other life mods. Change the Rupture Level above.</p>');
+
+    const rows = ELEMENTS.map(E => {
+      const base = baseRes(GD, E, rl), id = idOf(g, E), cols = coloursOf(g, E);
+      const cap = v => E === 'Chaos' || E === 'Physical' ? v : Math.min(RES_CAP, v);
+      const plain = cap(base + id);
+      const colTxt = cols.map(c => esc(c.name) + ' +' + c.resist + (ward && !c.unconfirmed ? ' +' + ward + ' Ward' : '')).join('<br>') || '–';
+      const tot = '<b>' + r1(plain) + '%</b>' + cols.map(c => '<br><small>' + r1(cap(base + id + c.resist + (c.unconfirmed ? 0 : ward))) + '% as ' + esc(c.name) + '</small>').join('');
+      const cls = element === E ? (id < 0 ? 'bs-row-good' : id > 0 ? 'bs-row-bad' : 'bs-row-on') : '';
+      return { cls, cells: ['<i class="bs-dot" style="--el:var(--t-' + lc(E) + ')"></i>' + E, r1(base) + '%', id ? '<span class="' + (id < 0 ? 'bs-good' : 'bs-bad') + '">' + (id > 0 ? '+' : '') + id + '%</span>' : '–', colTxt, tot] };
+    });
+    h += sec('Resistances', table(['Element', 'Level', 'Own strong / weak', 'Colour' + (ward ? ' + Ward' : ''), 'Total'], rows, 'bs-res') +
+      '<p class="hint">At Rupture ' + rl + '. Level resistance is the same on every Guardian; the strong and weak element is this Guardian\'s own; the colour applies only when it spawns as that colour. Elemental totals stop at ' + RES_CAP + '% (checked on the game\'s target frame). Penetration and Woes come off after.' +
+      (g.added ? ' This Guardian\'s colours are not in the data yet; the colour column shows the resistance its monster entry lists.' : '') + '</p>');
+
+    const A = (m.Attacks || []);
+    if (A.length) h += sec('Attacks', table(['Attack', 'Hit', 'Every', 'Element', 'From'], A.map(a => [esc(a.Kind), a.Damage != null ? '×' + r1(a.Damage) : '–', a.Cooldown ? r1(a.Cooldown) + ' s' : '–', a.Element === 'Variant' ? 'its colour\'s' : esc(a.Element || 'Physical'), a.MinRL ? 'Rupture ' + a.MinRL : 'always'])) +
+      '<p class="hint">Hit = a multiple of its base hit. "Every" is the attack\'s cooldown. From the game\'s monster data; the phases add attacks as the fight goes on (FAQ: Guardian Fights).</p>');
+
+    h += sec('Loot', loot(GD, g));
+
+    h += sec('Mods it can roll', mods(GD, ml), 'the same on every Guardian');
+
+    const T = ((GD.fights || {}).tiers || []).filter(t => rl >= t.FromRL).sort((a, b) => a.FromRL - b.FromRL);
+    const seen = new Set(), tiers = T.slice().reverse().filter(t => !seen.has(t.Id) && seen.add(t.Id)).reverse();
+    if (tiers.length) h += sec('Fight tiers at Rupture ' + rl, '<ul class="faq-list">' + tiers.map(t => '<li><b>' + esc(t.Name) + '</b> (from Rupture ' + t.FromRL + '): ' + esc(t.Text || '') + '</li>').join('') + '</ul>');
+    return h;
+  }
+
+  function loot(GD, g) {
+    const U = GD.uniques || {}, R = GD.runes || {};
+    const pool = Object.values(U).reduce((a, u) => a + (u.DropWeight > 0 ? u.DropWeight : 0), 0);
+    const redK = +GD.apiBuild >= 79 ? 0.5 : 1; // patch 79: chase reds halved (grail.js sourceLines)
+    const tile = (u, line) => '<div class="gr-tile bs-loot">' + (ctx.uniqueIcon ? ctx.uniqueIcon(u) : '') + '<div class="gr-body"><b class="faq-item" data-uniq="' + esc(u.Id) + '" tabindex="0">' + esc(u.Name) + '</b><small>' + line + '</small></div></div>';
+    const weight = u => u.DropWeight > 0 ? 'Weight ' + u.DropWeight + (pool ? ' · ' + fmtChance(u.DropWeight / pool) + ' of random unique drops' : '') : 'Weight 0: not in the random unique pool';
+    let h = '';
+    const chase = g.chase && U[lc(g.chase)];
+    if (chase) h += tile(chase, '<span class="bs-tag gold">Chase</span> ' + fmtChance(g.chaseChance >= 1 ? g.chaseChance : g.chaseChance * redK) + ' a kill · ' + weight(chase));
+    for (const id of g.sig || []) { const u = U[lc(id)]; if (u) h += tile(u, '<span class="bs-tag gold">Signature</span> ' + weight(u)); }
+    const rune = g.sigRune && R[lc(g.sigRune)], RR = GD.sigRuneRule || {};
+    if (rune) h += '<div class="gr-tile bs-loot">' + (ctx.runeIcon ? ctx.runeIcon(rune) : '') + '<div class="gr-body"><b>' + esc(rune.Name) + ' rune</b><small><span class="bs-tag gold">Signature rune</span> ' +
+      (RR.chance ? fmtChance(RR.chance) + ' a kill from monster level ' + (RR.fromML || 1) + (RR.chanceTierV ? '; Tier V and up ' + fmtChance(RR.chanceTierV) + (RR.tierVFromML ? ' from level ' + RR.tierVFromML : '') : '') : 'drops from this Guardian') + '</small></div></div>';
+    if (!h) return '<p class="hint">No drops of its own in the data' + (g.added ? ' yet (its drop list is not in the public data)' : '') + '. It drops the normal Guardian loot.</p>';
+    return '<div class="gr-grid bs-loot-grid">' + h + '</div><p class="hint">Hover a name for its lines. Weight is the unique\'s share of the random unique pool (all Guardians and monsters); signature uniques also come from this Guardian. On top: the normal Guardian rewards (FAQ: Guardian Fights).</p>';
+  }
+
+  function mods(GD, ml) {
+    const all = (GD.monsterAffixes || []).filter(a => !a.bEliteOnly), M = GD.guardianMods || {};
+    if (!all.length) return '<p class="hint">Not in this game data.</p>';
+    const info = a => (ctx.affixInfo && ctx.affixInfo(a)) || { effect: '', starts: '', live: a.bEnabled !== false, cost: '' };
+    const now = a => info(a).live && ml >= (a.MinML || 0) && rl >= (a.MinRL || 0) && (a.Mild ? ml >= (M.MildFromML || 0) : ml >= (M.AnyFromML || 0));
+    const count = ml < (M.MildFromML || 0) ? 'none' : ml < (M.AnyFromML || 0) ? 'one mild mod' : ml < (M.TwoFromML || Infinity) ? 'one mod, mild or strong' : 'two mods';
+    const rows = all.filter(a => a.Mild).concat(all.filter(a => !a.Mild)).map(a => { const i = info(a), on = now(a);
+      return { cls: !i.live ? 'off' : on ? '' : 'bs-later', cells: ['<b>' + esc(a.Name) + '</b>', a.Mild ? 'Mild' : 'Strong', esc(i.starts), esc(i.effect), on ? '<span class="bs-good">Yes</span>' : i.live ? 'Not yet' : 'Not rolled'] }; });
+    return '<p>At monster level ' + ml + ' a Guardian rolls <b>' + count + '</b>' + (M.GateExtraFromML != null ? '; a Gate Guardian gets one more from level ' + M.GateExtraFromML : '') + (M.Pinnacle === 0 ? '; Pinnacle Guardians roll none' : '') + '.</p>' +
+      table(['Mod', 'Kind', 'From', 'What it does', 'At Rupture ' + rl], rows, 'faq-wide4') +
+      '<p class="hint">From the game\'s monster affix data. Mild mods are the small ones (speed, added element, adds); strong mods change the fight. Greyed rows are in the file but not rolled in the game yet. More in FAQ: Monster Affixes.</p>';
+  }
+
+  let tip = null;
+  function bind(el) {
+    if (el.dataset.bound) return; el.dataset.bound = '1';
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-el]');
+      if (b) { element = b.dataset.el; store('bo_boss_element', element || null); render(); return; }
+      const c = e.target.closest('.bs-card[data-g]');
+      if (c) { sel = c.dataset.g; store('bo_boss_sel', sel); render(); const d = $('#bsDetail'); if (d && innerWidth < 900) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    });
+    el.addEventListener('change', e => { if (e.target.id === 'bsRl') { rl = Math.max(1, Math.min(250, Math.round(+e.target.value) || 200)); store('bo_boss_rl', String(rl)); render(); } });
+    el.addEventListener('input', e => { if (e.target.id === 'bsFind') { query = e.target.value.trim(); $('#bsList').innerHTML = cards(ctx.gd() || {}); } });
+
+    const hide = () => { if (tip) tip.hidden = true; };
+    const show = e => {
+      const t = e.target.closest && e.target.closest('[data-uniq]'); if (!t) return hide();
+      const html = ctx.uniqueTip ? ctx.uniqueTip(t.dataset.uniq) : ''; if (!html) return hide();
+      if (!tip) { tip = document.createElement('div'); tip.className = 'pl-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
+      tip.innerHTML = html; tip.hidden = false; tip.style.left = '0px'; tip.style.top = '0px';
+      const r = t.getBoundingClientRect(), w = tip.offsetWidth, hg = tip.offsetHeight;
+      let y = r.bottom + 6; if (y + hg > innerHeight - 8) y = Math.max(8, r.top - hg - 6);
+      tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px'; tip.style.top = y + 'px';
+    };
+    el.addEventListener('mouseover', show); el.addEventListener('focusin', show);
+    el.addEventListener('mouseleave', hide); el.addEventListener('focusout', hide);
+    window.addEventListener('scroll', hide, { passive: true });
+  }
+
+  function render() {
+    const el = $('#bossesPane'); if (!el || el.hidden) return;
+    const GD = ctx.gd() || {};
+    bind(el);
+    if (!Object.keys(GD.guardians || {}).length) { el.innerHTML = '<p class="hint">The game data has no Guardians.</p>'; return; }
+    if (sel && !(GD.guardians || {})[sel]) sel = '';
+    const focus = document.activeElement && document.activeElement.id;
+    el.innerHTML = '<div class="cmp-intro"><div class="eyebrow">DATABASE</div><h2>Bosses</h2><p>Every Guardian: life, resistances, attacks, loot and the mods it can roll. Pick your main damage element to see which Guardians are weak or strong against it.</p></div>' +
+      controls() + elementNote(GD) +
+      '<div class="bs-layout"><div class="bs-list" id="bsList">' + cards(GD) + '</div><div class="card bs-detail" id="bsDetail">' + detail(GD) + '</div></div>';
+    if (focus === 'bsFind' || focus === 'bsRl') { const f = $('#' + focus); if (f) { f.focus(); if (focus === 'bsFind') f.setSelectionRange(f.value.length, f.value.length); } }
+  }
+  return { render };
+};
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -15690,7 +15926,9 @@ window.BOFaq = function (ctx) {
   const sections = () => ALL.filter(x => x[0] !== 'history').map(([id, label]) => { let html = ''; try { html = RENDER[id](ctx.gd() || {}); } catch (e) { /* a section that needs the page */ } return { id, label, html }; });
 
   const open = id => { if (!ALL.some(x => x[0] === id)) return; section = id; try { localStorage.setItem('bo_faq_section', id); } catch (x) { /* storage blocked */ } };
-  return { render, renderMinions, renderGemLevels, sections, open, current: () => section, label: id => (ALL.find(x => x[0] === id) || [])[1] };
+
+  const affixInfo = a => ({ effect: effect(a), starts: starts(a), live: LIVE(a), cost: budget(a), who: WHO(a) });
+  return { render, renderMinions, renderGemLevels, sections, open, affixInfo, current: () => section, label: id => (ALL.find(x => x[0] === id) || [])[1] };
 };
 
 ;
@@ -15863,6 +16101,7 @@ window.BONewPlayers = function (ctx) {
     ['market', 'Market', 'Search the in-game Wagon Market listings and find upgrades for your build.'],
     ['lootfilter', 'Loot Filter', 'Make a loot filter and copy its code into the game.'],
     ['grail', 'Grail', 'Track which uniques you have found.'],
+    ['bosses', 'Bosses', 'Every Guardian: life, resistances, loot, and which ones are weak to your element.'],
     ['brewery', "Brewmaw's Brewery", 'Potions and their recipes.'],
     ['fossil', 'Idol Planner', 'Lay out idols and see what each idol can roll.'],
     ['skillscaling', 'Skill Scaling', 'How each skill grows with level, minions, and when gems and sockets unlock.'],
@@ -17761,6 +18000,14 @@ window.BOCharacter = function (ctx) {
   const isNoElem = m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('NoElemental');
   const lc = s => String(s == null ? '' : s).toLowerCase();
 
+
+
+  let AUDIT_OFF = null;
+  const auditDrop = m => AUDIT_OFF !== null && !!m && (AUDIT_OFF.has('stat:' + m.Stat) || (m.Tags || []).some(t => AUDIT_OFF.has('tag:' + t)));
+  const auditOff = k => AUDIT_OFF !== null && AUDIT_OFF.has(k);
+
+  const cocAnySkill = GD => bSwitch(GD, 'r100.BUGS.bCocTurn100', false) || /fires off your skills' crits/i.test((GD.supports.cast_on_crit || {}).Description || '');
+
   const TRAP_HOSTS = ['totem_support', 'arrow_totem'];
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const sum = a => a.reduce((s, x) => s + x, 0);
@@ -17825,6 +18072,25 @@ window.BOCharacter = function (ctx) {
     'MinionLifeRegen', 'MinionLifeOnKill', 'EnergyShieldLeech', 'LifeCap124', 'ScabEs124', 'NoMoveSkill124', 'PlantedLess124', 'CritRestoreLife113',
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield']);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const ONE_ENEMY = new Set(['FissureSpikes', 'CorpsePyre', 'BleedBurst', 'FuryOnKill59', 'CorpseFury', 'FeastTop', 'PyreSaint', 'SpectralRise',
+    'ChainJumpMore', 'DeathBurst', 'PyreChain', 'PyreChainShare', 'ShockArc103', 'ShockArcCount103', 'IgniteLeap103', 'IgniteLeapCount103', 'IgniteSpreadTick', 'TrapSeed76', 'DamageVsFullLife',
+    'FlaskLeech_SR29']);
 
   const HANDLED = new Set(['HitOnlyMore1', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
@@ -18017,6 +18283,19 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const curseIncFor = (GD, c, inc, mods) => c && c.Kind === 'Banner' && +GD.apiBuild >= 101 ? bannerEffectInc(c, mods) : inc + bannerEffectInc(c, mods);
+
+
+
+  const bannerStartValour = (GD, ch, c) => {
+    if (!c || c.Kind !== 'Banner') return 0;
+    let v = 0;
+    for (const s of ch.sockets || []) {
+      const sk = GD.skills[lc(s.skill)]; if (!sk || !(sk.Tags || []).includes('Banner')) continue;
+      for (const sid of s.supports || []) for (const m of ((GD.supports[lc(String(sid).replace('@granted', ''))] || {}).Mods || [])) if (m.Stat === 'BannerStartValour' && m.Mode === 'Flat') v = Math.max(v, m.Value);
+    }
+    return v;
+  };
 
 
 
@@ -18025,13 +18304,21 @@ window.BOCharacter = function (ctx) {
 
 
 
-  function stackRow(c, dread, dreadCap, mods, isBoss) {
+
+
+
+
+
+
+
+
+  function stackRow(c, dread, dreadCap, mods, isBoss, start) {
     if (c.Kind === 'Mark') {
       const n = dread > 0 ? dread : dreadCap;
       let inc = 0; for (const m of mods || []) if (m.stat === 'MarkEffect' && m.mode === 'Inc') inc += m.v;
       return { n, base: (c.TakenPct || 0) * n, inc };
     }
-    if (c.Kind === 'Banner') { const n = dread > 0 ? Math.min(dread, dreadCap) : isBoss ? 0 : dreadCap; return { n, base: (c.TakenPct || 0) + n * ((c.Dread || {}).EffectPct || 0) }; }
+    if (c.Kind === 'Banner') { const n = dread > 0 ? Math.min(dread, dreadCap) : isBoss ? Math.min(start || 0, dreadCap) : dreadCap; return { n, base: (c.TakenPct || 0) + n * ((c.Dread || {}).EffectPct || 0) }; }
     return null;
   }
 
@@ -18048,8 +18335,8 @@ window.BOCharacter = function (ctx) {
     if (!b || (cur[b.Id] && cur[b.Id].on)) return cur;
     const full = b.Dread ? Math.max(b.Dread.Cap || 0, b.Dread.BossCap || 0) + bannerValourMax(GD, ch, b, mods) : 0, boss = o.enemyRarity === 'boss';
     res.used.set(line, 'War Banner planted');
-    if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with no Valour on a Guardian (nothing dies near it; game log 26 Nov 2026, Guardian Post: 6% x your banner and curse effect)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
-    return Object.assign({}, cur, { [b.Id]: { on: true, dread: 0 } }); // 0 = auto Valour (stackRow): full off a Guardian, 0 on one
+    if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with the Valour it lands with on a Guardian (' + Math.min(bannerStartValour(GD, ch, b), full) + ': nothing dies near it; game log 3 Dec 2026, Guardian Post)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
+    return Object.assign({}, cur, { [b.Id]: { on: true, dread: 0 } }); // 0 = auto Valour (stackRow): full off a Guardian, the landing Valour on one
   }
 
   const guardianRL = (GD, o, lvl) => {
@@ -18177,7 +18464,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const atkAddLift = () => 1;
+
+
+
+
+
+
+
+
+  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278 };
+  const atkAddLift = (GD, sk) => (bSwitch(GD, 'r103.META.bAtkAdd103', false) && ATK_LATE_LIFT_101[lc(sk.Id || '')]) || 1;
 
 
 
@@ -18992,7 +19288,7 @@ window.BOCharacter = function (ctx) {
     const mods = []; const notes = []; const sources = [];
     for (const it of ch.runesUnsocketed || []) notes.push('Dwarven rune not counted: ' + itemLabel(GD, it) + ' has no Dwarven Rune Socket (take a socket node on the tree, wear a Deep-Forged item, or a rare ring, belt or boots with a Rivenhold socket).');
     const add = (m, v, v2, src, key, extra) => {
-      if (!m || !m.Stat) return;
+      if (!m || !m.Stat || auditDrop(m)) return;
       mods.push(Object.assign({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: v != null ? v : (m.Value || 0), v2: v2 != null ? v2 : (m.Value2 || 0), local: !!m.bLocal, src, key }, extra || {}));
     };
 
@@ -19491,7 +19787,7 @@ window.BOCharacter = function (ctx) {
   function levelBonus(sk, isGem, mods, GD) {
     const tags = new Set([...(sk.Tags || []), sk.Delivery].map(lc)); if (isGem) tags.add('gem');
     let b = 0;
-    for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat' && (m.tags || []).every(t => tags.has(lc(t))) && !(GD && is084(GD) && /(DwarvenRune)/.test(m.src || ''))) b += Math.ceil(m.v - 0.5);
+    for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat' && (m.tags || []).every(t => tags.has(lc(t)))) b += Math.ceil(m.v - 0.5); // a Dwarven rune's level line counts (tooltip 3 Dec 2026, build 101: see the gem level block in calcSkill)
     return Math.floor(b);
   }
 
@@ -19899,7 +20195,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const anySkill = /fires off your skills' crits/i.test((GD.supports.cast_on_crit || {}).Description || '');
+
+
+      const anySkill = cocAnySkill(GD);
       src = anySkill ? firstAtk(skillId, hits) : firstAtk(null); mode = 'self';
     }
     if (!mode) return null;
@@ -19908,7 +20206,7 @@ window.BOCharacter = function (ctx) {
     const cocSockets = ch.sockets.filter(s => s.supports.some(isCoc));
     const selfSpells = Math.max(1, new Set(cocSockets.filter(s => !atkSelf(s.skill) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)).concat(mode === 'self' ? [lc(skillId)] : [])).size);
     const users = Math.max(1, new Set(cocSockets.map(s => lc(s.skill))).size);
-    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !/fires off your skills' crits/i.test((GD.supports.cast_on_crit || {}).Description || '') ? atk(src) : hits(src)), selfSpells, users };
+    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !cocAnySkill(GD) ? atk(src) : hits(src)), selfSpells, users };
   }
 
 
@@ -20152,7 +20450,7 @@ window.BOCharacter = function (ctx) {
 
 
       const hoMore = (sd.Mods || []).filter(m => m.Stat === 'HitOnlyMore1' && m.Value > 0).map(m => m.Value);
-      for (const m of sd.Mods || []) mods.push(Object.assign({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (eased && temperLessLine(m) ? ((1 + m.Value / 100) * (1 + T.less / 100) - 1) * 100 : (m.Value || 0)) * k, v2: (m.Value2 || 0) * k, local: false, src: 'Support · ' + sd.Name + (engShare ? ' (minions, x' + engShare + ')' : ''), key }, m.Stat === 'Damage' && m.Mode === 'More' && hoMore.includes(m.Value) ? { hitOnly: true } : null));
+      for (const m of sd.Mods || []) if (!auditDrop(m)) mods.push(Object.assign({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (eased && temperLessLine(m) ? ((1 + m.Value / 100) * (1 + T.less / 100) - 1) * 100 : (m.Value || 0)) * k, v2: (m.Value2 || 0) * k, local: false, src: 'Support · ' + sd.Name + (engShare ? ' (minions, x' + engShare + ')' : ''), key }, m.Stat === 'Damage' && m.Mode === 'More' && hoMore.includes(m.Value) ? { hitOnly: true } : null));
       if (T && !eased) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: T.more * k, v2: 0, local: false, src: 'Support · ' + sd.Name + ' (Tempered ' + tl + ')', key });
       if (T) res.supports[res.supports.length - 1].temper = tl;
 
@@ -20185,11 +20483,14 @@ window.BOCharacter = function (ctx) {
 
       const want = col.fury ? col.fury.want : 2, have = col.fury ? col.fury.have : 0;
       furyHeldN = have;
-      if (fb && want > have && !o._sheetPass) {
+      if (fb && want > have && !o._sheetPass && !auditOff('gatherFury')) {
         const here = o._gfHeld || res.supports.some(s => isGF(s.id) && s.ok && !s.hostOnly && !(o.off && o.off.has(s.key)));
         const other = here ? null : (ch.sockets || []).find(s => lc(s.skill) !== lc(skillId) && GD.skills[lc(s.skill)] && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isGF));
         if (here || other) {
           gfHeld = true; furyHeldN = want;
+
+
+          for (const m of mods) if (m.stat === 'FuryOnKill') res.used.set(m, 'Fury charges held');
           const n = want - have;
           for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? n : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + n + ' (Gather Fury)', key: 'charge:fury' });
           if (!o._gfHeld) res.notes.push('Gather Fury' + (other ? ' (linked to ' + GD.skills[lc(other.skill)].Name + ')' : '') + ': counted as ' + want + ' Fury charges held (8% increased damage, 4% attack and cast speed each). Change the number under Vows, Heralds & charges; how many you really hold depends on how fast things die and is not checked in game.');
@@ -20231,7 +20532,7 @@ window.BOCharacter = function (ctx) {
         }
         const moon = modsOf(mods, 'FuryOnMoonfallHit113').find(m => m.stat === 'FuryOnMoonfallHit113' && m.v > 0);
         if (moon && onBar('moonfall')) { givers.push((moon.src || 'Moon-Leap Greaves') + ' on Moonfall'); res.used.set(moon, 'Fury kept up'); }
-        if (fb && givers.length && furyHeldN < FURY_MAX && !(o.off && o.off.has('charge:cryfury')) && !o._sheetPass) {
+        if (fb && givers.length && furyHeldN < FURY_MAX && !(o.off && o.off.has('charge:cryfury')) && !o._sheetPass && !auditOff('furyGivers')) {
           const n = FURY_MAX - furyHeldN; furyHeldN = FURY_MAX;
           for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? n : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + n + ' (' + givers[0] + ')', key: 'charge:fury' });
           if (!o._gfHeld) res.notes.push(givers.join(', ') + ': counted as ' + FURY_MAX + ' Fury charges held (it gives Fury on a hit, so a lone enemy feeds it; counted like Defiant Roar, which the game log showed building to 5 and holding). From the line text; not checked in game.');
@@ -20313,6 +20614,10 @@ window.BOCharacter = function (ctx) {
     }
     res.mods = mods;
     const use = (m, why) => { res.used.set(m, why || true); };
+
+
+
+    const idle = new Set();
 
     const coc = (isSpell || isAttack) && o.coc !== false ? cocSource(GD, ch, skillId, res.supports.filter(s => s.ok && !(o.off && o.off.has(s.key))).map(s => s.id), o) : null;
     if (coc && coc.counted) {
@@ -20561,6 +20866,7 @@ window.BOCharacter = function (ctx) {
         const v = pick.reduce((s, m) => s + (m.v || 0), 0);
         if (v) {
           for (const m of pick) use(m, 'Focus');
+          for (const m of isMain ? fOther : fMain) use(m, 'Focus: counts on ' + (isMain ? 'your other skills' : 'your main skill') + ', not this one'); // read, not a gap (3 Dec 2026, tools/coverage.js)
           mods.push({ stat: 'Damage', mode: 'More', tags: [], v: isMain ? v : -v, v2: 0, local: false, src: 'Keystone · Focus (' + (isMain ? 'main skill' : 'not your main skill') + ')', key: 'keystone:focus' });
           res.notes.push('Focus: ' + (isMain ? 'this is your main skill' + (mainId ? '' : ' (no main skill set, so the one you sim counts)') + ', ' + v + '% more damage.' : 'your main skill is ' + ((GD.skills[lc(mainId)] || {}).Name || mainId) + ', so this skill deals ' + v + '% less.'));
         }
@@ -20823,8 +21129,15 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (is084(GD) && /(DwarvenRune)/.test(m.src || '')) continue;
-      if (condsOk(ctx, conds) && types.every(t => ctx.tags.has(lc(t)))) { bonus += Math.ceil(m.v - 0.5); use(m); }
+
+
+
+
+
+
+
+      const weaponGem = sk.Kind === 'Weapon';
+      if (condsOk(ctx, weaponGem ? conds.filter(c => lc(c) !== 'gem') : conds) && types.every(t => ctx.tags.has(lc(t)))) { bonus += Math.ceil(m.v - 0.5); use(m); }
     }
     bonus = Math.floor(bonus);
     const L = own + bonus;
@@ -21674,7 +21987,7 @@ window.BOCharacter = function (ctx) {
       usesPerSec = 1 / floor; useTime = floor; res.speedCapped = true;
     }
 
-    const strikeSeq = isAttack && (STRIKE_SEQ_PROVEN.has(lc(skillId)) || STRIKE_SEQ_GUESS.has(lc(skillId))) && !mirage && !(sk.Channel && sk.Channel.Tick) && sk.Strikes && typeof sk.Strikes === 'object' && sk.Strikes.Count > 1 && sk.Strikes.Interval > 0 ? sk.Strikes : null;
+    const strikeSeq = isAttack && (STRIKE_SEQ_PROVEN.has(lc(skillId)) || STRIKE_SEQ_GUESS.has(lc(skillId)) && !auditOff('strikeGuess')) && !mirage && !(sk.Channel && sk.Channel.Tick) && sk.Strikes && typeof sk.Strikes === 'object' && sk.Strikes.Count > 1 && sk.Strikes.Interval > 0 ? sk.Strikes : null;
     if (strikeSeq) {
       const swing = useTime, gaps = (strikeSeq.Count - 1) * strikeSeq.Interval;
       useTime = swing * STRIKE_RELEASE + gaps + swing * (1 - STRIKE_RELEASE) * STRIKE_TAIL; usesPerSec = 1 / useTime;
@@ -21836,9 +22149,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (!re && /re-arms (?:after )?about (?:a second|1 s\b)/i.test(d) && is0565(GD)) { rearm *= 0.9; } // scales the same before or after the re-arm speed division
-      const trapLock = !re && is0565(GD) ? 0.15 : 0;
+
+
+
+      const swRearm = ruleNum(GD, 'r62.PLAY.TrapReArmSec', 0), swLock = (GD.rules || {})['r62.PLAY.TrapLockSec'] != null ? ruleNum(GD, 'r62.PLAY.TrapLockSec', 0.15) : null;
+      if (swRearm > 0 && is0565(GD)) rearm = rearm / (re ? +re[1] : /re-arms (?:after )?about (?:a second|1 s\b)/i.test(d) ? 1 : 2.5) * swRearm; // keeps the re-arm speed division above
+      else if (!re && /re-arms (?:after )?about (?:a second|1 s\b)/i.test(d) && is0565(GD)) { rearm *= 0.9; } // scales the same before or after the re-arm speed division
+      const trapLock = swLock != null && is0565(GD) ? swLock : !re && is0565(GD) ? 0.15 : 0;
+      const handCycle = useTime; // one throw by hand, before the traps' own clock replaces it (the sheet's cycle_s)
       usesPerSec = traps / (rearm + trapLock); useTime = 1 / usesPerSec;
+      res.trapSheet = { traps, cycle: handCycle, beat: rearm + trapLock, ambush: 0, ambushK: 1 };
       res.notes.push('Trap: ' + traps + ' traps each striking every ' + Math.round((rearm + trapLock) * 1000) / 1000 + ' s once laid (re-arm ' + Math.round(rearm * 1000) / 1000 + ' s + ' + trapLock + ' s lock); assumes the boss stands on them.');
 
 
@@ -21849,8 +22169,12 @@ window.BOCharacter = function (ctx) {
       const tx = /past the first adds (\d+)% of a Trap's damage, and each past your sixth[^.]*?adds (\d+)%/i.exec(d);
       if (is0565(GD) && traps > 1) {
 
-        const t68 = is0568(GD) ? /each Trap past the first adds (\d+)%/i.exec(d) : null;
-        const a = t68 ? +t68[1] / 100 : tx ? +tx[1] / 100 : is0568(GD) ? ruleNum(GD, 'r86.ARROWFIX.fTrapExtraShare86', 0.2) : 0.9, b = t68 ? a : tx ? +tx[2] / 100 : is0568(GD) ? a : is0567(GD) ? 0.25 : 0.4;
+
+
+
+        const swShare = (GD.rules || {})['r86.ARROWFIX.fTrapExtraShare86'] != null;
+        const t68 = is0568(GD) && !swShare ? /each Trap past the first adds (\d+)%/i.exec(d) : null;
+        const a = is0568(GD) && swShare ? ruleNum(GD, 'r86.ARROWFIX.fTrapExtraShare86', 0.2) : t68 ? +t68[1] / 100 : tx ? +tx[1] / 100 : is0568(GD) ? ruleNum(GD, 'r86.ARROWFIX.fTrapExtraShare86', 0.2) : 0.9, b = is0568(GD) && swShare ? a : t68 ? a : tx ? +tx[2] / 100 : is0568(GD) ? a : is0567(GD) ? 0.25 : 0.4;
         countFactor = countShare(traps, a, b);
         res.notes.push('Traps share their damage (patch 0.56.5): each past the first adds ' + Math.round(a * 100) + '% of one, past the sixth ' + Math.round(b * 100) + '% (x' + countFactor.toFixed(3) + ' on average over ' + traps + '; other Trap skills count toward the six in game, not here).');
       } else if (extraLess && traps > 1) {
@@ -21883,7 +22207,7 @@ window.BOCharacter = function (ctx) {
         const lt = /up to \d+, ([\d.]+) s(?:econds)?(?: each)?\)/i.exec(d), life = lt ? +lt[1] : 16;
         const strikes = Math.max(1, life / (rearm + trapLock));
         const ambushK = 1 + ambush / 100 / strikes;
-        countFactor *= ambushK;
+        countFactor *= ambushK; res.trapSheet.ambush = ambush; res.trapSheet.ambushK = ambushK;
         res.notes.push('Trap first strike: each thrown trap\'s first strike deals ' + ambush + '% more (patch 96); over a ' + life + ' s trap life of ' + strikes.toFixed(1) + ' strikes that is x' + ambushK.toFixed(3) + ' (assumes each trap is thrown again when it runs out).');
       }
     }
@@ -22891,7 +23215,7 @@ window.BOCharacter = function (ctx) {
 
 
       const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
-      const stack = stackRow(c, dread, dreadCap, mods, isBoss);
+      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
 
 
@@ -22907,12 +23231,12 @@ window.BOCharacter = function (ctx) {
 
 
       const echoCurse = woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1;
-      const eff = (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseEffInc + bannerEffectInc(c, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse;
+      const eff = (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse;
 
 
 
 
-      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseEffInc + bannerEffectInc(c, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse };
+      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse };
       const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
 
@@ -24205,7 +24529,7 @@ window.BOCharacter = function (ctx) {
         let share = 1; // VsBurning: only while the enemy burns
         if (t.state.includes('VsBurning')) share = ail.ignite ? ail.ignite.uptime : 0;
         if (t.state.includes('VsBurningOrShocked')) { const ig = ail.ignite ? ail.ignite.uptime : 0, sh = ail.shock ? 1 - Math.exp(-ail.shock.rate * ail.shock.duration) : 0; share = 1 - (1 - ig) * (1 - sh); }
-        if (!share) continue;
+        if (!share) { idle.add(m); continue; }
         trig.push({ m, t, share });
       }
 
@@ -24333,7 +24657,7 @@ window.BOCharacter = function (ctx) {
 
         if (t.shape === 'StormWolf') {
           const q = t.params || {}, ltShare = rawPerSec > 0 ? (rawBy.Lightning || 0) / rawPerSec : 0;
-          if (ltShare < 0.25) { res.notes.push((m.src || '').replace(/^Support · /, '') + ': only ' + Math.round(ltShare * 100) + '% of the hit is Lightning (it needs a quarter), so no Storm Wolves.'); continue; }
+          if (ltShare < 0.25) { res.notes.push((m.src || '').replace(/^Support · /, '') + ': only ' + Math.round(ltShare * 100) + '% of the hit is Lightning (it needs a quarter), so no Storm Wolves.'); idle.add(m); continue; }
           const spawn = Math.min(events, 1 / (t.cooldown > 0 ? t.cooldown : 1));
           const alive = Math.min(q.Max > 0 ? q.Max : 2, spawn * (q.Life > 0 ? q.Life : 4));
           events = alive / (q.Interval > 0 ? q.Interval : 0.8);
@@ -24930,6 +25254,49 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    {
+      let k = 1; const T = res.trapSheet;
+      if (T && T.cycle > 0 && T.beat > 0 && bSwitch(GD, 'r91.METAPOSTS.bTrapSheet91', false)) {
+        const arm = 0.5; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line; no switch gives it
+        const perThrow = 1 + T.ambush / 100 + Math.max(0, (T.traps * T.cycle - arm) / T.beat - 0.5);
+        const game = perThrow / T.cycle, own = T.traps / T.beat * T.ambushK;
+        k *= game / own;
+        res.trapSheet.strikesPerSec = game; res.trapSheet.perThrow = perThrow;
+      }
+      const g = sk.Ground;
+      if (lc(skillId) === 'caustic_arrow' && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground') {
+        const cyc = T && T.cycle > 0 ? T.cycle : useTime;
+        const blow = 1 + g.Duration / g.Tick * g.TickScale * Math.min(1, cyc);
+        k *= blow; res.groundSheet = { hits: g.Duration / g.Tick * g.TickScale, perUse: Math.min(1, cyc), blow };
+      }
+      if (res.feeders && res.feeders.F > 0) k *= 1 + res.feeders.F / 100;
+      if (k !== 1) {
+        res.sheetHitDps *= k; res.sheetRateK = k;
+        if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, (GD.scaling.Ailments || {}).PoisonMaxStacks || 40));
+      }
+    }
     const panelHitDps = res.sheetHitDps * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPct / 100);
     if (res.tollDread) panelAil /= res.tollDread.more; // Toll of Dread's Dread more is the enemy's (its Woes), like the sheet's hit: not on the panel
 
@@ -25226,19 +25593,24 @@ window.BOCharacter = function (ctx) {
     } else res.mana = { skip: skipMana };
 
 
+
+    { const fortUsed = [...res.used.keys()].some(m => m.key === 'fortify'); for (const m of mods) if (m.stat === 'FortifyDamage') { if (fortUsed) use(m, 'Fortified: more a stack'); else idle.add(m); } }
+
     res.notModelled = [];
     for (const m of mods) {
-      if (res.used.has(m) || m.local) continue;
+      if (res.used.has(m) || m.local || idle.has(m)) continue;
 
 
       if (m.stat === 'Trigger') {
         const t = trigParse(m);
 
         if ((m.tags || []).some(x => /^Minion=/i.test(x))) continue;
+
+        if (t.when === 'Kill') continue;
         if (condsOk(ctx, t.conds) && t.types.every(d => ctx.tags.has(lc(d)))) res.notModelled.push(m);
         continue;
       }
-      if (NON_DAMAGE.has(m.stat) || HANDLED.has(m.stat)) continue;
+      if (NON_DAMAGE.has(m.stat) || HANDLED.has(m.stat) || ONE_ENEMY.has(m.stat)) continue;
       if (/^Minion/.test(m.stat) && !ctx.tags.has('minion')) continue;
       if (/^Totem/.test(m.stat) && !res.totem && !ctx.tags.has('totem')) continue; // totem count and speed: counted on totems
       if (m.stat === 'IgniteStacks' && !ail.ignite) continue; // counted where the skill ignites
@@ -26085,13 +26457,13 @@ window.BOCharacter = function (ctx) {
 
 
       const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
-      const stack = stackRow(c, dread, dreadCap, mods, isBoss);
+      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
       let curseMore = 0;
       for (const sid of woeSups) for (const m of ((GD.supports[lc(sid)] || {}).Mods || [])) if (m.Stat === 'CurseMore' && m.Mode === 'Flat') curseMore += m.Value;
-      const eff = stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseInc + bannerEffectInc(c, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1);
-      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseInc + bannerEffectInc(c, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1 }; // for the page's line under the curse, as on the hero's sheet
+      const eff = stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1);
+      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1 }; // for the page's line under the curse, as on the hero's sheet
       const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, more: curseMore, resDown: {} };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
       curseRows.push(row);
@@ -27387,7 +27759,7 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -28602,6 +28974,7 @@ window.BOStartApp = function () {
   let ladderItemLines = null; // the Ladder tab's item lines, shared with the Market tab
   let market = null; // the Market tab (market.js): Wagon Market listings, Broken Oath public API
   let ladder = null; // the Ladder tab (ladder.js): public ladders and top builds, Broken Oath public API
+  let bosses = null; // the Database tab's Bosses view (bosses.js)
   let grail = null; // the Grail tab (grail.js): found uniques, held / craftable Oathwords, runes owned
   let brewery = null, breweryDirty = false; // the Brewery tab (brewery.js); dirty: potions changed since the last damage render
 
@@ -29500,7 +29873,7 @@ window.BOStartApp = function () {
         if (c.Kind === 'Mark') { why.push(num(row.dread, 1) + ' Marks x ' + w.per + '%'); if (w.inc) why.push('+' + num(w.inc, 1) + '% Mark effect'); if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' Spell Echo'); if (row.dread > row.dreadCap) why.push('above your max of ' + row.dreadCap); }
         else {
           if (w.boss !== 1) why.push('x' + w.boss + ' on a Guardian');
-          if (w.inc) why.push('+' + num(w.inc, 1) + '% ' + (c.Kind === 'Banner' ? 'curse and Banner effect' : 'curse effect'));
+          if (w.inc) why.push('+' + num(w.inc, 1) + '% ' + (c.Kind === 'Banner' ? 'Banner effect' : 'curse effect'));
           if (w.dreadPct) why.push('+' + num(w.dreadPct, 1) + '% from Dread');
           if (w.more) why.push('x' + num(1 + w.more / 100, 2) + ' Deepened Woe');
           if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' Spell Echo');
@@ -29518,7 +29891,7 @@ window.BOStartApp = function () {
           const grows = c.Tough && c.Tough.Holds ? c.Tough.Cap || 0 : 0, autoN = grows && (rarityNow() === 'rare' || isBoss) ? Math.min(grows, max) : 0;
 
           const tip = c.Kind === 'Mark' ? 'Hunter\'s Marks on the enemy (' + c.TakenPct + '% more damage taken each; blank = your max, ' + max + '). A bigger number is counted as typed, to test. Hits only, not ailment ticks'
-            : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), 0 on a Guardian, where nothing dies near it (game log, 26 Nov 2026). A number you type counts as typed'
+            : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), on a Guardian the Valour it lands with (5 with Rallying Standard, else 0: nothing dies near it; game log, 3 Dec 2026). Curse effect does not raise the banner (in-game tooltip, 3 Dec 2026). A number you type counts as typed'
             : 'Dread on the enemy (+' + c.Dread.EffectPct + '% effect each, max ' + max + ', bosses ' + c.Dread.BossCap + ')' + (grows ? '. Blank = what the Woe builds by itself on a Rare or Guardian: ' + grows + ' (game log, 13 Nov 2026), 0 on others. A number you type counts as typed' : '');
           const val = c.Kind === 'Mark' || c.Kind === 'Banner' || grows ? (cs.dread || '') : (cs.dread || 0);
 
@@ -35066,10 +35439,10 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', ladder: 'Ladder', market: 'Market', patch: 'Recent Patch', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', ladder: 'Ladder', market: 'Market', patch: 'Recent Patch', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
@@ -35084,7 +35457,7 @@ window.BOStartApp = function () {
 
 
   function renderDbNav(tab) {
-    $('#dbNav').innerHTML = '<div class="cmp-modes" role="tablist">' + [['items', 'Database', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21'], ['grail', 'Grail', 'M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v5M8 21h8M9.5 17h5l.5 4h-6z']].map(v =>
+    $('#dbNav').innerHTML = '<div class="cmp-modes" role="tablist">' + [['items', 'Database', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21'], ['grail', 'Grail', 'M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v5M8 21h8M9.5 17h5l.5 4h-6z'], ['bosses', 'Bosses', 'M5 20h14M6 20l-1-9 4 3 3-7 3 7 4-3-1 9M12 13v3']].map(v =>
       '<button type="button" class="cmp-mode' + (tab === v[0] ? ' on' : '') + '" role="tab" aria-selected="' + (tab === v[0]) + '" data-v="' + v[0] + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + v[2] + '"/></svg>' + v[1] + '</button>').join('') + '</div>';
   }
   $('#dbNav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && !b.classList.contains('on')) showTab(b.dataset.v); });
@@ -35186,7 +35559,7 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
@@ -35203,9 +35576,9 @@ window.BOStartApp = function () {
     syncSettingsToViewport();
 
 
-    document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || (tab === 'grail' && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+    document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -35217,8 +35590,9 @@ window.BOStartApp = function () {
     if (tab === 'brewery') brewery.render();
     if (tab === 'lootfilter') lootFilter.render();
     if (tab === 'items') itemSearch.render();
-    if (tab === 'items' || tab === 'grail') renderDbNav(tab);
+    if (tab === 'items' || tab === 'grail' || tab === 'bosses') renderDbNav(tab);
     if (tab === 'grail') grail.render();
+    if (tab === 'bosses') bosses.render();
     if (tab === 'ladder') ladder.render();
     if (tab === 'market') market.render();
     if (tab === 'patch') patches.render();
@@ -35596,6 +35970,9 @@ window.BOStartApp = function () {
   grail = window.BOGrail({ $, esc, gd: () => GD, current: () => st.ch, icons: () => itemSearch,
     onChange: () => { if (!$('#itemSearchPane').hidden) itemSearch.render(); } });
   itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv) });
+
+  bosses = window.BOBosses({ $, esc, gd: () => GD, sim: () => window.BOSim, affixInfo: a => faq && faq.affixInfo ? faq.affixInfo(a) : null,
+    uniqueTip: id => itemSearch.uniqueTip(id), uniqueIcon: u => itemSearch.uniqueIcon(u), runeIcon: r => itemSearch.runeIcon(r) });
 
 
 
@@ -36049,7 +36426,7 @@ window.BOStartApp = function () {
 
   const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'bosses', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 

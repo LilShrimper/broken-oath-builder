@@ -3712,3 +3712,61 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
   .cp-wrap { padding: 14px 12px; }
   .cp-fields { width: 100%; } .cp-fields .field { flex: 1; } .cp-fields input { width: 100%; }
 }
+
+/* Database tab: Bosses view (bosses.js, owner 3 Dec 2026). Element colours are the page's --t-<element> tokens; Chaos uses the entropy violet. */
+:root { --t-chaos: var(--mix-entropy); }
+.bs-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.bs-ctl { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.bs-ctl-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.bs-ctl-row input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; }
+.bs-ctl-row input[type="number"] { width: 110px; }
+.bs-grow { flex: 1 1 220px; }
+.bs-lbl { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cmp-modes.bs-els { flex-wrap: wrap; width: auto; gap: 4px; margin: 0; padding: 3px; }
+.cmp-modes.bs-els, .bosses-pane .cmp-modes.bs-els { flex-wrap: wrap; width: auto; }
+.cmp-modes.bs-els .cmp-mode, .bosses-pane .cmp-modes.bs-els .cmp-mode { flex: 0 0 auto; min-width: 0; min-height: 32px; padding: 5px 12px; gap: 2px; font-size: 13px; white-space: nowrap; }
+.bs-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--el, var(--muted)); flex: none; vertical-align: middle; margin-right: 5px; }
+.bs-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.bs-list { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 140px); overflow-y: auto; padding-right: 2px; position: sticky; top: 12px; }
+.bs-card { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.bs-card:hover { background: var(--panel-2); }
+.bs-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bs-card.on { border-color: color-mix(in srgb, var(--dashboard-gold) 60%, var(--line)); background: color-mix(in srgb, var(--dashboard-gold) 8%, var(--panel)); }
+.bs-card.weak { border-left-color: var(--good); }
+.bs-card.strong { border-left-color: var(--bad); }
+.bs-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bs-card-head b { font-size: 13.5px; }
+.bs-cols { display: flex; flex: none; } .bs-cols .bs-dot { margin: 0 0 0 3px; }
+.bs-cols small { font-size: 11px; color: var(--faint); }
+.bs-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.bs-tags:empty { display: none; }
+.bs-tag { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.bs-tag.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); background: color-mix(in srgb, var(--good) 13%, transparent); }
+.bs-tag.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.bs-tag.warn { color: var(--muted); font-weight: 500; background: var(--panel-2); }
+.bs-tag.mute { color: var(--muted); font-weight: 500; }
+.bs-tag.gold { color: var(--dashboard-gold); border-color: color-mix(in srgb, var(--dashboard-gold) 45%, transparent); padding: 0 6px; font-size: 10.5px; margin-right: 3px; }
+.hint .bs-tag { font-size: 11px; }
+.bs-detail { min-width: 0; }
+.bs-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 6px; }
+.bs-detail-head h2 { margin: 0; }
+.bs-empty { padding: 30px 10px; text-align: center; color: var(--muted); }
+.bs-sec { margin-top: 16px; }
+.bs-sec h3 { margin: 0 0 8px; font-size: 14px; color: var(--dashboard-gold); }
+.bs-sec h3 small { font-weight: 400; color: var(--faint); font-size: 12px; }
+.bs-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.bs-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.bs-stat span { font-size: 11px; color: var(--muted); }
+.bs-stat b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.bs-good { color: var(--good); font-weight: 600; } .bs-bad { color: var(--bad); font-weight: 600; }
+.bs-res td small { color: var(--muted); }
+.bs-res tr.bs-row-good td { background: color-mix(in srgb, var(--good) 10%, transparent); }
+.bs-res tr.bs-row-bad td { background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.bs-res tr.bs-row-on td { background: var(--panel-2); }
+.bs-detail tr.off td, .bs-detail tr.bs-later td { opacity: .5; }
+.bs-loot-grid { padding: 0; }
+.bs-loot .gr-body small { color: var(--muted); }
+@media (max-width: 900px) {
+  .bs-layout { grid-template-columns: 1fr; }
+  .bs-list { max-height: 46vh; position: static; }
+}

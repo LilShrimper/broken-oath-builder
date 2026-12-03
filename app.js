@@ -500,6 +500,26 @@ window.PAGE_LANGS = {
     for (const u of J('Items/uniques.json').uniques) uniques[u.Id.toLowerCase()] = Object.assign({ Id: u.Id, Name: u.Name, BaseId: u.BaseId, Mods: u.Mods.map(m => Object.assign(pick(m, ['Mod', 'Text', 'Min', 'Max', 'Min2', 'Max2']), goneLine(m) ? { Gone: 1 } : {})) },
       pick(u, ['Level', 'Flavour', 'DropWeight', 'Chase', 'Primal', 'Signature', 'Limited', 'Core', 'DwarvenSockets', 'Forged'])); // Level .. DwarvenSockets: Item Search and Grail tabs only (DwarvenSockets marks the Deep-forged)
 
+
+
+
+
+
+
+    const CODE_LINES = { // unique id -> [switch key, flag Stat, the line as the game prints it]
+      oathborn_the_last_feast: ['r112.ITEMS.bFeast112', 'PotionNoEnd', "Your utility potions' effects never run out"],
+    };
+    try {
+      const sw = {};
+      for (const s of (J('Gameplay/switches.json') || {}).switches || []) sw[s.section + '.' + s.key] = String(s.value || '');
+      for (const [id, [key, stat, text]] of Object.entries(CODE_LINES)) {
+        const u = uniques[id];
+        if (!u || !/^(true|1|on)$/i.test(sw[key] || '')) continue;
+        if (u.Mods.some(m => m.Mod && m.Mod.Stat === stat)) continue;
+        u.Mods.push({ Mod: { Stat: stat, Mode: 'Flag', Tags: [], Value: 0 }, Text: text, Min: 1, Max: 1 });
+      }
+    } catch (e) { /* no switches file: the line stays off */ }
+
     const bases = {};
     for (const b of J('Items/item_bases.json').bases) bases[b.Id.toLowerCase()] = pick(b, ['Id', 'Name', 'Slot', 'Class', 'TypeName', 'Tags', 'Implicits', 'DamageMin', 'DamageMax', 'AttacksPerSecond', 'Crit', 'bTwoHanded', 'Weapon', 'Level', 'Armour', 'Evasion', 'EnergyShield', 'Block', 'Width', 'Height', 'ReqStr', 'ReqDex', 'ReqInt', 'DropWeight']); // defences: shown on items and compared, not used for damage (item_bases.json)
 
@@ -27435,6 +27455,21 @@ window.BOChat = function (ctx) {
       } catch (e) { return null; } // the link still gets its build; the extension shows "no gear view yet"
     }
 
+
+
+
+    let leagueList = null, leagueAt = 0;
+    async function league(ch) {
+      if (!ch.league || !ctx.leagues) return null;
+      try {
+        if (!leagueList || Date.now() - leagueAt > 15 * 60000) { leagueList = await ctx.leagues(); leagueAt = Date.now(); }
+        const now = Date.now(), l = ((leagueList && leagueList.leagues) || []).find(x => x && lc(x.id) === lc(ch.league));
+        if (!l || !(Date.parse(l.starts_at) <= now) || (l.ends_at && Date.parse(l.ends_at) <= now)) return null;
+        return { n: String(l.name || l.season_name || '').slice(0, 60), m: (l.hardcore ? 'Hardcore' : 'Softcore') + ' ' + (l.trade ? 'Trade' : 'Oathbound Solo'), e: l.ends_at || '' };
+      } catch (e) { return null; }
+    }
+    async function viewOf(ch) { const v = view(ch); if (v) { const lg = await league(ch); if (lg && lg.n) v.league = lg; } return v; }
+
     async function load() {
       const r = await ctx.call('GET', '/me/live');
       if (r.s !== 200 || !r.j) { note = r.s === 401 ? 'Sign in again to manage your live links.' : 'Could not reach your account (' + (r.s || 'offline') + ').'; links = []; return false; }
@@ -27468,7 +27503,7 @@ window.BOChat = function (ctx) {
         for (const l of links) {
           const ch = chars.find(c => c.id === l.char_id);
           if (!ch) { missing.push(l.name); continue; }
-          const r = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code: await ctx.code(ch), view: view(ch) });
+          const r = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code: await ctx.code(ch), view: await viewOf(ch) });
           if (r.s === 200) { l.updated_at = r.j.updated_at; l.name = ch.name; done.push(ch.name + ' (level ' + ch.level + ')'); }
           else missing.push(l.name + ': ' + ((r.j && r.j.error) || 'not sent'));
         }
@@ -27481,7 +27516,7 @@ window.BOChat = function (ctx) {
         const chars = await pick(); if (!chars) { say(''); return; }
         const ch = await choose(chars.filter(c => !links.some(l => l.char_id === c.id)));
         if (!ch) { say(''); return; }
-        const r = await ctx.call('POST', '/me/live', { char_id: ch.id, name: ch.name, code: await ctx.code(ch), view: view(ch) });
+        const r = await ctx.call('POST', '/me/live', { char_id: ch.id, name: ch.name, code: await ctx.code(ch), view: await viewOf(ch) });
         if (r.s !== 200 || !r.j || !r.j.id) { say((r.j && r.j.error) || 'Could not make the link (' + (r.s || 'offline') + ').'); return; }
         links.push({ id: r.j.id, char_id: ch.id, name: ch.name, updated_at: r.j.updated_at });
         await copy(r.j.id, 'Live link for ' + ch.name + ' made and copied.');
@@ -27546,7 +27581,7 @@ window.BOChat = function (ctx) {
       if (!j || typeof j.code !== 'string') throw new Error('This live link holds no build.');
       return j;
     }
-    return { open, read, idFromPath, view, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
+    return { open, read, idFromPath, view, viewOf, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
   }
   root.BOLive = BOLive;
 })(window);
@@ -35352,6 +35387,7 @@ window.BOStartApp = function () {
 
   const live = window.BOLive({ $, esc, api: () => cloud ? cloud.api : SHARE_API, // the account's worker (local under ?cloudapi=local)
     tip: saveTip, savePath: SAVE_PATH, gd: () => GD, planner, // gd, planner: the gear view sent with each build (livelink.js view)
+    leagues: () => fetch(SHARE_API + '/api/leagues.json').then(r => r.ok ? r.json() : null), // the running leagues, for the view's ladder line (the worker's copy of the public API)
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(),
     confirm: (msg, action) => confirmInPage('Live link', msg, action, true),
     siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
@@ -35373,7 +35409,8 @@ window.BOStartApp = function () {
 
 
   if (window.SITE_VERSION && window.SITE_VERSION.local) window.BO_LIVE_VIEW = () => { const v = live.view(st.ch);
-    try { localStorage.setItem('bods:extdemo', JSON.stringify({ name: st.ch.name, updated_at: new Date().toISOString(), view: v })); } catch (e) { /* shown only */ }
+    const keep = x => { try { localStorage.setItem('bods:extdemo', JSON.stringify({ name: st.ch.name, updated_at: new Date().toISOString(), view: x })); } catch (e) { /* shown only */ } };
+    keep(v); live.viewOf(st.ch).then(keep, () => {}); // again with the ladder line once the league list is read
     return v; };
   cloud = window.BOCloud({
     $, esc, api: SHARE_API, confirm: confirmInPage, tip: saveTip, onAccount: () => { if (chatbox) chatbox.check(); },

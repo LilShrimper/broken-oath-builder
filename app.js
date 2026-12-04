@@ -18476,7 +18476,14 @@ window.BOCharacter = function (ctx) {
 
     {
       const bar = (ch.hotbar || []).filter(Boolean);
-      if (bar.length && !bar.some(id => ((GD.skills[lc(id)] || {}).Tags || []).includes('Banner'))) {
+
+
+
+
+
+
+      const offBarEnds = !apiBuildAtLeast(GD, 102, '2026-12-04T12');
+      if (offBarEnds && bar.length && !bar.some(id => ((GD.skills[lc(id)] || {}).Tags || []).includes('Banner'))) {
         if (!o._barProbe) res.notes.push((line.src || 'A line') + ' plants your War Banner, but its gem is not on your skill bar and the game ends a planted Banner there (game log "SlotAll97", and a Guardian Post fight of 3 Dec 2026 where it added nothing): not counted. Put War Banner on the bar, or tick it in the curse list, to count it.');
         return cur;
       }
@@ -24483,6 +24490,11 @@ window.BOCharacter = function (ctx) {
           }
         }
       }
+
+
+
+
+
 
 
 

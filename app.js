@@ -14923,9 +14923,12 @@ window.BOFaq = function (ctx) {
       'Best answer: use a second element, or one the Guardian does not resist.',
     ]));
     h += card('Lowering resistance', list([
-      '<b>Penetration</b> lines take the number off the enemy\'s resistance for your hits. The sim lets it go below 0%; whether the game does is not confirmed yet.',
+      '<b>Penetration</b> lines take the number off the enemy\'s resistance for your hits. It can go below 0%: the enemy then takes more (Guardian Post tests, 1 Dec 2026).',
       '<b>Woes of Cinders, Rime and the Tempest</b> lower one resistance (' + ((window.BOSim && window.BOSim.curseBossK && GD.curses && GD.curses.woe_of_cinders && window.BOSim.curseBossK(GD, GD.curses.woe_of_cinders) < 1) ? 'half as much on Guardians, ' : '') + 'more with Dread) and can take it below 0%. Penetration comes after the Woe.',
-      'Damage taken (curses, Marks, shock) is a separate multiplier after resistance: see <b>Curses &amp; Marks</b>.',
+
+      '<b>Lowest: -100%.</b> Resistance cuts and penetration together stop at -100%, where a hit is doubled. Anything past that is wasted on that enemy: once curses alone reach -100%, penetration adds nothing, and the other way round (Guardian Post tests on two builds, Fire and Cold, 3 Dec 2026).',
+      '<b>Highest: 75%.</b> A Guardian\'s level, colour, strong element and Ward add up, and the total stops at 75%. So the most cuts and penetration can ever do is 175 together; against an element the Guardian does not resist, ' + (100 + M.ResistMax) + ' from monster level ' + capAt + (M.ResistPerRL > 0 ? ' (up to ' + (100 + M.ResistMax + M.ResistRLMax) + ' past Rupture ' + M.ResistRLFrom + ')' : '') + '.',
+      'Damage taken (curses, Marks, shock) is a separate multiplier after resistance and has no such limit: see <b>Curses &amp; Marks</b>.',
     ]));
     return h;
   }
@@ -29231,6 +29234,26 @@ window.BOStartApp = function () {
   }
 
   const goneElsewhere = new Set(); // ids of builds deleted in another tab while open here
+
+
+
+
+
+  const OPEN_LOCK = 'bods:open:';
+  const LOCKS = (() => { try { return navigator.locks && navigator.locks.request && navigator.locks.query ? navigator.locks : null; } catch (e) { return null; } })();
+  let openAsked = null, openHeld = null, openFree = null;
+  function holdOpen() {
+    if (!LOCKS || !openAsked) return;
+    const ch = st.chOrig, id = ch && ch.plan && !ch.auto && !ch.file ? ch.id : null;
+    if (id === openHeld) return;
+    if (openFree) { openFree(); openFree = null; }
+    openHeld = id;
+    if (!id) return;
+    const free = new Promise(r => { openFree = r; });
+    openAsked.then(() => LOCKS.request(OPEN_LOCK + id, { mode: 'shared' }, () => free)).catch(() => { /* not allowed here: nothing held */ });
+  }
+
+  window.addEventListener('pagehide', () => { if (openFree) { openFree(); openFree = null; } openHeld = null; });
   function selectChar(id) {
 
     if (CHARS.some(c => c.preview && c.id !== id)) { CHARS = CHARS.filter(c => !c.preview || c.id === id); fillChars(id); }
@@ -29246,6 +29269,7 @@ window.BOStartApp = function () {
       document.querySelectorAll('.tab[data-tab="build"]').forEach(b => { b.classList.add('active'); b.setAttribute('aria-selected', true); });
     }
     st.ch = ch; st.chOrig = ch; st.pinned = null; stopSearch(); st.opt = null; treeReset();
+    holdOpen();
     st.enemyHallowedGround = null; // back to "ticked when the build makes its own ground"
     TT = null;
     if (!ch) return;
@@ -31686,14 +31710,18 @@ window.BOStartApp = function () {
 
 
   function syncUnsaved() {
+    holdOpen();
     if (discarding) return;
     syncSaveBtn();
   }
 
 
+
+
   async function dropUnsaved(keep) {
-    if (keep) return;
-    for (const ch of CHARS.filter(c => snapDirty(c) && SNAPS[c.id].code)) await dropChanges(ch);
+    if (keep || !openAsked) return;
+    let held; try { held = new Set(((await openAsked).held || []).map(l => l.name)); } catch (e) { return; }
+    for (const ch of CHARS.filter(c => snapDirty(c) && SNAPS[c.id].code && !held.has(OPEN_LOCK + c.id))) await dropChanges(ch);
   }
 
 
@@ -36534,6 +36562,7 @@ window.BOStartApp = function () {
   fillChars(CHARS.some(c => c.id === startId) ? startId : (CHARS[0] || {}).id);
   let keepEdits = false; try { keepEdits = sessionStorage.getItem('bods:keepEdits') === '1'; sessionStorage.removeItem('bods:keepEdits'); } catch (e) { /* storage off */ }
   if (!keepEdits) tabStore.set('work', null);
+  if (LOCKS) openAsked = LOCKS.query(); // the builds open in other tabs, before this one marks its own (holdOpen)
   if (CHARS.length) { selectChar($('#charSelect').value); workBack(); } else render();
   snapsReady = true; snapSync(); syncUnsaved(); dropUnsaved(keepEdits);
 

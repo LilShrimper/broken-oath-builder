@@ -10188,6 +10188,17 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     pinnacle91: 'The Pinnacle', sundered_sky: 'The Core (Sundered Sky)', oathborn: 'Oathborn chase, from Rupture 100' };
 
 
+
+
+
+  const DROPS_AGAIN = new Set(['galeheart_greataxe', 'thundercoil_gauntlets', 'bulwark_of_the_last_gate', 'the_blackbile_censer',
+    'the_blackbile_seal', 'the_pale_rake', 'hoarfall', 'nightglass', 'the_bellwarden', 'psalter_of_the_quiet_host', 'the_oathsplit_fang',
+    'the_last_harvest', 'rimewrit', 'pyrewardens_mantle', 'dawnwall_bulwark', 'the_penitent_knuckle', 'vigil_of_the_storm_saint',
+    'the_dervish_ossuary',
+
+    'the_splitting_psalm', 'the_oath_unspoken', 'quarrybreaker_gauntlets', 'hoarfrost_reliquary', 'siegewatch_hood', 'windstep_tabi',
+    'snarewrights_sash', 'hollow_moon_signet', 'hammerbearers_reliquary', 'frostcaller_lantern', 'u200_the_woeweaver_s_grasp', 'u200_bone_choir_diadem']);
+  const DROPS_AGAIN_LINE = 'A boss drop the public data does not name';
   const REPORTED_SOURCE = { u200_slimeheart_idol: 'Rare monsters (players\' find, not in the game data)' };
 
   function sourceLines(g, u) {
@@ -10209,10 +10220,12 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     if (!out.length && /^community_/.test(u.Id)) out.push("The Core's jackpot (community red)");
     if (!out.length && /^idol_/.test(u.Id) && u.DropWeight === 0) out.push("The Core's jackpot (unique idol)");
     if (!out.length && REPORTED_SOURCE[u.Id]) out.push(REPORTED_SOURCE[u.Id]);
+    if (!out.length && u.DropWeight === 0 && DROPS_AGAIN.has(lc(u.Id))) out.push(DROPS_AGAIN_LINE);
     if (!out.length && u.DropWeight > 0) out.push('Drops anywhere from item level ' + (u.Level || 1));
     if (!out.length) out.push(flagged(u) ? 'Source not in the game files' : NO_SOURCE);
     return out;
   }
+
 
 
 
@@ -14617,7 +14630,14 @@ window.BOFaq = function (ctx) {
 
 
   const ST = 'The developer\'s stacking table (public API, build 85)', st = also => ST + '.' + (also ? '<span class="faq-note">Also seen in the game: ' + also + '</span>' : '');
-  const AIL_ROWS = () => [
+
+
+
+  const ailPoolOn = GD => { const v = ((GD || {}).rules || {})['mo29.META.bAilPool29']; return (v && typeof v === 'object' ? v.value : v) === true; };
+  const AIL_ROWS = GD => ailPoolOn(GD) ? [
+        ['<b>Increased ailment damage</b>', '"X% increased Poison damage over time", "increased Burning damage" (Ignite), "increased Bleeding damage". Each counts for its own ailment only.', ADD + '<span class="faq-note">with the other lines for the same ailment</span>', ADD + '<span class="faq-note">to the increased damage of the hit that started the ailment, since Patch 98. It is not a second multiplier any more. "X% more Bleeding (Burning) damage" lines each multiply by themselves</span>', 'The developer\'s patch notes (Patch 98, 29 Nov 2026) and the game\'s own rules page.<span class="faq-note">The ignite tooltip fits it (30 Nov 2026).</span>'],
+        ['<b>Damage over Time Multiplier</b>', '"+X% to Damage over Time Multiplier". One number for all three: Poison, Ignite and Bleed.', ADD, MUL + '<span class="faq-note">a group of its own: it multiplies the hit that started the ailment</span>', st('for Poison, game log, 11 Nov 2026.')],
+  ] : [
 
 
 
@@ -14747,20 +14767,38 @@ window.BOFaq = function (ctx) {
 
     const noCap = A.ShockMinNG != null, sMin = noCap ? A.ShockMinNG : A.ShockMin;
     const shockAt = f => Math.max(sMin, noCap ? A.ShockCoef * Math.pow(f, A.ShockPow) : Math.min(A.ShockMax, A.ShockCoef * Math.pow(f, A.ShockPow)));
+
+
+    const RL = GD.rules || {}, rule = (k, d) => { const v = RL[k]; const x = v && typeof v === 'object' ? v.value : v; return x === true || x === false ? x : (x != null && isFinite(+x) ? +x : d); };
+    const MT = (GD.scaling || {}).Meta || {}, b = +GD.apiBuild || 0, pool = ailPoolOn(GD);
+    const shockOther = rule('r113.META.bShockType119', false) === true ? rule('r113.META.fShockOtherShare119', 0.5) : 1;
+    const igTaken = rule('r113.META.bFireTaken120', false) === true ? rule('r113.META.fFireTakenIgnite120', 0) : 0;
+    const spill = b >= 86 && rule('r113.META.bAilSpill113', true) !== false ? rule('r113.META.AilSpillPer113', 1) : 0;
+    const spillTxt = what => spill ? ' ' + what + ' chance over 100% is not wasted: each 1% over adds ' + spill + '% increased damage to it.' : '';
     h += card('The five ailments', table(['Ailment', 'Base chance', 'What it does', 'On Guardians'], [
-      ['<b>Ignite</b>', A.IgniteChance + '% per hit with Fire', 'Deals ' + pct(A.IgniteFrac) + '% of the Fire hit over ' + A.IgniteSeconds + ' s. Only the strongest ignite counts: more ignites do not stack.', 'Same rules.'],
-      ['<b>Shock</b>', A.ShockChance + '% per hit with Lightning', 'The enemy takes more damage for ' + A.ShockSeconds + ' s. The size depends on the hit compared with the enemy\'s life: ' + A.ShockCoef + ' × (hit ÷ life)<sup>' + A.ShockPow + '</sup> %, ' + (noCap ? 'at least ' + sMin + '%, with no top.' : 'from ' + A.ShockMin + '% to ' + A.ShockMax + '%.') + (A.ShockFloorShare ? ' The ' + sMin + '% floor shrinks with the Lightning share of the hit: a hit that Ice left 40% Lightning has a floor of about 2.8% (game log, 21 Nov 2026).' : '') + (noCap ? ' Shock Effect lines raise it, and several shocks add up with no cap (game log, build 102: "no shock caps").' : ' Shock Effect lines raise the ' + A.ShockMax + '% cap up to ' + A.ShockMaxCap + '%.' + (A.ShockStackCap ? ' Several shocks add up to at most ' + A.ShockStackCap + '%.' : '')),
-        'Only one shock counts on a Guardian; shocks do not stack there (game log, 13 Nov 2026). Guardians have a lot of life, so a hit is a small share of it: a hit of 1% of its life shocks for ' + r1(shockAt(0.01)) + '%, 5% for ' + r1(shockAt(0.05)) + '%.'],
-      ['<b>Poison</b>', A.PoisonChance + '% per hit with Poison', 'Each poison deals ' + pct(A.PoisonFracPerSec) + '% of the hit per second for ' + A.PoisonSeconds + ' s and they stack, up to ' + A.PoisonMaxStacks + '.' + (A.bPoisonTakesDamageTaken ? ' Each tick counts the enemy\'s damage taken (curses, Hunter\'s Marks, War Banner), like a hit.' : '') + ' Poison chance lines also poison Physical hits.',
+      ['<b>Ignite</b>', A.IgniteChance + '% per hit with Fire', 'Deals ' + pct(A.IgniteFrac) + '% of the Fire hit over ' + A.IgniteSeconds + ' s. Only the strongest ignite burns. Lines that add ignite slots let more burn at once, up to 8.' + (igTaken ? ' An ignited enemy takes ' + pct(igTaken) + '% more damage from Ignite.' : '') + (b >= 79 ? ' Kindle: every ignite laid on a burning enemy adds ' + rule('r103.AILMENTS.KindlePct103', 25) + '% of its own burn to the fire for its duration, up to ' + rule('r103.AILMENTS.KindleMax103', 20) + ' at once.' : '') + spillTxt('Ignite'), 'Same rules.'],
+      ['<b>Shock</b>', A.ShockChance + '% per hit with Lightning', 'The enemy takes more damage for ' + A.ShockSeconds + ' s' + (shockOther < 1 ? ': in full from Lightning, ' + pct(shockOther) + '% of it from other damage and from poison, ignite and bleed ticks' : '') + '. The size depends on the hit compared with the enemy\'s life: ' + A.ShockCoef + ' × (hit ÷ life)<sup>' + A.ShockPow + '</sup> %, ' + (noCap ? 'at least ' + sMin + '%, with no top.' : 'from ' + A.ShockMin + '% to ' + A.ShockMax + '%.') + (A.ShockFloorShare ? ' The ' + sMin + '% floor shrinks with the Lightning share of the hit: a hit that Ice left 40% Lightning has a floor of about 2.8% (game log, 21 Nov 2026).' : '') + (noCap ? ' Shock Effect lines raise it, and several shocks add up with no cap (game log, build 102: "no shock caps").' : ' Shock Effect lines raise the ' + A.ShockMax + '% cap up to ' + A.ShockMaxCap + '%.' + (A.ShockStackCap ? ' Several shocks add up to at most ' + A.ShockStackCap + '%.' : '')),
+        (b >= 84 ? 'Without a line that adds shock slots the strongest shock holds. With extra slots the shocks add up, on Guardians too (game log, 26 Nov 2026).' : 'Only one shock counts on a Guardian; shocks do not stack there (game log, 13 Nov 2026).') + ' Guardians have a lot of life, so a hit is a small share of it: a hit of 1% of its life shocks for ' + r1(shockAt(0.01)) + '%, 5% for ' + r1(shockAt(0.05)) + '%.'],
+      ['<b>Poison</b>', A.PoisonChance + '% per hit with Poison', 'Each poison deals ' + pct(A.PoisonFracPerSec) + '% of the hit per second for ' + A.PoisonSeconds + ' s and they stack, up to ' + A.PoisonMaxStacks + '.' + (A.bPoisonTakesDamageTaken ? ' Each tick counts the enemy\'s damage taken (curses, Hunter\'s Marks, War Banner), like a hit.' : '') + ' Poison chance lines also poison Physical hits.' + (b >= 102 ? ' Chance over 100% lays more poisons: 250% is 2 poisons and a 50% chance of a third.' : ''),
         'The Dragonling\'s Virulence lets Rares and Guardians hold more stacks (60).'],
       ['<b>Freeze</b>', 'No chance roll', 'A Cold hit freezes for ' + A.FreezeSecPerPct + ' s per 1% of the enemy\'s life it took, at least ' + A.FreezeMinSeconds + ' s, at most ' + A.FreezeMaxSeconds + ' s. Rares freeze for ' + pct(A.FreezeRareMult) + '% as long.',
-        pct(A.FreezeBossMult) + '% as long, at most ' + A.FreezeBossMaxSeconds + ' s, then immune for ' + A.FreezeBossImmuneSeconds + ' s.'],
-      ['<b>Chill</b>', 'No chance roll', 'Any hit with Cold damage chills the enemy and slows it; more Cold makes a stronger chill. A little Cold on a Physical hit (an Adds Cold prefix, a weapon that gains some Physical as extra Cold) chills too (the developer\'s patch notes, Patch 72, 12 Nov 2026; before that a hit needed at least 25% Cold).', 'Same rules.'],
-      ['<b>Bleed</b>', 'From skills and lines that cause it', 'Deals ' + pct(A.BleedFracPerSec) + '% of the Physical hit per second.', 'Same rules.'],
+        MT.bFreezeMeter ? 'Guardians and rares fill a freeze bar instead: Cold hits worth ' + (MT.FreezeMeterPct || 12) + '% of their life freeze them for ' + (MT.FreezeMeterSeconds || 1.5) + ' s' + (MT.FreezeMeterGrowth > 1 ? ' (each next bar needs ×' + MT.FreezeMeterGrowth + ')' : '') + ', then they are Brittle for ' + (MT.BrittleSeconds || 4) + ' s (at least ' + (MT.BrittlePct || 10) + '% more damage taken from hits). The bar empties after ' + (MT.FreezeMeterDecaySeconds || 6) + ' s without a Cold hit.'
+          : pct(A.FreezeBossMult) + '% as long, at most ' + A.FreezeBossMaxSeconds + ' s, then immune for ' + A.FreezeBossImmuneSeconds + ' s.'],
+      ['<b>Chill</b>', 'No chance roll', 'Any hit with Cold damage chills the enemy and slows it; more Cold makes a stronger chill. A little Cold on a Physical hit (an Adds Cold prefix, a weapon that gains some Physical as extra Cold) chills too (the developer\'s patch notes, Patch 72, 12 Nov 2026; before that a hit needed at least 25% Cold).' + (b >= 79 ? ' A chilled enemy takes ' + rule('r103.AILMENTS.ChillTakenPer103', 0.5) + '% more damage from hits per 1% of chill. Shock, Chill and Brittle add together, and that sum multiplies with curses and Marks. Poison, ignite and bleed ticks do not take Chill or Brittle.' : ''), 'Same rules.'],
+      ['<b>Bleed</b>', 'From skills and lines that cause it', 'Deals ' + pct(A.BleedFracPerSec) + '% of the Physical hit per second. Only the strongest bleed holds.' + (b >= 79 ? ' Every further bleed on a bleeding enemy deepens the wound by ' + rule('r103.AILMENTS.WoundPct103', 6) + '% of its own value, up to ' + rule('r103.AILMENTS.WoundMax103', 6) + ' at once. Tear: a Slam or a critical strike on a wound deals ' + rule('r103.AILMENTS.TearPct103', 50) + '% of ' + (b >= 88 ? 'its next ' + rule('r114.META.TearSecs114', 4) + ' s of bleed' : 'the bleed still coming') + ' at once (once per ' + rule('r103.AILMENTS.TearCd103', 1) + ' s), and the later ticks give ' + (b >= 91 ? '80' : '60') + '% of that back.' : '') + spillTxt('Bleed'), 'Same rules.'],
     ], 'faq-wrap'));
 
 
-    h += card('How poison damage is worked out', '<p class="faq-stats faq-formula"><b>One stack, per second</b> = the hit that poisoned × ' + pct(A.PoisonFracPerSec) + '% × (1 + increased Poison damage over time) × (1 + Damage over Time Multiplier)</p>' +
+    if (pool) h += card('How poison damage is worked out', '<p class="faq-stats faq-formula"><b>One stack, per second</b> = the hit that poisoned × ' + pct(A.PoisonFracPerSec) + '% × (1 + the hit\'s increased damage + increased Poison damage over time) ÷ (1 + the hit\'s increased damage) × (1 + Damage over Time Multiplier)</p>' +
+      list([
+        '<b>The hit:</b> everything that makes the hit bigger is already in it, including generic increased damage (spell, poison, elemental) and "more" lines.',
+        '<b>Increased Poison damage over time:</b> since Patch 98 it adds to the hit\'s increased damage. It is not a second multiplier any more, so it is worth less the more increased damage the hit already has. In return a stack deals ' + pct(A.PoisonFracPerSec) + '% of the hit per second (20% before). Ignite and Bleed work the same way.',
+        '<b>Damage over Time Multiplier:</b> a group of its own. The lines add together, then multiply the stack.',
+        'Example: a hit with 300% increased damage and 100% increased Poison damage over time. Before Patch 98 the poison lines gave ×2.00; now they give (1 + 3 + 1) ÷ (1 + 3) = ×1.25.',
+        A.bPoisonTakesDamageTaken ? 'Each tick is then raised by whatever makes the enemy take more damage (curses, Hunter\'s Marks, War Banner, shock' + (shockOther < 1 ? ' at ' + pct(shockOther) + '%' : '') + ').' : '',
+        'From the developer\'s patch notes (Patch 98, 29 Nov 2026) and the game\'s own rules page. The ignite tooltip fits the same rule (30 Nov 2026); poison is not checked against a tooltip yet.',
+      ]));
+    else h += card('How poison damage is worked out', '<p class="faq-stats faq-formula"><b>One stack, per second</b> = the hit that poisoned × ' + pct(A.PoisonFracPerSec) + '% × (1 + increased Poison damage over time) × (1 + Damage over Time Multiplier)</p>' +
       list([
         '<b>The hit:</b> everything that makes the hit bigger is already in it, including generic increased damage (spell, poison, elemental) and "more" lines. It reaches the poison once, through the hit, and is not counted again.',
         '<b>Increased Poison damage over time:</b> a group of its own. The lines add together, then multiply the hit.',
@@ -14769,8 +14807,8 @@ window.BOFaq = function (ctx) {
         A.bPoisonTakesDamageTaken ? 'Each tick is then raised by whatever makes the enemy take more damage (curses, Hunter\'s Marks, War Banner, shock).' : '',
         'Example from the game: a 72,737 hit with 154% increased and a 6% multiplier poisons for 72,737 × 20% × 2.54 × 1.06 = 39,168 a second per stack. Checked against the game log on 11 Nov 2026, with an amulet on and off (154% and 107% increased) and with and without a multiplier node: exact each time.',
       ]));
-    h += card('How ailment damage adds and multiplies', '<p class="faq-stats faq-formula"><b>Ailment damage</b> = the hit that started it × the ailment\'s share × (1 + increased damage for that ailment) × each "more" line for that ailment × (1 + Damage over Time Multiplier)</p>' +
-      table(['Group', 'What is in it', 'Lines inside the group', 'Against the other groups', 'How we know'], AIL_ROWS().concat(+GD.apiBuild >= 85 ? [
+    h += card('How ailment damage adds and multiplies', '<p class="faq-stats faq-formula"><b>Ailment damage</b> = the hit that started it × the ailment\'s share × ' + (pool ? '(1 + the hit\'s increased damage + increased damage for that ailment) ÷ (1 + the hit\'s increased damage)' : '(1 + increased damage for that ailment)') + ' × each "more" line for that ailment × (1 + Damage over Time Multiplier)</p>' +
+      table(['Group', 'What is in it', 'Lines inside the group', 'Against the other groups', 'How we know'], AIL_ROWS(GD).concat(+GD.apiBuild >= 85 ? [
         ['<b>Hit-only "more" lines</b>', 'Ruthless, Executioner and Life Leech "more damage".', '–', 'Neither: <b>hits only</b><span class="faq-note">the ailment a Ruthless blow starts is not raised</span>', 'The gems\' own texts, build 85.'],
       ] : []), 'faq-stack') + hint('The same rows are on <b>Damage Multipliers</b>, with the other groups.'));
 
@@ -14779,7 +14817,9 @@ window.BOFaq = function (ctx) {
 
     {
       const R = GD.rules || {}, rv = (k, d) => { const v = R[k]; const n = +(v && typeof v === 'object' ? v.value : v); return v != null && isFinite(n) ? n : d; };
-      const cp = rv('r103.AILMENTS.CrackPct103', 25), cs = rv('r103.AILMENTS.CrackSeconds103', 3);
+
+      const flat = +GD.apiBuild >= 102 && R['r103.AILMENTS.CrackPctFlatNG'] != null;
+      const cp = flat ? rv('r103.AILMENTS.CrackPctFlatNG', 40) : rv('r103.AILMENTS.CrackPct103', 25), cs = rv('r103.AILMENTS.CrackSeconds103', 3);
       h += card('Crack', '<p class="faq-stats faq-formula"><b>Crack</b> = ' + cp + '% of the Cold hit damage the enemy takes × (1 + Damage over Time Multiplier) × (1 + increased Freeze Duration)</p>' +
         list([
           'Rares, uniques, Guardians and the Training Post store part of the Cold they take. It breaks as one Cold hit when the enemy freezes, or every ' + cs + ' s.',
@@ -14791,6 +14831,7 @@ window.BOFaq = function (ctx) {
           ], 'faq-wrap'),
           'The game stores a little less than ' + cp + '% (about 95% of it, on the Post and on Guardians alike). We do not know why yet; the Damage tab uses the full ' + cp + '%.',
           'On a Guardian, +60% Freeze Duration measured ×1.50 rather than ×1.60 (20 Nov 2026). A Guardian really freezes and a freeze breaks the crack early, which may explain it (not checked).',
+          flat ? 'Since build 102 the store is ' + cp + '% (25% before). The tests above were made at 25%. The game\'s own rules page now names only the Damage over Time Multiplier as raising it, not Freeze Duration. The Damage tab still counts both until a new test settles it.' : '',
           'Cracks do not fill the freeze bar (game log, 19 Nov 2026). Only Cold hits do.',
         ]));
     }
@@ -14860,7 +14901,7 @@ window.BOFaq = function (ctx) {
         ['<b>Crit</b>', 'Crit chance and crit multiplier.', ADD + '<span class="faq-note">chance lines add, multiplier lines add</span>', MUL + '<span class="faq-note">× (1 + chance × (multiplier − 1))</span>', st('tooltip checks.')],
         ['<b>Speed</b>', 'Attack speed and cast speed.', ADD + '<span class="faq-note">increased speed; a support\'s "more" speed multiplies by itself</span>', MUL + ' the DPS', st('tooltip checks.')],
         ['<b>Count</b>', 'Projectiles, totems, traps, Sparks, minions standing.', ADD, MUL + ' the DPS', st()],
-        ...AIL_ROWS(),
+        ...AIL_ROWS(GD),
       ], 'faq-stack') +
       hint('The groups and their rules are the game developer\'s own, from the stacking table in the Broken Oath public API (build 85). Where the last column adds "also seen in the game", the rule was checked there too. Numbers and rules can change with any patch.'));
     h += card('The same in numbers', list([
@@ -14909,7 +14950,7 @@ window.BOFaq = function (ctx) {
     h += card('Multiply separately', hint('Everything written as a plain "X% more damage". Each one multiplies by itself, so it is worth what it reads.') +
       list([
         '<b>Plain "more" lines</b> on the tree, keystones and supports: Holy "more" lines, Glass Cannon, Bone Sovereign\'s 15%, Multistrike\'s ' + msLess(GD) + '% less.',
-        '<b>Damage over Time Multiplier</b> and <b>increased Poison damage over time</b>: each is a group of its own (see <b>Ailments</b>).',
+        ailPoolOn(GD) ? '<b>Damage over Time Multiplier</b>: a group of its own (see <b>Ailments</b>). Increased Poison, Burning and Bleeding damage adds to the hit\'s increased damage since Patch 98.' : '<b>Damage over Time Multiplier</b> and <b>increased Poison damage over time</b>: each is a group of its own (see <b>Ailments</b>).',
         +GD.apiBuild >= 84
           ? '<b>Crit multiplier</b>, and each kind of "takes more damage" effect: Woes, Sentences, Marks with the War Banner, the shock family and vulnerability. Effects of one kind add; the kinds multiply each other and your damage (since Patch 84; see <b>Curses &amp; Marks</b>).'
           : +GD.apiBuild >= 82
@@ -18578,7 +18619,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18 };
+
+
+
+
+
+
+  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175 };
   const atkAddLift = (GD, sk) => (bSwitch(GD, 'r103.META.bAtkAdd103', false) && ATK_LATE_LIFT_101[lc(sk.Id || '')]) || 1;
 
 
@@ -24840,9 +24887,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
         let tear = 0;
         if (is079(GD) && uptime > 0) {
-          const tearPct = p80(GD, 'r103.AILMENTS.TearPct103', 50) / 100, tearCd = p80(GD, 'r103.AILMENTS.TearCd103', 1), TEAR_KEEP = 0.4;
+          const tearPct = p80(GD, 'r103.AILMENTS.TearPct103', 50) / 100, tearCd = p80(GD, 'r103.AILMENTS.TearCd103', 1), TEAR_KEEP = apiBuildAtLeast(GD, 91, '2026-11-25') ? 0.2 : 0.4;
           const landing = hitsPerSec * perHitFactor / bleedShare / arrowShare * hitFactor; // hits a second that can roll a bleed
           const slam = ctx.tags.has('slam'), x = landing * (slam ? 1 : clamp(critChance, 0, 100) / 100);
           if (x > 0) {
@@ -24855,7 +24908,7 @@ window.BOCharacter = function (ctx) {
             const comingSec = span <= tearCap ? span / 2 : tearCap - tearCap * tearCap / (2 * span);
             const coming = (dpsKept + wound / uptime) * comingSec;
             tear = uptime * perSecUp * tearPct * TEAR_KEEP * coming;
-            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each about ' + shownN(GD, coming) + ' still coming. The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (game log, 19 Nov 2026): +' + shownN(GD, tear) + '/s.');
+            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each about ' + shownN(GD, coming) + ' still coming. The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (' + (TEAR_KEEP < 0.4 ? 'the game\'s launch log, builds 91 to 102' : 'game log, 19 Nov 2026') + '): +' + shownN(GD, tear) + '/s.');
           }
         }
 
@@ -26333,7 +26386,17 @@ window.BOCharacter = function (ctx) {
   const MINION_PULSE_STEP = 0.21; // minion pulses from red items: see res.pulses in minionSheet (log 14 Nov 2026)
 
 
-  const MINION_BODY = { skeleton_wizard: { blow: 0.794, clip: 1.13 }, skeleton_warrior: { blow: 0.593, clip: 1.1875 }, zombie: { blow: 0.605, clip: 1.415 }, fire_golem: { blow: 0.414, clip: 1 } };
+  const MINION_BODY = { skeleton_wizard: { blow: 0.794, clip: 1.13 }, skeleton_warrior: { blow: 0.593, clip: 1.1875 }, zombie: { blow: 0.605, clip: 1.415 }, fire_golem: { blow: 0.414, clip: 1 },
+
+
+
+
+
+
+
+
+    holy_elemental: { blow: 0.4083, clip: 1.3333 }, fairy_winter: { blow: 0.4229, clip: 1.2083 }, fire_spider: { blow: 0.2325, clip: 1.0333 },
+    robo_steam_warden: { blow: 0.4, clip: 1 } };
   const MINION_ANIM_RATE = 1.45, MINION_SWING_REST = 0.15, MINION_CLIP_SHARE = 0.5, MINION_CLIP_REST = 0.05, MINION_SHEET_REST = 0.06;
 
   function minionLevelFactor(GD, sk, zoneLevel, heroLevel, gemLevel) {

@@ -4073,6 +4073,14 @@ window.BOPlanner = function (ctx) {
     return word && oathwordBases(slot, word).some(b => lc(b.Id) === lc(base && base.Id)) ? word : null;
   };
 
+
+
+
+
+  const OATHWORD_ITEM = () => ({ rarity: 'Normal', unique: 'None', name: '', affixes: [] }); // a new object each time: the affixes array is the item's own
+  const oddWord = it => it.affixes.filter(a => !a.scar);
+  const plainWord = it => Object.assign(it, OATHWORD_ITEM(), { affixes: it.affixes.filter(a => a.scar).slice(0, 1) });
+
   const keystoneOf = u => { for (const m of u.Mods || []) { const k = /^Keystone:s*([^:]+)/.exec(m.Text || ''); if (k) return k[1].trim(); } return ''; };
   const uniqueLabel = u => {
     const b = GD.bases[lc(u.BaseId)] || {}, twin = Object.values(GD.uniques).some(x => x !== u && x.Name === u.Name);
@@ -4884,7 +4892,7 @@ window.BOPlanner = function (ctx) {
       if (words.length) h += '<label class="check-row pl-uniq" title="Choose an Oathword and a compatible base item type"><input type="checkbox" data-f="oathmode"' + (isOathword ? ' checked' : '') + dis + '><span>Oathword</span></label>';
       h += '</div>';
     }
-    if (it && !isU) h += '<label class="field inline"><span>Rarity</span><select data-f="rarity"' + dis + '>' + RARITIES.filter(r => r !== 'Unique').map(r => opt(r, r, it.rarity === r)).join('') + '</select></label>';
+    if (it && !isU && !isOathword) h += '<label class="field inline"><span>Rarity</span><select data-f="rarity"' + dis + '>' + RARITIES.filter(r => r !== 'Unique').map(r => opt(r, r, it.rarity === r)).join('') + '</select></label>';
     if (it) h += '<label class="field inline"><span>Item level</span><input type="number" min="1" max="100" data-f="ilvl" value="' + (it.level || 1) + '"' + dis + '></label>';
     if (it) h += gradeField(it, GD.bases[lc(it.base)], dis, isU) + holdField(it, slot, dis);
     h += '</div>';
@@ -4893,6 +4901,9 @@ window.BOPlanner = function (ctx) {
     if (isOathword && chosenWord && !oathwordBases(slot, chosenWord).some(b => lc(b.Id) === lc(it.base))) {
       return h + '<p class="hint">Choose a base item type compatible with ' + esc(chosenWord.Name) + '.</p></div></details>';
     }
+
+    const odd = currentWord ? oddWord(it).length : 0;
+    if (currentWord && (it.rarity !== 'Normal' || odd)) h += '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + (it.rarity !== 'Normal' ? ', so its runes count at half value' : '') + '. ' + (edit ? '<button class="btn small ghost" type="button" data-act="plainword"' + dis + '>Make it a plain Oathword</button>' : '') + '</p>';
     const base = GD.bases[lc(it.base)];
     if (base) for (const m of (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : [])) h +='<div class="meta">Implicit: ' + esc(modLine(m)) + '</div>';
     const bsl = baseStats(it, slot);
@@ -4939,7 +4950,7 @@ window.BOPlanner = function (ctx) {
         h += '<label class="field"><span>Add a Vow <span class="meta">an affix from a rare, bound to this unique at the cube</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
       }
-    } else if (it.rarity !== 'Normal') {
+    } else if (it.rarity !== 'Normal' && !isOathword) {
       const all = affixesFor(base), used = new Set(it.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       const count = t => it.affixes.filter(a => (GD.affixes[lc(a.id)] || {}).Type === t && !extraTag(a)).length;
       it.affixes.forEach((a, ai) => { h += affixRow(it, a, ai, edit, dis, extraTag(a)); });
@@ -4956,6 +4967,15 @@ window.BOPlanner = function (ctx) {
           if (!it.affixes.some(a => a[x])) h += '<label class="field"><span>' + label + ' <span class="meta">' + why + '</span></span><select data-f="addaffix" data-x="' + x + '"><option value="">Pick an affix…</option>' +
             '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
         }
+      }
+    }
+    else if (isOathword && currentWord) { // a finished Oathword: its lines (the Scarred one) and the Oathcinder's Scarred line
+      it.affixes.forEach((a, ai) => { h += affixRow(it, a, ai, edit, dis, extraTag(a)); });
+      if (edit && !it.affixes.some(a => a.scar)) {
+        const grp = t => affixesFor(base).filter(a => a.Type === t).sort((x, y) => x.Id.localeCompare(y.Id))
+          .map(a => opt(a.Id, modLine(a.Mod, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
+        h += '<label class="field"><span>Add a Scarred line <span class="meta">from Unswearing at the Forge (Oathcinder)</span></span><select data-f="addaffix" data-x="scar"' + dis + '><option value="">Pick an affix…</option>' +
+          '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
       }
     }
     const rs = runeSockets(base, it);
@@ -5422,7 +5442,7 @@ window.BOPlanner = function (ctx) {
       if (!word) { k.oathwordSelection.delete(String(key)); return render(); }
       k.oathwordSelection.set(String(key), word.Id);
       const base = it && oathwordBases(slot, word).find(b => lc(b.Id) === lc(it.base));
-      if (base) { it.runes = word.Runes.slice(); it.unique = 'None'; return done(); }
+      if (base) { Object.assign(it, OATHWORD_ITEM(), { runes: word.Runes.slice() }); return done(); }
       return render();
     }
     if (f === 'oathbase') {
@@ -5430,14 +5450,12 @@ window.BOPlanner = function (ctx) {
       const base = word && oathwordBases(slot, word).find(b => lc(b.Id) === lc(v));
       if (!word || !base) return render();
       if (!it) {
-        ch.items.push({ slot, base: base.Id, rarity: 'Rare', unique: 'None', name: '', level: ch.level, affixes: [], runes: word.Runes.slice() });
+        ch.items.push(Object.assign({ slot, base: base.Id, level: ch.level }, OATHWORD_ITEM(), { runes: word.Runes.slice() }));
         k.openItems.add(String(ch.items.length - 1));
         k.oathwordMode.delete(String(key)); k.oathwordSelection.delete(String(key));
       } else {
         it.base = base.Id;
-        if (it.rarity === 'Unique') Object.assign(it, { rarity: 'Rare', unique: 'None', name: '', affixes: [], roll: undefined });
-        else it.affixes = it.affixes.filter(a => affixesFor(base).some(x => lc(x.Id) === lc(a.id)));
-        it.unique = 'None'; it.runes = word.Runes.slice();
+        Object.assign(it, OATHWORD_ITEM(), { runes: word.Runes.slice(), roll: undefined });
       }
       return done();
     }
@@ -5575,6 +5593,7 @@ window.BOPlanner = function (ctx) {
   function gearClick(ch, b, k, done) {
     const act = b.dataset.act, { it, key } = itemOf(ch, b);
     if (act === 'rmitem' && it) { ch.items = ch.items.filter(i => i !== it); k.openItems.clear(); return done(); }
+    if (act === 'plainword' && it) { plainWord(it); k.openItems.add(String(key)); return done(); }
     if (act === 'rmaffix' && it) { it.affixes.splice(+b.dataset.ai, 1); k.openItems.add(String(key)); return done(); }
     if (act === 'mvaffix' && it && moveAffix(it, +b.dataset.ai, +b.dataset.to)) { k.openItems.add(String(key)); return done(); }
   }
@@ -5772,7 +5791,7 @@ window.BOPlanner = function (ctx) {
 
   const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMovesTo, vowMove, moveAffix, fixHands, handOk,
 
-    oathwordsFor, oathwordBases, rollUnique, newUnique, topTier, runeSlots, runeSockets, runeList, modLine, LIMIT, VOW_MAX };
+    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, rollUnique, newUnique, topTier, runeSlots, runeSockets, runeList, modLine, LIMIT, VOW_MAX };
 
   function removeSkill(ch, skill) {
     ch.sockets = ch.sockets.filter(s => s.skill !== skill); ch.hotbar = ch.hotbar.filter(h => h !== skill);
@@ -17736,7 +17755,7 @@ window.BOCharacter = function (ctx) {
     } else if (kind === 'word') { M.word = id; renderList(); }
     else if (kind === 'wbase') {
       const w = G.oathwordsFor(M.slot, H().current()).find(x => lc(x.Id) === lc(M.word)), b = gd.bases[lc(id)];
-      if (w && b) equip(blank(b.Id, { runes: w.Runes.slice() }));
+      if (w && b) equip(blank(b.Id, Object.assign({}, G.OATHWORD_ITEM(), { runes: w.Runes.slice() }))); // white, no affixes (planner.js OATHWORD_ITEM)
     }
   }
 
@@ -18000,7 +18019,7 @@ window.BOCharacter = function (ctx) {
 
 
     let l = '', r = '', lh = 3, rh = 0;
-    if (!isU) l += '<div class="io-row"><label class="field inline"><span>Rarity</span><select data-f="rarity">' + RAR.map(r => '<option' + (it.rarity === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select></label>' +
+    if (!isU) l += '<div class="io-row">' + (word ? '' : '<label class="field inline"><span>Rarity</span><select data-f="rarity">' + RAR.map(r => '<option' + (it.rarity === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select></label>') +
       '<label class="field inline"><span>Item level</span><input type="number" min="1" max="100" data-f="ilvl" value="' + (it.level || 1) + '"></label>' + G.gradeField(it, base) + G.holdField(it, M.slot) + baseField(ch, it, word, base) + '</div>'; // Rivenhold box (the Save Creator writes it as RuneHold251)
     else {
 
@@ -18054,6 +18073,15 @@ window.BOCharacter = function (ctx) {
         vix.length > 1 ? G.vowMove('io', ai, n ? vix[n - 1] : null, n < vix.length - 1 ? vix[n + 1] : null) : '')).join('') + '</div>';
       if (u && nV < G.VOW_MAX) vows += addSelect(it, base, '', 'Add a Vow', isIdol, '', true);
       r += section('Vows <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxOnBox() + fxKillBox(), vows || '<div class="io-imp meta">None</div>');
+    } else if (word) {
+
+
+      const odd = G.oddWord(it).length, scar = it.affixes.map((a, ai) => ({ a, ai })).filter(x => x.a.scar);
+      let body = (it.rarity !== 'Normal' || odd ? '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + (it.rarity !== 'Normal' ? ', so its runes count at half value' : '') + '.</p><button class="btn small ghost" type="button" data-io="plainword">Make it a plain Oathword</button>' : '') +
+        scar.map(x => affixRow(it, x.a, x.ai, '', extraTag(x.a), '')).join('');
+      if (!scar.length) body += addSelect(it, base, '', 'Add a Scarred line (Oathcinder: Unswearing at the Forge)', false, 'scar');
+      r += section('Extra lines', body);
+      rh += 2 + it.affixes.length * 1.3;
     } else {
       const lim = G.LIMIT[it.rarity] || 0, type = a => (gd.affixes[lc(a.id)] || {}).Type;
 
@@ -18155,6 +18183,7 @@ window.BOCharacter = function (ctx) {
       ch.items = ch.items.filter(i => i !== it); if (M.slot === 'DwarvenRune') M.idx = -1; M.tab = 'select'; return commit(ch);
     }
     if (act === 'rmaffix') { it.affixes.splice(+b.dataset.ai, 1); return commit(ch); }
+    if (act === 'plainword') { G.plainWord(it); return commit(ch); }
     if (act === 'mvaffix') { if (G.moveAffix(it, +b.dataset.ai, +b.dataset.to)) return commit(ch); return; }
   }
   function onIoChange(e) {
@@ -35193,7 +35222,7 @@ window.BOStartApp = function () {
   const lc = s => String(s == null ? '' : s).toLowerCase();
   const CMP = { key: '', src: null, a: null, b: null, ka: null, kb: null, aEdited: false, read: null, busy: '', msg: '', mode: 'item' }; // mode: Item Compare, Gear Set Sim, Sim by Slot or Best Rivenstone
   const cmpVisible = () => !$('#comparePane').hidden;
-  const itemName = it => { const u = it.rarity === 'Unique' && GD.uniques[lc(it.unique)], b = GD.bases[lc(it.base)]; return u ? u.Name : it.name || (b ? b.Name : it.base); };
+  const itemName = it => { const u = it.rarity === 'Unique' && GD.uniques[lc(it.unique)], b = GD.bases[lc(it.base)], w = !u && planner.oathwordForItem && planner.oathwordForItem(it, it.slot || cmpSlot()); return u ? u.Name : w ? w.Name : it.name || (b ? b.Name : it.base); };
 
   function cmpSlots(ch) {
     const g = planner.gear, out = g.SLOTS.map(s => { const it = ch.items.find(i => i.slot === s); return { key: s, slot: s, it, name: g.SLOT_NAME[s] }; });
@@ -35205,13 +35234,26 @@ window.BOStartApp = function () {
   const cmpSlot = () => CMP.key.startsWith('idol:') ? 'Idol' : CMP.key;
   const holder = (it, level) => ({ level, items: it ? [JSON.parse(JSON.stringify(it))] : [] });
 
-  function cmpWith(ch, item) {
+
+
+  function cmpWith(ch, item, off) {
     const k = CMP.key, items = ch.items.slice();
     if (k.startsWith('idol:')) { if (k !== 'idol:new') items.splice(+k.slice(5), 1); }
     else for (let i = items.length - 1; i >= 0; i--) if (items[i].slot === k) items.splice(i, 1);
     if (item) items.push(Object.assign({}, item, { slot: cmpSlot() }));
+    if (k === 'MainHand') {
+      if (off !== undefined) { for (let i = items.length - 1; i >= 0; i--) if (items[i].slot === 'OffHand') items.splice(i, 1); if (off) items.push(Object.assign({}, off, { slot: 'OffHand' })); }
+      const m = items.find(i => i.slot === 'MainHand'), o = items.find(i => i.slot === 'OffHand');
+      if (m && o && !planner.gear.handOk(GD.bases[lc(m.base)], GD.bases[lc(o.base)])) items.splice(items.indexOf(o), 1);
+    }
     return Object.assign({}, ch, { items });
   }
+
+
+
+  const cmpOneHand = it => !!it && planner.gear.oneHandWeapon(GD.bases[lc(it.base)]);
+  const cmpOff = () => CMP.key === 'MainHand' && CMP.b && cmpOneHand(CMP.b.items[0]) && CMP.b2 ? CMP.b2.items[0] || null : undefined;
+  const cmpOffOf = ch => ch.items.find(i => i.slot === 'OffHand') || null;
 
   function cmpSync() {
     const ch = st.ch, slots = cmpSlots(ch);
@@ -35224,13 +35266,14 @@ window.BOStartApp = function () {
     if (!CMP.a || (CMP.src !== ch && !CMP.aEdited)) { CMP.a = holder(slots.find(s => s.key === CMP.key).it, ch.level); CMP.ka = planner.gear.newKit(true); }
     CMP.src = ch;
     if (!CMP.b) CMP.b = holder(null, ch.level);
-    CMP.a.level = CMP.b.level = ch.level;
+    if (CMP.b2For !== CMP.b || CMP.b2Src !== ch) { CMP.b2 = holder(cmpOffOf(ch), ch.level); CMP.kb2 = planner.gear.newKit(true); CMP.b2For = CMP.b; CMP.b2Src = ch; }
+    CMP.a.level = CMP.b.level = CMP.b2.level = ch.level;
   }
 
-  function itemLines(item) {
+  function itemLines(item, slot = cmpSlot()) {
     const m = new Map(); if (!item) return m;
-    for (const x of planner.gear.baseStats(item, cmpSlot())) m.set('T|' + x.key, Object.assign({}, x, { v2: x.v2 || 0 })); // weapon damage or defences first
-    const lone = { items: [Object.assign({}, item, { slot: cmpSlot() })], passives: [], dragonNodes: [], dragonAspect: '', hotbar: [], gemLevels: {}, gems: [], classId: st.ch.classId };
+    for (const x of planner.gear.baseStats(item, slot)) m.set('T|' + x.key, Object.assign({}, x, { v2: x.v2 || 0 })); // weapon damage or defences first
+    const lone = { items: [Object.assign({}, item, { slot })], passives: [], dragonNodes: [], dragonAspect: '', hotbar: [], gemLevels: {}, gems: [], classId: st.ch.classId };
     for (const x of S.collectMods(GD, lone, {}).mods) {
       const k = x.text ? 'T|' + x.text : x.stat + '|' + x.mode + '|' + x.tags.join('+') + (x.local ? '|local' : '');
       const e = m.get(k) || Object.assign({}, x, { v: 0, v2: 0 });
@@ -35240,8 +35283,8 @@ window.BOStartApp = function () {
   }
   const lineText = x => (x.text ? x.text.replace(/\{(0|v)\}/g, num(x.v)).replace(/\{1\}/g, num(x.v2)) : S.modText(GD, x)).replace(/\+-/g, '-');
 
-  function cmpModelled(skillRows, side) {
-    const out = new Map(), key = 'item:' + cmpSlot();
+  function cmpModelled(skillRows, side, slot = cmpSlot()) {
+    const out = new Map(), key = 'item:' + slot;
     for (const r of skillRows || []) {
       const res = r[side]; if (!res || !res.used) continue;
       for (const [m, why] of res.used) {
@@ -35253,10 +35296,10 @@ window.BOStartApp = function () {
     }
     return out;
   }
-  function cmpLinesTable(ia, ib, skillRows) {
-    const A = itemLines(ia), B = itemLines(ib), keys = [...new Set([...B.keys(), ...A.keys()])];
+  function cmpLinesTable(ia, ib, skillRows, slot = cmpSlot(), title = 'Item lines') {
+    const A = itemLines(ia, slot), B = itemLines(ib, slot), keys = [...new Set([...B.keys(), ...A.keys()])];
     if (!keys.length) return '';
-    const MA = cmpModelled(skillRows, 'ra'), MB = cmpModelled(skillRows, 'rb');
+    const MA = cmpModelled(skillRows, 'ra', slot), MB = cmpModelled(skillRows, 'rb', slot);
     const two = x => x && x.v2 && (!x.text || /\{1\}/.test(x.text));
     let anyModelled = false;
     const rows = keys.map(k => {
@@ -35275,15 +35318,16 @@ window.BOStartApp = function () {
       }
       return '<tr><td>' + (a ? esc(lineText(a)) : '<span class="meta">–</span>') + '</td><td>' + (b ? esc(lineText(b)) : '<span class="meta">–</span>') + '</td><td>' + ch + '</td></tr>';
     });
+    if (title !== 'Item lines') return '<h3>' + esc(title) + '</h3><div class="table-wrap"><table class="tbl cmp-lines"><thead><tr><th>Your off hand</th><th>New off hand</th><th>Change</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
     return '<h3>Item lines</h3><div class="table-wrap"><table class="tbl cmp-lines"><thead><tr><th>Your item</th><th>New item</th><th>Change</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' +
       '<p class="hint">Each item\'s base numbers (weapon damage or defences, with its local lines), then its own lines (implicits, affixes, runes) added up by stat, before your tree and other gear scale them. Life, resistances and other defences are compared here only; the DPS above counts every line the sim models.' +
       (anyModelled ? ' <b>In the sim</b> marks a unique effect the sim counts, with the skills it counts for; its worth is in the DPS above.' : '') + '</p>';
   }
   let cmpRowsLast = null;
   function cmpRows(ia, ib) {
-    const chA = cmpWith(st.ch, ia), chB = cmpWith(st.ch, ib);
+    const off = cmpOff(), chA = cmpWith(st.ch, ia), chB = cmpWith(st.ch, ib, off);
 
-    const keep = s => new Set([...s].filter(k => k !== 'item:' + cmpSlot()));
+    const keep = s => new Set([...s].filter(k => k !== 'item:' + cmpSlot() && !(off && k === 'item:OffHand')));
     const main = opts({ off: keep(st.off) }), other = comboOpts({}); other.off = keep(other.off);
     const on = new Set(st.combo || []);
     const ow = st.optW || {};
@@ -35344,10 +35388,15 @@ window.BOStartApp = function () {
       rows.map(x => '<tr' + (cb && cb.W[x.id] ? ' class="cmp-counted"' : '') + '><td>' + skillDot(x.id) + esc(x.name) + (x.id === st.skill ? ' <span class="hint">(selected)</span>' : cb && cb.W[x.id] ? ' <span class="hint">(counted, weight ' + cb.W[x.id] + ')</span>' : '') + '</td><td>' + (x.a == null ? '–' : num(x.a)) + '</td><td' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + (x.b == null ? '–' : num(x.b)) + '</td><td>' + change(x.a, x.b) + '</td></tr>').join('') + '</tbody></table></div>' +
       '<p class="hint">The selected skill uses the supports set on the Damage tab; the others use their own from the build.</p>';
     h += cmpLinesTable(ia, ib, rows);
+    if (CMP.key === 'MainHand') { // the off hands, when the two sides hold different ones (dual wielding, or a two-hander's empty off hand)
+      const oa = cmpOffOf(cmpWith(st.ch, ia)), ob = cmpOffOf(cmpWith(st.ch, ib, cmpOff()));
+      if ((oa || ob) && JSON.stringify(oa) !== JSON.stringify(ob)) h += cmpLinesTable(oa, ob, rows, 'OffHand', 'Off hand lines');
+    }
     return h + '</div>';
   }
   function cmpEquipHtml(ib) {
-    return '<div class="cmp-actions"><button class="btn" type="button" data-cmp="equip"' + (ib ? '' : ' disabled') + '>Equip the new item</button><span class="hint">Puts it on ' + esc(st.ch.name) + ' in this page; the Build and Damage tabs use it too.' + (st.ch.plan ? '' : ' Your save is never changed: <b>Reset to save</b> on the Build tab undoes it.') + '</span></div>';
+    const two = cmpOff() !== undefined && JSON.stringify(cmpOff()) !== JSON.stringify(cmpOffOf(st.ch));
+    return '<div class="cmp-actions"><button class="btn" type="button" data-cmp="equip"' + (ib ? '' : ' disabled') + '>Equip the new item' + (two ? 's' : '') + '</button><span class="hint">Puts ' + (two ? 'both' : 'it') + ' on ' + esc(st.ch.name) + ' in this page; the Build and Damage tabs use it too.' + (st.ch.plan ? '' : ' Your save is never changed: <b>Reset to save</b> on the Build tab undoes it.') + '</span></div>';
   }
   function cmpReadHtml() {
     let h = '<div class="cmp-drop" id="cmpDrop" tabindex="0" role="button" aria-label="Paste, drop or pick a screenshot of the item">' +
@@ -35621,11 +35670,13 @@ window.BOStartApp = function () {
   function cmpVerdict(ia, ib, rows, cb) {
     if (!ib || !rows) return null;
     const r0 = rows[0], w = GS.set.prio / 100;
-    const A = gsDefence(cmpWith(st.ch, ia)), B = gsDefence(cmpWith(st.ch, ib)), er = A.ehp > 0 ? B.ehp / A.ehp : 1;
+    const off = cmpOff(), A = gsDefence(cmpWith(st.ch, ia)), B = gsDefence(cmpWith(st.ch, ib, off)), er = A.ehp > 0 ? B.ehp / A.ehp : 1;
     const dr = cb ? 1 + cb.gain : r0.a > 0 && r0.b != null ? r0.b / r0.a : null;
     const v = { A, B, w, dr, er, win: '', by: 0, score: null, broke: r0.b == null && r0.a != null ? r0.why || 'the skill does not work with it' : '' };
 
-    v.req = window.BOGearOpt && JSON.stringify(ia) !== JSON.stringify(ib) ? BOGearOpt.wearShort(GD, st.ch, S.collectMods(GD, cmpWith(st.ch, ib), {}).mods, Object.assign({}, ib, { slot: cmpSlot() })) : null;
+    const modsB = window.BOGearOpt && S.collectMods(GD, cmpWith(st.ch, ib, off), {}).mods;
+    v.req = window.BOGearOpt && JSON.stringify(ia) !== JSON.stringify(ib) ? BOGearOpt.wearShort(GD, st.ch, modsB, Object.assign({}, ib, { slot: cmpSlot() })) : null;
+    if (!v.req && off && window.BOGearOpt && JSON.stringify(off) !== JSON.stringify(cmpOffOf(st.ch))) v.req = BOGearOpt.wearShort(GD, st.ch, modsB, Object.assign({}, off, { slot: 'OffHand' }));
     if (v.broke) { v.win = 'a'; return v; }
     if (dr == null && w < 1) return v;
     v.score = w >= 1 ? er : w <= 0 ? dr : dr > 0 ? Math.pow(dr, 1 - w) * Math.pow(er, w) : 0;
@@ -35950,8 +36001,10 @@ window.BOStartApp = function () {
 
   function sbsCompare(i) {
     const r = SBS.res, row = r && r.rows[i]; if (!row || !st.ch) return;
-    CMP.key = r.onlySlot; CMP.aEdited = false; CMP.a = null; cmpSync();
-    CMP.b = holder(Object.assign({}, row.item, { slot: r.onlySlot }), st.ch.level); CMP.kb = planner.gear.newKit(true); CMP.read = null; CMP.msg = '';
+    const both = r.onlySlot === 'Weapons', slot = both ? 'MainHand' : r.onlySlot; // Both hands: the weapon, with its off hand on the new side (cmpOff)
+    CMP.key = slot; CMP.aEdited = false; CMP.a = null; cmpSync();
+    CMP.b = holder(Object.assign({}, row.item, { slot }), st.ch.level); CMP.kb = planner.gear.newKit(true); CMP.read = null; CMP.msg = '';
+    if (both) { cmpSync(); CMP.b2.items = row.off ? [Object.assign(JSON.parse(JSON.stringify(row.off)), { slot: 'OffHand' })] : []; }
     CMP.mode = 'item'; renderCompare();
   }
   function sbsResultHtml(r) {
@@ -35968,7 +36021,7 @@ window.BOStartApp = function () {
     h += '<div class="table-wrap"><table class="tbl gs-table sbs-table"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>DPS</th><th title="' + (score ? 'Score (DPS and defence as the slider weighs them' + (r.multi ? ', over the skills under Also count' : '') + ')' : 'DPS') + ' against ' + (both ? 'the weapons' : 'the item') + ' you wear now">Change</th><th></th></tr></thead><tbody>' +
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(x.dps) + '</td><td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
-        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + (both ? '' : ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>') + '</td></tr>').join('') + '</tbody></table></div>';
+        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + '</td></tr>').join('') + '</tbody></table></div>';
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Vows' : 'the best few uniques get Vows' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
@@ -36346,6 +36399,26 @@ window.BOStartApp = function () {
     if (IDO.res) h += idoResultHtml(IDO.res);
     return h;
   }
+
+  function cmpHandNote(it, isNew) {
+    if (CMP.key !== 'MainHand' || !it) return '';
+    const worn = cmpOffOf(st.ch), held = cmpOffOf(cmpWith(st.ch, it));
+    if (!worn) return '';
+    return '<p class="hint cmp-hand">' + (held ? 'Simmed with your off hand, ' + esc(itemName(worn)) + '.' : esc(itemName(worn)) + ' comes off: ' + (planner.gear.twoH(GD.bases[lc(it.base)]) ? 'a two-handed weapon takes no off hand' : 'it cannot be held with this weapon') + (isNew ? ', so the new side is simmed without it.' : '.')) + '</p>';
+  }
+
+  function cmpOffHtml(ib) {
+    const g = planner.gear, ob = CMP.b2.items[0] || null, worn = cmpOffOf(st.ch);
+    const fits = !ob || g.handOk(GD.bases[lc(ib.base)], GD.bases[lc(ob.base)]);
+    return '<div class="cmp-offhand" data-side="b2"><h3>Off hand with the new item <span class="cmp-side-acts">' +
+      '<button class="btn small ghost" type="button" data-cmp="b2-copy">Same as the new item</button>' +
+      (worn && JSON.stringify(worn) !== JSON.stringify(ob) ? '<button class="btn small ghost" type="button" data-cmp="b2-worn">Your off hand</button>' : '') +
+      (ob ? '<button class="btn small ghost" type="button" data-cmp="b2-clear">Empty</button>' : '') + '</span></h3>' +
+      '<p class="hint">The new side is simmed with this in the off hand (a second one-handed weapon, a shield, a tome or a quiver)' + (worn ? '; it starts as the one you wear' : '') + '.</p>' +
+      (ob ? '<div class="cmp-tip pl-tip">' + g.tip(ob, 'OffHand') + '</div>' : '') +
+      (fits ? '' : '<p class="hint bad">' + esc(itemName(ob)) + ' cannot be held with ' + esc(itemName(ib)) + ', so the new side is simmed without it.</p>') +
+      '<div class="pl-gear-grid">' + g.editor(ob, 'OffHand', ob ? 0 : -1, true, '', CMP.kb2) + '</div></div>';
+  }
   const cmpItemMode = () => cmpVisible() && CMP.mode === 'item';
   function renderCompare() {
     renderIdoWin();
@@ -36372,11 +36445,11 @@ window.BOStartApp = function () {
     h += '<div class="cmp-grid">';
     h += '<div class="card cmp-side' + (win === 'a' ? ' cmp-win' : '') + '" data-side="a"><h2>Your item ' + badge('a') + (CMP.aEdited ? '<span class="hint">edited here</span> <button class="btn small ghost" type="button" data-cmp="reset-a">Back to equipped</button>' : '<span class="hint">' + (ia ? 'equipped' : 'slot empty') + '</span>') + '</h2>' +
       (ia ? '<div class="cmp-tip pl-tip">' + g.tip(ia, slot) + '</div>' : '') +
-      '<div class="pl-gear-grid">' + g.editor(ia, slot, ia ? 0 : -1, true, '', CMP.ka) + '</div></div>';
+      '<div class="pl-gear-grid">' + g.editor(ia, slot, ia ? 0 : -1, true, '', CMP.ka) + '</div>' + cmpHandNote(ia) + '</div>';
     h += '<div class="card cmp-side' + (win === 'b' ? ' cmp-win' : '') + '" data-side="b"><h2>New item ' + badge('b') + '<span class="cmp-side-acts">' + (ia ? '<button class="btn small ghost" type="button" data-cmp="from-a">Start from your item</button>' : '') + (ib ? '<button class="btn small ghost" type="button" data-cmp="clear-b">Clear</button>' : '') + '</span></h2>' +
       cmpReadHtml() +
       (ib ? '<div class="cmp-tip pl-tip">' + g.tip(ib, slot) + '</div>' : '') +
-      '<div class="pl-gear-grid">' + g.editor(ib, slot, ib ? 0 : -1, true, '', CMP.kb) + '</div>' + cmpEquipHtml(ib) + '</div>';
+      '<div class="pl-gear-grid">' + g.editor(ib, slot, ib ? 0 : -1, true, '', CMP.kb) + '</div>' + (cmpOff() !== undefined ? cmpOffHtml(ib) : cmpHandNote(ib, true)) + cmpEquipHtml(ib) + '</div>';
     h += '</div>';
     h += rows ? cmpResults(ia, ib, rows, verdict) : '<div class="card"><p class="hint">This plan has no damage skill yet: add one on the Build tab.</p></div>';
     el.innerHTML = h;
@@ -36414,11 +36487,15 @@ window.BOStartApp = function () {
     if (k === 'idol:new') { ch.items.push(item); CMP.key = 'idol:' + (ch.items.length - 1); }
     else if (k.startsWith('idol:')) ch.items[+k.slice(5)] = item;
     else { ch.items = ch.items.filter(i => i.slot !== k); ch.items.push(item); }
+    const off = k === 'MainHand' ? cmpOff() : undefined, offItem = off && Object.assign(JSON.parse(JSON.stringify(off)), { slot: 'OffHand' });
+    if (off !== undefined) { ch.items = ch.items.filter(i => i.slot !== 'OffHand'); if (offItem) ch.items.push(offItem); }
+    const handMsg = planner.gear.fixHands(ch);
     CMP.aEdited = false; CMP.a = null; CMP.b = null; CMP.read = null;
-    CMP.msg = 'Equipped ' + itemName(item) + ' on ' + ch.name + '. It is now your item; fill in or paste the next one to compare.';
+    CMP.msg = 'Equipped ' + itemName(item) + (offItem ? ' and ' + itemName(offItem) + ' in the off hand' : '') + ' on ' + ch.name + '. ' + (handMsg ? handMsg + ' ' : '') + 'It is now your item; fill in or paste the next one to compare.';
     if (ch.plan) planChanged(ch, {}); else buildEdited(ch, {});
   }
 
+  const cmpHolder = s => s === 'a' ? CMP.a : s === 'b2' ? CMP.b2 : CMP.b, cmpKit = s => s === 'a' ? CMP.ka : s === 'b2' ? CMP.kb2 : CMP.kb;
   function bindCompare(el, first) {
     const side = t => { const s = t.closest('[data-side]'); return s && s.dataset.side; };
     el.addEventListener('change', e => {
@@ -36440,7 +36517,7 @@ window.BOStartApp = function () {
       if (t.id === 'cmpFile') { if (t.files[0]) cmpReadImage(t.files[0]); return; }
       const s = side(t); if (!s || !t.dataset.f) return;
       CMP.msg = '';
-      planner.gear.change(s === 'a' ? CMP.a : CMP.b, t, s === 'a' ? CMP.ka : CMP.kb, () => { if (s === 'a') CMP.aEdited = true; renderCompare(); }, renderCompare);
+      planner.gear.change(cmpHolder(s), t, cmpKit(s), () => { if (s === 'a') CMP.aEdited = true; renderCompare(); }, renderCompare);
     });
     el.addEventListener('input', e => { if (e.target.id === 'gsPrio') { const x = $('#gsPrioText'); if (x) x.textContent = gsPrioText(+e.target.value); } });
     el.addEventListener('click', e => {
@@ -36479,10 +36556,13 @@ window.BOStartApp = function () {
         if (act === 'reset-a') { CMP.aEdited = false; CMP.a = null; }
         if (act === 'from-a') { CMP.b = holder(CMP.a.items[0], st.ch.level); CMP.kb = planner.gear.newKit(true); CMP.read = null; }
         if (act === 'clear-b') { CMP.b = null; CMP.read = null; }
+        if (act === 'b2-copy' && CMP.b.items[0]) { CMP.b2.items = [Object.assign(JSON.parse(JSON.stringify(CMP.b.items[0])), { slot: 'OffHand' })]; CMP.kb2 = planner.gear.newKit(true); }
+        if (act === 'b2-worn') { CMP.b2.items = cmpOffOf(st.ch) ? [JSON.parse(JSON.stringify(cmpOffOf(st.ch)))] : []; CMP.kb2 = planner.gear.newKit(true); }
+        if (act === 'b2-clear') { CMP.b2.items = []; CMP.kb2 = planner.gear.newKit(true); }
         return renderCompare();
       }
       const b = e.target.closest('[data-act]'), s = b && side(b); if (!s) return;
-      planner.gear.click(s === 'a' ? CMP.a : CMP.b, b, s === 'a' ? CMP.ka : CMP.kb, () => { if (s === 'a') CMP.aEdited = true; renderCompare(); });
+      planner.gear.click(cmpHolder(s), b, cmpKit(s), () => { if (s === 'a') CMP.aEdited = true; renderCompare(); });
     });
 
     let tip = null;

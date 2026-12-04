@@ -1426,6 +1426,10 @@ body.compare-page #controls { display: none; }
 .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 14px; align-items: start; }
 .cmp-side h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cmp-side-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+/* Item Compare: the new side's off hand while its weapon is one-handed (app.js cmpOffHtml) */
+.cmp-offhand { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cmp-offhand h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; }
+.cmp-hand { margin: 8px 0 0; }
 .cmp-tip.pl-tip { position: static; max-width: none; margin: 0 0 10px; box-shadow: none; pointer-events: auto; }
 .compare-pane .pl-gear-grid { grid-template-columns: minmax(0, 1fr); }
 .compare-pane .pl-item > summary { cursor: default; list-style: none; }

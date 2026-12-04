@@ -18729,6 +18729,19 @@ window.BOCharacter = function (ctx) {
   const p80 = (GD, key, nw) => +GD.apiBuild >= 80 ? ruleNum(GD, key, nw) : nw;
 
 
+
+
+
+
+
+
+
+
+  const crackPct = GD => +GD.apiBuild >= 102 && (GD.rules || {})['r103.AILMENTS.CrackPctFlatNG'] != null ? ruleNum(GD, 'r103.AILMENTS.CrackPctFlatNG', 40) : p80(GD, 'r103.AILMENTS.CrackPct103', 25);
+  const STACK_POOL_STATS = new Set(['Damage', 'BleedDamage', 'PoisonDamage', 'IgniteDamage']);
+  const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && kind === 'Notable' && m && m.Mode === 'More' && STACK_POOL_STATS.has(m.Stat);
+
+
   const burstUsesUp = GD => true;
 
 
@@ -18878,6 +18891,9 @@ window.BOCharacter = function (ctx) {
     for (let k = 0; k <= cap; k++) { if (k >= 2) e += Math.min(cap, k - 1) * p; cum += p; p *= mu / (k + 1); }
     return e + cap * Math.max(0, 1 - cum);
   }
+
+
+
 
 
 
@@ -19594,7 +19610,7 @@ window.BOCharacter = function (ctx) {
 
         const ncHit = nevercritHitOnly && (n.Mods || []).some(m => m.Stat === 'NeverCrit')
           || apiBuildAtLeast(GD, 102, '2026-12-04T12') && /\bfor hits only\b/i.test(n.Text || '');
-        for (const m of n.Mods || []) add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null);
+        for (const m of n.Mods || []) { const hx = ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null; add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, hx) : hx); }
       }
 
 
@@ -19705,7 +19721,8 @@ window.BOCharacter = function (ctx) {
           for (const m0 of list) {
             if (quirk.skipLess && m0.Stat === 'Damage' && m0.Mode === 'More' && m0.Value < 0) { notes.push(quirk.skipLess); continue; }
             const m = aspectAlso(m0);
-            add(m, m.Value, m.Value2, label + (m !== m0 ? ' (counts for ' + aspId + ' too)' : ''), 'dragon', a ? { text: a.Text } : null);
+            const dx = a ? { text: a.Text } : null;
+            add(m, m.Value, m.Value2, label + (m !== m0 ? ' (counts for ' + aspId + ' too)' : ''), 'dragon', !a && stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, dx) : dx); // StackPool1 (see stackPoolOf)
           }
         }
       }
@@ -21853,7 +21870,12 @@ window.BOCharacter = function (ctx) {
       let hitOnlyK = 1;
       let moreL = moreFor.get(sKey);
       if (!moreL) { moreFor.set(sKey, moreL = dmgMore.filter(e => !e.types.length || e.types.some(t => p.scales.has(t)))); for (const e of moreL) use(e.m); }
-      for (const e of moreL) { if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100; }
+      let pool = 0, poolHit = 0; // StackPool1 (game data 102): notable more lines add into one more (see stackPoolOf)
+      for (const e of moreL) {
+        if (e.m.stackPool) { pool += e.m.v; if (e.m.hitOnly) poolHit += e.m.v; continue; }
+        if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100;
+      }
+      if (pool) { more *= Math.max(0, 1 + pool / 100); if (poolHit) hitOnlyK *= Math.max(0, 1 + pool / 100) / Math.max(0.01, 1 + (pool - poolHit) / 100); }
       if (redAdd) for (const v of Object.values(redAdd)) more *= 1 + v / 100;
 
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
@@ -23888,7 +23910,7 @@ window.BOCharacter = function (ctx) {
     const dotTakenFor = d => (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf(d, false, true) : dteOn ? mitig[d].taken * takenOf(undefined, false, true) / takenOf(undefined, false) : takenOf(undefined, false, true)) * dotShockF;
     let dotMulti = 0;
     for (const m of pickMods(mods, 'DotMulti', 'Flat')) { dotMulti += m.v; use(m); }
-    const sumMod = (stat, mode) => { let s = mode === 'More' ? 1 : 0; for (const m of pickMods(mods, stat, mode)) if (applies(ctx, m)) { s = mode === 'More' ? s * (1 + m.v / 100) : s + m.v; use(m); } return s; };
+    const sumMod = (stat, mode) => { let s = mode === 'More' ? 1 : 0, pool = 0; for (const m of pickMods(mods, stat, mode)) if (applies(ctx, m)) { if (mode === 'More' && m.stackPool) pool += m.v; else s = mode === 'More' ? s * (1 + m.v / 100) : s + m.v; use(m); } return mode === 'More' && pool ? s * Math.max(0, 1 + pool / 100) : s; }; // AilPool9: notable ailment more lines add (stackPoolOf)
     const ail = { dotMulti, durationInc: ailDur };
     res.ailments = ail;
 
@@ -23896,6 +23918,11 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+    const dotInc = () => sumMod('DotDamage', 'Inc');
     const ailSpill = (raw, what) => {
       const over = is086(GD) && bSwitch(GD, 'r113.META.bAilSpill113', true) ? Math.max(0, raw - 100) : 0;
       const x = over * ruleNum(GD, 'r113.META.AilSpillPer113', 1);
@@ -24215,7 +24242,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      res.crackPanel = p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
+      res.crackPanel = crackPct(GD) / 100 * crackK;
       if (rarity === 'rare' || rarity === 'unique' || isBoss) { // text: "a rare, unique or Guardian stores 25% of the cold damage it takes"
 
 
@@ -24231,10 +24258,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) / (woeWeaveK > 1 ? woeWeaveK : 1) * Math.min(1, crackNoHit) * p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
+        const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) / (woeWeaveK > 1 ? woeWeaveK : 1) * Math.min(1, crackNoHit) * crackPct(GD) / 100 * crackK;
         byType.Cold += crack; hitDpsVs += crack; res.hitDps = hitDpsVs; extraBy.Cold = (extraBy.Cold || 0) + crack;
         ail.crack = { dps: crack, freezeInc: fd, ofCold: byType.Cold > 0 ? crack / byType.Cold : 0 }; ail.crackIn = crack; // crackIn: the Crack inside byType.Cold, carried through every whole-sheet factor below (Frostbreak / Brittle leave it out)
-        res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + p80(GD, 'r103.AILMENTS.CrackPct103', 25) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier, x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied) and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. Both raises and how they multiply checked against the game log (21 Nov 2026).');
+        res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + crackPct(GD) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier, x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied) and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. Both raises and how they multiply checked against the game log (21 Nov 2026).');
       }
     }
 
@@ -24354,7 +24381,7 @@ window.BOCharacter = function (ctx) {
       const eligible = ((hit.Poison ? hit.Poison.avg : 0) + (poisonChanceStat > 0 && hit.Physical ? hit.Physical.avg / ruthK : 0)) * ailCrit('Poison') / hitFactor; // ruthK: Ruthless does not raise the poison (its text, build 85)
       if (!hasPoison && !(poisonChanceStat > 0 && hit.Physical)) pChance = 0;
       if (pChance > 0 && eligible > 0) {
-        const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pSpill, pMore = sumMod('PoisonDamage', 'More');
+        const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + dotInc() + pSpill, pMore = sumMod('PoisonDamage', 'More');
 
 
 
@@ -24411,7 +24438,7 @@ window.BOCharacter = function (ctx) {
       const igChanceRaw = pyreNoIgnite ? 0 : (hit.Fire ? A.IgniteChance : 0) + sumMod('IgniteChance', 'Flat');
       const igChance = clamp(igChanceRaw, 0, 100);
       if (hit.Fire && igChance > 0) {
-        const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + iSpill, iMore = sumMod('IgniteDamage', 'More');
+        const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + dotInc() + iSpill, iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
         const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
 
@@ -24579,7 +24606,7 @@ window.BOCharacter = function (ctx) {
       }
       const bleedChance = clamp(bleedChanceRaw, 0, 100);
       if (bleedChance > 0 && hit.Physical) {
-        const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + bSpill, bMore = sumMod('BleedDamage', 'More') * wheelMore;
+        const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + dotInc() + bSpill, bMore = sumMod('BleedDamage', 'More') * wheelMore;
         let baseDur = 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
@@ -26138,6 +26165,10 @@ window.BOCharacter = function (ctx) {
 
 
   const PET_GROW = { summon_skeletons: { to: 21, steps: [1, 1, 3, 7] }, summon_skeletal_mage: { to: 12, steps: [1, 10] }, summon_zombie: { to: 23, steps: [1, 3] } };
+
+
+
+  const PET_GROW_102 = Object.assign({}, PET_GROW, { summon_skeletal_mage: { to: 24, steps: [1, 10] }, summon_zombie: { to: 23, steps: [1, 3, 20] } });
   const MINION_PULSE_STEP = 0.21; // minion pulses from red items: see res.pulses in minionSheet (log 14 Nov 2026)
 
 
@@ -26572,7 +26603,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? PET_GROW[lc(sk.Id)] : null;
+    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null;
     let growK = 1;
     if (grow && L <= grow.to) {
       const n = grow.steps.filter(l => L >= l).length;

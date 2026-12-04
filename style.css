@@ -2426,6 +2426,11 @@ input.io-add::placeholder { color: var(--faint); }
 .bs-cell .bs-pool b { grid-column: 3; font-size: 20px; overflow: visible; font-variant-numeric: lining-nums tabular-nums; }
 .bs-cell b#bsLife { color: var(--life); }
 .bs-cell b#bsMana { color: var(--mana); }
+/* More mana reserved than the maximum (owner, 4 Dec 2026): a red badge beside the number and a red wash on the Mana half. */
+.bs-pool.bs-over { background: color-mix(in srgb, var(--bad) 12%, transparent); box-shadow: inset 3px 0 0 var(--bad); }
+.bs-warn { grid-column: 4; justify-self: start; margin-left: 6px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.bs-warn[hidden] { display: none; }
+.bs-cell.bs-pools:has(.bs-over) { grid-template-columns: 0 auto auto minmax(0, 1fr); } /* room for the badge in a narrow cell */
 /* Tooltip DPS over Boss DPS in one summary cell, split by a line like Life / Mana (owner, 3 Dec 2026). Label above the
    number in each half: DPS numbers are too long to sit beside their label in this column. */
 .bs-cell.bs-dps { padding: 0; gap: 0; justify-content: stretch; }
@@ -3475,6 +3480,8 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .pl-tip:has(.sp-tip-two) { max-width: min(640px, calc(100vw - 16px)); }
 @media (max-width: 560px) { .sp-tip-lines.sp-tip-two { grid-template-columns: 1fr; } }
 .sp-tip-foot { margin-top: 6px; color: var(--faint); font-size: 11px; }
+.sp-tip-foot.sp-tip-warn { padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); font-size: 12px; font-weight: 600; }
+.sp-tip-rows > span.bad i, .sp-tip-rows > span.bad em { color: var(--bad); }
 @media (max-width: 1100px) {
   body.stats-on .results-wrap, body.stats-on.stats-folded .results-wrap { grid-template-columns: minmax(0, 1fr); }
   body.stats-on .results-wrap > .stats-panel { grid-column: 1; grid-row: auto; order: 99; position: static; max-height: none; }

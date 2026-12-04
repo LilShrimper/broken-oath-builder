@@ -19242,7 +19242,11 @@ window.BOCharacter = function (ctx) {
 
 
   const AFFIX_SCALE_85 = { riven95_area: 0.93, riven95_attack_speed_local: 0.95, riven95_cast_speed: 0.93, riven95_cast_speed_2h: 0.95, riven95_cold_added_local: 0.95, riven95_cold_dmg_inc: 0.96, riven95_cold_dmg_inc_2h: 0.95, riven95_cold_spell_added: 0.94, riven95_cold_spell_added_2h: 0.95, riven95_cooldown_recovery: 0.85, riven95_crit_global: 0.94, riven95_crit_local: 0.94, riven95_crit_multi: 0.94, riven95_dot_multi: 0.88, riven95_fire_added_local: 0.95, riven95_fire_dmg_inc: 0.96, riven95_fire_dmg_inc_2h: 0.95, riven95_fire_spell_added: 0.94, riven95_fire_spell_added_2h: 0.95, riven95_lightning_added_local: 0.95, riven95_lightning_dmg_inc: 0.96, riven95_lightning_dmg_inc_2h: 0.95, riven95_lightning_spell_added: 0.94, riven95_lightning_spell_added_2h: 0.95, riven95_minion_dmg: 0.95, riven95_minion_dmg_2h: 0.96, riven95_minion_dmg_jewel: 0.94, riven95_phys_added_local: 0.95, riven95_phys_inc_local: 0.95, riven95_poison_dmg_inc: 0.96, riven95_poison_dmg_inc_2h: 0.95, riven95_poison_spell_added: 0.94, riven95_poison_spell_added_2h: 0.95, riven95_spell_inc: 0.95, riven95_spell_inc_2h: 0.96 };
-  const IDOL_SCALE_85 = Object.assign({}, IDOL_SCALE, { 'idol_phys_': 0.75, 'idol_elemental_': 0.75, 'idol_spell_': 0.75, 'idol_melee_': 0.75, 'idol_crit_': 0.75, 'idol_grand_eng_': 1.0 });
+
+
+
+
+  const IDOL_SCALE_85 = Object.assign({}, IDOL_SCALE, { 'idol_phys_': 0.75, 'idol_elemental_': 0.75, 'idol_spell_': 0.75, 'idol_melee_': 0.75, 'idol_crit_': 0.75, 'idol_grand_eng_': 1.0, 'idol_entropy_': 1.0, 'idol_chaospen_': 1.0 });
   function affixLineScale(GD, id) {
     if (!is082(GD)) return 1;
     id = lc(id);
@@ -19664,7 +19668,19 @@ window.BOCharacter = function (ctx) {
           const a = ascOn && n.Ascend;
           let list = (a ? a.Mods : n.Mods) || [];
 
-          if (!a && n.AspectMods && n.AspectMods[aspId]) list = list.concat(n.AspectMods[aspId].map(m => aspK !== 1 && m.Mode !== 'Flag' ? Object.assign({}, m, { Value: (m.Value || 0) * aspK, Value2: m.Value2 != null ? m.Value2 * aspK : m.Value2 }) : m));
+
+
+
+
+
+
+
+
+
+
+
+          const nodeAspK = lc(aspId) === 'void' ? 1 : aspK;
+          if (!a && n.AspectMods && n.AspectMods[aspId]) list = list.concat(n.AspectMods[aspId].map(m => nodeAspK !== 1 && m.Mode !== 'Flag' ? Object.assign({}, m, { Value: (m.Value || 0) * nodeAspK, Value2: m.Value2 != null ? m.Value2 * nodeAspK : m.Value2 }) : m));
           const label = 'Dragonling · ' + (a ? a.Name + ' (ascended ' + n.Name + ')' : n.Name);
           const quirk = DRAGON_QUIRKS[id] || {};
           for (const m0 of list) {
@@ -23638,7 +23654,25 @@ window.BOCharacter = function (ctx) {
 
 
         const layVuln = 1 + (Math.max(0, golemTaken - 1) * 100 + (groundPct || 0)) / 100;
-        const raw = Object.keys(hit).reduce((a, d) => a + hit[d].avg, 0) * layCritFactor * hitsPerSec * perHitFactor / (heroDamage(GD) || 1) * layVuln;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        const layLift = shape === 'totem_support' ? 1 : 1 / (heroDamage(GD) || 1);
+        const echoK = d => mods.reduce((k, m) => /^charge:ns103_echo_/.test(m.key || '') && m.stat === 'Damage' && m.mode === 'More' && (!(m.tags || []).length || m.tags.includes(d)) ? k * (1 + m.v / 100) : k, 1);
+        const raw = Object.keys(hit).reduce((a, d) => a + hit[d].avg / echoK(d), 0) * layCritFactor * hitsPerSec * perHitFactor * layLift * layVuln;
         let multi = 0;
         for (const m of pickMods(mods, 'EntropyMulti', 'Flat')) if (applies(ctx, m)) { multi += m.v; use(m, 'Entropy multiplier'); }
         if (markPct > 0) for (const m of pickMods(mods, 'EntropyMarkedMulti', 'Flat')) if (applies(ctx, m)) { multi += m.v; use(m, 'Entropy multiplier, Marked enemy'); }
@@ -24382,6 +24416,11 @@ window.BOCharacter = function (ctx) {
 
 
         const fireTaken = bSwitch(GD, 'r113.META.bFireTaken120', false) ?ruleNum(GD, 'r113.META.fFireTakenIgnite120', 0) : 0;
+
+
+
+
+
 
 
 
@@ -30553,16 +30592,20 @@ window.BOStartApp = function () {
     const mc = $('#bsManaCell'), ec = $('#bsEsCell'); if (!mc || !ec) return;
     const set = (el, html) => { if (html) { el.dataset.tiphtml = html; el.removeAttribute('title'); } else { delete el.dataset.tiphtml; el.title = el.dataset.plainTitle || el.title; } };
     for (const el of [mc, ec]) if (!el.dataset.plainTitle && el.title) el.dataset.plainTitle = el.title;
-    if (!st.ch) { set(mc, ''); set(ec, ''); return; }
+    if (!st.ch) { set(mc, ''); set(ec, ''); mc.classList.remove('bs-over'); const w = $('#bsManaWarn'); if (w) w.hidden = true; return; }
     let raw = [], dm = []; try { raw = S.collectMods(GD, st.ch, opts()).mods; dm = defenceMods(st.ch, raw); } catch (e) { raw = []; dm = []; }
     let m = null; try { m = barMana(r); } catch (e) { m = null; }
     if (m && m.max) {
       const res = m.reserved || 0, other = res - (m.minionHeld || 0) - (m.woeHeld || 0) - (m.toggleHeld || 0), over = res > m.max;
-      const rows = [['Maximum', num(m.max, 0)], ['Reserved', num(res, 0) + ' (' + num(res / m.max * 100, 0) + '%)']]
+      const rows = [['Maximum', num(m.max, 0)], ['Reserved', num(res, 0) + ' (' + num(res / m.max * 100, 0) + '%)', over ? 'bad' : '']]
         .concat([[other, 'Vows and auras'], [m.toggleHeld, 'Toggles'], [m.woeHeld, 'Woebringer'], [m.minionHeld, 'Minions']].filter(x => x[0] > 0).map(x => ['· ' + x[1], num(x[0], 0)]))
         .concat([['Left to spend', num(Math.max(0, m.max - res), 0)]], m.regen != null ? [['Regenerated a second', num(m.regen, 1)]] : []);
-      set(mc, spTip('Mana', 'From level, Intelligence and mana lines on gear and tree', rows, null, over ? 'More is reserved than your maximum mana: not everything on your bar can be held at once.' : ''));
+      set(mc, spTip('Mana', 'From level, Intelligence and mana lines on gear and tree', rows, null, over ? 'More is reserved than your maximum mana: not everything on your bar can be held at once.' : '', over));
     } else set(mc, '');
+
+    const warn = $('#bsManaWarn'), overPct = m && m.max && m.reserved > m.max ? m.reserved / m.max * 100 : 0;
+    mc.classList.toggle('bs-over', overPct > 0);
+    if (warn) { warn.hidden = !(overPct > 0); warn.textContent = overPct > 0 ? '⚠ ' + num(overPct, 0) + '%' : ''; }
     let es = 0; try { es = defenceCore(st.ch, dm, (r && r.attr) || heroDefence(st.ch, opts()).attr).es; } catch (e) { es = 0; }
     const E = esRecharge(es, dm, raw);
     if (E) set(ec, spTip('Energy shield', 'Lines on gear and tree, added up', [['Maximum', num(es, 0)], ['Recharge starts after', num(E.delay, 2) + ' s (base ' + num(E.base, 1) + ' s)'],
@@ -30656,14 +30699,15 @@ window.BOStartApp = function () {
   }
   const spLineText = m => m.text ? m.text.replace(/\{(0|v)\}/g, m.v).replace(/\{1\}/g, m.v2) : S.modText(GD, m);
 
-  function spTip(head, sub, rows, lines, foot) {
+
+  function spTip(head, sub, rows, lines, foot, warn) {
 
 
     const L = lines || [];
     return '<b>' + esc(head) + '</b>' + (sub ? '<span class="pl-tip-sub">' + esc(sub) + '</span>' : '') +
-      (rows && rows.length ? '<span class="sp-tip-rows">' + rows.map(x => '<span><i>' + esc(x[0]) + '</i><em>' + esc(x[1]) + '</em></span>').join('') + '</span>' : '') +
+      (rows && rows.length ? '<span class="sp-tip-rows">' + rows.map(x => '<span' + (x[2] ? ' class="' + x[2] + '"' : '') + '><i>' + esc(x[0]) + '</i><em>' + esc(x[1]) + '</em></span>').join('') + '</span>' : '') +
       (L.length ? '<span class="pl-tip-head">From</span><span class="sp-tip-lines' + (L.length > 12 ? ' sp-tip-two' : '') + '">' + L.map(m => '<span><i>' + esc(spLineText(m)) + '</i><small>' + esc(m.src || '') + '</small></span>').join('') + '</span>' : '') +
-      (foot ? '<span class="pl-tip-desc sp-tip-foot">' + esc(foot) + '</span>' : '');
+      (foot ? '<span class="pl-tip-desc sp-tip-foot' + (warn ? ' sp-tip-warn' : '') + '">' + esc(foot) + '</span>' : '');
   }
   const spRow = (label, value, tip, cls) => '<div class="sp-row' + (cls ? ' ' + cls : '') + '"' + (tip ? ' tabindex="0" data-tiphtml="' + esc(tip) + '"' : '') + '><span>' + label + '</span><b>' + value + '</b></div>';
   const spSec = (id, title, body) => body ? '<details class="sp-sec" data-sec="' + id + '"' + (SP.shut.has(id) ? '' : ' open') + '><summary>' + esc(title) + '</summary>' + body + '</details>' : '';

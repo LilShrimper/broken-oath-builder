@@ -4780,7 +4780,7 @@ window.BOPlanner = function (ctx) {
     return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="pl-type" title="' + (tag ? tag + ' · ' : '') + af.Type + '">' + (tag ? tag[0] : af.Type[0]) + '</span>' +
       '<select data-f="tier"' + dis + '>' + af.Tiers.map((y0, ti) => { const y = gs.tier(y0); return opt(ti, (af.Kind || 'T' + (ti + 1)) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')', ti === a.tier); }).join('') + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (t ? lim(t.Min, t.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
-      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(modLine(af.Mod, gs.v, gs.v2)) + scNote + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
+      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(modLine(af.Mod, gs.v, gs.v2)) + scNote + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
   }
   function itemEditor(it, slot, idx, edit, dis, k = K) {
     const key = it ? idx : slot; // idols are found by index, other slots by name
@@ -5841,8 +5841,8 @@ window.BOCreator = function (ctx) {
   };
   function toItem(s) {
     return { slot: slotFor(s), base: iget(s, 'BaseID'), rarity: iget(s, 'Rarity') || 'Normal', unique: iget(s, 'UniqueID') || 'None', name: iget(s, 'Name') || '',
-      level: iget(s, 'ItemLevel') || 1, quality: iget(s, 'Quality') || 0, grade: iget(s, 'BaseGrade95') || 0, forged: iget(s, 'Forged79') || 0, ...(iget(s, 'RuneHold251') > 0 ? { hold: true } : {}), runes: (iget(s, 'Runes') || { items: [] }).items.slice(),
-      affixes: (iget(s, 'Affixes') || { items: [] }).items.map(a => { const o = W.toPlain(a.props); return { id: o.AffixId, tier: o.Tier || 0, v: o.Value || 0, v2: o.Value2 || 0, crafted: !!o.bCrafted, oath: !!o.bOath83, scar: !!o.bScar93 }; }) }; // scar is read for display; makeAffix does not write it (an Unsworn item also needs the item's own Unsworn93 field)
+      level: iget(s, 'ItemLevel') || 1, quality: iget(s, 'Quality') || 0, grade: iget(s, 'BaseGrade95') || 0, forged: iget(s, 'Forged79') || 0, ...(iget(s, 'RuneHold251') > 0 ? { hold: true } : {}), ...(iget(s, 'Unsworn93') > 0 ? { unsworn: iget(s, 'Unsworn93') } : {}), runes: (iget(s, 'Runes') || { items: [] }).items.slice(),
+      affixes: (iget(s, 'Affixes') || { items: [] }).items.map(a => { const o = W.toPlain(a.props); return { id: o.AffixId, tier: o.Tier || 0, v: o.Value || 0, v2: o.Value2 || 0, crafted: !!o.bCrafted, oath: !!o.bOath83, scar: !!o.bScar93, ...(o.RivenGrowNG > 0 ? { grow: o.RivenGrowNG } : {}) }; }) }; // unsworn / grow: sim.js heldRoll spares them; scar is read for display; makeAffix does not write it (an Unsworn item also needs the item's own Unsworn93 field)
   }
   function makeAffix(a) {
     const s = struct(AFFIX);
@@ -11553,6 +11553,8 @@ window.BOBosses = function (ctx) {
     return {
       slot: l.slot === 'Ring' ? 'Ring1' : l.slot, base: lc(l.base), rarity: l.rarity || 'Normal', unique: l.unique && l.unique !== 'None' ? l.unique : 'None',
       item_level: l.item_level || it.itemLevel || 1, quality: it.quality || 0, sockets: it.sockets || 0, forged: it.forged79 || 0, grade: it.baseGrade95 || 0, ...(holdOk(l) ? { hold: true } : {}),
+
+      ...(+it.unsworn93 > 0 ? { unsworn: +it.unsworn93 } : {}), ...(+it.rivenGrowNG > 0 ? { grow: +it.rivenGrowNG } : {}),
       affixes: (it.affixes || []).map(a => ({ id: a.affixId, tier: a.tier || 0, value: a.value, value2: a.value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93 })),
       runes: (it.runes || []).filter(Boolean),
     };
@@ -17636,7 +17638,8 @@ window.BOCharacter = function (ctx) {
     return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for a Vow in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(safe(() => G.modLine(af.Mod, gs.v, gs.v2))) + scNote + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
       chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
       (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') +
-      (off ? ' <span class="bad">outside this tier\'s range (' + t.Min + ' to ' + t.Max + (two ? ' / ' + t.Min2 + ' to ' + t.Max2 : '') + ')</span>' : '') + (note || '') + '</span>' + fxSpan('rm:' + ai) +
+      (gs.held ? ' <span class="meta" title="Rolled before the game\'s current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : '') +
+      (off && !gs.held ? ' <span class="bad">outside this tier\'s range (' + t.Min + ' to ' + t.Max + (two ? ' / ' + t.Min2 + ' to ' + t.Max2 : '') + ')</span>' : '') + (note || '') + '</span>' + fxSpan('rm:' + ai) +
       '<select data-f="tier" aria-label="Tier">' + af.Tiers.map((y0, ti) => { const y = gs.tier(Object.assign({}, y0)); return '<option value="' + ti + '"' + (ti === a.tier ? ' selected' : '') + '>T' + (ti + 1) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')</option>'; }).join('') + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '" aria-label="Value"' + (t ? lim(t.Min, t.Max) : '') + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '" aria-label="Second value"' + lim(t.Min2, t.Max2) + '>' : '') +
       '<button class="io-rm" type="button" data-io="rmaffix" data-ai="' + ai + '" title="Remove">×</button></div>';
@@ -19097,8 +19100,8 @@ window.BOCharacter = function (ctx) {
 
 
       items: (R.Items || []).filter(i => i.EquippedSlot && i.EquippedSlot !== 'None').map(i => Object.assign(i.EquippedSlot === 'Idol' && Number.isInteger(i.GridX) && Number.isInteger(i.GridY) ? { gx: i.GridX, gy: i.GridY } : i.EquippedSlot === 'DwarvenRune' && Number.isInteger(i.GridX) && i.GridX >= 0 ? { socket: 'r60_socket_' + i.GridX } : {}, {
-        slot: i.EquippedSlot, base: i.BaseID, rarity: i.Rarity, unique: i.UniqueID, name: i.Name, level: i.ItemLevel, quality: i.Quality || 0, grade: i.BaseGrade95 || 0, ...(i.RuneHold251 > 0 ? { hold: true } : {}), // hold: Rivenhold socket (gearRuneRoom)
-        affixes: (i.Affixes || []).map(a => ({ id: a.AffixId, tier: a.Tier, v: a.Value, v2: a.Value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93 })), runes: i.Runes || [], // scar: the line Unswearing added (not boosted on a Great / Flawless Rare, see collectMods)
+        slot: i.EquippedSlot, base: i.BaseID, rarity: i.Rarity, unique: i.UniqueID, name: i.Name, level: i.ItemLevel, quality: i.Quality || 0, grade: i.BaseGrade95 || 0, ...(i.RuneHold251 > 0 ? { hold: true } : {}), ...(i.Unsworn93 > 0 ? { unsworn: i.Unsworn93 } : {}), // unsworn: see heldRoll; hold: Rivenhold socket (gearRuneRoom)
+        affixes: (i.Affixes || []).map(a => ({ id: a.AffixId, tier: a.Tier, v: a.Value, v2: a.Value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93, ...(a.RivenGrowNG > 0 ? { grow: a.RivenGrowNG } : {}) })), runes: i.Runes || [], // scar: the line Unswearing added (not boosted on a Great / Flawless Rare, see collectMods)
       })),
       passives: R.PassiveNodeIds || [], bonusPoints: R.BonusPassivePoints || 0, gems: R.Gems || [], gemLevels: R.GemLevels || {},
       sockets: (R.Sockets || []).map(s => ({ skill: s.SkillId, supports: (s.Supports || []).filter(Boolean), conduit: s.ConduitLink || '' })),
@@ -19406,7 +19409,33 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  function heldRoll(GD, it, a) {
+    if (!(+GD.apiBuild >= 102) || !a || (it && (it.unsworn || it.grow)) || a.grow || /^unique:/i.test(a.id || '')) return a;
+    const af = GD.affixes[lc(a.id)], T = af && (af.Tiers || [])[a.tier || 0];
+    if (!T || (af.Mod && (af.Mod.Stat === 'SkillLevel' || af.Mod.Mode === 'Flag'))) return a;
+    const over = (x, hi) => typeof x === 'number' && hi != null && hi > 0 && x > hi;
+    if (!over(a.v, T.Max) && !over(a.v2, T.Max2)) return a;
+    return Object.assign({}, a, { v: over(a.v, T.Max) ? T.Max : a.v, v2: over(a.v2, T.Max2) ? T.Max2 : a.v2, held: { v: a.v, v2: a.v2 } });
+  }
   function affixLineShown(GD, it, a) {
+    const a0 = a; a = heldRoll(GD, it, a); // a0: the saved line, for its place among the Vows below
     const af = GD.affixes[lc(a.id)], idol = it.slot === 'Idol' || ((GD.bases[lc(it.base)] || {}).Slot === 'Idol');
     const ok = af && af.Mod && af.Mod.Mode !== 'Flag';
     const k = !ok ? 1 : idol ? (RARE_COUNT_STATS.has(af.Mod.Stat) ? 1 : idolLineScale(GD, a.id, a.tier, it.level || 0, it.affixes.length)) : affixLineScale(GD, a.id);
@@ -19416,7 +19445,7 @@ window.BOCharacter = function (ctx) {
 
     let sh = 1, vowN = 0;
     if (ok && it.rarity === 'Unique' && !a.crafted && !/^unique:/i.test(a.id)) {
-      const vows = (it.affixes || []).filter(x => !/^unique:/i.test(x.id) && !x.crafted && GD.affixes[lc(x.id)]), n = vows.indexOf(a);
+      const vows = (it.affixes || []).filter(x => !/^unique:/i.test(x.id) && !x.crafted && GD.affixes[lc(x.id)]), n = vows.indexOf(a0);
       if (n >= 0) { vowN = n + 1; sh = vowShare(GD, n) * (af.Mod.Stat === 'SkillLevel' ? vowLevelShare(GD) : 1); }
     }
     const cnt = x => sh === 1 || !x || typeof x !== 'number' ? x : Number.isInteger(x) ? (Math.round(x * sh) || Math.sign(x)) : Math.round(x * sh * 10) / 10;
@@ -19429,7 +19458,7 @@ window.BOCharacter = function (ctx) {
       for (const [f, i] of [['Min', 0], ['Max', 0], ['Min2', 1], ['Max2', 1]]) if (o[f] != null) o[f] = f[1] === 'i' && top && top[i] > o[f] && top[i] < o[f] + 1 && Number.isInteger(o[f]) ? Math.round(top[i] * sh) || 1 : val(o[f], rf && rf[i]);
       return o;
     };
-    return { k, sh, vowN, v: val(a.v, rf && rf[0]), v2: val(a.v2, rf && rf[1]), tier };
+    return { k, sh, vowN, v: val(a.v, rf && rf[0]), v2: val(a.v2, rf && rf[1]), tier, held: a.held || null };
   }
   function itemLabel(GD, it) {
     const base = GD.bases[lc(it.base)];
@@ -19589,7 +19618,8 @@ window.BOCharacter = function (ctx) {
 
           { const cl = String((GD.rules || {})['r98.META.RollClamp98'] || '').split(',').map(s => lc(s.trim()));
             const T = (af.Tiers || [])[a.tier || 0];
-            if (T && cl.includes(lc(a.id)) && typeof a.v === 'number' && T.Max != null && a.v > T.Max) a = Object.assign({}, a, { v: T.Max }); }
+            if (T && cl.includes(lc(a.id)) && typeof a.v === 'number' && T.Max != null && a.v > T.Max) a = Object.assign({}, a, { v: T.Max });
+            a = heldRoll(GD, it, a); } // from game data 102: a stored roll past its tier's current top counts at the top (heldRoll)
 
 
 
@@ -28359,7 +28389,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

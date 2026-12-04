@@ -4070,7 +4070,14 @@ window.BOPlanner = function (ctx) {
 
 
   const RARE_MAX_SOCKETS = 2;
-  const runeSockets = (base, it) => it && (it.rarity === 'Rare' || it.rarity === 'Magic') ? Math.min(RARE_MAX_SOCKETS, runeSlots(base)) : runeSlots(base);
+
+
+
+  const socketKey = it => lc(it.base) + '|' + it.rarity + '|' + lc(it.unique || 'None');
+  const runeSockets = (base, it) => {
+    const n = it && (it.rarity === 'Rare' || it.rarity === 'Magic') ? Math.min(RARE_MAX_SOCKETS, runeSlots(base)) : runeSlots(base);
+    return it && Number.isFinite(it.sockets) && it.socketsOn === socketKey(it) ? Math.min(n, it.sockets) : n;
+  };
 
 
 
@@ -10729,6 +10736,12 @@ window.BOBosses = function (ctx) {
       affixes: (it.affixes || []).filter(a => !isHidden(a.id)).map(a => ({ id: a.id, tier: a.tier || 0, v: +a.value || 0, v2: +a.value2 || 0, crafted: !!a.crafted, oath: !!a.oath })),
       runes: it.runes_hidden ? [] : (it.runes || []).filter(r => r && !isHidden(r)),
     }));
+
+
+    (b.items || []).forEach((it, i) => {
+      const n = Number.isFinite(+it.sockets) && it.sockets !== null && it.sockets !== '' ? +it.sockets : NaN, x = items[i];
+      if (n >= 0) { x.sockets = n; x.socketsOn = String(x.base || '').toLowerCase() + '|' + x.rarity + '|' + String(x.unique || 'None').toLowerCase(); }
+    });
     const gemLevels = {}; for (const [k, v] of Object.entries(b.gem_levels || {})) if (!isHidden(k)) gemLevels[k] = v;
     const hotbar = (b.hotbar || []).filter(x => x && !isHidden(x));
     const sockets = (b.skills || []).filter(s => s.skill && !isHidden(s.skill))
@@ -18288,6 +18301,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+  const woeAuraOn = (GD, ch, c, o) => !!c && c.Kind === 'Woe' && !!c.Skill && !(o && o.off && o.off.has('vow:woebringer_aura'))
+    && (ch.hotbar || []).some(h => lc(h) === lc(c.Skill))
+    && (ch.sockets || []).some(s => lc(s.skill) === lc(c.Skill) && (s.supports || []).some(x => lc(x) === 'woebringer'));
   const bannerValourMax = (GD, ch, c, mods) => {
     if (!c || c.Kind !== 'Banner') return 0;
     let v = 0, own = 0;
@@ -23280,13 +23302,15 @@ window.BOCharacter = function (ctx) {
       const tough = (rarity === 'rare' || isBoss) && c.Tough && c.Tough.Holds ? (c.Tough.Cap || 0) : 0;
 
 
-      const dread = +cfg.dread > 0 ? +cfg.dread : tough;
 
 
 
 
 
       const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
+
+      const aura = c.Dread && woeAuraOn(GD, ch, c, o);
+      const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
       const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
 
@@ -23316,7 +23340,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
+      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
 
       if (c.ChaosTakenPct) row.elem.Chaos = c.ChaosTakenPct * eff;
@@ -24719,7 +24743,8 @@ window.BOCharacter = function (ctx) {
 
 
       const rawBy = {};
-      for (const d of Object.keys(byType)) { const q = mitig[d] ? mitig[d].k * mitig[d].taken * shockFOf(d) : 0; rawBy[d] = q > 0 ? byType[d] / q : 0; }
+      const rawQ = d => (mitig[d] ? mitig[d].k * mitig[d].taken * shockFOf(d) : 0); // the enemy's side of a dealt hit, per type
+      for (const d of Object.keys(byType)) { const q = rawQ(d); rawBy[d] = q > 0 ? byType[d] / q : 0; }
 
 
 
@@ -24729,6 +24754,16 @@ window.BOCharacter = function (ctx) {
 
 
       if (ail.crack && ail.crack.ofCold > 0 && rawBy.Cold > 0) rawBy.Cold *= 1 - Math.min(1, ail.crack.ofCold);
+
+
+
+
+
+
+
+
+
+      if (woeWeaveK > 1) for (const d of Object.keys(rawBy)) rawBy[d] /= woeWeaveK;
       const rawPerSec = Object.values(rawBy).reduce((a, v) => a + v, 0);
       const hitDpsNow = Object.values(byType).reduce((a, v) => a + v, 0);
 
@@ -24824,7 +24859,10 @@ window.BOCharacter = function (ctx) {
 
           dps = 0;
           const adds = {};
-          for (const d of Object.keys(byType)) { const add = rawPerSec > 0 ? byType[d] * (size * events) / rawPerSec : 0; adds[d] = add; dps += add; }
+
+
+
+          for (const d of Object.keys(byType)) { const q = rawQ(d), add = rawPerSec > 0 ? (q > 0 ? rawBy[d] * q : byType[d]) * (size * events) / rawPerSec : 0; adds[d] = add; dps += add; }
           for (const d of Object.keys(adds)) { byType[d] += adds[d]; extraBy[d] = (extraBy[d] || 0) + adds[d]; }
         }
         hitDpsVs += dps; res.hitDps = hitDpsVs;
@@ -26614,13 +26652,15 @@ window.BOCharacter = function (ctx) {
     for (const [id, cfg] of Object.entries(cursesWithBanner(GD, ch, mods, o, res))) { // the ticked curses, plus a War Banner a line plants
       const c = GD.curses[id]; if (!c || !cfg || !cfg.on) continue;
       const tough = (rarity === 'rare' || isBoss) && c.Tough && c.Tough.Holds ? (c.Tough.Cap || 0) : 0;
-      const dread = +cfg.dread > 0 ? +cfg.dread : tough; // typed Dread counts as typed; blank = the Tough growth (see the hero sheet)
 
 
 
 
 
       const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
+
+      const aura = c.Dread && woeAuraOn(GD, ch, c, o);
+      const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
       const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
@@ -26628,7 +26668,7 @@ window.BOCharacter = function (ctx) {
       for (const sid of woeSups) for (const m of ((GD.supports[lc(sid)] || {}).Mods || [])) if (m.Stat === 'CurseMore' && m.Mode === 'Flat') curseMore += m.Value;
       const eff = stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1);
       const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1 }; // for the page's line under the curse, as on the hero's sheet
-      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, more: curseMore, resDown: {} };
+      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {} };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
       curseRows.push(row);
     }
@@ -27923,7 +27963,7 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -30100,7 +30140,7 @@ window.BOStartApp = function () {
         else {
           if (w.boss !== 1) why.push('x' + w.boss + ' on a Guardian');
           if (w.inc) why.push('+' + num(w.inc, 1) + '% ' + (c.Kind === 'Banner' ? 'Banner effect' : 'curse effect'));
-          if (w.dreadPct) why.push('+' + num(w.dreadPct, 1) + '% from Dread');
+          if (w.dreadPct) why.push('+' + num(w.dreadPct, 1) + '% from Dread' + (row.aura && !(+cs.dread > 0) ? ' (Woebringer aura: full Dread)' : ''));
           if (w.more) why.push('x' + num(1 + w.more / 100, 2) + ' Deepened Woe');
           if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' Spell Echo');
           if (w.minK && w.minK !== 1) why.push('x' + num(w.minK, 2) + ' from your minions');
@@ -30121,11 +30161,13 @@ window.BOStartApp = function () {
           const max = row && row.dreadCap ? row.dreadCap : c.Dread.Cap + S.bannerValourMax(GD, ch, c);
 
 
-          const grows = c.Tough && c.Tough.Holds ? c.Tough.Cap || 0 : 0, autoN = grows && (rarityNow() === 'rare' || isBoss) ? Math.min(grows, max) : 0;
+
+          const aura = c.Kind === 'Woe' && S.woeAuraOn(GD, ch, c, { off: st.off });
+          const grows = c.Tough && c.Tough.Holds ? c.Tough.Cap || 0 : 0, autoN = aura ? max : grows && (rarityNow() === 'rare' || isBoss) ? Math.min(grows, max) : 0;
 
           const tip = c.Kind === 'Mark' ? 'Hunter\'s Marks on the enemy (' + c.TakenPct + '% more damage taken each; blank = your max, ' + max + '). A bigger number is counted as typed, to test. Hits only, not ailment ticks'
             : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), on a Guardian the Valour it lands with (5 with Rallying Standard, else 0: nothing dies near it; game log, 3 Dec 2026). Curse effect does not raise the banner (in-game tooltip, 3 Dec 2026). A number you type counts as typed'
-            : 'Dread on the enemy (+' + c.Dread.EffectPct + '% effect each, max ' + max + ', bosses ' + c.Dread.BossCap + ')' + (grows ? '. Blank = what the Woe builds by itself on a Rare or Guardian: ' + grows + ' (game log, 13 Nov 2026), 0 on others. A number you type counts as typed' : '');
+            : 'Dread on the enemy (+' + c.Dread.EffectPct + '% effect each, max ' + max + ', bosses ' + c.Dread.BossCap + ')' + (aura ? '. Woebringer aura: blank = full Dread, ' + max + ' (the aura keeps the Woe on every enemy near you, so Dread never fades; our reading of the game data, not checked in a fight yet). A number you type counts as typed' : grows ? '. Blank = what the Woe builds by itself on a Rare or Guardian: ' + grows + ' (game log, 13 Nov 2026), 0 on others. A number you type counts as typed' : '');
           const val = c.Kind === 'Mark' || c.Kind === 'Banner' || grows ? (cs.dread || '') : (cs.dread || 0);
 
           return '<input class="mini" type="number" min="0"' + (c.Kind === 'Mark' ? '' : ' max="' + max + '"') + ' value="' + val + '"' + (c.Kind === 'Mark' ? ' placeholder="' + max + '"' : c.Kind === 'Banner' ? ' placeholder="' + (isBoss ? 0 : max) + '"' : grows ? ' placeholder="' + autoN + '"' : '') + ' title="' + esc(tip) + '" data-dread="' + esc(c.Id) + '">';

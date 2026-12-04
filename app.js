@@ -5055,12 +5055,14 @@ window.BOPlanner = function (ctx) {
 
     if (sc.length) {
       const fs = S.fadeSteps ? S.fadeSteps(GD) : null, x = v => '×' + (+v).toFixed(2).replace(/0$/, '');
-      if (sk.SpellMin > 0 || sk.Minion) {
+      const flat = S.flatBonus ? S.flatBonus(GD) : 0; // game data 102: every gear level one flat step (sim.js flatBonus)
+      if (flat && (sk.SpellMin > 0 || sk.Minion)) sc.push('Levels from gear and the tree: ' + x(flat) + ' more damage each');
+      else if (sk.SpellMin > 0 || sk.Minion) {
         const curve = fs ? (sk.Minion ? fs.minion : fs.spell) : [];
         sc.push('Levels from gear and the tree: the first 5 count like gem levels (' + x(gm) + ' each)' + (curve.length ? ', then ' + curve.slice(0, -1).map(x).concat(x(curve[curve.length - 1]) + ' for each one after that').join(', ') : ', each one after that worth less than the last'));
       } else {
         const more = Gm.BonusLevelAttackMore || 1.03, fade = fs && fs.attack ? fs.attack : more;
-        sc.push('Levels from gear and the tree: ' + x(more) + ' more damage each' + (Math.abs(fade - more) > 1e-9 ? ' for the first 5, then ' + x(fade) + ' each' : ', with no drop past 5'));
+        sc.push('Levels from gear and the tree: ' + x(more) + ' more damage each' + (!flat && Math.abs(fade - more) > 1e-9 ? ' for the first 5, then ' + x(fade) + ' each' : ', with no drop past 5'));
       }
     }
     sc.push(...exLines);
@@ -18877,7 +18879,19 @@ window.BOCharacter = function (ctx) {
     return e + cap * Math.max(0, 1 - cum);
   }
 
-  function spellLevelGrowth(g, own, bonus, fade) {
+
+
+
+
+
+
+
+  const flatBonus = GD => {
+    const G = (GD.scaling || {}).Gem || {};
+    return apiBuildAtLeast(GD, 102, '2026-12-04T12') && G.BonusLevelGrowth > 1 && ruleNum(GD, 'r83.METAPLAN.BonusFadeFrom', 5) === 0 ? G.BonusLevelGrowth : 0;
+  };
+  function spellLevelGrowth(g, own, bonus, fade, flat) {
+    if (flat > 0) return Math.pow(g, own - 1) * Math.pow(flat, bonus);
     const [full, faded] = bonusSplit(bonus);
     return Math.pow(g, own - 1 + full) * fadeGrowth(fade || BONUS_FADE_SPELL, faded);
   }
@@ -19574,7 +19588,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const ncHit = nevercritHitOnly && (n.Mods || []).some(m => m.Stat === 'NeverCrit');
+
+
+
+
+        const ncHit = nevercritHitOnly && (n.Mods || []).some(m => m.Stat === 'NeverCrit')
+          || apiBuildAtLeast(GD, 102, '2026-12-04T12') && /\bfor hits only\b/i.test(n.Text || '');
         for (const m of n.Mods || []) add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null);
       }
 
@@ -21422,7 +21441,8 @@ window.BOCharacter = function (ctx) {
         res.notes.push('Dual wielding: your swings alternate between ' + mw.name + ' and ' + ow.name + ', so the hit is the mean of the two weapons (game log and Copy stats, 27 Nov 2026).');
       }
       const [fullB, fadedB] = bonusSplit(bonus);
-      const levelFactor = (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB);
+      const levelFactor = flatBonus(GD) && G.BonusLevelAttackMore > 0 ? (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * Math.pow(G.BonusLevelAttackMore, bonus) // game data 102: flat, see flatBonus
+        : (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB);
       attackMult = effAt(sk.Effectiveness != null ? sk.Effectiveness : 1) * levelFactor;
       for (const d of DT) addPart(d, weapon.dmg[d][0] * attackMult, weapon.dmg[d][1] * attackMult);
       res.base = { kind: 'attack', weapon, effectiveness: attackMult, levelFactor };
@@ -21430,7 +21450,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      spellGrowth = spellLevelGrowth(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), own, bonus, spellFade(GD));
+      spellGrowth = spellLevelGrowth(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), own, bonus, spellFade(GD), flatBonus(GD));
       const eff = effAt(1);
       const d = DT.includes(sk.DamageType) ? sk.DamageType : 'Physical';
 
@@ -21931,6 +21951,17 @@ window.BOCharacter = function (ctx) {
       let noBonus = overload; for (const m of pickMods(mods, 'NoCritBonus29', 'Flat')) if (applies(ctx, m) && m.v > 0) { noBonus = true; use(m, 'crit'); }
       multi = noBonus ? 100 : Math.max(100, base29 * poolK * cMore);
       crit29 = { base: base29, lines: multiLines, poolK, more: cMore, noBonus };
+    } else if (apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+
+
+
+
+
+
+
+      let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; use(m, 'crit'); }
+      let noBonus = overload; for (const m of pickMods(mods, 'NoCritBonus29', 'Flat')) if (applies(ctx, m) && m.v > 0) { noBonus = true; use(m, 'crit'); }
+      multi = noBonus ? 100 : Math.max(100, multi * cMore);
     }
 
 
@@ -22245,6 +22276,15 @@ window.BOCharacter = function (ctx) {
 
       const trapTop = ruleNum(GD, 'r108.CAPS.TrapTop', 0);
       if (trapTop > 0 && traps > trapTop) { res.notes.push('Traps: ' + traps + ' capped at ' + trapTop + ' (game rule TrapTop).'); traps = trapTop; }
+
+
+
+
+      if (apiBuildAtLeast(GD, 102, '2026-12-04T12') && !o._noSparkPool) {
+        const trapLinked = id => (ch.sockets || []).some(s => lc(s.skill || '') === lc(id) && (s.supports || []).some(x => lc(x) === 'trap_support') && !(s.supports || []).some(x => TRAP_HOSTS.includes(lc(x))));
+        const k = o.trapSkills > 0 ? Math.floor(o.trapSkills) : new Set((ch.hotbar || []).filter(id => id && trapLinked(id)).map(lc).concat(lc(skillId))).size;
+        if (k > 1) { res.notes.push('Traps (patch 102): your ' + k + ' trap skills share one trap limit, so this one holds ' + +(traps / k).toFixed(2) + ' of its ' + traps + ' on average (our reading of the patch notes, like the Spark pool; not checked in game).'); traps = traps / k; }
+      }
 
 
       if (is0564(GD)) {
@@ -22586,6 +22626,7 @@ window.BOCharacter = function (ctx) {
         for (const m of pickMods(mods, 'StormLonger', 'Flat')) use(m, 'Hammerstorm already counted as always up');
         if (sm > 0) { hitFactor *= 1 + sm / 100; res.notes.push('Mainspring Maul: your hammers deal ' + sm + '% more during Hammerstorm (counted as always up). Best guess from the line\'s text; not checked in game.'); }
       }
+      res.orbitRing = count; // the hammers / blades circling you (Hammer Choir reads it from an Orbiting Hammers sheet)
 
 
 
@@ -22854,7 +22895,14 @@ window.BOCharacter = function (ctx) {
 
     const repFull = repSup > 0 && repGear > 0 && pickMods(mods, 'RepStackFull', 'Flat').some(m => m.v > 0 && (use(m, 'repeats stack in full'), true));
     if (repFull) res.notes.push('The Mirror Oath: your support repeats and gear repeats stack at full damage (no 50% less on the smaller set). Best guess from the line\'s text; not checked in game.');
-    let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !repFull ? (1 + Math.max(repSup, repGear) + 0.5 * Math.min(repSup, repGear)) / (1 + repeats) : 1;
+
+
+
+    const gearRepK = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
+    let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !repFull
+      ? (1 + (repSup >= repGear ? repSup + 0.5 * repGear * gearRepK : repGear * gearRepK + 0.5 * repSup)) / (1 + repeats)
+      : repGear > 0 && gearRepK < 1 ? (1 + repSup + repGear * gearRepK) / (1 + repeats) : 1;
+    if (repGear > 0 && gearRepK < 1) res.notes.push('Repeats (patch 102): the ' + repGear + ' repeat' + (repGear > 1 ? 's' : '') + ' from your gear or passives deal' + (repGear > 1 ? '' : 's') + ' ' + Math.round(gearRepK * 100) + '% of the hit (patch notes; not checked in game).');
 
 
 
@@ -22872,7 +22920,7 @@ window.BOCharacter = function (ctx) {
       }
       if (undo !== 1) {
         const supHalf = repFull ? 1 : repSup < repGear ? 0.5 : 1, gearHalf = repFull ? 1 : supHalf === 1 ? 0.5 : 1;
-        repeatWeight = (1 + repGear * gearHalf + (own + plain) * supHalf) / (1 + repeats) / undo;
+        repeatWeight = (1 + repGear * gearHalf * gearRepK + (own + plain) * supHalf) / (1 + repeats) / undo;
         res.notes.push('Repeats (patch 73): your gear or tree already repeats this skill, so the support\'s less damage hits only its own repeats.');
       }
     }
@@ -24291,7 +24339,13 @@ window.BOCharacter = function (ctx) {
       const gemPChance = (GD.gemPoison || {})[lc(skillId)];
       const basePChance = gemPChance != null ? gemPChance : A.PoisonChance;
       const pChanceRaw = (hasPoison ? basePChance : 0) + poisonChanceStat;
-      let pChance = clamp(pChanceRaw, 0, 100);
+
+
+
+
+      const multiPoison = apiBuildAtLeast(GD, 102, '2026-12-04T12');
+      let pChance = multiPoison ? Math.max(0, pChanceRaw) : clamp(pChanceRaw, 0, 100);
+      if (multiPoison && pChanceRaw > 100 && res.notes) res.notes.push('Poison chance ' + Math.round(pChanceRaw) + '%: each hit lays ' + (pChanceRaw / 100).toFixed(2) + ' Poisons on average (patch 102 notes; not checked in game).');
 
 
 
@@ -24300,7 +24354,7 @@ window.BOCharacter = function (ctx) {
       const eligible = ((hit.Poison ? hit.Poison.avg : 0) + (poisonChanceStat > 0 && hit.Physical ? hit.Physical.avg / ruthK : 0)) * ailCrit('Poison') / hitFactor; // ruthK: Ruthless does not raise the poison (its text, build 85)
       if (!hasPoison && !(poisonChanceStat > 0 && hit.Physical)) pChance = 0;
       if (pChance > 0 && eligible > 0) {
-        const pSpill = ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pSpill, pMore = sumMod('PoisonDamage', 'More');
+        const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pSpill, pMore = sumMod('PoisonDamage', 'More');
 
 
 
@@ -25157,9 +25211,21 @@ window.BOCharacter = function (ctx) {
       }
 
 
+
+
+
+
       for (const m of pickMods(mods, 'Feed85_OrbitCount', 'Flat')) if (applies(ctx, m)) {
-        const t = /at most (\d+)%/i.exec(((GD.nodes || {}).r113_persona_pala_choir || {}).Text || ''), cap = t ? +t[1] : 12;
+        const t = /at most (\d+)%/i.exec(((GD.nodes || {}).r113_persona_pala_choir || {}).Text || '');
         if (!onBar('orbiting_hammers')) { use(m, 'engine feeder: Orbiting Hammers not on your bar'); continue; }
+        if (!t && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+          let ring = 0;
+          try { ring = calcSkill(GD, ch, 'orbiting_hammers', { vsOnly: true, _early: true, _col: col, off: o.off, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, hammerstorm: o.hammerstorm }).orbitRing || 0; } catch (e) { ring = 0; }
+          if (!(ring > 0)) { use(m, 'engine feeder: no hammers worked out'); continue; }
+          use(m, 'engine feeder'); F += m.v * ring; why.push('Hammer Choir ' + m.v + '% x ' + ring + ' Orbiting Hammers');
+          continue;
+        }
+        const cap = t ? +t[1] : 12;
         use(m, 'engine feeder'); F += cap; why.push('Hammer Choir ' + cap + '% (Orbiting Hammers on your bar, counted at its cap)');
       }
       const ailF = { bleed: 0, poison: 0 };
@@ -26108,7 +26174,7 @@ window.BOCharacter = function (ctx) {
     const fromEngine = m => { const k = String(m.key || ''); return k.startsWith('support:') && minionEngine(GD, GD.supports[k.slice(8)], sk); };
 
 
-    const growth = res.gem ? spellLevelGrowth(G.DamageGrowth || 1.19, res.gem.own, res.gem.bonus, minionFade(GD)) :Math.pow(G.DamageGrowth || 1.19, L - 1);
+    const growth = res.gem ? spellLevelGrowth(G.DamageGrowth || 1.19, res.gem.own, res.gem.bonus, minionFade(GD), flatBonus(GD)) :Math.pow(G.DamageGrowth || 1.19, L - 1);
     const d0 =DT.includes(sk.DamageType) ? sk.DamageType : 'Physical';
     const parts = {}; DT.forEach(d => parts[d] = [0, 0]);
     parts[d0] = [sk.SpellMin * growth, sk.SpellMax * growth];
@@ -26890,7 +26956,9 @@ window.BOCharacter = function (ctx) {
             if (own || !t.length || t.includes('Poison')) { dotMulti += m.v; use(m, 'minion poison'); }
           }
         }
-        pChance = clamp(pChance, 0, 100);
+
+
+        pChance = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? Math.max(0, pChance) : clamp(pChance, 0, 100);
       }
       const row = { name: sk.Name, lay: hitsPerSec * pChance / 100, stack: elig * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
       res.minion.poisonRow = row;
@@ -27976,8 +28044,9 @@ window.BOCharacter = function (ctx) {
 
   function gemLevelGrowth(GD, kind, own, bonus) {
     const G = GD.scaling.Gem;
+    if (kind === 'attack' && flatBonus(GD) && G.BonusLevelAttackMore > 0) return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * Math.pow(G.BonusLevelAttackMore, bonus); // game data 102, see flatBonus
     if (kind === 'attack') { const [fullB, fadedB] = bonusSplit(bonus); return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB); }
-    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, spellFade(GD));
+    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, spellFade(GD), flatBonus(GD));
   }
 
 
@@ -28002,7 +28071,7 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -31002,7 +31071,7 @@ window.BOStartApp = function () {
     html += '<details><summary>Notes for this skill <span class="count">(' + r.notes.length + ')</span></summary><ul class="notes">' + r.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul></details>';
     html += '<details><summary>How it is calculated</summary><ul class="notes">' +
       '<li><b>Checked against the game</b> (31 Oct): a Necromancer\'s Death Coil tooltip (crit, cast time, poison per stack, duration, stacks) matches within 1–2% and its skill panel DPS within 2.4%; Unholy Void within 3%; a Paladin\'s Channel Conduit Judgement cast rate matches the game log. Other skills use the same rules but were not checked one by one.</li>' +
-      '<li><b>Spells</b>: SpellMin–SpellMax × 1.19<sup>level − 1</sup> (the first 5 gear levels included; past +5 spells grow ' + S.fadeSteps(GD).spell.map(v => '× ' + v.toFixed(2)).join(', ') + ' a level (the last step repeating), minions ' + S.fadeSteps(GD).minion.map(v => '× ' + v.toFixed(2)).join(', ') + ') × effectiveness. <b>Attacks</b>: weapon damage (with its local lines) × Effectiveness × (1 + 0.08 per gem level) × ' + (GD.scaling.Gem.BonusLevelAttackMore || 1.06) + ' per gear level (× ' + S.fadeSteps(GD).attack + ' past +5).</li>' +
+      (S.flatBonus && S.flatBonus(GD) ? '<li><b>Spells</b> and <b>minions</b>: SpellMin–SpellMax × 1.19<sup>gem level − 1</sup> × ' + S.flatBonus(GD) + ' per gear level × effectiveness. <b>Attacks</b>: weapon damage (with its local lines) × Effectiveness × (1 + 0.08 per gem level) × ' + GD.scaling.Gem.BonusLevelAttackMore + ' per gear level (game data 102: one flat step per gear level).</li>' : '<li><b>Spells</b>: SpellMin–SpellMax × 1.19<sup>level − 1</sup> (the first 5 gear levels included; past +5 spells grow ' + S.fadeSteps(GD).spell.map(v => '× ' + v.toFixed(2)).join(', ') + ' a level (the last step repeating), minions ' + S.fadeSteps(GD).minion.map(v => '× ' + v.toFixed(2)).join(', ') + ') × effectiveness. <b>Attacks</b>: weapon damage (with its local lines) × Effectiveness × (1 + 0.08 per gem level) × ' + (GD.scaling.Gem.BonusLevelAttackMore || 1.06) + ' per gear level (× ' + S.fadeSteps(GD).attack + ' past +5).</li>') +
       '<li>Young gems get an early-level damage boost (<code>EffectivenessEarly</code>) that fades out by the gem level set in the game data.</li>' +
       '<li>More damage (patch 0.56.7): on your own hits every more multiplier counts in full up to × 8; past × 8 each doubling adds × 1.41. Minions keep their own rules.</li>' +
       '<li>Effectiveness ("of added damage" in the tooltip) moves linearly from its base (1 for spells) to <code>EffectivenessLate</code> between <code>EffectivenessLateFrom</code> and <code>EffectivenessLateAt</code>, at the level the gem plays at.</li>' +
@@ -31420,7 +31489,7 @@ window.BOStartApp = function () {
     h += '<div class="card"><h2>The minion hit <small>' + esc(r.skill.Name) + ' · gem ' + r.gem.own + (r.gem.bonus ? ' + ' + r.gem.bonus : '') + '</small></h2><div class="table-wrap"><table class="hit"><thead><tr><th>Type</th><th>Hit</th></tr></thead><tbody>' +
       Object.keys(r.hit).map(d => '<tr><td><span class="type" style="--c:' + typeColor(d) + '">' + d + '</span></td><td>' + num(r.hit[d].min) + '–' + num(r.hit[d].max) + '</td></tr>').join('') + '</tbody></table></div>' +
       '<h3>What makes the hit</h3><dl class="kv">' +
-      kv('Gem damage', num(r.base.min) + '–' + num(r.base.max) + ' × 1.19<sup>level − 1</sup>' + (r.gem.bonus > 5 ? ' (past +5: ' + S.fadeSteps(GD).minion.map(v => '× ' + v.toFixed(2)).join(', ') + ' a level)' : '') + ' = ' + x(m.growth)) +
+      kv('Gem damage', num(r.base.min) + '–' + num(r.base.max) + ' × 1.19<sup>level − 1</sup>' + (S.flatBonus && S.flatBonus(GD) ? (r.gem.bonus ? ' (gear levels × ' + S.flatBonus(GD) + ' each)' : '') : r.gem.bonus > 5 ? ' (past +5: ' + S.fadeSteps(GD).minion.map(v => '× ' + v.toFixed(2)).join(', ') + ' a level)' : '') + ' = ' + x(m.growth)) +
       kv('The gem\'s minion multiplier', x(m.dmgMult)) +
       (m.affinity !== 1 ? kv(m.affinityAttr + ' affinity', x(m.affinity) + ' (+1% per 10 ' + m.affinityAttr + ')') : '') +
       kv('Near you', m.near > 1 ? x(m.near) + ' (60% more within 7 m)' : 'not counted') +

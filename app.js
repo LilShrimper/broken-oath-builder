@@ -24483,7 +24483,14 @@ window.BOCharacter = function (ctx) {
           }
         }
       }
-      let fd = 0; for (const m of pickMods(mods, 'FreezeDuration', 'Inc')) if (applies(ctx, m)) { fd += m.v; use(m, 'Crack'); }
+
+
+
+
+
+
+      const crackFd = !(+GD.apiBuild >= 102 && (GD.rules || {})['r103.AILMENTS.CrackPctFlatNG'] != null);
+      let fd = 0; if (crackFd) for (const m of pickMods(mods, 'FreezeDuration', 'Inc')) if (applies(ctx, m)) { fd += m.v; use(m, 'Crack'); }
       const crackK =Math.max(0, 1 + dotMulti / 100) * Math.max(0, 1 + fd / 100);
 
 
@@ -24508,7 +24515,7 @@ window.BOCharacter = function (ctx) {
         const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) / (woeWeaveK > 1 ? woeWeaveK : 1) * Math.min(1, crackNoHit) * crackPct(GD) / 100 * crackK;
         byType.Cold += crack; hitDpsVs += crack; res.hitDps = hitDpsVs; extraBy.Cold = (extraBy.Cold || 0) + crack;
         ail.crack = { dps: crack, freezeInc: fd, ofCold: byType.Cold > 0 ? crack / byType.Cold : 0 }; ail.crackIn = crack; // crackIn: the Crack inside byType.Cold, carried through every whole-sheet factor below (Frostbreak / Brittle leave it out)
-        res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + crackPct(GD) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier, x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied) and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. Both raises and how they multiply checked against the game log (21 Nov 2026).');
+        res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + crackPct(GD) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier' + (crackFd ? ', x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied' : '') + ') and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. ' + (crackFd ? 'Both raises and how they multiply checked against the game log (21 Nov 2026).' : 'From game build 102 freeze duration no longer raises it (game text and log, 4 Dec 2026).'));
       }
     }
 

@@ -20733,6 +20733,18 @@ window.BOCharacter = function (ctx) {
       }
     }
 
+
+
+
+
+
+
+    if (shapeIds.includes('trap_support') && !totemAttack && !shapeIds.some(id => TRAP_HOSTS.includes(id)) && ctx.gear.has('standingstill')) {
+      ctx.gear.delete('standingstill');
+      const i = res.notes.findIndex(n => /^Standing still: /.test(String((n && n.text) || n)));
+      if (i >= 0) res.notes.splice(i, 1, 'Standing-still lines are not counted on a thrown trap\'s strikes (Guardian Post test, 3 Dec 2026: Hunter\'s Patience refunded, same damage).');
+    }
+
     const ascFlag = f => modsOf(mods, 'Dragonling').some(m => (m.tags || []).includes(f));
     let deepChillLonger = 0; // Deep Chill: % longer chill (set with the other best-guess Dragonling rules below, read in the chill block)
     const virulence = ascFlag('Asc71_Virulence') ? (GD.dragon.rules || {}).Virulence || { Cap: 60, DurMult: 0.75 } : null;
@@ -24108,9 +24120,14 @@ window.BOCharacter = function (ctx) {
 
 
         const crackNoHit = mitig.Cold && mitig.Cold.taken > 0 ? takenOf('Cold', false, false, true) / mitig.Cold.taken : 1;
-        const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) * Math.min(1, crackNoHit) * p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
+
+
+
+
+
+        const crack = byType.Cold / ((ail.chill && ail.chill.k) || 1) / (woeWeaveK > 1 ? woeWeaveK : 1) * Math.min(1, crackNoHit) * p80(GD, 'r103.AILMENTS.CrackPct103', 25) / 100 * crackK;
         byType.Cold += crack; hitDpsVs += crack; res.hitDps = hitDpsVs; extraBy.Cold = (extraBy.Cold || 0) + crack;
-        ail.crack = { dps: crack, freezeInc: fd };
+        ail.crack = { dps: crack, freezeInc: fd, ofCold: byType.Cold > 0 ? crack / byType.Cold : 0 }; ail.crackIn = crack; // crackIn: the Crack inside byType.Cold, carried through every whole-sheet factor below (Frostbreak / Brittle leave it out)
         res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + p80(GD, 'r103.AILMENTS.CrackPct103', 25) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier, x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied) and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. Both raises and how they multiply checked against the game log (21 Nov 2026).');
       }
     }
@@ -24123,7 +24140,7 @@ window.BOCharacter = function (ctx) {
       const ownPct = ail.chill && ail.chill.counted ? ail.chill.taken : 0, gPct = per * golemB.chill;
       if (gPct > ownPct) {
         const k = (shockF + (gPct - ownPct) / 100) / shockF;
-        for (const d of Object.keys(byType)) byType[d] *= k;
+        for (const d of Object.keys(byType)) byType[d] *= k; if (ail.crackIn) ail.crackIn *= k;
         for (const d of Object.keys(extraBy)) extraBy[d] *= k;
         hitDpsVs *= k; res.hitDps = hitDpsVs; shockF += (gPct - ownPct) / 100;
         ail.golemChill = { size: golemB.chill, taken: gPct, own: ownPct };
@@ -24703,6 +24720,15 @@ window.BOCharacter = function (ctx) {
 
       const rawBy = {};
       for (const d of Object.keys(byType)) { const q = mitig[d] ? mitig[d].k * mitig[d].taken * shockFOf(d) : 0; rawBy[d] = q > 0 ? byType[d] / q : 0; }
+
+
+
+
+
+
+
+
+      if (ail.crack && ail.crack.ofCold > 0 && rawBy.Cold > 0) rawBy.Cold *= 1 - Math.min(1, ail.crack.ofCold);
       const rawPerSec = Object.values(rawBy).reduce((a, v) => a + v, 0);
       const hitDpsNow = Object.values(byType).reduce((a, v) => a + v, 0);
 
@@ -24710,6 +24736,12 @@ window.BOCharacter = function (ctx) {
 
 
       const avgHit = hitsPerSec > 0 ? rawPerSec / hitsPerSec : 0; // an average hit (part-hits counted as parts)
+
+
+
+
+
+
 
 
 
@@ -24726,8 +24758,18 @@ window.BOCharacter = function (ctx) {
       };
       const capped0 = x => !/^Dragonling/.test(String(x.m.src || '')) && x.t.shape !== 'StormWolf';
       const trigWant = trig.filter(capped0).reduce((a, x) => a + trigEvents(x), 0);
-      const trigK = trigWant > TRIG_CAP ? TRIG_CAP / trigWant : 1;
-      if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second; the game lets a hero fire at most 6 every half second, so they fire ' + TRIG_CAP + ' a second in all (developer\'s rule file; game log, 29 Nov 2026). Your other skills\' triggers would share it too.');
+      res.trigWant = trigWant;
+      let trigOthers = 0; const trigWith = [];
+      if (trigWant > 0 && !o._barProbe && Array.isArray(o.usedWith)) {
+        const seen = new Set([lc(skillId)]);
+        for (const id of o.usedWith) {
+          const lid = lc(id); if (!id || seen.has(lid) || !GD.skills[lid]) continue; seen.add(lid);
+          const r = barSheet(lid, id), w = r && !r.error && !r.unsupported ? r.trigWant || 0 : 0;
+          if (w > 0) { trigOthers += w; trigWith.push(GD.skills[lid].Name || id); }
+        }
+      }
+      const trigK = trigWant + trigOthers > TRIG_CAP ? TRIG_CAP / (trigWant + trigOthers) : 1;
+      if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second' + (trigOthers > 0 ? ', and those of the other counted skills (' + trigWith.join(', ') + ') ' + trigOthers.toFixed(1) + ' more' : '') + '; the game lets a hero fire at most 6 every half second, so ' + (trigOthers > 0 ? 'the skills share ' + TRIG_CAP + ' a second and this one fires ' + (trigWant * trigK).toFixed(1) : 'they fire ' + TRIG_CAP + ' a second in all') + ' (developer\'s rule file; game logs, 29 Nov and 3 Dec 2026).' + (trigOthers > 0 ? '' : ' Other skills counted with this one share it too.'));
       let trigSheetAdd = 0; // the panel's share of trigger lines (Dawn Pillar), added to the sheet's hit DPS after the loop
       for (const { m, t, share } of trig) {
 
@@ -24983,7 +25025,7 @@ window.BOCharacter = function (ctx) {
       const critsPerSec = hitsPerSec * (res.backdraftCrit != null && u > 0 && ((GD.dragon.rules || {}).Backdraft || {}).BigCrit != null ? res.backdraftCrit / 100 : (u + (1 - u) * critChance / 100));
       const ovMore = is0569(GD) ? (((GD.scaling || {}).Hero || {}).ElementalOverloadMore || 25) : 60; // 0.56.9 notes: 25% (was 60%); the data's Hero.ElementalOverloadMore says the same
       const up = 1 - Math.exp(-critsPerSec * 8), ovF = 1 + ovMore / 100 * up;
-      for (const d of ['Fire', 'Cold', 'Lightning']) if (byType[d] !== undefined) { hitDpsVs += byType[d] * (ovF - 1); byType[d] *= ovF; }
+      for (const d of ['Fire', 'Cold', 'Lightning']) if (byType[d] !== undefined) { hitDpsVs += byType[d] * (ovF - 1); byType[d] *= ovF; } if (ail.crackIn) ail.crackIn *= ovF;
       res.hitDps = hitDpsVs;
       res.overload = { uptime: up, critsPerSec, factor: ovF };
       res.notes.push((((GD.nodes || {}).elemental_overload || {}).Name || 'Elemental Overload') + ': critical strikes grant ' + ovMore + '% more elemental damage for 8 s, counted up ' + Math.round(up * 100) + '% of the time (' + critsPerSec.toFixed(1) + ' crits a second); your critical strike multiplier is fixed at 100%.');
@@ -25054,7 +25096,7 @@ window.BOCharacter = function (ctx) {
 
       if (F > 0 || ailF.bleed > 0 || ailF.poison > 0) {
         const kh = kOf(F);
-        for (const d of Object.keys(byType)) byType[d] *= kh;
+        for (const d of Object.keys(byType)) byType[d] *= kh; if (ail.crackIn) ail.crackIn *= kh;
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
@@ -25074,7 +25116,7 @@ window.BOCharacter = function (ctx) {
       const csPct = bSwitch(GD, 'r113.ATTACK3.bCalledShot127', false) ? ruleNum(GD, 'r113.ATTACK3.CalledShotMore127', 0) : 0;
       if (csPct > 0 && !(marks > 0) && markHeld > 0 && markAll > 0 && markHeld >= markAll && hitDpsVs > 0 && o.calledShot !== false) {
         const k = 1 + csPct / 100;
-        for (const d of Object.keys(byType)) byType[d] *= k;
+        for (const d of Object.keys(byType)) byType[d] *= k; if (ail.crackIn) ail.crackIn *= k;
         hitDpsVs *= k; res.hitDps = hitDpsVs; res.calledShot = { pct: csPct, marks: markHeld };
         res.notes.push('Fully Marked enemy: it holds all ' + markHeld + ' of your Hunter\'s Marks and this skill has no Hunter\'s Mark support, so its hits deal ' + csPct + '% more (game build 92; game log: "called 10 of 10 Marks ... +15%"). Hits only.');
       }
@@ -25107,7 +25149,7 @@ window.BOCharacter = function (ctx) {
       let k87 = ((1 - c2 / 100) * nonCritMult + c2 / 100 * m2 / 100) / (critFactor || 1);
       if (bal && sentenced && lc(skillId) === 'summon_ballista') { k87 *= 1 + bal / 100; why87.push('Ballistas deal ' + bal + '% more to the Sentenced enemy'); }
       if (k87 !== 1 && isFinite(k87)) {
-        for (const d of Object.keys(byType)) byType[d] *= k87;
+        for (const d of Object.keys(byType)) byType[d] *= k87; if (ail.crackIn) ail.crackIn *= k87;
         hitDpsVs *= k87; res.hitDps = hitDpsVs;
         res.notes.push('Patch 87 unique lines: ' + why87.join('; ') + ' = x' + k87.toFixed(3) + ' on hits (from the lines\' texts, not checked in game).');
       }
@@ -25152,7 +25194,7 @@ window.BOCharacter = function (ctx) {
 
       if (fuseEcho && lc(skillId) === 'fuse_arrow') { k88 *= 1 + fuseEcho / 100; why88.push('Fuse Arrow bursts again for ' + fuseEcho + '%'); res.sheetHitDps *= 1 + fuseEcho / 100; }
       if (k88 !== 1 && isFinite(k88)) {
-        for (const d of Object.keys(byType)) byType[d] *= k88;
+        for (const d of Object.keys(byType)) byType[d] *= k88; if (ail.crackIn) ail.crackIn *= k88;
         hitDpsVs *= k88; res.hitDps = hitDpsVs;
         if (res.entropy) { res.entropy.dps *= k88; }
         res.notes.push('Patch 88 red lines: ' + why88.join('; ') + ' = x' + k88.toFixed(3) + ' on hits (from the lines\' texts, not checked in game).');
@@ -25225,7 +25267,7 @@ window.BOCharacter = function (ctx) {
           if (n > 0) { k90 *= 1 + n * chorus / 100; why90.push('Hammer Blow also strikes with your ' + n + ' orbiting hammers at ' + chorus + '% each'); }
         }
         if (k90 !== 1 && isFinite(k90)) {
-          for (const d of Object.keys(byType)) byType[d] *= k90;
+          for (const d of Object.keys(byType)) byType[d] *= k90; if (ail.crackIn) ail.crackIn *= k90;
           hitDpsVs *= k90; res.hitDps = hitDpsVs;
           if (res.entropy) res.entropy.dps *= k90;
           res.notes.push('Patch 90 red lines: ' + why90.join('; ') + ' = x' + k90.toFixed(3) + ' on hits (from the lines\' texts, not checked in game).');
@@ -25278,7 +25320,7 @@ window.BOCharacter = function (ctx) {
           whyB.push('War Bringer: ' + wb.Name + ' every ' + cd + ' s empowers your next ' + n + ' attacks with ' + more + '% more (' + Math.round(share * 100) + '% of this skill\'s uses)');
         }
         if (kB !== 1 && isFinite(kB)) {
-          for (const d of Object.keys(byType)) byType[d] *= kB;
+          for (const d of Object.keys(byType)) byType[d] *= kB; if (ail.crackIn) ail.crackIn *= kB;
           hitDpsVs *= kB; res.hitDps = hitDpsVs;
           if (res.entropy) res.entropy.dps *= kB;
           res.notes.push(whyB.join('; ') + ' = x' + kB.toFixed(3) + ' on hits (best guess from the texts, not checked in game).');
@@ -25312,7 +25354,7 @@ window.BOCharacter = function (ctx) {
         if (ascFlag('Asc71_CullingDraw') && (rarity === 'rare' || rarity === 'unique') && !isBoss && cc > 0 && !o._barProbe) {
           const node = Object.values(((GD.dragon || {}).classes || {})[lc(ch.classId)] || {}).find(n => (n.Mods || []).some(m => (m.Tags || []).includes('Asc71_CullingDraw'))) || {};
           const cut = clamp(+(/under (\d+(?:\.\d+)?)% Life/i.exec(node.Text || '') || [0, 10])[1], 0, 50) / 100, k = 1 / (1 - cut);
-          for (const d of Object.keys(byType)) byType[d] *= k;
+          for (const d of Object.keys(byType)) byType[d] *= k; if (ail.crackIn) ail.crackIn *= k;
           hitDpsVs *= k; res.hitDps = hitDpsVs; if (res.entropy) res.entropy.dps *= k;
           poisonDps *= k; igniteDps *= k; bleedDps *= k;
           if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
@@ -25441,7 +25483,7 @@ window.BOCharacter = function (ctx) {
       res.leech = { more: leechMore, uptime: leechUp, factor: lf };
 
 
-      for (const d of Object.keys(byType)) byType[d] *= lf;
+      for (const d of Object.keys(byType)) byType[d] *= lf; if (ail.crackIn) ail.crackIn *= lf;
       hitDpsVs *= lf; res.hitDps = hitDpsVs;
       res.notes.push('Life Leech: its hits deal ' + leechMore + '% more damage while you are leeching (below full life; not its Bleed, Poison or Ignite), counted for ' + Math.round(leechUp * 100) + '% of the fight' + (o.leechUptime != null ? ' (your setting)' : ' (the default: you only leech while below full life; change "Time spent leeching" in the enemy settings to sim higher or lower)') + ': x' + lf.toFixed(3) + '.');
     }
@@ -25501,7 +25543,7 @@ window.BOCharacter = function (ctx) {
 
 
         const execDot = execFinisher ? 1 : 1 / (1 - C);
-        for (const d of Object.keys(byType)) byType[d] *= execF;
+        for (const d of Object.keys(byType)) byType[d] *= execF; if (ail.crackIn) ail.crackIn *= execF;
         hitDpsVs *= execF; res.hitDps = hitDpsVs; poisonDps *= execDot; igniteDps *= execDot; bleedDps *= execDot;
         res.poisonDps = poisonDps; res.igniteDps = igniteDps; res.bleedDps = bleedDps;
         res.notes.push(execFinisher
@@ -25584,7 +25626,7 @@ window.BOCharacter = function (ctx) {
 
         const helpersOn = helpers.filter(h => h.on && h.dps > 0);
         if (helpersOn.length && life > 0 && dmg > 0) {
-          const extra = hitDpsVs * ((1 + more / 100) * (1 + brittlePct / 100 / (shockF - bAdd)) - 1);
+          const extra = Math.max(0, hitDpsVs - Math.min(ail.crackIn || 0, byType.Cold || 0)) * ((1 + more / 100) * (1 + brittlePct / 100 / (shockF - bAdd)) - 1); // the Crack takes neither (see kAll below)
           const wins = [];
           if (bars > 0 && cold > 0) for (let t = 0, size = barPct / 100 * life, i = 0; i < 60; i++, size *= grow) { t += size / cold; if (t >= fightSec) break; wins.push([t, t + win]); }
           let t = 0, left = life;
@@ -25600,7 +25642,15 @@ window.BOCharacter = function (ctx) {
           res.fight = { dps: life / t, killSec: t, plainSec: fightSec, life, skills: [sk.Name].concat(helpersOn.map(h => h.name)), helperDps: helpersOn.reduce((s, h) => s + h.dps, 0) };
         }
         const kAll = k * kB;
-        if (kAll !== 1) { for (const d of Object.keys(byType)) byType[d] *= kAll; hitDpsVs *= kAll; res.hitDps = hitDpsVs; }
+
+
+
+
+
+
+
+        const crackIn = Math.min(ail.crackIn || 0, byType.Cold || 0), crackOut = crackIn * (kAll - 1);
+        if (kAll !== 1) { for (const d of Object.keys(byType)) byType[d] *= kAll; hitDpsVs *= kAll; if (crackOut) { byType.Cold -= crackOut; hitDpsVs -= crackOut; } res.hitDps = hitDpsVs; }
         if (bAdd > 0) res.notes.push('Brittle: the Guardian is Brittle ' + Math.round(uptime * 100) + '% of the fight (' + bars + ' freeze bar' + (bars === 1 ? '' : 's') + ' in about ' + Math.round(fightSec) + ' s, ' + win + ' s from each fill), ' + (res.freeze.buildUp > 1 ? 'your increased freeze duration fills the bar x' + res.freeze.buildUp.toFixed(2) + ' faster, game log 20 Nov 2026; ' : '') + 'taking ' + brittlePct + '% more then, added to shock and chill (hits only: poison, ignite and bleed ticks do not take it) = +' + (bAdd * 100).toFixed(1) + '% on average. Developer stacking table + game tooltip 20 Nov 2026; not seen in a game sheet yet.');
         const who = helpers.filter(h => h.on).map(h => h.name);
         if (hasFrostbreak) res.notes.push(cold > 0
@@ -29588,6 +29638,7 @@ window.BOStartApp = function () {
       coc: st.coc === false ? false : undefined, cocSource: typeof st.coc === 'string' ? st.coc : undefined,
       potions: brewery && st.potionsOn ? brewery.simPotions() : [],
       temperAll: temperAllNow() || undefined, // sim.js temperLevel: every support counts at least at this Tempering level
+      usedWith: st.skill && comboIds().length ? [st.skill].concat(comboIds()) : undefined, // sim.js: the skills counted together share the game's 12-a-second trigger cap
     }, enemyOwn(extra) ? {} : enemyAuto(), enemyOwn(extra) ? {} : postOpts(), extra || {});
   }
 

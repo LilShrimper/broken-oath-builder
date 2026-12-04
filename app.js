@@ -1556,9 +1556,14 @@ window.PAGE_LANGS = {
 
   const SHEET_STATS = { MinionDamage: 'minion', MinionKindMore: 'minion', Feed85_TotemCount: 'minion', TotemCount: 'totem', TotemSpeed: 'totem', FortifyDamage: '', FocusMain98: '', FocusOther98: '' };
 
+
+
+
+
+  const READ_FLAGS = new Set(['NeverCrit', 'MinionNeverCrit29']);
   function uncountedLine(S, m, on) {
     if (m.Mode === 'Trigger') return !(S.trigCounted && S.trigCounted(m));
-    if (m.Mode === 'Flag') return true;
+    if (m.Mode === 'Flag') return !READ_FLAGS.has(m.Stat);
     if (S.counted(m.Stat)) return false;
     const what = SHEET_STATS[m.Stat];
     return what === undefined || (what !== '' && !(on && on[what]));
@@ -2205,6 +2210,74 @@ window.PAGE_LANGS = {
     }
     if (bestV === -Infinity) { best = new Set(have); bestV = baseW; } // no tree within the points reaches them all: shown as missed
     if (!cfg.addOnly) { const r = yield* improve(best, bestV, kept, qPlan, 1); best = r.best; bestV = r.bestV; }
+
+
+
+
+
+
+
+    if (!cfg.addOnly && cfg.allowKeystones && !late()) {
+      const ruleNode = n => n.Kind === 'Keystone' || (n.Mods || []).some(m => m.Stat === 'NeverCrit' || (m.Stat === 'CritChance' && m.Mode === 'More' && m.Value <= -100));
+      const b = bfs(best, avoidAltar(best), budget);
+      let found = null, fv = bestV * (1 + MIN_GAIN);
+      for (const id of pool) {
+        if (best.has(id) || !ruleNode(nodes[id]) || !b.dist.has(id) || late()) continue;
+        const path = new Set(pathOf(b, best, id)), s = new Set(best); for (const x of path) s.add(x);
+        const keepsOf = new Map(); let ok = true, sv = V(s);
+        while (s.size > budget) {
+          let low = null, lk = -1;
+          for (const x of s) {
+            if (kept.has(x) || path.has(x) || dependents(s, x).length !== 1) continue;
+            let k = keepsOf.get(x);
+            if (k === undefined) { const t = new Set(s); t.delete(x); k = as('leaf', () => V(t)) / sv; keepsOf.set(x, k); if (tick()) yield null; }
+            if (k > lk) { lk = k; low = x; }
+          }
+          if (!low) { ok = false; break; }
+          s.delete(low); keepsOf.delete(low); sv = V(s);
+          for (const x of [...keepsOf.keys()]) if (dependents(s, x).length !== 1) keepsOf.delete(x); // values were measured on the tree before
+          if (late()) { ok = false; break; }
+        }
+        if (!ok) continue;
+        let t = s.size < budget ? yield* drain(spend(s, budget - s.size, null, null, true)) : s, tv = V(t);
+        for (let again = true; again && !late();) { // nodes the rule left worth nothing (crit nodes): refund them and spend again
+          again = false;
+          for (const x of [...t]) {
+            if (kept.has(x) || x === id || dependents(t, x).length !== 1) continue;
+            const u = new Set(t); u.delete(x); const uv = as('leaf', () => V(u));
+            if (uv >= tv * (1 - 1e-9)) { const w = yield* drain(spend(u, budget - u.size, null, null, true)), wv = V(w); if (wv > tv * (1 + 1e-9)) { t = w; tv = wv; again = true; break; } }
+            if (tick()) yield null;
+          }
+        }
+        if (tv > fv) { found = t; fv = tv; }
+      }
+      if (found) { best = found; bestV = fv; const r = yield* improve(best, bestV, kept, qPlan, 1); best = r.best; bestV = r.bestV; }
+    }
+
+
+
+
+
+    {
+      let s = new Set(best), sv = bestV;
+      for (let again = true; again;) {
+        again = false;
+        for (const id of [...s]) {
+          if (have.has(id) || kept.has(id) || dependents(s, id).length !== 1) continue;
+          const t = new Set(s); t.delete(id); const tv = as('leaf', () => V(t));
+          if (tv >= sv * (1 - 1e-9)) { s = t; sv = Math.max(sv, tv); again = true; }
+          if (tick()) yield null;
+        }
+      }
+      if (s.size < best.size) {
+        const more = cfg.addOnly ? [] : null;
+        const t = yield* drain(spend(s, budget - s.size, more));
+        const tv = V(t);
+        if (tv > sv) { s = t; sv = tv; }
+        if (steps.length) steps = steps.map(x => Object.assign({}, x, { nodes: x.nodes.filter(id => s.has(id)) })).filter(x => x.nodes.length).concat(more && s === t ? more : []);
+        best = s; bestV = sv;
+      }
+    }
 
 
 
@@ -15233,11 +15306,27 @@ window.BOFaq = function (ctx) {
   }
 
 
-  function xpComparison(base, rate, lifeRate, start, end) {
-    const span = end - start, xp = level => Math.max(1, 1 + (level - base) * rate / 100);
-    const xpGrowth = level => (xp(level) / xp(start) - 1) * 100;
-    const lifeGrowth = level => (Math.pow(lifeRate, level - start) - 1) * 100;
-    const life = level => Math.pow(lifeRate, level - base);
+
+
+
+
+  const RT_AT = 200, RT_MAX = 100, RT_REWARD = [4, 0.6], RT_LIFE_DOUBLE = 15;
+
+  function xpModel(base, rate, lifeRate) {
+    const rl = p => p <= RT_AT ? p : RT_AT + RT_REWARD[0] * Math.pow(p - RT_AT, RT_REWARD[1]);
+    return {
+      base, max: RT_AT + RT_MAX,
+      xp: p => Math.max(1, 1 + (rl(p) - base) * rate / 100),
+      life: p => p <= RT_AT ? Math.pow(lifeRate, p - base) : Math.pow(lifeRate, RT_AT - base) * Math.pow(2, (p - RT_AT) / RT_LIFE_DOUBLE),
+      name: p => p <= RT_AT ? 'Rupture ' + p : 'Riven Tier ' + (p - RT_AT),
+      tick: p => p <= RT_AT ? String(p) : 'RT ' + (p - RT_AT),
+    };
+  }
+
+
+  function xpComparison(m, start, end) {
+    const base = m.base, span = end - start, xp = m.xp, life = m.life;
+    const xpGrowth = p => (xp(p) / xp(start) - 1) * 100, lifeGrowth = p => (life(p) / life(start) - 1) * 100;
     const fmt = value => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
     const xpGain = xpGrowth(end), lifeGain = lifeGrowth(end);
 
@@ -15246,28 +15335,32 @@ window.BOFaq = function (ctx) {
     const padding = Math.max(0.01, (highLog - lowLog) * 0.04);
     const bottom = Math.max(0, lowLog - padding), top = highLog + padding;
     const axisFmt = value => value.toLocaleString('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 2 });
-    const x = level => 60 + (level - start) / span * 630, y = multiplier => 198 - (Math.log10(multiplier) - bottom) / (top - bottom) * 174;
-    const path = growth => Array.from({ length: span + 1 }, (_, i) => (i ? 'L' : 'M') + x(start + i) + ' ' + y(growth(start + i)).toFixed(2)).join(' ');
+    const x = p => 60 + (p - start) / span * 630, y = multiplier => 198 - (Math.log10(multiplier) - bottom) / (top - bottom) * 174;
+    const path = f => Array.from({ length: span + 1 }, (_, i) => (i ? 'L' : 'M') + x(start + i) + ' ' + y(f(start + i)).toFixed(2)).join(' ');
     const ticks = Array.from({ length: 5 }, (_, i) => {
       const multiplier = Math.pow(10, bottom + (top - bottom) * i / 4), py = y(multiplier);
       return '<line class="faq-xp-grid" x1="60" y1="' + py + '" x2="690" y2="' + py + '"></line><text x="50" y="' + (py + 4) + '" text-anchor="end">×' + axisFmt(multiplier) + '</text>';
     }).join('') + Array.from({ length: Math.min(5, span) + 1 }, (_, i) => {
-      const level = start + Math.round(i * span / Math.min(5, span)), px = x(level);
-      return '<line class="faq-xp-grid" x1="' + px + '" y1="24" x2="' + px + '" y2="198"></line><text x="' + px + '" y="220" text-anchor="middle">' + level + '</text>';
+      const p = start + Math.round(i * span / Math.min(5, span)), px = x(p);
+      return '<line class="faq-xp-grid" x1="' + px + '" y1="24" x2="' + px + '" y2="198"></line><text x="' + px + '" y="220" text-anchor="middle">' + m.tick(p) + '</text>';
     }).join('');
-    return '<div class="faq-xp-summary" aria-live="polite"><b>Rupture ' + start + ' → ' + end + '</b>' +
+
+    const split = start < RT_AT && end > RT_AT ? '<line class="faq-xp-split" x1="' + x(RT_AT) + '" y1="18" x2="' + x(RT_AT) + '" y2="198"></line>' +
+      '<text class="faq-xp-split-label" x="' + (x(RT_AT) + 4) + '" y="16">Riven Tiers →</text>' : '';
+    const axis = end <= RT_AT ? 'Rupture level' : start >= RT_AT ? 'Riven Tier' : 'Rupture level, then Riven Tier';
+    return '<div class="faq-xp-summary" aria-live="polite"><b>' + m.name(start) + ' → ' + m.name(end) + '</b>' +
       '<span class="faq-xp-summary-xp">Monster XP <strong>+' + fmt(xpGain) + '%</strong> (×' + fmt(xp(end) / xp(start)) + ')</span>' +
-      '<span class="faq-xp-summary-life">Monster life <strong>+' + fmt(lifeGain) + '%</strong> (×' + fmt(Math.pow(lifeRate, span)) + ')</span></div>' +
+      '<span class="faq-xp-summary-life">Monster life <strong>+' + fmt(lifeGain) + '%</strong> (×' + fmt(life(end) / life(start)) + ')</span></div>' +
       '<div class="faq-xp-legend"><span>Monster XP</span><span class="faq-xp-legend-life">Monster life</span></div>' +
-      '<div class="faq-xp-chart" tabindex="0" role="group" aria-label="Rupture comparison. Hover or use the left and right arrow keys to inspect each level." aria-describedby="faqXpTooltip"><svg viewBox="0 0 720 246" role="img" aria-label="Rupture ' + start + ' to ' + end + ': monster XP and life growth" aria-describedby="faqXpChartDesc">' +
-      '<desc id="faqXpChartDesc">Monster XP and life multipliers versus Rupture ' + base + ', on a logarithmic axis that rescales to the selected range. At Rupture ' + end + ', monster XP is ×' + fmt(xp(end)) + ' and life is ×' + fmt(life(end)) + '.</desc>' +
-      ticks + '<path class="faq-xp-line" d="' + path(xp) + '"></path><path class="faq-xp-line faq-xp-line-life" d="' + path(life) + '"></path>' +
+      '<div class="faq-xp-chart" tabindex="0" role="group" aria-label="Rupture comparison. Hover or use the left and right arrow keys to inspect each level." aria-describedby="faqXpTooltip"><svg viewBox="0 0 720 246" role="img" aria-label="' + m.name(start) + ' to ' + m.name(end) + ': monster XP and life growth" aria-describedby="faqXpChartDesc">' +
+      '<desc id="faqXpChartDesc">Monster XP and life multipliers versus Rupture ' + base + ', on a logarithmic axis that rescales to the selected range. At ' + m.name(end) + ', monster XP is ×' + fmt(xp(end)) + ' and life is ×' + fmt(life(end)) + '.</desc>' +
+      ticks + split + '<path class="faq-xp-line" d="' + path(xp) + '"></path><path class="faq-xp-line faq-xp-line-life" d="' + path(life) + '"></path>' +
       '<line class="faq-xp-cursor" y1="24" y2="198" hidden></line>' +
-      '<text class="faq-xp-axis" x="375" y="243" text-anchor="middle">Rupture level</text></svg>' +
+      '<text class="faq-xp-axis" x="375" y="243" text-anchor="middle">' + axis + '</text></svg>' +
       '<div id="faqXpTooltip" class="faq-xp-tooltip" role="tooltip" hidden></div></div>' +
       '<p class="faq-note">Y-axis: multipliers vs Rupture ' + base + ' (logarithmic scale). Rescales with the selected range.</p>' +
-      table(['Rupture', 'XP multiplier vs Rupture ' + base, 'Life multiplier vs Rupture ' + base],
-        [start, end].map(level => [String(level), '×' + fmt(xp(level)), '×' + fmt(Math.pow(lifeRate, level - base))]), 'faq-xp-tbl');
+      table(['Where', 'XP multiplier vs Rupture ' + base, 'Life multiplier vs Rupture ' + base],
+        [start, end].map(p => [m.name(p), '×' + fmt(xp(p)), '×' + fmt(life(p))]), 'faq-xp-tbl');
   }
 
 
@@ -15282,22 +15375,39 @@ window.BOFaq = function (ctx) {
       X.bNoneOnLadder ? 'There is <b>no</b> penalty in the Deep (Rupture 81 and up).' : '',
     ]) + hint('In short: keep Rupture level close to your hero level, or a little above.'));
     const Dp = GD.deep;
-    if (Dp && Dp.MapMaxLevel != null && Number.isFinite(Dp.LadderXpPctPerLevel) && Number.isFinite(Dp.LadderLifePerLevel)) {
-      const M = Dp.MapMaxLevel, rate = Dp.LadderXpPctPerLevel, maxLevel = Math.max(400, M + 20);
-      const startLevel = Math.min(maxLevel - 20, M + 70);
+    if (Dp && Dp.MapMaxLevel != null && Dp.MapMaxLevel < RT_AT && Number.isFinite(Dp.LadderXpPctPerLevel) && Number.isFinite(Dp.LadderLifePerLevel)) {
+      const M = Dp.MapMaxLevel, rate = Dp.LadderXpPctPerLevel, m = xpModel(M, rate, Dp.LadderLifePerLevel);
+      const startLevel = Math.min(RT_AT - 20, M + 70);
+
+      const endField = (id, label, p) => '<span class="faq-xp-slider"><label for="' + id + 'Number">' + label + '</label>' +
+        '<input id="' + id + 'Number" type="number" step="1" value="' + (p > RT_AT ? p - RT_AT : p) + '" aria-label="' + label + ' number">' +
+        '<select id="' + id + 'Unit" aria-label="' + label + ': Rupture or Riven Tier"><option value="rl"' + (p > RT_AT ? '' : ' selected') + '>Rupture</option><option value="rt"' + (p > RT_AT ? ' selected' : '') + '>Riven Tier</option></select></span>';
       h += card('Monster XP in the Deep',
-        '<div id="faqXpComparison">' + xpComparison(M, rate, Dp.LadderLifePerLevel, startLevel, startLevel + 20) + '</div>' +
-        '<div class="faq-xp-controls" data-base="' + M + '" data-max="' + maxLevel + '" data-per-level="' + rate + '" data-life-per-level="' + Dp.LadderLifePerLevel + '">' +
-        '<label class="faq-xp-slider" for="faqXpStartNumber">Start level <input id="faqXpStartNumber" type="number" min="' + M + '" max="' + (maxLevel - 1) + '" step="1" value="' + startLevel + '"></label>' +
-        '<label class="faq-xp-slider" for="faqXpEndNumber">End level <input id="faqXpEndNumber" type="number" min="' + (M + 1) + '" max="' + maxLevel + '" step="1" value="' + (startLevel + 20) + '"></label>' +
+        '<div id="faqXpComparison">' + xpComparison(m, startLevel, startLevel + 20) + '</div>' +
+        '<div class="faq-xp-controls" data-base="' + M + '" data-per-level="' + rate + '" data-life-per-level="' + Dp.LadderLifePerLevel + '">' +
+        endField('faqXpStart', 'Start', startLevel) + endField('faqXpEnd', 'End', startLevel + 20) +
         '<div class="faq-xp-range-bar" role="group" aria-label="Selected Rupture range"><div class="faq-xp-range-rail">' +
         '<div class="faq-xp-range-selection" tabindex="0" role="slider" aria-label="Move selected Rupture range"></div>' +
         '<button id="faqXpStart" class="faq-xp-range-handle faq-xp-range-start" type="button" role="slider" data-endpoint="start" aria-label="Start Rupture level"></button>' +
         '<button id="faqXpEnd" class="faq-xp-range-handle faq-xp-range-end" type="button" role="slider" data-endpoint="end" aria-label="End Rupture level"></button></div></div></div>' +
         list([
-          'Each Rupture level past ' + M + ' adds <b>+' + rate + '%</b> monster XP, added level by level (not compounded). The +2% is the number in the game data; that it adds (not compounds) is read from the data and not yet checked against a log.',
-          'Monster life multiplies by ×' + Dp.LadderLifePerLevel + ' per level. The chart compares XP and life growth across the selected Rupture range.',
+          'Each Rupture level past ' + M + ' adds <b>+' + rate + '%</b> monster XP, added level by level (not compounded). The +' + rate + '% is the number in the game data; that it adds (not compounds) is read from the data and not yet checked against a log.',
+          'Monster life multiplies by ×' + Dp.LadderLifePerLevel + ' per level. The chart compares XP and life growth across the selected range.',
+          'Rupture stops at <b>' + RT_AT + '</b>. Past it the map goes on in <b>Riven Tiers</b> (up to Riven Tier ' + RT_MAX + ' here). The game\'s log (build 102) gives rewards on Riven Tier N as Rupture ' + RT_AT + ' + ' + RT_REWARD[0] + ' × N<sup>' + RT_REWARD[1] + '</sup>; the chart reads monster XP the same way (Riven Tier 10 counts as Rupture ' + Math.round(RT_AT + RT_REWARD[0] * Math.pow(10, RT_REWARD[1])) + ', Riven Tier 100 as Rupture ' + Math.round(RT_AT + RT_REWARD[0] * Math.pow(100, RT_REWARD[1])) + '). Monster life doubles every ' + RT_LIFE_DOUBLE + ' tiers. Both are our reading of the log, not checked in game.',
         ]));
+    }
+
+    const XL = GD.xpLevels;
+    if (Array.isArray(XL) && XL.length) {
+      const n = v => Math.round(v).toLocaleString('en-US'), top = XL.length + 1;
+      const total = l => l > 1 ? XL[l - 2] : 0;
+      const rows = Array.from({ length: top }, (_, i) => {
+        const l = i + 1;
+        return [String(l), l < top ? n(XL[l - 1] - total(l)) : '—', n(total(l))];
+      });
+      h += card('XP needed per level',
+        '<div class="faq-xp-levels">' + table(['Level', 'XP to the next level', 'Total XP at this level'], rows, 'faq-xp-levels-tbl') + '</div>' +
+        hint('From the game data' + (GD.apiBuild ? ' (build ' + GD.apiBuild + ')' : '') + '. Level ' + top + ' is the highest: ' + n(total(top)) + ' XP in all.'));
     }
     return h;
   }
@@ -15787,9 +15897,17 @@ window.BOFaq = function (ctx) {
     if (!controls) return;
     const startSlider = pane.querySelector('#faqXpStart'), endSlider = pane.querySelector('#faqXpEnd');
     const startNumber = pane.querySelector('#faqXpStartNumber'), endNumber = pane.querySelector('#faqXpEndNumber');
-    const base = Number(controls.dataset.base), max = Number(controls.dataset.max);
+    const startUnit = pane.querySelector('#faqXpStartUnit'), endUnit = pane.querySelector('#faqXpEndUnit');
+    const base = Number(controls.dataset.base);
+    const model = xpModel(base, Number(controls.dataset.perLevel), Number(controls.dataset.lifePerLevel)), max = model.max;
+
+    const readPos = (num, unit) => { const v = num.value.trim() === '' ? NaN : Number(num.value); return Number.isFinite(v) ? (unit.value === 'rt' ? RT_AT + Math.max(1, v) : Math.min(RT_AT, v)) : NaN; };
+    const writePos = (num, unit, p) => {
+      const rt = p > RT_AT; unit.value = rt ? 'rt' : 'rl'; num.value = String(rt ? p - RT_AT : p);
+      num.min = rt ? '1' : String(base); num.max = rt ? String(RT_MAX) : String(RT_AT);
+    };
     const rail = pane.querySelector('.faq-xp-range-rail'), selection = pane.querySelector('.faq-xp-range-selection');
-    let level = Number(startNumber.value), end = Number(endNumber.value);
+    let level = readPos(startNumber, startUnit), end = readPos(endNumber, endUnit);
     const update = (source, isStart) => {
       if (source) {
         const value = source.value.trim() === '' ? NaN : Number(source.value);
@@ -15798,12 +15916,10 @@ window.BOFaq = function (ctx) {
           else end = Math.max(level + 1, Math.min(max, Math.round(value)));
         }
       }
-      startSlider.value = startNumber.value = String(level);
-      endSlider.value = endNumber.value = String(end);
-      startNumber.max = String(end - 1);
-      endNumber.min = String(level + 1);
-      startSlider.setAttribute('aria-valuetext', 'Start Rupture ' + level + ', end ' + end);
-      endSlider.setAttribute('aria-valuetext', 'End Rupture ' + end + ', start ' + level);
+      startSlider.value = String(level); endSlider.value = String(end);
+      writePos(startNumber, startUnit, level); writePos(endNumber, endUnit, end);
+      startSlider.setAttribute('aria-valuetext', 'Start ' + model.name(level) + ', end ' + model.name(end));
+      endSlider.setAttribute('aria-valuetext', 'End ' + model.name(end) + ', start ' + model.name(level));
       const startPct = (level - base) / (max - base) * 100, endPct = (end - base) / (max - base) * 100;
       startSlider.style.left = selection.style.left = startPct + '%';
       endSlider.style.left = endPct + '%';
@@ -15811,28 +15927,26 @@ window.BOFaq = function (ctx) {
       selection.setAttribute('aria-valuemin', String(base));
       selection.setAttribute('aria-valuemax', String(max - (end - level)));
       selection.setAttribute('aria-valuenow', String(level));
-      selection.setAttribute('aria-valuetext', 'Rupture ' + level + ' to ' + end + ', gap ' + (end - level) + ' levels');
+      selection.setAttribute('aria-valuetext', model.name(level) + ' to ' + model.name(end) + ', gap ' + (end - level) + ' steps');
       for (const [handle, value, low, high] of [[startSlider, level, base, end - 1], [endSlider, end, level + 1, max]]) {
         handle.setAttribute('aria-valuenow', String(value));
         handle.setAttribute('aria-valuemin', String(low));
         handle.setAttribute('aria-valuemax', String(high));
       }
       const span = end - level;
-      pane.querySelector('#faqXpComparison').innerHTML = xpComparison(base, Number(controls.dataset.perLevel), Number(controls.dataset.lifePerLevel), level, end);
+      pane.querySelector('#faqXpComparison').innerHTML = xpComparison(model, level, end);
       const chart = pane.querySelector('.faq-xp-chart'), tooltip = chart.querySelector('.faq-xp-tooltip');
       const cursor = chart.querySelector('.faq-xp-cursor');
       let hoveredLevel = level;
       const inspect = selected => {
         hoveredLevel = Math.max(level, Math.min(end, Math.round(selected)));
-        const rate = Number(controls.dataset.perLevel);
         const fmt = value => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-        const xp = at => Math.max(1, 1 + (at - base) * rate / 100);
-        const lifeRate = Number(controls.dataset.lifePerLevel);
-        tooltip.innerHTML = '<b>Rupture Level: ' + hoveredLevel + '</b><ul>' +
-          '<li>Monster XP vs lowest in selected range (lvl ' + level + '): <strong>×' + fmt(xp(hoveredLevel) / xp(level)) + '</strong></li>' +
-          '<li>Monster XP vs lvl ' + base + ': <strong>×' + fmt(xp(hoveredLevel)) + '</strong></li>' +
-          '<li>Life vs lowest in selected range (lvl ' + level + '): <strong>×' + fmt(Math.pow(lifeRate, hoveredLevel - level)) + '</strong></li>' +
-          '<li>Life vs lvl ' + base + ': <strong>×' + fmt(Math.pow(lifeRate, hoveredLevel - base)) + '</strong></li></ul>';
+        const xp = model.xp, life = model.life, from = model.name(level);
+        tooltip.innerHTML = '<b>' + model.name(hoveredLevel) + '</b><ul>' +
+          '<li>Monster XP vs start of range (' + from + '): <strong>×' + fmt(xp(hoveredLevel) / xp(level)) + '</strong></li>' +
+          '<li>Monster XP vs Rupture ' + base + ': <strong>×' + fmt(xp(hoveredLevel)) + '</strong></li>' +
+          '<li>Life vs start of range (' + from + '): <strong>×' + fmt(life(hoveredLevel) / life(level)) + '</strong></li>' +
+          '<li>Life vs Rupture ' + base + ': <strong>×' + fmt(life(hoveredLevel)) + '</strong></li></ul>';
         tooltip.hidden = false;
         cursor.removeAttribute('hidden');
         cursor.setAttribute('x1', 60 + (hoveredLevel - level) / span * 630);
@@ -15924,8 +16038,8 @@ window.BOFaq = function (ctx) {
       const value = event.key === 'Home' ? (isStart ? base : level + 1) : event.key === 'End' ? (isStart ? end - 1 : max) : (isStart ? level : end) + steps[event.key];
       update({ value: String(value) }, isStart);
     };
-    startNumber.onchange = () => update(startNumber, true);
-    endNumber.onchange = () => update(endNumber, false);
+    startNumber.onchange = startUnit.onchange = () => update({ value: String(readPos(startNumber, startUnit)) }, true);
+    endNumber.onchange = endUnit.onchange = () => update({ value: String(readPos(endNumber, endUnit)) }, false);
     update();
   }
   function renderMinions() { const p = $('#minionsPane'); if (p) fill(p, minions(ctx.gd() || {})); }
@@ -34439,6 +34553,9 @@ window.BOStartApp = function () {
     return (n.Mods || []).filter(lineUncounted)
       .map(m => m.Mode === 'Trigger' || m.Mode === 'Flag' || (n.Text && !S.hasStatText(GD, m)) ? (n.Text || n.Name) : modLine(m)).filter((x, i, a) => x && a.indexOf(x) === i);
   }
+
+
+  const priceOf = n => n.Price || (n.Kind !== 'Keystone' && (n.Mods || []).some(m => m.Stat === 'NeverCrit') ? 'Your hits cannot deal Critical Strikes: crit chance and crit nodes give nothing with it' : '');
   function tipHtml(id) {
     const n = GD.nodes[id]; if (!n) return '';
     const have = allocSet(), on = have.has(id);
@@ -34446,7 +34563,7 @@ window.BOStartApp = function () {
     const lines = treeLines(n);
     if (lines.length) h += '<ul>' + lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>';
     if (n.Text && (n.Kind === 'Keystone' || n.Kind === 'Notable' || n.Kind === 'Socket') && n.Text !== lines.join(' ')) h += '<div>' + esc(n.Text) + '</div>';
-    if (n.Price) h += '<div class="gain down">' + esc(n.Price) + '</div>';
+    if (priceOf(n)) h += '<div class="gain down">' + (n.Price ? '' : 'Price: ') + esc(priceOf(n)) + '</div>';
     if (n.Kind === 'Socket' && st.ch) h += socketRuneHtml(id, on);
     if (n.Kind === 'Start') return h;
     if (banned(id) && !on) return h + '<div class="gain down">Marked never take: Optimize, Plan and the node values skip it.</div><div class="tk tk-ban">' + markHint(id) + '</div>';
@@ -34788,7 +34905,7 @@ window.BOStartApp = function () {
     const big = [], small = [];
     for (const x of list) (['Notable', 'Keystone', 'Choice', 'Socket'].includes(GD.nodes[x.id].Kind) ? big : small).push(x);
     const rows = big.map(x => '<li data-focus="' + esc(x.id) + '"><span>' + esc(GD.nodes[x.id].Name) + ' <span class="c">' + esc(GD.nodes[x.id].Kind) +
-      (GD.nodes[x.id].Price ? ' · ' + esc(GD.nodes[x.id].Price) : '') + '</span></span><span class="v">' + pct(sign * x.d || 0) + '</span></li>');
+      (priceOf(GD.nodes[x.id]) ? ' · ' + esc(priceOf(GD.nodes[x.id])) : '') + '</span></span><span class="v">' + pct(sign * x.d || 0) + '</span></li>');
     if (small.length) {
       const names = [...new Set(small.map(x => GD.nodes[x.id].Name))];
       rows.push('<li data-focus="' + esc(small[0].id) + '"><span>' + small.length + ' small node' + (small.length > 1 ? 's' : '') + ' <span class="c">' + esc(names.slice(0, 4).join(', ') + (names.length > 4 ? ' …' : '')) +

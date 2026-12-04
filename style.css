@@ -3780,3 +3780,10 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
   .bs-layout { grid-template-columns: 1fr; }
   .bs-list { max-height: 46vh; position: static; }
 }
+.faq-xp-split { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.faq-xp-chart .faq-xp-split-label { fill: var(--accent); font-size: 11px; }
+.faq-xp-slider select { width: auto; min-width: 0; flex: 0 0 auto; }
+.faq-xp-levels .table-wrap { max-height: 420px; overflow-y: auto; }
+.faq-xp-levels-tbl { font-size: 12px; font-variant-numeric: tabular-nums; }
+.faq-xp-levels-tbl thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.faq-xp-levels-tbl td:not(:first-child), .faq-xp-levels-tbl th:not(:first-child) { text-align: right; }

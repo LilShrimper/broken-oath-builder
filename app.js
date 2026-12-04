@@ -251,7 +251,7 @@ window.PAGE_LANGS = {
     'Gameplay/potions.json', 'Gameplay/forge.json', 'Items/cube_recipes.json', 'Rifts/sigils.json', 'Gameplay/monster_affixes.json', 'Gameplay/monsters.json', 'Gameplay/oath_masteries.json'];
   const PART_FILES = ['skills.json', 'classes.json', 'animsets.json'];
 
-  const OPTIONAL = ['Gameplay/trap_price95.json', 'Rifts/deep_wound93.json', 'Items/affixes_riven95.json', 'Items/mythic_lines.json', 'Gameplay/guardian_resist95.json', 'Items/quality_stones.json', 'Gameplay/league_rules.json', 'Gameplay/new_gems85.json', 'Items/base_implicits95.json', 'Gameplay/late2_98.json', 'Gameplay/archetypes.json'];
+  const OPTIONAL = ['Gameplay/trap_price95.json', 'Rifts/deep_wound93.json', 'Items/affixes_riven95.json', 'Items/mythic_lines.json', 'Gameplay/guardian_resist95.json', 'Items/quality_stones.json', 'Gameplay/league_rules.json', 'Gameplay/new_gems85.json', 'Items/base_implicits95.json', 'Gameplay/late2_98.json', 'Gameplay/archetypes.json', 'Gameplay/stacking.json'];
 
   const SCHEMA = 34; // 34: the game's negative-value line wording (stat_text.json Negative; every line text); 33: Red Tier levels (cube_recipes.json RedTierLevels; Database, Market, tooltips); 32: Guardian signature runes (Grail, Item Search tabs); 31: armour / shield / axe family lines (base_implicits95.json; Damage tab); 30: per-gem base poison chance (new_gems85.json; Damage tab); 29: the game's rule numbers (rules.json, switches.json; Damage tab); 28: quality stones and custom league settings (FAQ tab); 27: Riven mods and Mythic lines (planner, Item Search), Guardian strong / weak element (FAQ tab); 26: Tundra Desert wave arena (FAQ tab); 25: trap / totem strike prices, Winter Orb, Storm Whirl strike, Wheeling Axe return (Damage tab); 24: Oath Masteries (Skill tree tab); 23: minion monster stats (Skills & Minions reference, FAQ tab); 22: Guardian signature and chase drops (Grail tab); 21: rune upgrade path and fuse cost (Item Search tab); 20: item levels, flavour, rarity flags, rune glyphs (Item Search tab); 19: Guardian fight rules, the Deep, XP penalty (FAQ tab); 18: monster affixes + Guardian mod counts (FAQ tab); 17: Dragonling class Aspect (Creator copy); 16: Riven Lord levels (Creator Rupture level); 15: forge recipes, cube recipes and sigil parts (Creator fill); 14: Vow shares (cube_recipes.json); 13: Brewmaw's potions (Brewery tab); 12: rune tier and level (Creator rune search); 11: passive tree version (Creator tab); 10: Rupture map rules (Creator tab); 9: item sizes, node Fp and the XP table (Creator tab); 8: Mirage hops (Thousand Cuts); 7: affix tiers and item tags, rune sockets (build planner); 3: runeword power bands (item level 56/70/84); 4: orbit ring timing, Guardian element variants and Ward; 5: animation speed (Rate) per skill; 6: Rain waves, totem fire interval, Meta59 rules
 
@@ -623,7 +623,11 @@ window.PAGE_LANGS = {
         }
       }
       dragon.ascend = { enabled: false, classes: [] }; // the old Ascend blocks belong to the old tree
-      Object.assign(dragon.tree, { asc2: true, version: A2.TreeVersion || 13, ruptures: (A2.DragonRuptures || {}).Levels || [], crownCost: A2.CrownCost || 3,
+      Object.assign(dragon.tree, { asc2: true, version: A2.TreeVersion || 13, ruptures: (A2.DragonRuptures || {}).Levels || [],
+
+
+
+        rivenRuptures: (A2.DragonRuptures || {}).RivenTiers || [], crownCost: A2.CrownCost || 3,
         crownKinds: A2.CrownKinds || ['Keystone', 'WarCrown', 'WardCrown'] });
     }
 
@@ -851,7 +855,9 @@ window.PAGE_LANGS = {
 
     return Object.assign({ builtAt: new Date().toISOString(), dataDir: '', schema: SCHEMA }, meta || {}, { loot },
       { skills, classes, supports, nodes, masteries, oaths, moved: tree.Moved || {}, treeVersion: tree.Version, // treeVersion: a save holding an older TreeVersion gets its passives refunded on login (log, 6 Nov 2026: "passive tree v14 - 104 allocations returned")
-        affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, gemPoison, guides, rules: gameRules });
+        affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, gemPoison, guides, rules: gameRules,
+
+        unit: (() => { try { const u = (J('Gameplay/stacking.json') || {}).Unit; return u && +u.SizeStep > 0 ? { SizeStep: +u.SizeStep, HeroDamage: +u.HeroDamage, Hero: +u.Hero } : undefined; } catch (e) { return undefined; } })() });
   }
 
   const api = { buildGameData, NEEDED, PART_FILES, OPTIONAL, SCHEMA };
@@ -2207,7 +2213,7 @@ window.PAGE_LANGS = {
       const core = Object.values(dT).find(n => n.Kind === 'Core'), c0 = core ? core.Id : null;
       const dadj = {};
       for (const n of Object.values(dT)) for (const l of n.Links || []) if (dT[l]) { (dadj[n.Id] = dadj[n.Id] || []).push(l); (dadj[l] = dadj[l] || []).push(n.Id); }
-      const crowns = new Set(R.crownKinds || []), crownCost = R.crownCost || 3;
+      const crowns = new Set(R.crownKinds || []), crownCost = S.freeCrowns && S.freeCrowns(GD, ch) ? 0 : R.crownCost || 3; // 0 with The Wyrmling's Second Heart worn (sim.js freeCrowns, game data 102)
       const isCrown = id => crowns.has(dT[id].Kind);
       const cost = set => { let n = 0, c = 0; for (const id of set) { if (isCrown(id)) c++; else n++; } return n + Math.max(0, c - 1) * crownCost; };
       const walk = id => !!dT[id] && dT[id].Kind !== 'Core';
@@ -4341,10 +4347,12 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const dCrownNeed = () => dRules().crownCost || 3;
+
+
+  const dCrownNeed = ch => ch && window.BOSim && BOSim.freeCrowns && BOSim.freeCrowns(GD, ch) ? 0 : dRules().crownCost || 3;
   const dCrowns = ch => { const T = dTree(ch); let c = 0; for (const id of dTaken(ch)) if (T[id] && isCrown(T[id])) c++; return c; };
 
-  const dCost = (n, ch) => { if (!(asc2() && n && isCrown(n))) return 1; if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) > 0 ? dCrownNeed() : 0; };
+  const dCost = (n, ch) => { if (!(asc2() && n && isCrown(n))) return 1; if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) > 0 ? dCrownNeed(ch) : 0; };
 
   const dRupturesAt = rl => (dRules().ruptures || []).filter(l => (+rl || 0) >= l).length;
   const ascOn = ch => !!(GD.dragon.ascend && GD.dragon.ascend.enabled && (GD.dragon.ascend.classes || []).includes(lc(ch.classId)));
@@ -4356,7 +4364,7 @@ window.BOPlanner = function (ctx) {
 
 
   const dSeal80 = () => +GD.apiBuild >= 79 ? 1 : 0;
-  const dExtraMax = () => { const R = dRules(); if (R.asc2) return (R.ruptures || []).length; return Math.max(0, DGATE_TOP - (R.minGate || 4) + 1) * (R.perGate || 1) + (R.pinnacle != null ? R.pinnacle : 1) + dSeal80(); };
+  const dExtraMax = () => { const R = dRules(); if (R.asc2) return (R.ruptures || []).length + (R.rivenRuptures || []).length; return Math.max(0, DGATE_TOP - (R.minGate || 4) + 1) * (R.perGate || 1) + (R.pinnacle != null ? R.pinnacle : 1) + dSeal80(); };
 
 
 
@@ -4381,7 +4389,7 @@ window.BOPlanner = function (ctx) {
   }
 
   const dTaken = ch => new Set(S.dragonIds ? S.dragonIds(GD, ch) : (ch.dragonNodes || []).filter(id => dTree(ch)[id]));
-  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed() : 0); };
+  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed(ch) : 0); };
 
   function dConnected(T, set, drop) {
     const core = dCore(T); if (!core) return true;
@@ -4446,7 +4454,7 @@ window.BOPlanner = function (ctx) {
 
 
     let h = '<div class="card dl-card"><div class="dl-side"><h2>Dragonling <small>' + used + ' / ' + pts + ' points' + (paths.length ? ' · ' + esc(paths.join(' + ')) + (paths.length > 1 ? ' paths' : ' path') : '') + '</small></h2>';
-    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ' (' + dExtraMax() + ' at most). This box follows the nodes you take. Your first crown is free, each further crown costs ' + dCrownNeed() + '.') + '"><span>Dragon Ruptures</span><input'
+    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') + ' (the game data lists these since patch 102; not yet seen in game, so a save counts only its Rupture Level)' : '') + ' (' + dExtraMax() + ' at most). This box follows the nodes you take. Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + '.') + '"><span>Dragon Ruptures</span><input'
         : '<label class="field inline" title="' + esc('Points: one at levels ' + (dRules().milestones || []).join(', ') + ', +' + (dRules().hatch || 0) + ' once hatched, +1 each for Gates 4 to 7' + (dSeal80() ? ', the Seal of 80' : '') + ' and the Pinnacle (' + (dBase({ level: 100 }) + dExtraMax()) + ' at most). This box follows the nodes you take.') + '"><span>Gate kills + Pinnacle</span><input') + ' type="number" min="0" max="' + dExtraMax() + '" data-f="dextra" value="' + dExtra(ch) + '"' + dis + '></label>' +
       '<span class="dl-acts">' + (edit && used ? '<button class="btn small ghost" type="button" data-act="dreset">Refund all</button>' : '') +
 
@@ -4465,7 +4473,7 @@ window.BOPlanner = function (ctx) {
     h += asp ? '<p class="dl-aspect"><b>' + esc(asp.Name || ch.dragonAspect) + ' Aspect:</b> ' + esc(asp.Text || '') + '</p>'
       : '<p class="hint">No Aspect chosen: each one gives its own bonuses (pick one above to see them).</p>';
     h += '<p class="hint' + (over ? ' bad' : '') + '">' + (over ? (asc2() ? 'Not a valid tree: these nodes cost ' + used + ' points but the Dragonling has ' + pts + ' at most (one for each Dragon Rupture cleared), so the game would not allow it. Refund ' + (used - pts) + ' point' + (used - pts === 1 ? '' : 's') + '. The damage numbers still count every node taken.' : 'This uses ' + used + ' points but the Dragonling has ' + pts + ' at level ' + ch.level + ': raise the level or Gate kills, or refund some.') :
-      (asc2() && pts > dEarned(ch) ? 'Dragon Ruptures raised from ' + dEarned(ch) + ' to ' + pts + ' to hold these nodes. ' : '') + (edit ? 'Click a node next to one you hold to take it, click again to refund. ' : '') + (asc2() ? 'Ascension 2.0 (patch 86): take nodes from any of your paths; your first crown is free, each further crown costs ' + dCrownNeed() + ' points.' : 'Paths can be mixed; one Keystone or Capstone at a time.')) + '</p>';
+      (asc2() && pts > dEarned(ch) ? 'Dragon Ruptures raised from ' + dEarned(ch) + ' to ' + pts + ' to hold these nodes. ' : '') + (edit ? 'Click a node next to one you hold to take it, click again to refund. ' : '') + (asc2() ? 'Ascension 2.0 (patch 86): take nodes from any of your paths; your first crown is free, each further crown costs ' + dCrownNeed(ch) + ' points.' : 'Paths can be mixed; one Keystone or Capstone at a time.')) + '</p>';
 
     h += '<div class="dl-best" data-dl-best hidden></div>';
     if (list) h += '<h3 class="dl-list-h">Taken</h3><ul class="dl-list">' + list + '</ul>';
@@ -11506,8 +11514,15 @@ window.BOBosses = function (ctx) {
     ['riven', 'Riven line (T0)', 'Has a Riven line, the T0 tier above the best tier (rolls at Rupture Level 120 and up)'],
 
 
-    ['true', 'Truesworn base', 'Base Grade 90 or higher: 119% to 125% of the base number'], ['top', 'Top tier mods', 'Mods that rolled their best tier (T1)']];
+    ['true', 'Truesworn base', 'Base Grade 90 or higher: 119% to 125% of the base number'],
+
+
+
+    ['hold', 'Rivenhold socket', 'A Dwarven Rune Socket cut with 24 Rivenstones: it holds one of your Dwarven runes'],
+    ['top', 'Top tier mods', 'Mods that rolled their best tier (T1)']];
   const TOP_FROM = 2;
+
+  const holdOk = l => !!l && l.rarity === 'Rare' && ['Ring', 'Ring1', 'Ring2', 'Belt', 'Boots'].includes(l.slot) && +((l.item || {}).runeHold251) > 0;
 
 
   const SIM_SLOTS = new Set(['MainHand', 'OffHand', 'Helm', 'Chest', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring']);
@@ -11524,7 +11539,7 @@ window.BOBosses = function (ctx) {
     const it = l.item || {};
     return {
       slot: l.slot === 'Ring' ? 'Ring1' : l.slot, base: lc(l.base), rarity: l.rarity || 'Normal', unique: l.unique && l.unique !== 'None' ? l.unique : 'None',
-      item_level: l.item_level || it.itemLevel || 1, quality: it.quality || 0, sockets: it.sockets || 0, forged: it.forged79 || 0, grade: it.baseGrade95 || 0,
+      item_level: l.item_level || it.itemLevel || 1, quality: it.quality || 0, sockets: it.sockets || 0, forged: it.forged79 || 0, grade: it.baseGrade95 || 0, ...(holdOk(l) ? { hold: true } : {}),
       affixes: (it.affixes || []).map(a => ({ id: a.affixId, tier: a.tier || 0, value: a.value, value2: a.value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93 })),
       runes: (it.runes || []).filter(Boolean),
     };
@@ -11590,7 +11605,7 @@ window.BOBosses = function (ctx) {
       let top = 0, riven = 0;
       if (!uniq) for (const a of it.affixes || []) { const af = a && a.affixId && tbl('affixes', a.affixId); if (!af) continue; if (af.Kind === 'Riven') riven++; else if ((a.tier || 0) === 0 && (af.Tiers || []).length > 1) top++; }
       const U = uniq && !isHidden(uniq) ? tbl('uniques', uniq) : null;
-      const marks = { sig: !!(U && U.Signature), pin: !!(U && /^pinnacle/.test(String(U.Core || ''))), riven: riven > 0, top: top >= TOP_FROM, true: (it.baseGrade95 || 0) >= 90 };
+      const marks = { sig: !!(U && U.Signature), pin: !!(U && /^pinnacle/.test(String(U.Core || ''))), riven: riven > 0, top: top >= TOP_FROM, true: (it.baseGrade95 || 0) >= 90, hold: holdOk(l) };
       const find = [uniq && nameOf('uniques', uniq), baseNameOf(l.base), it.name, SLOT_NAME[l.slot], l.rarity, ...Object.keys(vals), ...(it.runes || []).map(r => isHidden(r) ? '' : nameOf('runes', r)), l.seller].filter(Boolean).join('\n').toLowerCase();
       return Object.assign({}, l, { _p: p, _find: find, _vals: vals, _at: Date.parse(l.listed_at || '') || 0, _end: Date.parse(l.expires_at || '') || 0, _u: lc(uniq), _b: lc(l.base), _s: lc(l.seller), _top: top, _riven: riven, _m: marks, _tier: U && window.BOItemSearch ? window.BOItemSearch.tierOf(U) : '', _gt: U && window.BOItemSearch ? window.BOItemSearch.redTier(GD(), U) : 0 });
     }
@@ -11888,6 +11903,8 @@ window.BOBosses = function (ctx) {
       const fresh = gen && Date.now() - Date.parse(gen) < 12 * 60000;
       const kpi = (label, value, sub) => '<div class="bs-cell"><span class="bs-label">' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
       const sellers = S.list ? new Set(S.list.map(l => l.seller)).size : null;
+
+      const online = I && typeof I.sellers_online === 'number' ? I.sellers_online : S.list ? new Set(S.list.filter(l => l.seller_online).map(l => l.seller)).size : null;
       const uniques = I && I.facets && I.facets.rarity ? I.facets.rarity.Unique || 0 : null;
       return '<div class="lad-top"><div class="cmp-intro"><div class="eyebrow">WAGON MARKET</div><h2>Market</h2>' +
         '<p>Every item listed on the Wagon Market in the public trade leagues, to search by name, slot, mods and price. Look only: you buy in the game, at the Settler Wagon\'s Market.</p>' +
@@ -11896,7 +11913,7 @@ window.BOBosses = function (ctx) {
         kpi('League', lg ? esc((lg.hardcore ? 'Hardcore' : 'Softcore') + ' Trade') : '–', lg ? esc(lg.name || lg.league) : '') +
         kpi('Listings', I ? n(I.total) : '–', I && I.capped ? 'the feed is capped' : '') +
         kpi('Uniques listed', uniques != null ? n(uniques) : '–', '') +
-        kpi('Sellers', sellers != null ? n(sellers) : '–', S.list ? n(new Set(S.list.filter(l => l.seller_online).map(l => l.seller)).size) + ' online now' : '') +
+        kpi('Sellers', sellers != null ? n(sellers) : '–', online != null ? n(online) + ' online now' : '') +
         '</div></div>';
     }
 
@@ -12035,7 +12052,7 @@ window.BOBosses = function (ctx) {
       const ico = ctx.art ? (uniq && !isHidden(uniq) && ctx.art('uniq', uniq, 'unique')) || (rune && ctx.art('rune', rune.Id, 'rune')) || ctx.art('base', lc(l.base), 'base', (() => { try { return window.BO_ART_KIND(itemOf(l)); } catch (e) { return ''; } })()) || '' : '';
       const chip = (k, text) => '<span class="lad-tag mk-tag mk-tag-' + k + '">' + esc(text) + '</span>';
       const tierChip = ['Chase', 'Primal'].includes(l._tier) || (l._tier === 'Core' && !l._m.pin) ? chip('tier', l._tier) : '';
-      const tags = tierChip + (l._m.sig ? chip('sig', 'Signature') : '') + (l._m.pin ? chip('pin', 'Pinnacle') : '') + (l._riven ? chip('riven', 'Riven line (T0)') : '') + (l._m.true ? chip('true', 'Truesworn') : '') + (l._top >= TOP_FROM ? chip('top', l._top + ' top tier') : '');
+      const tags = tierChip + (l._m.sig ? chip('sig', 'Signature') : '') + (l._m.pin ? chip('pin', 'Pinnacle') : '') + (l._riven ? chip('riven', 'Riven line (T0)') : '') + (l._m.true ? chip('true', 'Truesworn') : '') + (l._m.hold ? chip('hold', 'Rivenhold socket') : '') + (l._top >= TOP_FROM ? chip('top', l._top + ' top tier') : '');
       return (l._v = { title, base, lines, facts, marks, ico, tags });
     }
 
@@ -12514,6 +12531,12 @@ window.BOPatches = function (ctx) {
   }
   const match = (c, q) => !q || lc(c.name).includes(q) || lc(c.id).includes(q) || c.lines.some(l => lc(l[0]).includes(q) || lc(l[1]).includes(q));
 
+
+
+  const PATCH_WARN = {
+    102: 'Crater has stated that many numbers and spells have been changed, almost feeling like a new game. Take the % buffs and nerfs lightly'
+  };
+  const warnBox = b => { const t = PATCH_WARN[Math.floor(b / 100) - 1000000]; return t ? '<div class="card pt-warn" role="note"><b>Heads up:</b> ' + esc(t) + '</div>' : ''; };
   function patchView() {
     const list = withChanges();
     if (!V.b || !buildOf(V.b)) V.b = (list[list.length - 1] || {}).b;
@@ -12530,7 +12553,7 @@ window.BOPatches = function (ctx) {
       '<div class="cmp-modes pt-tones" role="group" aria-label="Buffs and nerfs">' + [['buffs', 'Buffs only', nUp], ['both', 'Both', every.length], ['nerfs', 'Nerfs only', nDown], ['text', 'Description only', nText]]
         .map(t => '<button type="button" class="cmp-mode pt-tone-' + t[0] + (V.tone === t[0] ? ' on' : '') + '" data-pt="tone" data-v="' + t[0] + '" aria-pressed="' + (V.tone === t[0]) + '">' + t[1] + ' <small>' + t[2] + '</small></button>').join('') + '</div>' +
       '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ': ' + every.filter(c => c.kind === 'changed').length + ' changed, ' + every.filter(c => c.kind === 'added').length + ' new, ' + every.filter(c => c.kind === 'removed').length + ' removed. Old text is struck through, new text is marked. ' +
-      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); purple is a description change where no number moved. Changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>';
+      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); purple is a description change where no number moved. Changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>' + warnBox(V.b);
     for (const s of LOG.sections || []) {
       if (V.sec && V.sec !== s[0]) continue;
       const rows = all.filter(c => c.sec === s[0] && match(c, q)); if (!rows.length) continue;
@@ -12646,7 +12669,7 @@ window.BOPatches = function (ctx) {
     const cnt = (sec, kind) => all.filter(c => c.sec === sec && c.kind === kind).length;
     let h = '<div class="card pt-controls"><div class="pt-row"><label class="field inline"><span>Patch</span><select id="ptBuild">' +
       list.slice().reverse().map(x => '<option value="' + x.b + '"' + (x.b === V.b ? ' selected' : '') + '>' + esc(x.label + ' (' + day(x.day) + ')' + (x.src === 'game' ? ' · from game files' : '')) + '</option>').join('') + '</select></label></div>' +
-      '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ', in plain words. The lists are worked out from the game data of both builds, so they show what really moved, also where the patch notes did not say. Green is stronger, red is weaker; anything uncoloured we do not judge. Hover a name for what it does now.' + (cur.src === 'game' ? ' ' + SRC_TAG : '') + '</p></div>';
+      '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ', in plain words. The lists are worked out from the game data of both builds, so they show what really moved, also where the patch notes did not say. Green is stronger, red is weaker; anything uncoloured we do not judge. Hover a name for what it does now.' + (cur.src === 'game' ? ' ' + SRC_TAG : '') + '</p></div>' + warnBox(V.b);
 
     const own = (LOG.tldr || {})[V.b];
     if (own && own.lines && own.lines.length) h += '<div class="card pt-sec pt-tl"><h2>In short</h2><ul>' + own.lines.map(l => '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>').join('') +
@@ -14721,10 +14744,12 @@ window.BOFaq = function (ctx) {
     let h = intro('Ailments', 'Ignite, shock, poison, freeze and bleed: how they work and why some do little on Guardians. Also Crack and Entropy.');
     if (!A) return needData(h);
     if (A.bEnabled === false) return h + card('Ailments are off', hint('In this game build ailments are looks only.'));
-    const shockAt = f => Math.max(A.ShockMin, Math.min(A.ShockMax, A.ShockCoef * Math.pow(f, A.ShockPow)));
+
+    const noCap = A.ShockMinNG != null, sMin = noCap ? A.ShockMinNG : A.ShockMin;
+    const shockAt = f => Math.max(sMin, noCap ? A.ShockCoef * Math.pow(f, A.ShockPow) : Math.min(A.ShockMax, A.ShockCoef * Math.pow(f, A.ShockPow)));
     h += card('The five ailments', table(['Ailment', 'Base chance', 'What it does', 'On Guardians'], [
       ['<b>Ignite</b>', A.IgniteChance + '% per hit with Fire', 'Deals ' + pct(A.IgniteFrac) + '% of the Fire hit over ' + A.IgniteSeconds + ' s. Only the strongest ignite counts: more ignites do not stack.', 'Same rules.'],
-      ['<b>Shock</b>', A.ShockChance + '% per hit with Lightning', 'The enemy takes more damage for ' + A.ShockSeconds + ' s. The size depends on the hit compared with the enemy\'s life: ' + A.ShockCoef + ' × (hit ÷ life)<sup>' + A.ShockPow + '</sup> %, from ' + A.ShockMin + '% to ' + A.ShockMax + '%.' + (A.ShockFloorShare ? ' The ' + A.ShockMin + '% floor shrinks with the Lightning share of the hit: a hit that Ice left 40% Lightning has a floor of about 2.8% (game log, 21 Nov 2026).' : '') + ' Shock Effect lines raise the ' + A.ShockMax + '% cap up to ' + A.ShockMaxCap + '%.' + (A.ShockStackCap ? ' Several shocks add up to at most ' + A.ShockStackCap + '%.' : ''),
+      ['<b>Shock</b>', A.ShockChance + '% per hit with Lightning', 'The enemy takes more damage for ' + A.ShockSeconds + ' s. The size depends on the hit compared with the enemy\'s life: ' + A.ShockCoef + ' × (hit ÷ life)<sup>' + A.ShockPow + '</sup> %, ' + (noCap ? 'at least ' + sMin + '%, with no top.' : 'from ' + A.ShockMin + '% to ' + A.ShockMax + '%.') + (A.ShockFloorShare ? ' The ' + sMin + '% floor shrinks with the Lightning share of the hit: a hit that Ice left 40% Lightning has a floor of about 2.8% (game log, 21 Nov 2026).' : '') + (noCap ? ' Shock Effect lines raise it, and several shocks add up with no cap (game log, build 102: "no shock caps").' : ' Shock Effect lines raise the ' + A.ShockMax + '% cap up to ' + A.ShockMaxCap + '%.' + (A.ShockStackCap ? ' Several shocks add up to at most ' + A.ShockStackCap + '%.' : '')),
         'Only one shock counts on a Guardian; shocks do not stack there (game log, 13 Nov 2026). Guardians have a lot of life, so a hit is a small share of it: a hit of 1% of its life shocks for ' + r1(shockAt(0.01)) + '%, 5% for ' + r1(shockAt(0.05)) + '%.'],
       ['<b>Poison</b>', A.PoisonChance + '% per hit with Poison', 'Each poison deals ' + pct(A.PoisonFracPerSec) + '% of the hit per second for ' + A.PoisonSeconds + ' s and they stack, up to ' + A.PoisonMaxStacks + '.' + (A.bPoisonTakesDamageTaken ? ' Each tick counts the enemy\'s damage taken (curses, Hunter\'s Marks, War Banner), like a hit.' : '') + ' Poison chance lines also poison Physical hits.',
         'The Dragonling\'s Virulence lets Rares and Guardians hold more stacks (60).'],
@@ -18116,7 +18141,13 @@ window.BOCharacter = function (ctx) {
 
     'MinionLifeRegen', 'MinionLifeOnKill', 'EnergyShieldLeech', 'LifeCap124', 'ScabEs124', 'NoMoveSkill124', 'PlantedLess124', 'CritRestoreLife113',
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
-    'ChestArmourMore113', 'ManaAsEnergyShield']);
+    'ChestArmourMore113', 'ManaAsEnergyShield',
+
+
+
+
+
+    'FreeCrownsNG', 'FlaskEffect']);
 
 
 
@@ -18133,11 +18164,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ONE_ENEMY = new Set(['FissureSpikes', 'CorpsePyre', 'BleedBurst', 'FuryOnKill59', 'CorpseFury', 'FeastTop', 'PyreSaint', 'SpectralRise',
+
+
+  const ONE_ENEMY = new Set(['FissureSpikes', 'CorpsePyre', 'BleedBurst', 'FuryOnKill59', 'CorpseFury', 'FeastTop', 'FeastSec', 'PyreSaint', 'SpectralRise',
     'ChainJumpMore', 'DeathBurst', 'PyreChain', 'PyreChainShare', 'ShockArc103', 'ShockArcCount103', 'IgniteLeap103', 'IgniteLeapCount103', 'IgniteSpreadTick', 'TrapSeed76', 'DamageVsFullLife',
     'FlaskLeech_SR29']);
 
-  const HANDLED = new Set(['HitOnlyMore1', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
+  const HANDLED = new Set(['HitOnlyMore1', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
     'DotMulti', 'AilmentDuration', 'CurseEffect', 'Str', 'Dex', 'Int', 'Attributes', 'GrantSupport', 'SkyfallRepeat', 'OrbitCount',
     'ShockChance', 'ShockEffect', 'ShockStacks', 'ArmourMore', 'LowLifeMore', 'CullingStrike', 'Keystone', 'BrandCount', 'IntSpellMore',
@@ -18712,8 +18745,9 @@ window.BOCharacter = function (ctx) {
   const staticGrowth = (r, room, T, q) => {
     if (!(r > 0) || !(T > 0) || !(room > 0)) return 0;
     const tc = Math.min(T, room / r); // seconds to reach the cap
-    const fT = r * tc * tc / 2 + room * (T - tc); // growth x time over a whole life
-    const iF = r * tc * tc * tc / 6 + (r * tc * tc / 2) * (T - tc) + room * (T - tc) * (T - tc) / 2; // the same, summed over every window 0..T
+    const left = T - tc, atCap = left > 0 ? room : 0; // no cap (room Infinity, game data 102 ShockNoCapNG): never reached
+    const fT = r * tc * tc / 2 + atCap * left; // growth x time over a whole life
+    const iF = r * tc * tc * tc / 6 + (r * tc * tc / 2) * left + atCap * left * left / 2; // the same, summed over every window 0..T
     return (q * iF / T + (1 - q) * fT) / (q * T / 2 + (1 - q) * T);
   };
 
@@ -18749,6 +18783,24 @@ window.BOCharacter = function (ctx) {
 
 
   const heroDamage = GD => ruleNum(GD, 'r108.BAL.fHeroDamage108', 1);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const dmgUnit = GD => apiBuildAtLeast(GD, 102, '2026-12-04T09') ? (GD.unit && GD.unit.SizeStep > 0 ? GD.unit.SizeStep : 0.02) : 1;
+
+  const shownN = (GD, n) => { const v = (+n || 0) * dmgUnit(GD); return Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(3)); };
 
 
 
@@ -20048,6 +20100,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     const cls = b => lc((b || {}).Class || '');
     if (cls(offBase) === 'tome') gear.add('holdingtome');
     if (cls(mainBase) === 'bow') gear.add('wieldingbow');
@@ -20375,7 +20431,39 @@ window.BOCharacter = function (ctx) {
   }
 
 
+
+  const UNIT_SHEET = { hitAvg: 1, panelDps: 1, sheetHitDps: 1 };
+  const UNIT_FIELDS = Object.assign({}, UNIT_SHEET, { hitAvgCrit: 1, hitDps: 1, totalDps: 1, poisonDps: 1, igniteDps: 1, bleedDps: 1, entropyDps: 1, ownPanelDps: 1,
+    hit: { '*': { min: 1, max: 1, avg: 1 } }, hitDpsByType: { '*': 1 }, base: { min: 1, max: 1 }, baseParts: { '*': [1] }, convertedParts: { '*': [1] },
+    scaleInfo: { '*': { base: 1, scaledAvg: 1, _w: 1 } },
+    ailments: { bleed: { dps: 1, dps1: 1, dpsKept: 1, tear: 1, wound: 1 }, chill: { life: 1 }, crack: { dps: 1 }, crackIn: 1, ignite: { dps: 1, dps1: 1 },
+      poison: { army: { burst: 1, hold: 1, plain: 1 }, burstDps: 1, dps: 1, eligible: 1, perHitTotal: 1, perStack: 1 }, shock: { life: 1, lightHit: 1 } },
+    cocPanel: { triggered: 1 }, corpse: { dps: 1, life: 1, perCast: 1 }, kindled: { dps: 1, life: 1, perBurst: 1 }, entropy: { dps: 1, raw: 1 }, freeze: { coldPerSec: 1, life: 1, helpers: [{ dps: 1 }] },
+    fight: { dps: 1, life: 1, helperDps: 1 }, kindling: { lifePerKill: 1, dpsWithout: 1 },
+    echoFight: UNIT_SHEET, fortified: UNIT_SHEET, unwrittenFight: UNIT_SHEET, stillFight: UNIT_SHEET, minion: { specAvg: 1, poisonRow: { stack: 1 } }, minionPanel: { poison: 1 },
+    pulses: [{ dps: 1, size: 1 }], risen: { dps: 1, hit: 1 }, triggers: [{ dps: 1 }] });
+  const unitScale = (o, spec, k) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(spec)) { if (Array.isArray(o)) for (let i = 0; i < o.length; i++) { if (spec[0] === 1) { if (typeof o[i] === 'number') o[i] *= k; } else unitScale(o[i], spec[0], k); } return; }
+    for (const key of Object.keys(spec['*'] ? o : spec)) {
+      const sp = spec['*'] || spec[key], v = o[key];
+      if (sp === 1) { if (typeof v === 'number') o[key] = v * k; } else unitScale(v, sp, k);
+    }
+  };
+
+
+
+  let CALC_DEPTH = 0;
   function calcSkill(GD, ch, skillId, o) {
+    const k = CALC_DEPTH === 0 ? dmgUnit(GD) : 1;
+    if (k !== 1 && o && +o.enemyLife > 0) o = Object.assign({}, o, { enemyLife: o.enemyLife / k });
+    CALC_DEPTH++;
+    let r;
+    try { r = calcSkillRaw(GD, ch, skillId, o); } finally { CALC_DEPTH--; }
+    if (k !== 1 && r && typeof r === 'object') { unitScale(r, UNIT_FIELDS, k); r.dmgUnit = k; }
+    return r;
+  }
+  function calcSkillRaw(GD, ch, skillId, o) {
     o = o || {};
     ch = socketedRunes(GD, ch); // worn Dwarven runes without a socket give nothing (see socketedRunes)
     const H = GD.scaling.Hero, G = GD.scaling.Gem, A = GD.scaling.Ailments, M = GD.scaling.Monster;
@@ -20457,8 +20545,17 @@ window.BOCharacter = function (ctx) {
 
     {
 
+
+
+
+
+      for (const m of modsOf(mods, 'ItemOathInc114')) if (m.stat === 'ItemOathInc114' && m.v > 0 && (m.tags || []).includes('Still')) {
+        res.used.set(m, 'increased damage while standing still');
+        mods.push({ stat: 'Damage', mode: 'Inc', tags: ['StandingStill'], v: m.v, v2: 0, local: false, src: (m.src || "The Glacier's Oath") + ' (Oath of Stillness)', key: m.key });
+      }
+
       const still = [], low = [];
-      for (const m of col.mods) { const tg = m.tags; if (!tg || !tg.length || m.mode === 'Flag') continue; if (tg.includes('StandingStill')) still.push(m); if (tg.includes('LowLife')) low.push(m); }
+      for (const m of mods) { const tg = m.tags; if (!tg || !tg.length || m.mode === 'Flag') continue; if (tg.includes('StandingStill')) still.push(m); if (tg.includes('LowLife')) low.push(m); }
       if (!o.moving && !o._noStill) ctx.gear.add('standingstill');
       if (still.length && !o._barProbe) res.notes.push(o.moving ? 'Standing-still lines (' + [...new Set(still.map(m => (m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\(.*$/, '')))].join(', ') + ') are not counted in a moving fight.' : 'Standing still: ' + [...new Set(still.map(m => (m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\(.*$/, '')))].join(', ') + ' counted as up (you fight standing; from the line text, not checked in game).');
       const alwaysLow = modsOf(col.mods, 'AlwaysLowLife124').find(m => m.stat === 'AlwaysLowLife124' && m.v > 0);
@@ -20666,6 +20763,28 @@ window.BOCharacter = function (ctx) {
           for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? n : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + n + ' (' + givers[0] + ')', key: 'charge:fury' });
           if (!o._gfHeld) res.notes.push(givers.join(', ') + ': counted as ' + FURY_MAX + ' Fury charges held (it gives Fury on a hit, so a lone enemy feeds it; counted like Defiant Roar, which the game log showed building to 5 and holding). From the line text; not checked in game.');
         }
+      }
+    }
+
+
+
+
+
+
+
+    {
+      const cdb = modsOf(mods, 'CryDamageBuff').filter(m => m.stat === 'CryDamageBuff' && m.v > 0);
+      const cry = cdb.length ? [skillId].concat(ch.hotbar || []).map(id => GD.skills[lc(id)]).find(k => k && (k.Delivery === 'Cry' || (k.Tags || []).includes('Cry'))) : null;
+      if (cry && !o._sheetPass && !(o.off && o.off.has('buff:crydamage')) && !auditOff('cryDamageBuff')) {
+        const node = Object.values(GD.nodes || {}).find(n => (n.Mods || []).some(x => x.Stat === 'CryDamageBuff')) || {};
+        const dur = +(/for (\d+(?:\.\d+)?) seconds?/i.exec(node.Text || '') || [0, 4])[1];
+        const cryTags = new Set([...(cry.Tags || []), cry.Delivery].map(lc));
+        let cdInc = 0; for (const m of pickMods(mods, 'Cooldown', 'Inc')) if (!m.local && (m.tags || []).length && (m.tags || []).every(t => cryTags.has(lc(t)))) cdInc += m.v;
+        const cd = cry.Cooldown > 0 ? cry.Cooldown * Math.max(0.1, 1 + cdInc / 100) : 0, up = cd > 0 ? Math.min(1, dur / cd) : 1;
+        const v = cdb.reduce((s, m) => s + m.v, 0) * up;
+        for (const m of cdb) res.used.set(m, 'increased damage after a war cry');
+        mods.push({ stat: 'Damage', mode: 'Inc', tags: [], v, v2: 0, local: false, src: (node.Name || 'Thunder of the Jarls') + ' (' + cry.Name + ', ' + Math.round(up * 100) + '% of the time)', key: 'buff:crydamage' });
+        res.notes.push((node.Name || 'Thunder of the Jarls') + ': ' + cry.Name + ' on your bar grants ' + +v.toFixed(1) + '% increased damage (' + dur + ' s after each war cry, cooldown ' + +cd.toFixed(2) + ' s, counted as used on cooldown). From the node text; not checked in game.');
       }
     }
 
@@ -20935,6 +21054,7 @@ window.BOCharacter = function (ctx) {
       }
       if (ascFlag('Asc71_DeepChill')) deepChillLonger = dnum('Asc71_DeepChill', /lasts (\d+(?:\.\d+)?)% longer/i, 50);
       if (ascFlag('Asc71_DeepChill')) mods.push({ stat: 'ChillEffect', mode: 'Inc', tags: [], v: dnum('Asc71_DeepChill', /slows (\d+(?:\.\d+)?)% more/i, 10), v2: 0, local: false, src: 'Dragonling · Deep Chill (chill slows more)', key: 'dragon:DeepChill' });
+
 
 
 
@@ -21836,7 +21956,11 @@ window.BOCharacter = function (ctx) {
         if (!offBase[st] && !flat) continue;
         total += ((offBase[st] || 0) * gradeMult(offItem.grade) + flat) * (1 + (incp + armourQuality(offItem, offBase)) / 100);
       }
-      shieldInc = total / 5;
+
+
+
+
+      shieldInc = total / (+((GD.scaling || {}).Hero || {}).ShieldSkillDefencePerPct || 5);
       res.notes.push('Shield Throw: +' + Math.round(shieldInc) + '% increased damage from ' + Math.round(total) + ' armour, evasion and energy shield on your shield (patch 0.56.3).');
     }
 
@@ -23559,6 +23683,30 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+    let exposePct = 0;
+    if (ascFlag('Asc71_FirstStrike') && !o.noShadeWyrm) {
+      const FS = (((GD.dragon || {}).rules || {}).FirstStrike) || {};
+      const xp = +FS.ExposePct || 0, xs = +FS.ExposeSeconds || 4;
+      const trapSock = s => (s.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'trap_support') && !(s.supports || []).some(x => TRAP_HOSTS.includes(lc(String(x).replace('@granted', ''))));
+      const selfTrap = shapeIds.includes('trap_support') && !totemAttack && !shapeIds.some(id => TRAP_HOSTS.includes(id));
+      const ownKeeps = selfTrap && hitsPerSec * xs >= 1;
+      const helper = (ch.hotbar || []).filter(id => id && lc(id) !== lc(skillId)).find(id => (ch.sockets || []).some(s => lc(s.skill || '') === lc(id) && trapSock(s)));
+      const name = dragonFlagName(GD, 'Asc71_FirstStrike', 'Shade Wyrm');
+      if (xp > 0 && (ownKeeps || helper)) {
+        exposePct = xp;
+        res.notes.push(name + ': ' + (ownKeeps ? 'your trap hits' : 'the trap hits of ' + ((GD.skills[lc(helper)] || {}).Name || helper) + ' (on your bar, counted as hitting at least every ' + xs + ' s)') + ' Expose the enemy: it takes ' + xp + '% more damage from your hits (node text and the game\'s rule file, game data 102; counted with Maim as vulnerability, not checked in game).');
+      } else if (xp > 0) res.notes.push(name + ': ' + (selfTrap ? 'this trap hits less than once every ' + xs + ' s and no other Trap skill is on your bar' : 'no Trap skill on your bar (a skill linked to Trap Support, no totem)') + ', so its Expose (' + xp + '% more damage taken from your hits) is not counted.');
+    }
+
+
+
+
     const rule = takenRule(GD, isBoss); // 'add' from data build 82; else scaling.json Meta.bGuardianStrongestTaken (true from data build 73)
     const strongestTaken = rule === true;
 
@@ -23598,6 +23746,8 @@ window.BOCharacter = function (ctx) {
       const markV = dot ? 0 : markPct;
       const extras = [o.extraTakenPct || 0, markV]; if (phys) extras.push(maimPct);
       if (onHit && unravel[d]) extras.push(unravel[d]);
+      if (onHit && exposePct) extras.push(exposePct); // Shade Wyrm's Expose: hits only
+
 
       if (rule === 'kinds') {
 
@@ -23612,7 +23762,7 @@ window.BOCharacter = function (ctx) {
 
 
         const golemOnNohit = apiBuildAtLeast(GD, 96, '2026-11-28');
-        const vuln = [o.extraTakenPct || 0].concat(phys ? [maimPct] : [], golemTaken - 1 && (!nohit || golemOnNohit) ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []);
+        const vuln = [o.extraTakenPct || 0].concat(phys ? [maimPct] : [], golemTaken - 1 && (!nohit || golemOnNohit) ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : [], onHit && exposePct ? [exposePct] : []);
         return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit && unravel[d] ? unravel[d] : 0 }].concat(vuln));
       }
       if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
@@ -23823,7 +23973,7 @@ window.BOCharacter = function (ctx) {
         for (const d of Object.keys(hit)) { hit[d] = Object.assign({}, hit[d], { avg: hit[d].avg * keep, min: hit[d].min * keep, max: hit[d].max * keep }); byType[d] *= keep; }
         hitDpsVs *= keep;
         res.entropy = { share, multi, more, trig, panelTrig, chaosRes, taken, dps, raw: raw * share, rl, why }; // rl, why: for the page's Stats panel
-        res.notes.push('Entropy (patch 88): ' + Math.round(share * 100) + '% of each hit is laid as Entropy instead of striking (no ailments from it) and implodes as Chaos damage, ignoring Armour and elemental resistance: x' + Math.max(0, 1 + multi / 100).toFixed(2) + ' Entropy multiplier' + (more !== 1 ? ', x' + more.toFixed(2) + ' more' : '') + (taken !== 1 ? ', enemy takes x' + taken.toFixed(2) : '') + ', ' + +chaosRes.toFixed(2) + '% chaos resistance (Rupture ' + rl + ')' + (why.length ? '; ' + why.join('; ') : '') + ' = ' + Math.round(dps).toLocaleString('en-US') + ' DPS. Every implosion counted (a lasting enemy); from the 88 texts and data, not checked in game.');
+        res.notes.push('Entropy (patch 88): ' + Math.round(share * 100) + '% of each hit is laid as Entropy instead of striking (no ailments from it) and implodes as Chaos damage, ignoring Armour and elemental resistance: x' + Math.max(0, 1 + multi / 100).toFixed(2) + ' Entropy multiplier' + (more !== 1 ? ', x' + more.toFixed(2) + ' more' : '') + (taken !== 1 ? ', enemy takes x' + taken.toFixed(2) : '') + ', ' + +chaosRes.toFixed(2) + '% chaos resistance (Rupture ' + rl + ')' + (why.length ? '; ' + why.join('; ') : '') + ' = ' + shownN(GD, dps) + ' DPS. Every implosion counted (a lasting enemy); from the 88 texts and data, not checked in game.');
       }
     }
 
@@ -23967,7 +24117,17 @@ window.BOCharacter = function (ctx) {
         const lightHit = hit.Lightning.avg * critFactor * mitig.Lightning.k * mitig.Lightning.taken;
         const effK = Math.max(0, 1 + sumMod('ShockEffect', 'Inc') / 100) * sumMod('ShockEffect', 'More');
         const raw = A.ShockCoef * Math.pow(Math.max(0, lightHit) / life, A.ShockPow);
-        const cap = effK > 1 ? Math.min(A.ShockMaxCap || A.ShockMax, A.ShockMax * effK) : A.ShockMax;
+
+
+
+
+
+
+
+
+        const noCap = apiBuildAtLeast(GD, 102, '2026-12-04T12');
+        const shockMin = noCap && A.ShockMinNG != null ? A.ShockMinNG : A.ShockMin;
+        const cap = noCap ? Infinity : effK > 1 ? Math.min(A.ShockMaxCap || A.ShockMax, A.ShockMax * effK) : A.ShockMax;
 
 
 
@@ -23981,8 +24141,8 @@ window.BOCharacter = function (ctx) {
         let allHit = 0;
         for (const t of Object.keys(hit)) if (hit[t] && hit[t].avg > 0 && mitig[t]) allHit += hit[t].avg * critFactor * mitig[t].k * mitig[t].taken;
         const lShare = allHit > 0 ? clamp(lightHit / allHit, 0, 1) : 1;
-        const floorPct = A.ShockMin * (1 - clamp(A.ShockFloorShare || 0, 0, 1) * (1 - lShare));
-        const size = Math.min(cap, clamp(raw, floorPct, A.ShockMax) * effK);
+        const floorPct = shockMin * (1 - clamp(A.ShockFloorShare || 0, 0, 1) * (1 - lShare));
+        const size = noCap ? Math.max(raw, floorPct) * effK : Math.min(cap, clamp(raw, floorPct, A.ShockMax) * effK);
 
 
 
@@ -23999,7 +24159,7 @@ window.BOCharacter = function (ctx) {
 
         const ls = /(?:at most|up to) (\d+)% more damage taken/i.exec((GD.supports.living_storm || {}).Description || '');
 
-        const allCap = stacks > 1 ? (ls ? +ls[1] : is0564(GD) ? (A.ShockStackCap || 75) : 60) : cap;
+        const allCap = noCap ? Infinity : stacks > 1 ? (ls ? +ls[1] : is0564(GD) ? (A.ShockStackCap || 75) : 60) : cap; // ShockNoCapNG (above): none from 102
         const dur = snap(A.ShockSeconds * (1 + ailDur / 100));
 
         const hps = hitsPerSec * perHitFactor * hitFactor, rate = hps * chance / 100;
@@ -24028,10 +24188,10 @@ window.BOCharacter = function (ctx) {
         const pct = Math.min(allCap, size * avg + staticAvg * up);
         const kShock = addShock(pct, byType);
         ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg };
-        if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each up to its ' + Math.round(cap) + '% cap, about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
+        if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
         if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119): this hit x' + kShock.toFixed(3) + '.');
-        res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? A.ShockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : A.ShockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (isBoss ? (stackLines > 1 ? (stacks > 1 ? ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).' : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.') : ' Not checked against the game yet.'));
+        res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (isBoss ? (stackLines > 1 ? (stacks > 1 ? ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).' : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.') : ' Not checked against the game yet.'));
       }
     }
 
@@ -24227,7 +24387,7 @@ window.BOCharacter = function (ctx) {
       {
         let sfc = 0; for (const m of pickMods(mods, 'ShockFromChillPct113', 'Flat')) if (applies(ctx, m)) { sfc += m.v; use(m, 'shock from chill'); }
         if (sfc > 0) {
-          const size = Math.min(A.ShockMax || 20, chill * sfc / 100), pct = size * up, had = shockRaw;
+          const size = Math.min(apiBuildAtLeast(GD, 102, '2026-12-04T12') ? Infinity : A.ShockMax || 20, chill * sfc / 100), pct = size * up, had = shockRaw; // no shock caps from 102 (ShockNoCapNG, shock block)
           if (pct > had) {
             const k = addShock(pct - had, byType);
             hitDpsVs *= k; res.hitDps = hitDpsVs;
@@ -24428,8 +24588,8 @@ window.BOCharacter = function (ctx) {
           const every = Math.max(1, ruleNum(GD, 'r76.UNIQUES.Every', 12));
           burstDps = (rolls / every) * (burstPct / 100) * stacks * stackAvg * dur / 2 * m;
           if (!burstUsesUp(GD)) poisonDps += burstDps;
-          if (burstUsesUp(GD)) res.notes.push('Poison burst (patch 80): every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s), about ' + Math.round(burstDps).toLocaleString('en-US') + ' a second brought forward. It uses up those poisons, so it adds no damage on a lasting target (it helps kill before poisons run out).');
-          else res.notes.push('Poison burst: every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s) = +' + Math.round(burstDps).toLocaleString('en-US') + ' DPS. Model from the item text, not checked against the game yet.');
+          if (burstUsesUp(GD)) res.notes.push('Poison burst (patch 80): every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s), about ' + shownN(GD, burstDps) + ' a second brought forward. It uses up those poisons, so it adds no damage on a lasting target (it helps kill before poisons run out).');
+          else res.notes.push('Poison burst: every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s) = +' + shownN(GD, burstDps) + ' DPS. Model from the item text, not checked against the game yet.');
         }
         const panelStacks = Math.min(rate * tipDur, A.PoisonMaxStacks);
         ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * dur };
@@ -24661,7 +24821,7 @@ window.BOCharacter = function (ctx) {
           const capB = 1 + Math.round(bStacks), mu = rollsPerSec * dur;
           let onAt = 0, p = Math.exp(-mu), cum = 0; for (let k = 0; k < capB; k++) { cum += p; onAt += 1 - cum; p *= mu / (k + 1); }
           const stackDps = dps1 * 0.35 * onAt;
-          res.notes.push('Bleeds stack (+' + Math.round(bStacks) + '): ' + onAt.toFixed(2) + ' of ' + capB + ' on the enemy on average, each 65% weaker: ' + Math.round(stackDps) + '/s against ' + Math.round(dpsKept * uptime) + '/s for the strongest bleed alone.');
+          res.notes.push('Bleeds stack (+' + Math.round(bStacks) + '): ' + onAt.toFixed(2) + ' of ' + capB + ' on the enemy on average, each 65% weaker: ' + shownN(GD, stackDps) + '/s against ' + shownN(GD, dpsKept * uptime) + '/s for the strongest bleed alone.');
           dpsKept = stackDps / Math.max(uptime, 1e-9); // so dpsKept x uptime below equals the stacked bleed
         }
         const wound = is079(GD) ? feedsOnTop(rollsPerSec * dur, p80(GD, 'r103.AILMENTS.WoundMax103', 6)) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * dps1 : 0;
@@ -24695,7 +24855,7 @@ window.BOCharacter = function (ctx) {
             const comingSec = span <= tearCap ? span / 2 : tearCap - tearCap * tearCap / (2 * span);
             const coming = (dpsKept + wound / uptime) * comingSec;
             tear = uptime * perSecUp * tearPct * TEAR_KEEP * coming;
-            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each about ' + Math.round(coming).toLocaleString('en-US') + ' still coming. The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (game log, 19 Nov 2026): +' + Math.round(tear).toLocaleString('en-US') + '/s.');
+            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each about ' + shownN(GD, coming) + ' still coming. The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (game log, 19 Nov 2026): +' + shownN(GD, tear) + '/s.');
           }
         }
 
@@ -24715,7 +24875,7 @@ window.BOCharacter = function (ctx) {
 
         bleedDps = (dpsKept * uptime + wound + tear) * dotTakenFor('Physical') * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
-        if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + Math.round(wound).toLocaleString('en-US') + '/s on top of the strongest (the game log shows the same rule).');
+        if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
         ail.bleed = { chance: bleedChance, dps1, dpsKept, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
         res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
       }
@@ -25022,7 +25182,7 @@ window.BOCharacter = function (ctx) {
           if (mt) { const dr = Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * size)); dps *= (1 - dr / 100) * (1 - mt.effRes / 100) * mt.taken * shockFOf('Physical'); }
           byType.Physical = (byType.Physical || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs; extraBy.Physical = (extraBy.Physical || 0) + dps;
           (res.triggers = res.triggers || []).push({ src: 'Dragonling · Windburst', when: 'Move', nth: every, pct: pct * 100, count: 1, element: 'Physical', perSec: events, dps });
-          res.notes.push('Windburst: every ' + nth + ' movement skill (' + moves + ' a second) bursts for ' + (+pct * 100) + '% of your last Bow hit (' + Math.round(stored).toLocaleString('en-US') + ' dealt, the average hit) as Physical, ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy. The game stores the hit\'s number when it lands and keeps it even with the bow taken off (game log, 17 Nov 2026).');
+          res.notes.push('Windburst: every ' + nth + ' movement skill (' + moves + ' a second) bursts for ' + (+pct * 100) + '% of your last Bow hit (' + shownN(GD, stored) + ' dealt, the average hit) as Physical, ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy. The game stores the hit\'s number when it lands and keeps it even with the bow taken off (game log, 17 Nov 2026).');
         }
       }
 
@@ -25072,7 +25232,7 @@ window.BOCharacter = function (ctx) {
         const main = Object.keys(adds).sort((a, b) => adds[b] - adds[a])[0] || 'Physical';
         (res.triggers = res.triggers || []).push({ src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_RainOfBolts', 'Rain of Bolts'), when: 'Hit', nth: 1, pct: pct * 100, count: 1, element: main, perSec: events, dps, size });
         const types = Object.keys(adds).filter(d => adds[d] > 0);
-        res.notes.push('Rain of Bolts: each ' + (sk.Totem && sk.Totem.Kind === 'Ballista' ? 'Ballista bolt' : 'totem hit') + ' also strikes its own target for ' + Math.round(pct * 100) + '% of the hit before the enemy\'s defences (' + Math.round(size).toLocaleString('en-US') + ' a splash), as the hit\'s own ' + (types.length ? types.join(' and ') : 'Physical') + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov and 2 Dec 2026.');
+        res.notes.push('Rain of Bolts: each ' + (sk.Totem && sk.Totem.Kind === 'Ballista' ? 'Ballista bolt' : 'totem hit') + ' also strikes its own target for ' + Math.round(pct * 100) + '% of the hit before the enemy\'s defences (' + shownN(GD, size) + ' a splash), as the hit\'s own ' + (types.length ? types.join(' and ') : 'Physical') + (hitsPerSec > cap ? ' (at most ' + cap + ' a second)' : '') + ', ' + events.toFixed(2) + ' a second = +' + Math.round(dps / hitDpsNow * 100) + '% hit damage on one enemy; enemies within 2 m take it too (not counted). Game log, 25 Nov and 2 Dec 2026.');
       }
 
 
@@ -25109,7 +25269,7 @@ window.BOCharacter = function (ctx) {
         const kindSet = CORPSE_KIND[kindIn] ? kindIn : 'normal';
         const kindName = { normal: 'a normal monster', magic: 'a magic monster', rare: 'a rare monster', husk: 'a Husk' };
         const rl = guardianRL(GD, o, lvl), supply = +o.corpsesPerSec > 0 ? +o.corpsesPerSec : 0;
-        const fmt = n => Math.round(n).toLocaleString('en-US');
+        const fmt = n => shownN(GD, n); // corpse life and burst size, in the shown units (patch 102, dmgUnit)
         const vs = (size, d) => {
           const mt = mitig[d]; if (!mt) return size;
           let k = mt.k;
@@ -26038,6 +26198,7 @@ window.BOCharacter = function (ctx) {
     if ([...res.used.keys()].some(m => m.key === 'charge:fury' && /Gather Fury|Defiant Roar|kept up/.test(m.src || ''))) fightStates.push('Fury you build in a fight');
     if ([...res.used.keys()].some(m => m.stat === 'ElementCadence' && /counting/.test(String(res.used.get(m) || '')))) fightStates.push(((GD.nodes || {}).r113_persona_mage_cadence || {}).Name || 'Elemental Cadence');
     if ([...res.used.keys()].some(m => m.stat === 'ItemOath114')) fightStates.push('your item Oath');
+    if ([...res.used.keys()].some(m => m.key === 'buff:crydamage')) fightStates.push('the war cry damage buff');
 
 
 
@@ -26621,7 +26782,12 @@ window.BOCharacter = function (ctx) {
       alive = 1;
       let extra = 0;
       for (const m of pickMods(mods, 'MinionCap', 'Flat')) if (fit(m)) { extra += m.v; use(m, 'minion, 30% more for the one golem'); }
-      soloK = 1 + 0.30 * Math.max(0, extra);
+
+
+
+
+      for (const m of pickMods(mods, 'GolemRoom', 'Flat')) { extra += m.v; use(m, 'golem strength point'); }
+      soloK = 1 + (mi.RoomPower > 0 ? mi.RoomPower : 0.30) * Math.max(0, extra);
       if (soloK !== 1) { for (const d of Object.keys(hit)) { hit[d].min *= soloK; hit[d].max *= soloK; hit[d].avg *= soloK; } avg *= soloK; }
     }
 
@@ -26913,7 +27079,7 @@ window.BOCharacter = function (ctx) {
       res.pulses.push({ src: m.src, pct: t.pct, element: el, every, size, dps: pDps });
       res.hitDps += pDps; res.totalDps += pDps;
       use(m, 'minion pulse');
-      res.notes.push(m.src + ': each of the ' + alive + ' ' + sk.Name.replace(/^(Summon|Raise) /, '') + ' minions pulses about every ' + every.toFixed(2) + ' s for ' + t.pct + '% of its own hit' + (el ? ' as ' + el : '') + ' (' + Math.round(size).toLocaleString('en-US') + ' each), +' + Math.round(pDps).toLocaleString('en-US') + ' DPS on one enemy. Counted in the vs-enemy DPS only: the game\'s panel leaves it out. The timing is from the game log (14 Nov 2026), the size from the item\'s text; the damage itself is not measured yet.');
+      res.notes.push(m.src + ': each of the ' + alive + ' ' + sk.Name.replace(/^(Summon|Raise) /, '') + ' minions pulses about every ' + every.toFixed(2) + ' s for ' + t.pct + '% of its own hit' + (el ? ' as ' + el : '') + ' (' + shownN(GD, size) + ' each), +' + shownN(GD, pDps) + ' DPS on one enemy. Counted in the vs-enemy DPS only: the game\'s panel leaves it out. The timing is from the game log (14 Nov 2026), the size from the item\'s text; the damage itself is not measured yet.');
     }
 
     res.minion = { specAvg: DT.reduce((a, d) => a + (scaled[d][0] + scaled[d][1]) / 2, 0) * (1 + specInc / 100), specInc, soloK, monster: mi.MonsterId, alive, strikes, pace, cadence: cadenceAt(spd), swingBound, heldBy, attackTime: body ? pace - MINION_SHEET_REST : pace, sheetRest: body ? MINION_SHEET_REST : 0, every: mi.AttackEvery, dmgMult: mi.DamageMult || 1, affinity: aff, affinityAttr: mi.Affinity, near, inc: incFor(d0), more: minionMore / (golem && golem.more > 0 ? 1 + golem.more / 100 : 1) * moreFor(d0), kind, kinds, golem, ruthless: ruthK, level: lvlK, growth, oneKind, chosen: !!legionPick && !dismissed, dismissed };
@@ -27028,7 +27194,7 @@ window.BOCharacter = function (ctx) {
         res.totalDps += res.poisonDps;
         res.ailments.poison = { chance: pChance, eligible: elig, duration: dur, tipDuration: dur, virulence: false, perStack: row.stack, stacks: myStacks, stacksRaw: row.lay * dur, cap, panelStacks: myStacks, inc: 0, more: 1, dps: res.poisonDps, burstDps, burstPct, perHitTotal: row.stack * dur, army: { rate: R, stacks, plain: plain * taken, hold: plain * remain, burst: burstAll, kinds: rows.length } };
         res.notes.push('Minion poison: ' + Math.round(pChance) + '% of blows poison (' + row.lay.toFixed(1) + ' a second), each stack ' + Math.round(row.stack).toLocaleString('en-US') + ' a second for ' + dur + ' s. ' + (rows.length > 1 ? 'Your whole army lays ' + R.toFixed(0) + ' a second on one enemy' : 'That is ' + R.toFixed(0) + ' a second on one enemy') + (R * dur > cap ? ', more than its ' + cap + ' stacks can hold: the strongest stay, ' + myStacks.toFixed(1) + ' of them from ' + sk.Name : ', ' + myStacks.toFixed(1) + ' stacks from ' + sk.Name) + ' = ' + Math.round(poisonDps).toLocaleString('en-US') + ' DPS. Fitted to one Training Post test (game log, 14 Nov 2026).' + (res.minionPanel && res.minionPanel.poison > 0 ? ' The game\'s panel counts ' + Math.round(res.minionPanel.poison).toLocaleString('en-US') + ' of poison: ' + res.minionPanel.stacks.toFixed(1) + ' stacks at the panel\'s hit rate, without crit or curses (in-game tooltip, 3 Dec 2026).' : ''));
-        if (burstPct > 0) res.notes.push('Poison burst: every ' + every + 'th poison the army lays (' + (R / every).toFixed(1) + ' bursts a second) hits for ' + Math.round(burstPct) + '% of the ' + Math.round(plain * remain).toLocaleString('en-US') + ' the stacks still hold = ' + Math.round(burstAll).toLocaleString('en-US') + ' DPS for the whole army, ' + Math.round(burstDps).toLocaleString('en-US') + (burstUsesUp(GD) ? ' of it brought forward for ' + sk.Name + '\'s share of the poisons laid. Patch 80: the burst uses up those poisons, so it adds no damage on a lasting target.' : ' of it counted here (' + sk.Name + '\'s share of the poisons laid). The Training Post log gave about the same (14 Nov 2026).'));
+        if (burstPct > 0) res.notes.push('Poison burst: every ' + every + 'th poison the army lays (' + (R / every).toFixed(1) + ' bursts a second) hits for ' + Math.round(burstPct) + '% of the ' + shownN(GD, plain * remain) + ' the stacks still hold = ' + shownN(GD, burstAll) + ' DPS for the whole army, ' + shownN(GD, burstDps) + (burstUsesUp(GD) ? ' of it brought forward for ' + sk.Name + '\'s share of the poisons laid. Patch 80: the burst uses up those poisons, so it adds no damage on a lasting target.' : ' of it counted here (' + sk.Name + '\'s share of the poisons laid). The Training Post log gave about the same (14 Nov 2026).'));
       }
     }
     if (ruthK > 1) res.notes.push('Ruthless: every third blow deals ' + Math.round(ruthPct * 3) + '% more physical damage, averaged into the DPS (x' + ruthK.toFixed(3) + '); the hit above leaves it out, as the game\'s panel does.');
@@ -27349,6 +27515,10 @@ window.BOCharacter = function (ctx) {
 
 
       const maxAdj = modsOf(mods, 'MaxBlock113').filter(m => m.mode === 'Flat' && plain(m)).reduce((x, m) => x + m.v, 0);
+
+
+
+
       return clamp(b, 0, (H.BlockMax || 75) + maxAdj);
     }
     let attrInc = { Armour: (H.StrArmourPctPer10 || 0) * (attr.Str || 0), Evasion: (H.DexEvasionPctPer10 || 0) * (attr.Dex || 0), EnergyShield: (H.IntEsPctPer10 || 0) * (attr.Int || 0) }[stat] / 10 || 0;
@@ -27356,6 +27526,11 @@ window.BOCharacter = function (ctx) {
 
 
     if (stat === 'Evasion') { const less = modsOf(mods, 'DexEvasionGrantLess').reduce((x, m) => x + (m.v || 0), 0); if (less > 0) attrInc *= Math.max(0, 1 - less / 100); }
+
+
+
+
+    if (stat === 'Armour' || stat === 'EnergyShield') { const less = modsOf(mods, stat === 'Armour' ? 'StrArmourGrantLess' : 'IntEsGrantLess').reduce((x, m) => x + (m.v || 0), 0); if (less > 0) attrInc *= Math.max(0, 1 - less / 100); }
     let flat = mods.filter(m => !m.local && m.stat === stat && m.mode === 'Flat' && plain(m)).reduce((x, m) => x + m.v, 0);
 
 
@@ -27418,10 +27593,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
     if (!base || !base.DamageMin) {
       const xb0 = extraBase || 0, lv = Math.max(1, +level || 45);
       dmg.Physical = [1.8 + 0.229 * lv + xb0, 6.4 + 0.451 * lv + xb0];
-      return { name: 'Unarmed', dmg, aps: 1.6, crit: GD.scaling.Hero.CritBase };
+      return { name: 'Unarmed', dmg, aps: +((GD.scaling || {}).Hero || {}).UnarmedAps || 1.6, crit: GD.scaling.Hero.CritBase };
     }
     const key = 'item:' + item.slot;
     let physInc = 0, asInc = 0, critInc = 0;
@@ -28102,7 +28282,11 @@ window.BOCharacter = function (ctx) {
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
   }
-  const api = { auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+
+
+
+  const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -28208,7 +28392,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const copyK = (p, GD) => +(p && p.build) >= 88 ? 1 / (+(((GD || {}).rules || {})['r108.BAL.fHeroDamage108']) || 1) : 1;
+
+
+
+
+  const copyK = (p, GD) => +(p && p.build) >= 102 ? 1 : +(p && p.build) >= 88 ? 1 / (+(((GD || {}).rules || {})['r108.BAL.fHeroDamage108']) || 1) : 1;
   function skillRows(b, r, order, k) {
     const rows = [], f = b.f, has = k => f[k] != null, m = r.minion, K = m ? 1 : (k || 1);
     if (b.gem != null && r.gem) rows.push(row('Gem level', b.gem, r.gem.total, { digits: 0, exact: true }));
@@ -31714,11 +31902,11 @@ window.BOStartApp = function () {
       '- Supports: ' + (sup.join(', ') || 'none'),
       '- Uniques worn: ' + (uniq.join(', ') || 'none'),
       '- Sheet settings: enemy boss' + (hallowOn(st.ch) ? ' on Hallowed Ground' : '') + ', ' + (st.hps ? 'hits per second set by hand ' + st.hps + '/s' : st.cps ? 'fight cast rate ' + st.cps + '/s' : 'sheet cast rate') + (st.charges && st.charges.bloodlust ? ', Bloodlust ' + st.charges.bloodlust : '') + (r.enemy && r.enemy.activeCurses && r.enemy.activeCurses.length ? ', curses ' + r.enemy.activeCurses.join('+') : ''),
-      '- Sheet hit: avg ' + Math.round(r.hitAvg || 0) + ' (with crits ' + Math.round(r.hitAvgCrit || 0) + '), crit ' + f2(r.crit && r.crit.chance, 1) + '% x' + (r.crit ? r.crit.multi : '') + ', ' + f2(r.speed && r.speed.usesPerSec) + ' uses/s' + (r.speed && r.speed.animRate && r.speed.animRate !== 1 ? ' (anim x' + r.speed.animRate + ')' : '') + ', ' + (r.hits ? r.hits.hitsPerUse + ' hits/use, ' + r.hits.projOnTarget + ' projectile(s) on target' : '') + ', panel ' + Math.round(r.panelDps || 0),
-      panel ? '- Game skill panel (log, at hero level ' + panel.hero + '): ' + panel.dps + ' DPS, x' + panel.mult + ' with ' + panel.extra + ' (sheet panel now ' + Math.round(r.panelDps || 0) + ')' : '',
+      '- Sheet hit: avg ' + num(r.hitAvg || 0) + ' (with crits ' + num(r.hitAvgCrit || 0) + '), crit ' + f2(r.crit && r.crit.chance, 1) + '% x' + (r.crit ? r.crit.multi : '') + ', ' + f2(r.speed && r.speed.usesPerSec) + ' uses/s' + (r.speed && r.speed.animRate && r.speed.animRate !== 1 ? ' (anim x' + r.speed.animRate + ')' : '') + ', ' + (r.hits ? r.hits.hitsPerUse + ' hits/use, ' + r.hits.projOnTarget + ' projectile(s) on target' : '') + ', panel ' + num(r.panelDps || 0),
+      panel ? '- Game skill panel (log, at hero level ' + panel.hero + '): ' + panel.dps + ' DPS, x' + panel.mult + ' with ' + panel.extra + ' (sheet panel now ' + num(r.panelDps || 0) + ')' : '',
       st.log && st.log.poisonCheck ? '- Game poison self-check: ' + st.log.poisonCheck : '',
       '', '| Guardian | RL | Elem | Life | Fight s | Engaged s | Away s | Lost at marks % | Casts | Real DPS | Sheet DPS | Per cast | Game raw DPS / median | Hero lvl |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
-      ...fights.map(f => '| ' + f.g.name + ' | ' + (f.g.rupture || '') + ' | ' + (f.g.element || '') + (f.g.ward ? '+' + f.g.ward : '') + ' | ' + f.g.life + ' | ' + f.time.toFixed(1) + ' | ' + f.g.engaged + ' | ' + (f.g.away || 0) + ' | ' + f2(f.g.lostPct || 0, 0) + ' | ' + f.casts + ' | ' + Math.round(f.real) + ' | ' + Math.round(f.simDps) + ' | ' + (f.casts && isFinite(f.perCastSim) ? f2(f.perCastReal / f.perCastSim) : '') + ' | ' + (f.g.gameRaw || '') + (f.g.gameMedian ? ' / ' + f.g.gameMedian : '') + ' | ' + (f.g.hero ? f.g.hero.level : '') + ' |'),
+      ...fights.map(f => '| ' + f.g.name + ' | ' + (f.g.rupture || '') + ' | ' + (f.g.element || '') + (f.g.ward ? '+' + f.g.ward : '') + ' | ' + f.g.life + ' | ' + f.time.toFixed(1) + ' | ' + f.g.engaged + ' | ' + (f.g.away || 0) + ' | ' + f2(f.g.lostPct || 0, 0) + ' | ' + f.casts + ' | ' + Math.round(f.real) + ' | ' + num(f.simDps) + ' | ' + (f.casts && isFinite(f.perCastSim) ? f2(f.perCastReal / f.perCastSim) : '') + ' | ' + (f.g.gameRaw || '') + (f.g.gameMedian ? ' / ' + f.g.gameMedian : '') + ' | ' + (f.g.hero ? f.g.hero.level : '') + ' |'),
       '', '- Median real / sheet: ' + (c.realMed / c.simMed).toFixed(2) + ', fight cast rate ' + (isFinite(c.rateMed) ? c.rateMed.toFixed(2) : 'n/a') + '/s' + (c.cast && c.cast.recentGap ? (c.cast.host ? ', spinning cast gap ' : ', back-to-back gap ') + c.cast.recentGap + ' ms' : ''),
       c.skyfall && c.skyfall.falls ? '- Skyfall repeats: ' + c.skyfall.falls + ' fell, ' + c.skyfall.hits + ' hits, ' + c.skyfall.blocked + ' skipped (target already struck)' : '',
     ];
@@ -31729,7 +31917,7 @@ window.BOStartApp = function () {
       if (v) bits.push('volleys ' + v.n + ' (' + f2(v.proj / v.n, 1) + ' proj each, all on one target ' + Math.round(v.full / v.n * 100) + '%, none shared ' + Math.round(v.none / v.n * 100) + '%)');
       if (g.hits && g.hits.length) { const h = g.hits.map(x => x.v).sort((a, b) => a - b); bits.push('boss hits logged ' + h.length + ' (median ' + h[h.length >> 1] + ', max ' + h[h.length - 1] + ', crit ' + Math.round(g.hits.filter(x => x.crit).length / h.length * 100) + '%)'); }
       if (Object.keys(g.blessings || {}).length) bits.push('logged blessing levels: ' + Object.entries(g.blessings).map(([name, lv]) => name + ' ' + lv).join(', '));
-      if (g.woundPct || (g.exposures || []).length) { const fm = window.BOLog.fightMetrics(g); bits.push('shield wounds ' + (g.woundPct || 0).toFixed(1) + '%, exposed ' + fm.exposureSeconds.toFixed(2) + ' s, exposure bonus-time ' + fm.exposureBonusTime.toFixed(2) + ' s, raw kill DPS ' + Math.round(fm.killDps)); }
+      if (g.woundPct || (g.exposures || []).length) { const fm = window.BOLog.fightMetrics(g); bits.push('shield wounds ' + (g.woundPct || 0).toFixed(1) + '%, exposed ' + fm.exposureSeconds.toFixed(2) + ' s, exposure bonus-time ' + fm.exposureBonusTime.toFixed(2) + ' s, raw kill DPS ' + num(fm.killDps)); }
       if (g.ailments) { const a = g.ailments; bits.push('ailments: ignites ' + a.ignites + ', shocks ' + a.shocks + ', poisons ' + a.poisons + ', freezes ' + a.freezes + ', bleeds ' + a.bleeds + ' (dot ' + a.dot + ', bleed dot ' + a.bleedDot + ')'); }
       if (g.marks && g.marks.length) bits.push('marks ' + g.marks.map(k => k.held + 's ' + k.landed + '/' + k.stored + '%').join(', ') + ' (held, landed/stored of life)');
       if (g.leaves) bits.push('left the field ' + g.leaves + 'x');
@@ -34248,7 +34436,7 @@ window.BOStartApp = function () {
   function optDragonHtml(o) {
     const d = o.dragon; if (!d || !(d.points || d.before)) return ''; // no Dragon Rupture cleared yet: nothing to plan
     const kept = d.kept.length ? ' Dragonling nodes left where they are: ' + d.kept.map(k => esc((dNode(k.id) || { Name: k.id }).Name) + ' (' + esc(k.why) + ')').join(', ') + '.' : '';
-    const note = '<p class="hint">Dragonling picks are green and red on the Dragonling panel. They may include keystones and crowns: the first crown is free, each further one costs ' + ((GD.dragon.tree || {}).crownCost || 3) + ' points.</p>';
+    const note = '<p class="hint">Dragonling picks are green and red on the Dragonling panel. They may include keystones and crowns: the first crown is free, each further one costs ' + (S.freeCrowns && S.freeCrowns(GD, st.ch) ? "nothing while you wear The Wyrmling's Second Heart" : ((GD.dragon.tree || {}).crownCost || 3) + ' points') + '.</p>';
     if (o.addOnly) {
       let n = d.before;
       const rows = d.steps.map(s => { const from = n + 1; n += s.cost;

@@ -3077,6 +3077,8 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .pt-tl ul { margin: 6px 0 0; padding: 0 0 0 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; }
 .pt-tl li { overflow-wrap: anywhere; }
 .pt-tl li small, .pt-tl h3 small { color: var(--faint); font-weight: 400; }
+.pt-warn { border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.pt-warn b { color: var(--accent); margin-right: 4px; }
 .pt-tl h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .pt-tl h2 .pt-full { margin-left: auto; }
 .pt-tl h3 { margin: 14px 0 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

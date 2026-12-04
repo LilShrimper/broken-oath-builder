@@ -767,6 +767,7 @@ tr.cmp-counted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .pl-simbest { gap: 8px; }
 .sup-info.bad { color: var(--bad); }
 #curseList .off-bar { color: var(--accent); }
+#curseList .curse-warn { display: block; margin-top: 4px; padding: 4px 8px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 4px; color: var(--muted); font-size: 12px; }
 /* Dragonling tree (Build tab) */
 .dl-tree { width: 100%; max-width: 620px; height: auto; display: block; margin: 8px auto; }
 .dl-links line { stroke: var(--line); stroke-width: 3; }

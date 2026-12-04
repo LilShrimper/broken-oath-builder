@@ -15401,13 +15401,14 @@ window.BOFaq = function (ctx) {
 
 
 
-  const RT_AT = 200, RT_MAX = 100, RT_REWARD = [4, 0.6], RT_LIFE_DOUBLE = 15;
+
+  const RT_AT = 200, RT_MAX = 100, RT_LIFE_DOUBLE = 15;
 
   function xpModel(base, rate, lifeRate) {
-    const rl = p => p <= RT_AT ? p : RT_AT + RT_REWARD[0] * Math.pow(p - RT_AT, RT_REWARD[1]);
     return {
       base, max: RT_AT + RT_MAX,
-      xp: p => Math.max(1, 1 + (rl(p) - base) * rate / 100),
+
+      xp: p => p <= RT_AT ? Math.max(1, 1 + (p - base) * rate / 100) : 0,
       life: p => p <= RT_AT ? Math.pow(lifeRate, p - base) : Math.pow(lifeRate, RT_AT - base) * Math.pow(2, (p - RT_AT) / RT_LIFE_DOUBLE),
       name: p => p <= RT_AT ? 'Rupture ' + p : 'Riven Tier ' + (p - RT_AT),
       tick: p => p <= RT_AT ? String(p) : 'RT ' + (p - RT_AT),
@@ -15419,15 +15420,18 @@ window.BOFaq = function (ctx) {
     const base = m.base, span = end - start, xp = m.xp, life = m.life;
     const xpGrowth = p => (xp(p) / xp(start) - 1) * 100, lifeGrowth = p => (life(p) / life(start) - 1) * 100;
     const fmt = value => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    const xpGain = xpGrowth(end), lifeGain = lifeGrowth(end);
+    const lifeGain = lifeGrowth(end);
 
-    const lowLog = Math.log10(Math.min(xp(start), life(start)));
-    const highLog = Math.log10(Math.max(xp(end), life(end)));
+    const xpEnd = Math.min(end, RT_AT), hasXp = start <= RT_AT;
+    const xpText = p => xp(p) ? '×' + fmt(xp(p)) : 'No XP';
+
+    const lowLog = Math.log10(hasXp ? Math.min(xp(start), life(start)) : life(start));
+    const highLog = Math.log10(Math.max(hasXp ? xp(xpEnd) : 0, life(end)));
     const padding = Math.max(0.01, (highLog - lowLog) * 0.04);
     const bottom = Math.max(0, lowLog - padding), top = highLog + padding;
     const axisFmt = value => value.toLocaleString('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 2 });
     const x = p => 60 + (p - start) / span * 630, y = multiplier => 198 - (Math.log10(multiplier) - bottom) / (top - bottom) * 174;
-    const path = f => Array.from({ length: span + 1 }, (_, i) => (i ? 'L' : 'M') + x(start + i) + ' ' + y(f(start + i)).toFixed(2)).join(' ');
+    const path = (f, to = end) => Array.from({ length: to - start + 1 }, (_, i) => (i ? 'L' : 'M') + x(start + i) + ' ' + y(f(start + i)).toFixed(2)).join(' ');
     const ticks = Array.from({ length: 5 }, (_, i) => {
       const multiplier = Math.pow(10, bottom + (top - bottom) * i / 4), py = y(multiplier);
       return '<line class="faq-xp-grid" x1="60" y1="' + py + '" x2="690" y2="' + py + '"></line><text x="50" y="' + (py + 4) + '" text-anchor="end">×' + axisFmt(multiplier) + '</text>';
@@ -15440,18 +15444,18 @@ window.BOFaq = function (ctx) {
       '<text class="faq-xp-split-label" x="' + (x(RT_AT) + 4) + '" y="16">Riven Tiers →</text>' : '';
     const axis = end <= RT_AT ? 'Rupture level' : start >= RT_AT ? 'Riven Tier' : 'Rupture level, then Riven Tier';
     return '<div class="faq-xp-summary" aria-live="polite"><b>' + m.name(start) + ' → ' + m.name(end) + '</b>' +
-      '<span class="faq-xp-summary-xp">Monster XP <strong>+' + fmt(xpGain) + '%</strong> (×' + fmt(xp(end) / xp(start)) + ')</span>' +
+      '<span class="faq-xp-summary-xp">Monster XP ' + (end <= RT_AT ? '<strong>+' + fmt(xpGrowth(end)) + '%</strong> (×' + fmt(xp(end) / xp(start)) + ')' : '<strong>none</strong> on Riven Tiers') + '</span>' +
       '<span class="faq-xp-summary-life">Monster life <strong>+' + fmt(lifeGain) + '%</strong> (×' + fmt(life(end) / life(start)) + ')</span></div>' +
       '<div class="faq-xp-legend"><span>Monster XP</span><span class="faq-xp-legend-life">Monster life</span></div>' +
       '<div class="faq-xp-chart" tabindex="0" role="group" aria-label="Rupture comparison. Hover or use the left and right arrow keys to inspect each level." aria-describedby="faqXpTooltip"><svg viewBox="0 0 720 246" role="img" aria-label="' + m.name(start) + ' to ' + m.name(end) + ': monster XP and life growth" aria-describedby="faqXpChartDesc">' +
-      '<desc id="faqXpChartDesc">Monster XP and life multipliers versus Rupture ' + base + ', on a logarithmic axis that rescales to the selected range. At ' + m.name(end) + ', monster XP is ×' + fmt(xp(end)) + ' and life is ×' + fmt(life(end)) + '.</desc>' +
-      ticks + split + '<path class="faq-xp-line" d="' + path(xp) + '"></path><path class="faq-xp-line faq-xp-line-life" d="' + path(life) + '"></path>' +
+      '<desc id="faqXpChartDesc">Monster XP and life multipliers versus Rupture ' + base + ', on a logarithmic axis that rescales to the selected range. At ' + m.name(end) + ', monster XP is ' + (xp(end) ? '×' + fmt(xp(end)) : 'none') + ' and life is ×' + fmt(life(end)) + '.</desc>' +
+      ticks + split + (hasXp ? '<path class="faq-xp-line" d="' + path(xp, xpEnd) + '"></path>' : '') + '<path class="faq-xp-line faq-xp-line-life" d="' + path(life) + '"></path>' +
       '<line class="faq-xp-cursor" y1="24" y2="198" hidden></line>' +
       '<text class="faq-xp-axis" x="375" y="243" text-anchor="middle">' + axis + '</text></svg>' +
       '<div id="faqXpTooltip" class="faq-xp-tooltip" role="tooltip" hidden></div></div>' +
       '<p class="faq-note">Y-axis: multipliers vs Rupture ' + base + ' (logarithmic scale). Rescales with the selected range.</p>' +
       table(['Where', 'XP multiplier vs Rupture ' + base, 'Life multiplier vs Rupture ' + base],
-        [start, end].map(p => [m.name(p), '×' + fmt(xp(p)), '×' + fmt(life(p))]), 'faq-xp-tbl');
+        [start, end].map(p => [m.name(p), xpText(p), '×' + fmt(life(p))]), 'faq-xp-tbl');
   }
 
 
@@ -15462,7 +15466,7 @@ window.BOFaq = function (ctx) {
     h += card('The rule', list([
       'Monsters within <b>' + X.SafeRange + '</b> levels of you give full XP. The range grows by ' + X.SafeRangePer16Levels + ' for every 16 hero levels.',
       'Past that, monsters below your level give <b>' + pct(X.PerLevel) + '% less XP</b> per level, never less than <b>' + pct(X.Floor) + '%</b>.',
-      X.CatchUpPerLevel ? 'Monsters above your level give <b>' + pct(X.CatchUpPerLevel) + '% more XP</b> per level, up to <b>+' + pct(X.CatchUpMax) + '%</b>.' : '',
+      X.CatchUpPerLevel ? 'Monsters above your level give <b>' + pct(X.CatchUpPerLevel) + '% more XP</b> per level, up to <b>+' + pct(X.CatchUpMax) + '%</b>.' : X.CatchUpPerLevel === 0 ? 'Monsters above your level give <b>no extra XP</b> (catch-up XP was removed in build 102).' : '',
       X.bNoneOnLadder ? 'There is <b>no</b> penalty in the Deep (Rupture 81 and up).' : '',
     ]) + hint('In short: keep Rupture level close to your hero level, or a little above.'));
     const Dp = GD.deep;
@@ -15484,7 +15488,7 @@ window.BOFaq = function (ctx) {
         list([
           'Each Rupture level past ' + M + ' adds <b>+' + rate + '%</b> monster XP, added level by level (not compounded). The +' + rate + '% is the number in the game data; that it adds (not compounds) is read from the data and not yet checked against a log.',
           'Monster life multiplies by ×' + Dp.LadderLifePerLevel + ' per level. The chart compares XP and life growth across the selected range.',
-          'Rupture stops at <b>' + RT_AT + '</b>. Past it the map goes on in <b>Riven Tiers</b> (up to Riven Tier ' + RT_MAX + ' here). The game\'s log (build 102) gives rewards on Riven Tier N as Rupture ' + RT_AT + ' + ' + RT_REWARD[0] + ' × N<sup>' + RT_REWARD[1] + '</sup>; the chart reads monster XP the same way (Riven Tier 10 counts as Rupture ' + Math.round(RT_AT + RT_REWARD[0] * Math.pow(10, RT_REWARD[1])) + ', Riven Tier 100 as Rupture ' + Math.round(RT_AT + RT_REWARD[0] * Math.pow(100, RT_REWARD[1])) + '). Monster life doubles every ' + RT_LIFE_DOUBLE + ' tiers. Both are our reading of the log, not checked in game.',
+          'Rupture stops at <b>' + RT_AT + '</b>. Past it the map goes on in <b>Riven Tiers</b> (up to Riven Tier ' + RT_MAX + ' here). <b>Riven Tiers give no XP</b> (build 102 patch notes), so the XP line ends at Rupture ' + RT_AT + '. Monster life doubles every ' + RT_LIFE_DOUBLE + ' tiers: our reading of the game\'s log, not checked in game.',
         ]));
     }
 
@@ -16034,8 +16038,9 @@ window.BOFaq = function (ctx) {
         const fmt = value => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
         const xp = model.xp, life = model.life, from = model.name(level);
         tooltip.innerHTML = '<b>' + model.name(hoveredLevel) + '</b><ul>' +
-          '<li>Monster XP vs start of range (' + from + '): <strong>×' + fmt(xp(hoveredLevel) / xp(level)) + '</strong></li>' +
-          '<li>Monster XP vs Rupture ' + base + ': <strong>×' + fmt(xp(hoveredLevel)) + '</strong></li>' +
+          (!xp(hoveredLevel) ? '<li>Monster XP: <strong>none</strong> (Riven Tiers give no XP)</li>' :
+            '<li>Monster XP vs start of range (' + from + '): <strong>×' + fmt(xp(hoveredLevel) / xp(level)) + '</strong></li>' +
+            '<li>Monster XP vs Rupture ' + base + ': <strong>×' + fmt(xp(hoveredLevel)) + '</strong></li>') +
           '<li>Life vs start of range (' + from + '): <strong>×' + fmt(life(hoveredLevel) / life(level)) + '</strong></li>' +
           '<li>Life vs Rupture ' + base + ': <strong>×' + fmt(life(hoveredLevel)) + '</strong></li></ul>';
         tooltip.hidden = false;

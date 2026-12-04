@@ -12503,6 +12503,92 @@ window.BOPatches = function (ctx) {
 
 
 
+
+  const pctOf = v => String(Math.round(+v * 1000) / 10);
+  const metres = v => String(Math.round(+v) / 100) + ' m';
+  const spaced = v => v.replace(/([a-z])([A-Z])/g, '$1 $2');
+  const PLAIN = [
+
+    [/^Taken Pct$/, 'curses', v => 'Enemies take ' + v + '% more damage'],
+    [/^Dot Taken Pct$/, 'curses', v => 'Enemies take ' + v + '% more damage from Bleed, Poison and Ignite'],
+    [/^Chaos Taken Pct$/, 'curses', v => 'Enemies take ' + v + '% more Chaos damage'],
+    [/^Element Taken Pct (\w+)$/, 'curses', (v, m) => 'Enemies take ' + v + '% more ' + m[1] + ' damage'],
+    [/^Resist Down (\w+)$/, 'curses', (v, m) => 'Enemies have -' + v + '% ' + m[1] + ' resistance'],
+    [/^Dealt Less Pct$/, 'curses', v => 'Enemies deal ' + v + '% less damage'],
+    [/^Slow$/, 'curses', v => 'Enemies move ' + pctOf(v) + '% slower'],
+    [/^Duration$/, 'curses', v => 'Lasts ' + v + ' s'],
+    [/^Boss Effect$/, 'curses', v => pctOf(v) + '% effect on Guardians'],
+    [/^Dread Boss Cap$/, 'curses', v => 'Up to ' + v + ' stacks on a Guardian'],
+    [/^Dread Cap$/, 'curses', v => 'Up to ' + v + ' stacks on other enemies'],
+
+    [/^Spell Min$/, 'skills', v => 'Lowest base spell damage: ' + v],
+    [/^Spell Max$/, 'skills', v => 'Highest base spell damage: ' + v],
+    [/^Damage Min$/, '', v => 'Lowest base damage: ' + v],
+    [/^Damage Max$/, '', v => 'Highest base damage: ' + v],
+    [/^Mana Cost$/, 'skills', v => 'Mana cost: ' + v],
+    [/^Cooldown$/, 'skills', v => 'Cooldown: ' + v + ' s'],
+    [/^Cooldown Late$/, 'skills', v => 'Cooldown at high gem levels: ' + v + ' s'],
+    [/^Min Cooldown$/, 'skills', v => 'Shortest cooldown: ' + v + ' s'],
+    [/^Cast Time$/, 'skills', v => 'Cast time: ' + v + ' s'],
+    [/^Pierce$/, 'skills', v => 'Pierces ' + v + ' enemies'],
+    [/^Rain Arrows$/, 'skills', v => 'Arrows in each rain: ' + v],
+    [/^Rain Delay$/, 'skills', v => 'The rain lands after ' + v + ' s'],
+    [/^Orb Duration$/, 'skills', v => 'The orb lasts ' + v + ' s'],
+    [/^Ground Radius$/, 'skills', v => 'Ground radius: ' + metres(v)],
+    [/^Totem Interval$/, 'skills', v => 'The totem fires every ' + v + ' s'],
+    [/^Minion Count$/, 'skills', v => 'Minions: ' + v],
+    [/^Minion Damage Mult$/, 'skills', v => 'Minion damage multiplier: x' + v],
+    [/^Ground Hallowed Taken Pct$/, 'skills', v => 'Enemies on its Hallowed ground take ' + v + '% more damage'],
+    [/^Tags$/, 'skills', v => 'Skill tags: ' + v],
+    [/^Weapon Kinds$/, 'skills', v => 'Weapons it can be used with: ' + spaced(v)],
+    [/^Home Classes$/, 'skills', v => 'Home classes: ' + v],
+    [/^Starter Classes$/, 'skills', v => 'Classes that start with it: ' + v],
+    [/^Strikes (?:Step|Final) (?:Fx(?: Scale)?|Shake|Hit Stop|Hero Hit Stop|Knockback)$/, 'skills', (v, m, k) => 'Looks only (' + k.toLowerCase() + '): ' + v],
+
+    [/^Mana Multiplier$/, 'supports', v => 'Mana cost multiplier: x' + v],
+    [/^Requires Any Tag$/, 'supports', v => 'Supports skills with any of these tags: ' + v],
+    [/^Exclude Tags$/, 'supports', v => 'Does not support skills tagged: ' + v],
+
+    [/^Drop Weight$/, 'uniques', v => 'Drop weight: ' + v + ' (higher drops more often)'],
+    [/^Signature$/, 'uniques', v => 'Signature item: ' + (v === 'true' ? 'yes' : v === 'false' ? 'no' : v)],
+    [/^Tier (\d+) Min$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' lowest roll: ' + v],
+    [/^Tier (\d+) Max$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' highest roll: ' + v],
+    [/^Tier (\d+) Min2$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' lowest roll (second number): ' + v],
+    [/^Tier (\d+) Max2$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' highest roll (second number): ' + v],
+    [/^Tier (\d+) ILvl$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' needs item level ' + v],
+    [/^Tier (\d+) Weight$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' drop weight: ' + v + ' (higher rolls more often)'],
+    [/^Weight$/, 'affixes', v => 'Drop weight: ' + v + ' (higher rolls more often)'],
+    [/^Tier (\d+) Name$/, 'affixes', (v, m) => 'Tier ' + m[1] + ' name: ' + v],
+    [/^Mod Mode$/, 'affixes', v => 'Kind of line: ' + ({ Inc: 'increased', Flat: 'flat', More: 'more' }[v] || v)],
+    [/^Mod Stat$/, 'affixes', v => 'Stat: ' + spaced(v)],
+    [/^Base Tags$/, 'affixes',v => 'Can roll on: ' + spaced(v)],
+    [/^Bases$/, 'runewords', v => 'Fits in: ' + v],
+    [/^Runes$/, 'runewords', v => 'Runes: ' + v],
+    [/^Reach$/, 'dragon', v => 'Reach: ' + metres(v)]
+  ];
+
+
+  const WORDS = { Pct: '%', Mult: 'multiplier', Dur: 'duration', Inc: 'increased', ILvl: 'item level', Fx: 'effect' };
+  function plain(sec, line) {
+    if (!line || line.length > 90 || EFF.test(line)) return null;
+    const f = /^([^:]{1,50}): (.+)$/.exec(line); if (!f) return null;
+    const k = f[1], v = f[2];
+    for (const [re, s, fn] of PLAIN) { if (s && s !== sec) continue; const m = re.exec(k); if (m) return fn(v, m, k); }
+
+
+    if (!/^(?:[A-Z][A-Za-z0-9]*|b|\d+)(?: (?:[A-Z][A-Za-z0-9]*|b|\d+))+$/.test(k) || /\bText\b/.test(k)) return null;
+    const words = k.replace(/\bb (?=[A-Z])/, '').split(' ').map((w, i) => WORDS[w] || (i ? w.toLowerCase() : w));
+    return words.join(' ') + ': ' + (v === 'true' ? 'yes' : v === 'false' ? 'no' : spaced(v));
+  }
+
+  function shown(sec, line) {
+    const p = plain(sec, line);
+    if (!p || p === line) return kw(esc(line));
+    return '<span class="pt-plain" title="' + esc('Game data: ' + line) + '">' + esc(p) + '</span>';
+  }
+
+
+
   const DM = /^((?:Spell|Damage) (?:Min|Max)): (-?[\d.]+)$/;
   function baseTrend(c) {
     if (c.kind !== 'changed' || !c.lines) return { html: '', done: new Set() };
@@ -12551,7 +12637,7 @@ window.BOPatches = function (ctx) {
     const done = baseTrend(c).done;
     return '<ul class="pt-lines">' + c.lines.map(([o, n]) => {
       if (o && n && (o.length > 60 || n.length > 60)) { const [a, b] = wordDiff(o, n); return '<li class="pt-text"><div class="pt-old">' + kw(a) + '</div><div class="pt-new">' + kw(b) + '</div></li>'; }
-      return '<li>' + (o ? '<span class="pt-old">' + kw(esc(o)) + '</span>' : '') + (o && n ? '<span class="pt-arrow" aria-label="becomes">→</span>' : '') + (n ? '<span class="pt-new">' + (o ? '' : '<b>New line:</b> ') + kw(esc(n)) + trend(o, n, done) + '</span>' : '<span class="pt-new pt-gone">line removed</span>') + '</li>';
+      return '<li>' + (o ? '<span class="pt-old">' + shown(c.sec, o) + '</span>' : '') + (o && n ? '<span class="pt-arrow" aria-label="becomes">→</span>' : '') + (n ? '<span class="pt-new">' + (o ? '' : '<b>New line:</b> ') + shown(c.sec, n) + trend(o, n, done) + '</span>' : '<span class="pt-new pt-gone">line removed</span>') + '</li>';
     }).join('') + '</ul>';
   }
 
@@ -12579,7 +12665,8 @@ window.BOPatches = function (ctx) {
     if (fa && fb && fa[1] === fb[1]) {
       const d = sgn(+fb[2] - +fa[2]);
       if (/cooldown|cost|reserv|delay|cast time/i.test(fa[1])) return -d;
-      if (/damage|effect|chance|crit|speed|more|increased|radius|area|count|max|projectile|chain|leech/i.test(fa[1])) return d;
+
+      if (/damage|effect|chance|crit|speed|more|increased|radius|area|count|max|projectile|chain|leech|taken|resist down/i.test(fa[1])) return d;
       return 0;
     }
     const a = o.match(SNUM) || [], b = n.match(SNUM) || [];
@@ -12698,7 +12785,7 @@ window.BOPatches = function (ctx) {
   const EFF = /^(Effectiveness(?: Late From| Late At| Late| Early Hold| Early Full| Early)?): (-?[\d.]+)$/;
 
 
-  function sayLine(o, n, all) {
+  function sayLine(o, n, all, sec) {
     const a = EFF.exec(o || ''), b = EFF.exec(n || '');
     if (a && b && a[1] === b[1]) {
       const f = a[1], x = +a[2], y = +b[2], p = x > 0 ? (Math.round(Math.abs(y / x - 1) * 100) || '<1') : 0, up = y > x;
@@ -12718,9 +12805,13 @@ window.BOPatches = function (ctx) {
     if (!n) return [{ t: 'no longer: ' + o, s: 0 }];
     const fa = /^([^:]{1,40}): (.+)$/.exec(o), fb = /^([^:]{1,40}): (.+)$/.exec(n);
     if (fa && fb && fa[1] === fb[1] && o.length <= 90 && n.length <= 90) {
-      const tk = /^Element Taken Pct (\w+)$/.exec(fa[1]);
-      if (tk) return [{ t: 'enemies take ' + fb[2] + '% more ' + tk[1] + ' damage (was ' + fa[2] + '%)', s: 0 }];
       if (fa[1] === 'Name') return [{ t: 'new name (was ' + fa[2].replace(/ \([^)]*\)$/, '') + ')', s: 0 }];
+      const pn = plain(sec, n);
+      if (pn && pn !== n) {
+
+        const t = pn.replace(/ \([^)]*\)$/, ''), i = t.lastIndexOf(fb[2]), unit = i < 0 ? '' : (t.slice(i + fb[2].length).match(/^(?:%| s\b| m\b)/) || [''])[0];
+        return [{ t: t + ' (was ' + (/^x/.test(t.slice(i - 1, i) || '') ? 'x' : '') + fa[2] + unit + ')', s: 0 }];
+      }
       return [{ t: fa[1] + ' ' + fa[2] + ' → ' + fb[2], s: 0 }];
     }
     const d = numDiff(o, n);
@@ -12734,7 +12825,7 @@ window.BOPatches = function (ctx) {
     for (const c of rows) {
       const e = by.get(c.name) || { c, n: 0, parts: [], seen: new Set(), s: 0 };
       e.n++;
-      for (const l of c.lines) for (const p of sayLine(l[0], l[1], c.lines)) { if (e.seen.has(p.t)) continue; e.seen.add(p.t); e.parts.push(p); if (e.n === 1) e.s += p.s; }
+      for (const l of c.lines) for (const p of sayLine(l[0], l[1], c.lines, c.sec)) { if (e.seen.has(p.t)) continue; e.seen.add(p.t); e.parts.push(p); if (e.n === 1) e.s += p.s; }
       by.set(c.name, e);
     }
     return [...by.values()].filter(e => e.parts.length);
@@ -23473,6 +23564,23 @@ window.BOCharacter = function (ctx) {
       const per = sk.ChainScale * ruleNum(GD, 'r100.META.fChainBack100', 0);
       if (leaps > 0 && per > 0) mLone = [0, +(leaps * per * 100).toFixed(1)];
     }
+
+
+
+
+
+
+
+    let unusedK = 1;
+    const mUnused = !xh && !mLone ? /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc) : null;
+    if (mUnused && !(o.hitsPerSecOverride > 0)) {
+      let chains = sk.Chains || 0; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) chains += m.v;
+      if (chains > 0) {
+        const w = 1 + chains * mUnused[1] / 100;
+        unusedK = w; res.unusedChains = { chains, pct: +mUnused[1], k: w };
+        res.notes.push(sk.Name + ' on one enemy: its ' + chains + ' chain' + (chains === 1 ? '' : 's') + ' find no one to jump to, and each adds ' + mUnused[1] + '% of a hit to it = x' + w.toFixed(2) + ' on the hits (gem text; the game\'s skill panel counts it, tooltip 4 Dec 2026). Ailments are rolled from the hit itself.');
+      }
+    }
     if (!xh && mLone) xh = { n: 2, w: 1 + mLone[1] / 100, panelOff: true, t: 'with no other enemy in reach its leaps come back into this one as an extra strike of about ' + mLone[1] + '% of the hit' };
     if (xh && !(o.hitsPerSecOverride > 0)) {
       hitsPerUse *= xh.n; perHitFactor *= xh.w / xh.n; res.extraHits = { hits: xh.n, weight: xh.w };
@@ -23651,7 +23759,7 @@ window.BOCharacter = function (ctx) {
     for (const d of Object.keys(scaled)) { const a = scaled[d][0] * hitFactor * speedOverK, b = scaled[d][1] * hitFactor * speedOverK; hit[d] = { min: a, max: b, avg: (a + b) / 2 }; hitAvg += hit[d].avg; }
     res.hit = hit;
     res.hitAvg = hitAvg; res.hitAvgCrit = hitAvg * critFactor;
-    res.sheetHitDps = hitAvg * critFactor * hitsPerSec * perHitFactor * (res.convSheetK || 1); // convSheetK: the panel's half Convergence (see Convergence)
+    res.sheetHitDps = hitAvg * critFactor * hitsPerSec * perHitFactor * unusedK * (res.convSheetK || 1); // convSheetK: the panel's half Convergence (see Convergence)
 
 
 
@@ -24069,7 +24177,7 @@ window.BOCharacter = function (ctx) {
 
     const extraBy = {};
     for (const d of Object.keys(hit)) {
-      const v = hit[d].avg * critFactor * hitsPerSec * perHitFactor * mitig[d].k * mitig[d].taken * groundTaken;
+      const v = hit[d].avg * critFactor * hitsPerSec * perHitFactor * unusedK * mitig[d].k * mitig[d].taken * groundTaken;
       byType[d] = v; hitDpsVs += v;
     }
 
@@ -26087,20 +26195,38 @@ window.BOCharacter = function (ctx) {
       const wsRows = activeCurses.filter(r => r.kind === 'Woe' || r.kind === 'Sentence');
       if (wsRows.length) {
 
+
+
+
+
+        const sheetDread = r => {
+          const c = GD.curses[r.id] || {}, T = c.Tough && c.Tough.Holds ? c.Tough : null;
+          if (r.aura && r.dreadCap > 0) return r.dreadCap;
+          if (T && T.Cap > 0) return T.Cap;
+          return r.dread || 0;
+        };
         const atSheet = r => {
           const c = GD.curses[r.id] || {}, T = c.Tough && c.Tough.Holds ? c.Tough : null, per = (c.Dread || {}).EffectPct || 0;
           let mean = 0; if (T && T.Cap > 0) { for (let t = 1; t <= 30; t++) mean += Math.min(T.Cap, (T.DreadPerSec || 1) * t); mean /= 30; }
+          if (dreadSheet) mean = sheetDread(r);
           const w = r.why || {}, was = curseEffK(GD, w.inc || 0, w.dreadPct || 0), now = curseEffK(GD, w.inc || 0, mean * per);
           return was > 0 ? now / was : 1;
         };
+
+
+
+
+
+        const dreadSheet = apiBuildAtLeast(GD, 102, '2026-12-04T12'), SHEET_RES_FLOOR = dreadSheet ? -75 : RESIST_FLOOR;
         const ks = wsRows.map(atSheet); let sum = 0, tot = 0;
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
           let woe = 0, sen = 0, cut = 0;
           wsRows.forEach((r, i) => { const t = ((r.taken || 0) + (r.elem[d] || 0)) * ks[i]; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
+          if (dreadSheet && cut > 0) cut += pen[d] || 0;
 
 
-          const k = (1 + woe / 100) * (1 + sen / 100) * (1 - Math.max(RESIST_FLOOR, -cut) / 100);
+          const k = (1 + woe / 100) * (1 + sen / 100) * (1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
           sum += hit[d].avg * k; tot += hit[d].avg;
         }
         if (tot > 0) panelPool *= sum / tot;

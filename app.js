@@ -14366,7 +14366,7 @@ window.BOAdvanced = function (ctx) {
     const curses = (e.activeCurses || e.curses || []).map(c => c.name).filter(Boolean);
     if (curses.length) h += row('Curses on it', esc(curses.join(', ')));
     if ((r.ailments || {}).shock) h += row('Shock', '+' + num(r.ailments.shock.pct, 1) + '% damage taken');
-    h += row('Tooltip DPS', num(r.panelDps), { tip: textTip('Tooltip DPS', 'What the skill\'s panel in the game shows: no enemy resistances or curses.') }) +
+    h += row('Tooltip DPS', num(r.panelDps), { tip: textTip('Tooltip DPS', 'What the skill\'s panel in the game shows. No enemy resistances; from game build 102 it counts your penetration, Hunter\'s Marks and War Banner.') }) +
       row('Hit DPS', num(r.hitDps)) +
       (r.poisonDps ? row('Poison DPS', num(r.poisonDps)) : '') + (r.igniteDps ? row('Ignite DPS', num(r.igniteDps)) : '') + (r.bleedDps ? row('Bleeding DPS', num(r.bleedDps)) : '') +
       (r.entropyDps ? row('Entropy DPS', num(r.entropyDps)) : '') +
@@ -19433,11 +19433,38 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const HELD_PAST = 1.3;
   function heldRoll(GD, it, a) {
     if (!(+GD.apiBuild >= 102) || !a || (it && (it.unsworn || it.grow)) || a.grow || /^unique:/i.test(a.id || '')) return a;
+    if (it && it.rarity === 'Unique' && !a.crafted) return a; // a Vow counts its stored roll
     const af = GD.affixes[lc(a.id)], T = af && (af.Tiers || [])[a.tier || 0];
     if (!T || (af.Mod && (af.Mod.Stat === 'SkillLevel' || af.Mod.Mode === 'Flag'))) return a;
-    const over = (x, hi) => typeof x === 'number' && hi != null && hi > 0 && x > hi;
+    const over = (x, hi) => typeof x === 'number' && hi != null && hi > 0 && x > hi * HELD_PAST;
     if (!over(a.v, T.Max) && !over(a.v2, T.Max2)) return a;
     return Object.assign({}, a, { v: over(a.v, T.Max) ? T.Max : a.v, v2: over(a.v2, T.Max2) ? T.Max2 : a.v2, held: { v: a.v, v2: a.v2 } });
   }
@@ -19445,7 +19472,7 @@ window.BOCharacter = function (ctx) {
     const a0 = a; a = heldRoll(GD, it, a); // a0: the saved line, for its place among the Vows below
     const af = GD.affixes[lc(a.id)], idol = it.slot === 'Idol' || ((GD.bases[lc(it.base)] || {}).Slot === 'Idol');
     const ok = af && af.Mod && af.Mod.Mode !== 'Flag';
-    const k = !ok ? 1 : idol ? (RARE_COUNT_STATS.has(af.Mod.Stat) ? 1 : idolLineScale(GD, a.id, a.tier, it.level || 0, it.affixes.length)) : affixLineScale(GD, a.id);
+    const k = !ok ? 1 : idol ? (RARE_COUNT_STATS.has(af.Mod.Stat) ? 1 : idolLineScale(GD, a.id, a.tier, it.level || 0, it.affixes.length)) : a.held ? 1 : affixLineScale(GD, a.id);
 
 
 
@@ -19458,7 +19485,8 @@ window.BOCharacter = function (ctx) {
     const cnt = x => sh === 1 || !x || typeof x !== 'number' ? x : Number.isInteger(x) ? (Math.round(x * sh) || Math.sign(x)) : Math.round(x * sh * 10) / 10;
     const rf = k < 1 && sh === 1 && !idol ? rivenFloor(GD, a.id) : null;
     const top = sh !== 1 && k === 1 && !idol ? rivenFloor(GD, a.id) : null; // [T1 top x1.05, ...]: the Riven range's true low end
-    const val = (x, lo) => { const y = idolRound(cnt(x), k); return rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; };
+    const cutFirst = +GD.apiBuild >= 102; // the cut, then the Vow share (heldRoll's tooltips)
+    const val = (x, lo) => { const y = cutFirst ? idolRound(x, k) : idolRound(cnt(x), k); const z = rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; return cutFirst ? cnt(z) : z; };
     const tier = t => {
       if (!t || (k === 1 && sh === 1)) return t;
       const o = Object.assign({}, t);
@@ -19656,9 +19684,11 @@ window.BOCharacter = function (ctx) {
 
 
           const cnt = x => sh === 1 || !x ? x : boost && af.Mod && af.Mod.Stat === 'Resist' ? x * sh : Number.isInteger(x) ? (Math.round(x * sh) || (isVow ? Math.sign(x) : 0)) : Math.round(x * sh * 10) / 10;
-          const ik = it.slot === 'Idol' ? (af.Mod && af.Mod.Mode !== 'Flag' && !RARE_COUNT_STATS.has(af.Mod.Stat) ? idolLineScale(GD, a.id, a.tier, it.level || 0, it.affixes.length) : 1) : af.Mod && af.Mod.Mode !== 'Flag' ? affixLineScale(GD, a.id) : 1;
-          const rf = ik < 1 && sh === 1 && it.slot !== 'Idol' ? rivenFloor(GD, a.id) : null;
-          const lineV = (x, lo) => { const y = idolRound(cnt(x), ik); return rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; };
+          const ik = it.slot === 'Idol' ? (af.Mod && af.Mod.Mode !== 'Flag' && !RARE_COUNT_STATS.has(af.Mod.Stat) ? idolLineScale(GD, a.id, a.tier, it.level || 0, it.affixes.length) : 1) : af.Mod && af.Mod.Mode !== 'Flag' && !a.held ? affixLineScale(GD, a.id) : 1; // a held line reads its top uncut (heldRoll)
+
+          const cutFirst = +GD.apiBuild >= 102;
+          const rf = ik < 1 && (cutFirst ? !isVow : sh === 1) && it.slot !== 'Idol' ? rivenFloor(GD, a.id) : null;
+          const lineV = (x, lo) => { const y = cutFirst ? idolRound(x, ik) : idolRound(cnt(x), ik); const z = rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; return cutFirst ? cnt(z) : z; };
           const rkA = relOn(af.Mod) ? relK : 1;
           add(af.Mod, lineV(a.v, rf && rf[0]) * rkA, lineV(a.v2, rf && rf[1]) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key);
         }
@@ -22231,7 +22261,7 @@ window.BOCharacter = function (ctx) {
 
 
     const layCritFactor = hallowedCritBonus ? (1 - critChance / 100) + critChance / 100 * (effectiveMulti * multi / (100 + (multi - 100) * ijBonus)) / 100 : critFactor;
-    res.crit = { base: baseCrit, chance: critChance, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29 };
+    res.crit = { base: baseCrit, chance: critChance, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29, sheetMulti: ascFlag('Asc71_MoonlitStance') && bigFoe ? multi : null }; // sheetMulti: without Moonlit Stance, as the game's sheet and Copy stats show it (JudgeTip40 adds it apart)
     if (crit29 && critChance > 0) res.notes.push('Critical strikes (patch 98): ' + (crit29.noBonus ? 'no extra damage (100%)' : crit29.base + '% of the hit' + (crit29.lines ? ', your +' + +crit29.lines.toFixed(1) + '% multiplier lines read as ' + +(crit29.lines * 2.5).toFixed(1) + '% increased damage on crits (x' + crit29.poolK.toFixed(3) + ' on the crit)' : '') + (crit29.more !== 1 ? ', x' + crit29.more.toFixed(2) + ' from crit more lines' : '') + ' = ' + Math.round(multi) + '%') + '. Rule from the patch notes and rules.json, checked against the game log.');
 
 
@@ -25909,7 +25939,61 @@ window.BOCharacter = function (ctx) {
 
     const quakePct = ascFlag('Asc71_Aftershock') && ctx.tags.has('slam') && apiBuildAtLeast(GD, 91, '2026-11-25T20') ? ((((GD.dragon || {}).rules || {}).Aftershock || {}).Pct ?? 0.4) : 0;
     const panelQuake = quakePct > 0 ? panelHitDps / Math.max(1, hitsPerUse || 1) * quakePct : 0;
-    res.panelDps = panelHitDps + panelCrack + panelQuake + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    let panelPen = 0, panelPool = 1;
+    if (apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+      for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0 && pen[d] > 0) panelPen += hit[d].avg / (hitAvg || 1) * pen[d] / 100;
+      const bRow = activeCurses.find(r => r.kind === 'Banner'), bC = bRow && GD.curses[bRow.id], mRow = activeCurses.find(r => r.kind === 'Mark');
+      let bPct = 0;
+      if (bC && bC.Dread && bRow.eff > 0) {
+        const cap = bRow.dreadCap > 0 ? bRow.dreadCap : 0, v = Math.min(cap, Math.min(bannerStartValour(GD, ch, bC), cap) + 7);
+        bPct = ((bC.TakenPct || 0) + v * (bC.Dread.EffectPct || 0)) * bRow.eff;
+        res.panelBanner = { valour: v, pct: bPct };
+      }
+      panelPool = 1 + ((markPct || 0) + (mRow ? mRow.taken : 0) + bPct) / 100;
+      const wsRows = activeCurses.filter(r => r.kind === 'Woe' || r.kind === 'Sentence');
+      if (wsRows.length) {
+
+        const atSheet = r => {
+          const c = GD.curses[r.id] || {}, T = c.Tough && c.Tough.Holds ? c.Tough : null, per = (c.Dread || {}).EffectPct || 0;
+          let mean = 0; if (T && T.Cap > 0) { for (let t = 1; t <= 30; t++) mean += Math.min(T.Cap, (T.DreadPerSec || 1) * t); mean /= 30; }
+          const w = r.why || {}, was = curseEffK(GD, w.inc || 0, w.dreadPct || 0), now = curseEffK(GD, w.inc || 0, mean * per);
+          return was > 0 ? now / was : 1;
+        };
+        const ks = wsRows.map(atSheet); let sum = 0, tot = 0;
+        for (const d of Object.keys(hit)) {
+          if (!(hit[d] && hit[d].avg > 0)) continue;
+          let woe = 0, sen = 0, cut = 0;
+          wsRows.forEach((r, i) => { const t = ((r.taken || 0) + (r.elem[d] || 0)) * ks[i]; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
+
+
+          const k = (1 + woe / 100) * (1 + sen / 100) * (1 - Math.max(RESIST_FLOOR, -cut) / 100);
+          sum += hit[d].avg * k; tot += hit[d].avg;
+        }
+        if (tot > 0) panelPool *= sum / tot;
+      }
+      if (panelPen > 0 || panelPool > 1) res.panelPool = { pen: panelPen, curses: panelPool };
+    }
+    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) + panelCrack + panelQuake + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0)));
 
 
 
@@ -25978,7 +26062,7 @@ window.BOCharacter = function (ctx) {
 
 
       const execPanelF = 1 / ((1 - T) + (T - C) / (1 + lowMore / 100));
-      res.panelDps += panelHitDps * (execPanelF - 1); res.sheetHitDps *= execPanelF;
+      res.panelDps += panelPool * (1 + panelPen) * panelHitDps * (execPanelF - 1); res.sheetHitDps *= execPanelF;
       res.executioner = { more: lowMore, below: T * 100, cull: C * 100, factor: execF, finisher: execFinisher, on: execOn };
       if (execOn) {
 
@@ -28533,7 +28617,7 @@ window.BOCharacter = function (ctx) {
     if (has('use_s') && r.speed && !m) rows.push(row('Cast or attack time', f.use_s, r.speed.useTime * (r.speed.animRate || 1), { digits: 3, unit: ' s' })); // the sheet's time is before the skill's animation rate, which the sim adds from the log
     if (has('cooldown_s') && r.speed && !m) rows.push(row('Cooldown', f.cooldown_s, r.speed.cooldown || 0, { digits: 2, unit: ' s' }));
     if (has('crit_chance') && r.crit) rows.push(row('Crit chance', sameScale(f.crit_chance, r.crit.chance), r.crit.chance, { digits: 1, unit: '%' }));
-    if (has('crit_multi') && r.crit) rows.push(row('Crit multiplier', sameScale(f.crit_multi, r.crit.multi), r.crit.multi, { digits: 0, unit: '%' }));
+    if (has('crit_multi') && r.crit) rows.push(row('Crit multiplier', sameScale(f.crit_multi, (r.crit.sheetMulti || r.crit.multi)), (r.crit.sheetMulti || r.crit.multi), { digits: 0, unit: '%' }));
     if (r.hits) {
       if (has('projectiles') && r.hits.projectiles > 0) rows.push(row('Projectiles', f.projectiles, r.hits.projectiles || 0, { digits: 0, exact: true }));
       if (has('repeats') && (f.repeats || r.hits.repeats)) rows.push(row('Repeats', f.repeats, r.hits.repeats || 0, { digits: 0, exact: true }));
@@ -28605,7 +28689,9 @@ if (typeof require !== 'undefined' && require.main === module) {
 
     const own = new Set((((ch.sockets || []).find(s => s.skill === b.id) || {}).supports || []).map(low));
     const sups = b.supports.concat(b.granted.filter(g => own.has(low(g)))).filter(s => GD.supports[s]);
-    let r; try { r = S.calcSkill(GD, ch, b.id, { supportsOverride: sups, off: offSet }); } catch (e) { r = { error: e.message }; }
+
+    const barCurses = {}; for (const c of Object.values(GD.curses || {})) if (c.Skill && (ch.hotbar || []).some(h => low(h || '') === low(c.Skill))) barCurses[c.Id] = { on: true, dread: 0 };
+    let r; try { r = S.calcSkill(GD, ch, b.id, { supportsOverride: sups, off: offSet, curses: barCurses }); } catch (e) { r = { error: e.message }; }
     if (!GD.skills[b.id] || r.error || r.unsupported) { console.log('\n' + b.id + ': ' + (!GD.skills[b.id] ? 'not a skill the sim knows' : b.f.dps_shown === 0 ? 'no damage of its own (game and sim)' : r.error || r.unsupported)); continue; }
     if (mana == null && r.mana && r.mana.max != null) mana = r.mana.max;
     console.log('\n' + b.id + ' | gem ' + b.gem + ' | ' + (sups.join(', ') || 'no supports') + (b.granted.length ? ' | granted: ' + b.granted.join(', ') : ''));

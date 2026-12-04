@@ -7700,8 +7700,10 @@ window.BOBrewery = function (ctx) {
     return b;
   }
   const KEY = id => 'bods:potions:' + id;
-  const read = id => { try { return cleanBelt(JSON.parse(localStorage.getItem(KEY(id)) || 'null')); } catch (e) { return null; } };
-  const write = (id, b) => { try { localStorage.setItem(KEY(id), JSON.stringify(b)); } catch (e) { /* storage off */ } };
+
+  const SIDE = ctx.side || { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage off */ } } };
+  const read = id => { try { return cleanBelt(JSON.parse(SIDE.get(KEY(id)) || 'null')); } catch (e) { return null; } };
+  const write = (id, b) => { SIDE.set(KEY(id), JSON.stringify(b)); };
 
   function legacy() {
     try { const s = cleanBelt(JSON.parse(localStorage.getItem('bods:brewery') || 'null')); localStorage.removeItem('bods:brewery'); return s; } catch (e) { return null; }
@@ -8216,7 +8218,7 @@ window.BOBrewery = function (ctx) {
       const u = e.target.closest('[data-bw-use]'); if (u) return applyBest(+u.dataset.bwUse);
       if (!e.target.closest('[data-bw-fromsave]')) return;
       use(); if (!Bid) return;
-      try { localStorage.removeItem(KEY(Bid)); } catch (err) { /* storage off */ }
+      SIDE.set(KEY(Bid), null);
       Bid = null; use(); render(); renderOv(); if (ctx.onChange) ctx.onChange(); if (ctx.redraw) ctx.redraw();
     });
   }
@@ -8343,7 +8345,7 @@ window.BOBrewery = function (ctx) {
   function setBelt(id, b) { const c = cleanBelt(b); if (!id || !c) return; write(id, c); if (id === Bid) { B = c; Bstored = true; } }
   const copyBelt = (from, to) => { const b = belt(from); if (b) setBelt(to, b); };
 
-  function clearBelt(id) { if (!id) return; try { localStorage.removeItem(KEY(id)); } catch (e) { /* storage off */ } if (id === Bid) Bid = null; }
+  function clearBelt(id) { if (!id) return; SIDE.set(KEY(id), null); if (id === Bid) Bid = null; }
 
   function rereadBelt(id) { if (id && id === Bid) Bid = null; }
 
@@ -29015,10 +29017,46 @@ window.BOStartApp = function () {
     set(k, v) { try { sessionStorage.setItem('bods:' + k, JSON.stringify(v)); } catch (e) { /* storage off */ } },
   };
   const NOTES_MAX = 4000; // build notes: short enough to stay inside a share link
-  const store = {
-    get(k, def) { try { const v = localStorage.getItem('bods:' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
-    set(k, v) { try { localStorage.setItem('bods:' + k, JSON.stringify(v)); } catch (e) { /* storage off */ } },
+
+
+
+
+
+
+
+
+  const SIDE_RE = /^bods:(?:trees|notes|potions):(.+)$/, SIDE_PRE = 'bods:side:', SIDE_NONE = '\u0000';
+  let sideOwn = () => false, sideSaving = 0; // sideOwn(id): a saved build with a saved state (set below, once SNAPS is read)
+  const side = {
+    keys: id => ['trees', 'notes', 'potions'].map(k => 'bods:' + k + ':' + id),
+    get(key) {
+      try { const o = sessionStorage.getItem(SIDE_PRE + key); if (o != null) return o === SIDE_NONE ? null : o; } catch (e) { /* storage off */ }
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    },
+    set(key, v) { // v: the stored text, or null to remove the key
+      const m = SIDE_RE.exec(key);
+      if (m && !sideSaving && sideOwn(m[1])) { try { sessionStorage.setItem(SIDE_PRE + key, v == null ? SIDE_NONE : v); return; } catch (e) { /* no room: kept in shared storage instead */ } }
+      try { if (v == null) localStorage.removeItem(key); else localStorage.setItem(key, v); } catch (e) { /* storage off */ }
+    },
+
+    commit(id) { for (const key of side.keys(id)) { let o = null; try { o = sessionStorage.getItem(SIDE_PRE + key); sessionStorage.removeItem(SIDE_PRE + key); } catch (e) { /* storage off */ } if (o != null) try { if (o === SIDE_NONE) localStorage.removeItem(key); else localStorage.setItem(key, o); } catch (e) { /* storage off */ } } },
+    drop(id) { for (const key of side.keys(id)) try { sessionStorage.removeItem(SIDE_PRE + key); } catch (e) { /* storage off */ } },
+    clear() { try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith(SIDE_PRE)) sessionStorage.removeItem(k); } } catch (e) { /* storage off */ } },
+
+    saved(fn) { sideSaving++; try { return fn(); } finally { sideSaving--; } },
   };
+  const sideKey = k => k.startsWith('trees:') || k.startsWith('notes:');
+  const store = {
+    get(k, def) { try { const v = sideKey(k) ? side.get('bods:' + k) : localStorage.getItem('bods:' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
+    set(k, v) { if (sideKey(k)) return side.set('bods:' + k, JSON.stringify(v)); try { localStorage.setItem('bods:' + k, JSON.stringify(v)); } catch (e) { /* storage off */ } },
+  };
+
+  const CLEAN = new Map();
+
+
+
+  let ownDirty = { id: null, v: false };
+  let charsStale = false; // a save changed what shared storage should hold: keepChars runs once more (snapNow)
 
 
 
@@ -29876,6 +29914,7 @@ window.BOStartApp = function () {
   });
   function keepWork() {
     if (!reloading) return;
+    { const e = st.chOrig; tabStore.set('edit', e && snapDirty(e) ? { ch: e } : null); } // a saved build's unsaved changes (read at the start)
     const o = st.chOrig, edited = !!o && !o.plan && !!st.ch && st.ch !== o;
     try { tabStore.set('work', edited ? { id: o.id, at: o.savedAt || '', tab: TT && TT.id === o.id ? TT.active : 0, ch: st.ch } : null); }
     catch (e) { /* too big or storage off: lost as before */ }
@@ -31660,6 +31699,7 @@ window.BOStartApp = function () {
   } catch (e) { /* storage off */ }
   { const old = store.get('snaps', null); // before 1 Dec 2026: all in one key; moved to their own keys by the next keepSnaps
     if (old && typeof old === 'object') { snapsLegacy = true; for (const id of Object.keys(old)) if (old[id] && old[id].code && !SNAPS[id]) SNAPS[id] = old[id]; } }
+  sideOwn = id => !!SNAPS[id] && CHARS.some(c => c.id === id && isSaved(c));
   const snapPending = new Map(); // id -> the code still being packed
   const snapMemo = new WeakMap(); // plans not on screen do not change: their hash is worked out once
   function keepSnaps() {
@@ -31691,12 +31731,20 @@ window.BOStartApp = function () {
     return h;
   }
 
+  function snapNow(ch) {
+    const j = JSON.stringify(ch); if (CLEAN.get(ch.id) === j) return;
+    CLEAN.set(ch.id, j);
+    if (!charsStale) { charsStale = true; queueMicrotask(() => { if (charsStale) keepChars(); }); }
+  }
+
   function snapTake(ch, at) {
+    side.commit(ch.id); // its tree tabs, notes and potions as this tab has them are the saved ones now
+    snapNow(ch);
     const s = SNAPS[ch.id] = { h: snapHash(ch), at: at || new Date().toISOString(), name: ch.name, code: '' };
     const p = planCode(ch).then(code => { if (SNAPS[ch.id] === s) { s.code = code; keepSnaps(); } if (snapPending.get(ch.id) === p) snapPending.delete(ch.id); return code; });
     snapPending.set(ch.id, p);
   }
-  const snapSet = (ch, code) => { snapPending.delete(ch.id); SNAPS[ch.id] = { h: snapHash(ch), at: ch.savedAt || new Date().toISOString(), name: ch.name, code }; keepSnaps(); };
+  const snapSet = (ch, code) => { side.commit(ch.id); snapNow(ch); snapPending.delete(ch.id); SNAPS[ch.id] = { h: snapHash(ch), at: ch.savedAt || new Date().toISOString(), name: ch.name, code }; keepSnaps(); };
   const snapCode = async ch => { const s = SNAPS[ch.id]; return (s && (s.code || await snapPending.get(ch.id))) || planCode(ch); };
   const snapDirty = ch => !!ch && isSaved(ch) && !!SNAPS[ch.id] && SNAPS[ch.id].h !== snapHash(ch);
   const savedDate = c => (isSaved(c) && SNAPS[c.id] && SNAPS[c.id].at) || c.savedAt || '';
@@ -31704,16 +31752,19 @@ window.BOStartApp = function () {
   function snapSync() {
     if (!snapsReady) return;
     for (const c of CHARS) if (isSaved(c) && !c.file && !SNAPS[c.id]) snapTake(c, c.savedAt);
-    for (const id of Object.keys(SNAPS)) if (!CHARS.some(c => c.id === id && isSaved(c))) { delete SNAPS[id]; snapPending.delete(id); }
+    for (const id of Object.keys(SNAPS)) if (!CHARS.some(c => c.id === id && isSaved(c))) { delete SNAPS[id]; snapPending.delete(id); side.drop(id); CLEAN.delete(id); }
     keepSnaps();
   }
 
 
   function syncUnsaved() {
     holdOpen();
+    { const o = st.chOrig; ownDirty = { id: o ? o.id : null, v: snapDirty(o) }; }
     if (discarding) return;
     syncSaveBtn();
   }
+
+
 
 
 
@@ -31788,10 +31839,14 @@ window.BOStartApp = function () {
     discarding = false; btns.forEach(b => { b.disabled = false; });
     if (!p || !CHARS.includes(ch)) { syncUnsaved(); return null; }
 
-    store.set('trees:' + id, null); store.set('notes:' + id, ''); if (brewery) brewery.clearBelt(id);
 
 
-    p.id = id; p.name = s.name || ch.name; p = keepSharedTabs(p); p.from = 'plan'; p.savedAt = new Date().toISOString();
+    side.drop(id);
+    p.id = id; p.name = s.name || ch.name;
+    p = side.saved(() => { store.set('trees:' + id, null); store.set('notes:' + id, ''); if (brewery) brewery.clearBelt(id); return keepSharedTabs(p); });
+
+
+    p.from = 'plan'; p.savedAt = new Date().toISOString();
     CHARS[CHARS.indexOf(ch)] = p;
     if (st.chOrig === ch) { TT = null; fillChars(id); selectChar(id); }
     s.h = snapHash(p); keepSnaps(); keepChars(); syncUnsaved();
@@ -32124,7 +32179,15 @@ window.BOStartApp = function () {
   function keepChars() {
 
     const mine = CHARS.filter(c => !c.file && !c.preview), list = mine.filter(isSaved).concat(mine.filter(c => c.plan && c.auto)).slice(0, 200).concat(mine.filter(c => !c.plan).slice(0, 60));
-    const kept = (() => { try { localStorage.setItem('bods:chars', JSON.stringify(list)); return true; } catch (e) { return false; } })();
+
+
+    charsStale = false;
+    const text = '[' + list.map(c => {
+      if (!isSaved(c)) return JSON.stringify(c);
+      if (snapDirty(c) && CLEAN.has(c.id)) return CLEAN.get(c.id);
+      const j = JSON.stringify(c); CLEAN.set(c.id, j); return j;
+    }).join(',') + ']';
+    const kept = (() => { try { localStorage.setItem('bods:chars', text); return true; } catch (e) { return false; } })();
     snapSync(); syncUnsaved();
     if (cloud) cloud.check();
     if (!$('#savedBuildsPane').hidden) renderSavedBuilds();
@@ -32151,13 +32214,17 @@ window.BOStartApp = function () {
 
 
 
-        const i = CHARS.indexOf(st.chOrig), was = before.find(x => x && x.id === openId);
-        const mineClean = !snapDirty(st.chOrig) || (!!was && (was.savedAt || '') === (st.chOrig.savedAt || ''));
-        if (i >= 0 && isSaved(st.chOrig) && c.plan && !c.auto && (c.savedAt || '') > (st.chOrig.savedAt || '') && mineClean) { CHARS[i] = c; reopen = changed = true; }
+
+
+        const i = CHARS.indexOf(st.chOrig);
+        if (i < 0 || !isSaved(st.chOrig) || !c.plan || c.auto) continue;
+        if (!(ownDirty.id === openId ? ownDirty.v : snapDirty(st.chOrig))) { if ((c.savedAt || '') > (st.chOrig.savedAt || '')) { CHARS[i] = c; CLEAN.set(c.id, JSON.stringify(c)); reopen = changed = true; } }
+        else { let was = null; try { was = JSON.parse(CLEAN.get(c.id) || 'null'); } catch (x) { /* none */ } if (!was || (c.savedAt || '') > (was.savedAt || '')) CLEAN.set(c.id, JSON.stringify(c)); }
         continue;
       }
       const i = CHARS.findIndex(x => x.id === c.id);
-      if (i < 0) { CHARS.push(c); changed = true; } else if (!CHARS[i].file && (c.savedAt || '') > (CHARS[i].savedAt || '')) { CHARS[i] = c; changed = true; }
+      if (i < 0) { CHARS.push(c); changed = true; } else if (!CHARS[i].file && (c.savedAt || '') > (CHARS[i].savedAt || '')) { CHARS[i] = c; changed = true; } else continue;
+      if (c.plan && !c.auto) CLEAN.set(c.id, JSON.stringify(c));
     }
     if (!changed) return;
     CHARS.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
@@ -36078,7 +36145,7 @@ window.BOStartApp = function () {
     const r = S.calcSkill(GD, st.ch, st.skill, o);
     return r && !r.error && !r.unsupported ? r.totalDps || 0 : 0;
   };
-  brewery = window.BOBrewery({ $, esc, gd: () => GD, current: () => st.ch, byId: id => CHARS.find(c => c.id === id) || null, score: potionScore, soon,
+  brewery = window.BOBrewery({ $, esc, side, gd: () => GD, current: () => st.ch, byId: id => CHARS.find(c => c.id === id) || null, score: potionScore, soon,
     skillName: () => st.skill ? ((GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill) : '', onChange: () => { breweryDirty = true; },
     redraw: () => { if (character) character.render(); if (planner) planner.render(); } }); // the belt cards behind the slot overlay
   const skillIcon = id => (window.GEM_ICONS && window.GEM_ICONS.idx[String(id).toLowerCase()] != null ? skillDot(id) : ''); // the icon only, no colour dot fallback
@@ -36513,6 +36580,7 @@ window.BOStartApp = function () {
 
       const mine = CHARS.find(c => c.id === id);
       if (mine && snapDirty(mine)) { snapPending.delete(id); SNAPS[id] = { h: 'account', at: new Date().toISOString(), name: name || mine.name, code }; keepSnaps(); syncUnsaved(); return mine; }
+      side.drop(id); // nothing unsaved here: the account's tree tabs, notes and potions are written as the saved ones (snapSet)
       const p = await cloudPlan(code, id, name); if (!p) return null;
       const at = CHARS.findIndex(c => c.id === id); if (at < 0) CHARS.push(p); else CHARS[at] = p;
       const open = !!st.chOrig && st.chOrig.id === id; if (open) TT = null; // its tree tabs are read again
@@ -36552,15 +36620,22 @@ window.BOStartApp = function () {
       const old = CHARS.find(c => c.id === ch.id);
       if (old && (old.savedAt || '') >= (ch.savedAt || '')) continue;
       CHARS = CHARS.filter(c => c.id !== ch.id); CHARS.push(ch);
+      if (ch.plan && !ch.auto) CLEAN.set(ch.id, JSON.stringify(ch)); // storage holds saved builds as last saved
     }
     CHARS.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
   } catch (e) { /* storage off or damaged */ }
   { const hid = store.get('hiddenChars', []) || []; if (hid.length) CHARS = CHARS.filter(c => !(c.file && hid.includes(c.id))); } // removed from the character list (built into the local page)
   if (CHARS.some(c => c.from === 'folder')) $('#saveDirLabel').textContent = 'Reload saves';
   loadEnemy(); fillEnemyInputs(null); // the enemy as last left in this browser
+
+
+
+  let keepEdits = false; try { keepEdits = sessionStorage.getItem('bods:keepEdits') === '1'; sessionStorage.removeItem('bods:keepEdits'); } catch (e) { /* storage off */ }
+  { const w = tabStore.get('edit', null); tabStore.set('edit', null);
+    const i = keepEdits && w && w.ch && w.ch.id ? CHARS.findIndex(c => c.id === w.ch.id && isSaved(c) && !c.file) : -1;
+    if (i >= 0) CHARS[i] = w.ch; else side.clear(); }
   const startId = [tabStore.get('char', null), store.get('char', null)].find(id => id && CHARS.some(c => c.id === id)); // this tab's build, else the last opened
   fillChars(CHARS.some(c => c.id === startId) ? startId : (CHARS[0] || {}).id);
-  let keepEdits = false; try { keepEdits = sessionStorage.getItem('bods:keepEdits') === '1'; sessionStorage.removeItem('bods:keepEdits'); } catch (e) { /* storage off */ }
   if (!keepEdits) tabStore.set('work', null);
   if (LOCKS) openAsked = LOCKS.query(); // the builds open in other tabs, before this one marks its own (holdOpen)
   if (CHARS.length) { selectChar($('#charSelect').value); workBack(); } else render();

@@ -4486,14 +4486,19 @@ window.BOPlanner = function (ctx) {
   const PRESETS = [
     ['Herald', ['ruinous_herald', 'lone_herald', 'wide_burst', 'economical_vow']],
     ['Vow', ['economical_vow', 'fervent_vow']],
-    ['Woe', ['deepened_woe', 'lingering_woe']],
+
+    ['Woe', ['deepened_woe', 'lingering_woe', 'spell_echo', 'increased_area', 'woe_bearer', 'woebringer']],
     ['Cry', ['defiant_roar']],
-    ['Sentence', ['pass_sentence']],
+    ['Sentence', ['spell_echo', 'pass_sentence']],
     ['Movement', ['swift_step', 'faster_casting', 'faster_attacks']],
   ];
+
+
+  const SKILL_PRESETS = { jarls_roar: ['defiant_roar', 'spell_echo', 'increased_area', 'faster_casting'] };
   function presetFor(ch, skill, conduit) {
     const sk = GD.skills[lc(skill)]; if (!sk) return [];
-    const p = PRESETS.find(x => (sk.Tags || []).includes(x[0])); if (!p) return [];
+    const own = SKILL_PRESETS[lc(sk.Id || skill)];
+    const p = own ? [null, own] : PRESETS.find(x => (sk.Tags || []).includes(x[0])); if (!p) return [];
     let fit; try { fit = new Set(S.supportChoices(GD, ch, skill, { conduit }).filter(c => !c.notInGame).map(c => c.id)); } catch (e) { return []; }
     return p[1].filter(id => fit.has(id)).slice(0, S.socketsFor(GD, ch, skill, ch.gemLevels[skill] || 1));
   }
@@ -23528,9 +23533,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
       const effRes0 = o.penFloor ? Math.min(base, Math.max(0, base - pen[d])) : base - pen[d];
       const effRes = Math.max(RESIST_FLOOR, effRes0);
-      if (effRes0 < RESIST_FLOOR && hit[d] && hit[d].avg > 0 && !o._barProbe) res.notes.push(d + ' resistance: your curses and penetration take the enemy to ' + Math.round(effRes0) + '%, counted as ' + RESIST_FLOOR + '% (a hit doubles at most; Guardian Post fights, 3 Dec 2026).');
+      if (effRes0 < RESIST_FLOOR && hit[d] && hit[d].avg > 0 && !o._barProbe) res.notes.push(d + ' resistance: your curses and penetration take the enemy to ' + Math.round(effRes0) + '%, counted as ' + RESIST_FLOOR + '% (a hit doubles at most; Guardian Post fights on two builds, 3 Dec 2026).');
       let k = 1 - Math.min(H.ResistHardCap || 90, effRes) / 100;
       if (d === 'Physical') {
         const ph = hit.Physical ? hit.Physical.avg * critFactor : 0;

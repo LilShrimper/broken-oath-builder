@@ -12775,7 +12775,7 @@ window.BOPatches = function (ctx) {
     hideTip();
     const el = $('#patchPane'); if (!el || el.hidden) return;
     bind(el);
-    let h = '<div class="cmp-intro results-heading"><div><div class="eyebrow">GAME DATA</div><h2>Recent Patch</h2><p>What each game patch changed in skills, supports, items and the passive tree, read from the game data of each build. From game build 70 (12 Nov 2026) on: Data: Broken Oath public API. Older builds (2 to 11 Nov) were read from the game’s own files at the time and are marked <i>from game files</i>. Hover a name for what it does now. Numbers, skills and the meta change with every patch.</p></div></div>';
+    let h = '<div class="cmp-intro results-heading"><div><div class="eyebrow">GAME DATA</div><h2>Patch Notes</h2><p>What each game patch changed in skills, supports, items and the passive tree, read from the game data of each build. From game build 70 (12 Nov 2026) on: Data: Broken Oath public API. Older builds (2 to 11 Nov) were read from the game’s own files at the time and are marked <i>from game files</i>. Hover a name for what it does now. Numbers, skills and the meta change with every patch.</p></div></div>';
     if (!LOG) {
       el.innerHTML = h + '<div class="card"><p class="hint">' + (failed ? 'Could not load the patch history. Try again later.' : 'Loading the patch history…') + '</p></div>';
       if (!failed) load().then(() => render());
@@ -12814,7 +12814,7 @@ window.BOPatches = function (ctx) {
     if (!LOG) return '';
     const rows = items.flatMap(([sec, id]) => historyOf(sec, id)).sort((a, b) => b.b - a.b);
     if (!rows.length) return '<p class="hint">No changes on record since ' + esc(day((LOG.builds[0] || {}).day)) + '.</p>';
-    return rows.slice(0, max || 6).map(c => entryHtml(c, true)).join('') + (rows.length > (max || 6) ? '<p class="hint">' + (rows.length - (max || 6)) + ' older changes on the Recent Patch tab.</p>' : '');
+    return rows.slice(0, max || 6).map(c => entryHtml(c, true)).join('') + (rows.length > (max || 6) ? '<p class="hint">' + (rows.length - (max || 6)) + ' older changes on the Patch Notes tab.</p>' : '');
   }
 
   function openHistory(sec, id) {
@@ -12865,12 +12865,12 @@ window.BOPatches = function (ctx) {
     if (!s.b) { s.b = cur.b; if (hasTl(cur.b)) s.tl.push(cur.b); return nSet(s); }
     const msgs = [];
     if (cur.b > s.b) {
-      msgs.push([cur.label + ' is up', 'The Recent Patch tab lists what it changed.', 'bo-patch-' + cur.b]);
+      msgs.push([cur.label + ' is up', 'The Patch Notes tab lists what it changed.', 'bo-patch-' + cur.b]);
       s.b = cur.b;
     }
     if (hasTl(cur.b) && !s.tl.includes(cur.b)) {
       s.tl.push(cur.b);
-      if (!msgs.length) msgs.push([cur.label + ': In short is up', 'Our short summary of the patch is on the Recent Patch tab (TLDR).', 'bo-patch-tl-' + cur.b]);
+      if (!msgs.length) msgs.push([cur.label + ': In short is up', 'Our short summary of the patch is on the Patch Notes tab (TLDR).', 'bo-patch-tl-' + cur.b]);
     }
     s.tl = s.tl.slice(-10);
     nSet(s); // written before notifying, so another open tab finds it seen (the tag also folds doubles into one)
@@ -13103,14 +13103,17 @@ window.BOScaling = function (ctx) {
     if (k === 'attack') {
       t = '<b>Weapon damage</b>: your weapon\'s own range, its own "Adds" lines and Base Grade included. It counts in full.' +
         '<br><b>Added damage</b>: "Adds X to Attacks" lines from rings, gloves, the tree and the rest. This skill takes ' + s + ' of them' + (f !== 1 || tipKnown() ? '' : ' (as far as we know)') + ', then the same ' + p + '.' +
-        (f !== 1 ? '<br>Changes to the skill\'s base damage are already in the ' + p + '; the ' + s + ' only touches added damage.' : '');
+        (f !== 1 ? '<br>Changes to the skill\'s base damage are already in the ' + p + '; the ' + s + ' only touches added damage.' : '') + supNote(s);
     } else if (k === 'spell') {
-      t = '<b>Added damage</b>: "Adds X to Spells" lines count at ' + s + ' (the skill\'s Damage Effectiveness). Gem level and the weapon do not raise them.';
+      t = '<b>Added damage</b>: "Adds X to Spells" lines count at ' + s + ' (the skill\'s Damage Effectiveness). Gem level and the weapon do not raise them.' + supNote(s);
     } else return '';
     const sh = shieldLine(sk);
     if (sh) t += '<br><b>Shield</b>: ' + esc(sh) + '.';
     return '<p class="sc-unit sc-added-how">' + t + '</p>';
   }
+
+
+  const supNote = s => tipKnown() ? '<br><b>Added X supports</b>: their flat damage grows with gem level, then counts at the same ' + s + '.' : '';
 
 
 
@@ -15715,7 +15718,7 @@ window.BOFaq = function (ctx) {
       .catch(() => { hist = []; histErr = true; }).then(() => { histLoading = false; if (section === 'history' && !$('#faqPane').hidden) show(); });
   }
   function history() {
-    let h = intro('Site Change History', 'What changed on this site, newest first: the same lists the "This page is out of date" pop-up shows. Game patches are in the Recent Patch tab.');
+    let h = intro('Site Change History', 'What changed on this site, newest first: the same lists the "This page is out of date" pop-up shows. Game patches are in the Patch Notes tab.');
     if (!hist) { loadHistory(); return h + '<div class="card"><p class="hint">Loading…</p></div>'; }
     if (!hist.length) return h + '<div class="card"><p class="hint">' + (histErr ? 'The change list could not be loaded. Try again later.' : 'No changes listed yet.') + '</p></div>';
     const q = lc(histQ).trim(), rows = q ? hist.map(c => ({ ...c, lines: c.lines.filter(l => lc(l).includes(q)) })).filter(c => c.lines.length) : hist;
@@ -16210,7 +16213,7 @@ window.BONewPlayers = function (ctx) {
     ['brewery', "Brewmaw's Brewery", 'Potions and their recipes.'],
     ['fossil', 'Idol Planner', 'Lay out idols and see what each idol can roll.'],
     ['skillscaling', 'Skill Scaling', 'How each skill grows with level, minions, and when gems and sockets unlock.'],
-    ['patch', 'Recent Patch', 'What the latest game patch changed.'],
+    ['patch', 'Patch Notes', 'What the latest game patch changed.'],
     ['faq', 'FAQ / Game Mechanics', 'How damage, defences, ailments and the endgame work, in detail.'],
   ];
   function site() {
@@ -16825,7 +16828,7 @@ window.BOCharacter = function (ctx) {
       h += '<details class="sw-sub" data-swk="skill"' + isOpen('skill') + '><summary>' + ctx.skillDot(SW.skill) + '<b>Spell</b> · ' + esc(name) + ' ' + cnt(n('skills', SW.skill)) + '</summary>' + P.historyHtml([['skills', SW.skill]], 10) + '</details>';
       h += '<details class="sw-sub" data-swk="sups"' + isOpen('sups') + '><summary><b>Support gems</b> ' + (sups.length ? cnt(supN) : '<small>none socketed</small>') + '</summary>' +
         (sups.length ? sups.map(id => '<details class="sw-sub sw-sup" data-swk="sup:' + esc(id) + '"' + isOpen('sup:' + id) + '><summary>' + ctx.gemDot(id) + esc(supNm(id)) + ' ' + cnt(n('supports', id)) + '</summary>' + P.historyHtml([['supports', id]], 10) + '</details>').join('') : '<p class="hint">Socket a support to see its history.</p>') + '</details>';
-      h += '<p><button class="btn small ghost" type="button" data-sw="history">Full history on the Recent Patch tab</button></p>';
+      h += '<p><button class="btn small ghost" type="button" data-sw="history">Full history on the Patch Notes tab</button></p>';
     } else h += '<p class="hint">Loading the patch history…</p>';
     swBack.innerHTML = h + '</details></div></div>';
     if (planner.supFilterIn) planner.supFilterIn(swBack); // the support search box keeps its text across redraws
@@ -21710,7 +21713,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const k = isAttack ? attackMult * (gemScaled ? gemGrowth : addEff) : (gemScaled ? spellGrowth : addEff);
+
+
+
+
+
+
+      const supK = gemScaled && apiBuildAtLeast(GD, 101, '2026-12-02') ? addedEffOf(GD, skillId) : 1;
+      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? spellGrowth * supK : addEff);
       addPart(types[0], m.v * k, m.v2 * k); use(m, 'adds ' + types[0]);
     }
     res.baseParts = clone(parts);
@@ -36144,7 +36154,7 @@ window.BOStartApp = function () {
     compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', ladder: 'Ladder', market: 'Market', patch: 'Recent Patch', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 

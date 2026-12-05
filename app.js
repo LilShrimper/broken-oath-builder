@@ -18379,6 +18379,14 @@ window.BOCharacter = function (ctx) {
 
   const cocAnySkill = GD => bSwitch(GD, 'r100.BUGS.bCocTurn100', false) || /fires off your skills' crits/i.test((GD.supports.cast_on_crit || {}).Description || '');
 
+
+
+
+
+
+
+  const cocChains = GD => apiBuildAtLeast(GD, 103, '2026-12-05T12');
+
   const TRAP_HOSTS = ['totem_support', 'arrow_totem'];
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const sum = a => a.reduce((s, x) => s + x, 0);
@@ -19124,7 +19132,8 @@ window.BOCharacter = function (ctx) {
 
   const crackPct = GD => +GD.apiBuild >= 102 && (GD.rules || {})['r103.AILMENTS.CrackPctFlatNG'] != null ? ruleNum(GD, 'r103.AILMENTS.CrackPctFlatNG', 40) : p80(GD, 'r103.AILMENTS.CrackPct103', 25);
   const STACK_POOL_STATS = new Set(['Damage', 'BleedDamage', 'PoisonDamage', 'IgniteDamage']);
-  const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && kind === 'Notable' && m && m.Mode === 'More' && STACK_POOL_STATS.has(m.Stat);
+
+  const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && kind === 'Notable' && m && m.Mode === 'More' && (STACK_POOL_STATS.has(m.Stat) || (m.Stat === 'MinionDamage' && apiBuildAtLeast(GD, 103, '2026-12-05T12')));
 
 
   const burstUsesUp = GD => true;
@@ -20686,11 +20695,18 @@ window.BOCharacter = function (ctx) {
         if (!mi || !mi.ReservePct || seen.has(lc(h)) || !isSummon(ms) || (o.off && o.off.has('minion:' + lc(h)))) continue;
         seen.add(lc(h));
         const home = mi.ReserveHomeClass && lc(mi.ReserveHomeClass) === lc(ch.classId || '');
-        holds.push(home ? max * mi.ReservePct / 100 * (mi.ReserveHomeMult || 1) * 0.8 : max * mi.ReservePct / 100 / minionEff);
+        holds.push({ v: home ? max * mi.ReservePct / 100 * (mi.ReserveHomeMult || 1) * 0.8 : max * mi.ReservePct / 100 / minionEff, golem: !!mi.GolemAuras });
       }
       const breadth = bSwitch(GD, 'r113.META.bArmyBreadth244', false) ? 1 + ruleNum(GD, 'r113.META.fArmyBreadth244', 0.25) * Math.max(0, holds.length - 2) : 1;
-      for (const v of holds) minionHeld += Math.round(v * breadth);
+
+
+
+
+      const golemKinds = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? holds.filter(x => x.golem).length : 0;
+      const golemK = golemKinds > 1 ? 1 + 0.5 * (golemKinds - 1) : 1;
+      for (const x of holds) minionHeld += Math.round(x.v * breadth * (x.golem ? golemK : 1));
       if (breadth > 1 && notes) notes.push('Minion mana: ' + holds.length + ' kinds of minion on your bar, so each holds x' + +breadth.toFixed(2) + ' mana (25% more for each kind past the second; patch 91, not checked in game).');
+      if (golemK > 1 && notes) notes.push('Golem mana: ' + golemKinds + ' Golem kinds on your bar, so each Golem holds x' + +golemK.toFixed(2) + ' mana (50% more for each other Golem kind; patch 103, not checked in game).');
       minionHeld = Math.round(Math.min(minionHeld, Math.max(0, max - reserved - max * 0.1)));
     }
     reserved += minionHeld;
@@ -20762,7 +20778,10 @@ window.BOCharacter = function (ctx) {
 
 
     const own = ch.sockets.find(s => lc(s.skill) === lc(skillId));
-    if (!o.cocSource && own && own.conduit && lc(own.conduit) !== lc(skillId) && own.supports.some(isCoc)) return { source: true, target: own.conduit, name: (GD.skills[lc(own.conduit)] || {}).Name || own.conduit };
+
+
+    const chained = cocChains(GD) && linkS && !(GD.skills[lc(skillId)] || {}).Tags?.includes('Attack');
+    if (!o.cocSource && !chained && own && own.conduit && lc(own.conduit) !== lc(skillId) && own.supports.some(isCoc)) return { source: true, target: own.conduit, name: (GD.skills[lc(own.conduit)] || {}).Name || own.conduit };
 
 
 
@@ -22115,11 +22134,20 @@ window.BOCharacter = function (ctx) {
     if (isAttack && sk.DamageType && sk.DamageType !== 'Physical' && DT.includes(sk.DamageType)) {
       const share = sk.ConvertShare != null ? (sk.ConvertShare > 1 ? sk.ConvertShare / 100 : sk.ConvertShare) : 1;
       if (share > 0) ownRule = { to: sk.DamageType, pct: share * 100, from: () => 1, src: sk.Name + ' (skill)', own: true };
+
+
+
+
+      if (ownRule && ELEMENTS.includes(sk.DamageType) && apiBuildAtLeast(GD, 102, '2026-12-04T12') && mods.some(isNoElem)) {
+        ownRule = null;
+        res.notes.push('Brutality: ' + sk.Name + '\'s own ' + Math.round(share * 100) + '% ' + sk.DamageType + ' conversion stays Physical (game log, build 102).');
+      }
     }
 
 
 
     const convRules = [];
+    const noElemKeep = apiBuildAtLeast(GD, 103, '2026-12-05T12') && mods.some(isNoElem);
     for (const m of pickMods(mods, 'Convert', 'Flat')) {
       const tags = m.tags || [];
       const to = tags.find(t => DT.includes(t)); if (!to) continue;
@@ -22148,6 +22176,10 @@ window.BOCharacter = function (ctx) {
       if (tags.length > 1) from = t => 1; // any skill condition, the Physical one too (also when patch 99 dropped it above)
       else if (fromSupport || fromTree) from = t => 1;
       else from = t => (t === 'Physical' ? 1 : 0);
+
+
+
+      if (noElemKeep && ELEMENTS.includes(to)) { use(m, 'stays Physical (no elemental damage)'); continue; }
       convRules.push({ to, pct: m.v, from, src: m.src }); use(m, 'conversion');
     }
     if (ownRule) convRules.unshift(ownRule);
@@ -23188,7 +23220,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const stormSpeed = apiBuildAtLeast(GD, 101, '2026-12-01T18') ? 1 + (ob.EmpowerSpeed - 1) * 0.1 : ob.EmpowerSpeed;
+
+
+
+
+        const stormShare = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0.32 : 0.1;
+        const stormSpeed = apiBuildAtLeast(GD, 101, '2026-12-01T18') ? 1 + (ob.EmpowerSpeed - 1) * stormShare : ob.EmpowerSpeed;
         count += ob.EmpowerExtra || 0; turns *= stormSpeed;
         if (ob.EmpowerMore) hitFactor *= 1 + ob.EmpowerMore / 100;
         res.notes.push('Hammerstorm (on your bar, counted as always up: 6 s on a ' + ((GD.skills.hammerstorm || {}).Cooldown || 5) + ' s cooldown): +' + (ob.EmpowerExtra || 0) + ' hammers, turning x' + ob.EmpowerSpeed + (stormSpeed !== ob.EmpowerSpeed ? ' (x' + +stormSpeed.toFixed(3) + ' more hits on one enemy, game log 101)' : '') + ', ' + (ob.EmpowerMore || 0) + '% harder.');
@@ -23366,10 +23403,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const ho = { vsOnly: true, _early: true, _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, coc: false, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyRes: o.enemyRes, curses: o.curses, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire };
 
 
-        const memo = o._searchMemo, mk = memo && memo.col === col ? JSON.stringify([coc.skill, gfHeld, !!o._barProbe, [...(o.off || [])].sort(), o.enemyLevel, o.enemyRarity, o.enemyRes, o.curses, o.enemyHallowedGround, o.flashfire]) : null;
+        const chainSrc = cocChains(GD) && !((GD.skills[lc(coc.skill)] || {}).Tags || []).includes('Attack') && !(o._cocChain && o._cocChain.has(lc(coc.skill)));
+        const ho = { vsOnly: true, _early: true, _col: col, _gfHeld: gfHeld, _barProbe: !!o._barProbe, off: o.off, coc: chainSrc ? undefined : false, _cocChain: chainSrc ? new Set([...(o._cocChain || []), lc(skillId)]) : undefined, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, enemyRes: o.enemyRes, curses: o.curses, enemyHallowedGround: o.enemyHallowedGround, flashfire: o.flashfire };
+
+
+        const memo = o._searchMemo, mk = memo && memo.col === col ? JSON.stringify([coc.skill, [...(ho._cocChain || [])], gfHeld, !!o._barProbe, [...(o.off || [])].sort(), o.enemyLevel, o.enemyRarity, o.enemyRes, o.curses, o.enemyHallowedGround, o.flashfire]) : null;
         const hr = mk && memo.map.has(mk) ? memo.map.get(mk) : calcSkill(GD, ch, coc.skill, ho);
         if (mk) memo.map.set(mk, hr);
         if (hr.speed && hr.hits && hr.crit) {
@@ -23394,7 +23434,8 @@ window.BOCharacter = function (ctx) {
 
 
           if (selfTurns > 1) rate /= selfTurns;
-          if (coc565 && (coc.users || 1) > 1) rate = Math.min(rate, 1 / (0.15 * coc.users));
+
+          if (coc565 && (coc.users || 1) > 1 && !(chainSrc && hr.coc)) rate = Math.min(rate, 1 / (0.15 * coc.users));
           if (coc565 && (selfTurns > 1 || (coc.users || 1) > 1)) res.notes.push('Cast on Crit (patch 0.56.5): one critical hit casts one spell' + (selfTurns > 1 ? '; your ' + selfTurns + ' spells holding it take turns (at most one every 0.3 s)' : '') + ((coc.users || 1) > 1 ? '; your ' + coc.users + ' skills with Cast on Crit share one 0.15 s clock' : '') + '.');
 
 
@@ -27154,15 +27195,25 @@ window.BOCharacter = function (ctx) {
       if (spellbound) for (const m of pickMods(mods, 'Damage', 'Inc')) { const t = spellboundLine(m); if (t && (!t.length || t.includes(d))) { v += m.v * spellbound; use(m, 'minion, Spellbound Dead x' + spellbound); } }
       return v;
     };
-    let minionMore = 1;
-    for (const m of pickMods(mods, 'MinionDamage', 'More')) if (fit(m)) { minionMore *= 1 + m.v / 100; use(m, 'minion'); }
+    let minionMore = 1, minionPool = 0;
 
 
 
 
 
 
-    for (const m of mods) if (m.stat === 'Damage' && m.mode === 'More' && m.key === 'passives' && (m.tags || []).includes('Minion')) { const t = fit(m); if (!t) continue; minionMore *= 1 + m.v / 100; use(m, 'minion'); }
+
+    const is103 = apiBuildAtLeast(GD, 103, '2026-12-05T12');
+    const kindFit = m => is103 && (m.tags || []).length && (m.tags || []).every(t => lc(t) === lc(mi.MonsterId || ''));
+    for (const m of pickMods(mods, 'MinionDamage', 'More')) if (fit(m) || kindFit(m)) { if (is103 && m.stackPool) minionPool += m.v; else minionMore *= 1 + m.v / 100; use(m, 'minion'); }
+
+
+
+
+
+
+    for (const m of mods) if (m.stat === 'Damage' && m.mode === 'More' && m.key === 'passives' && (m.tags || []).includes('Minion')) { const t = fit(m); if (!t) continue; if (is103 && m.stackPool) minionPool += m.v; else minionMore *= 1 + m.v / 100; use(m, 'minion'); }
+    if (minionPool) minionMore *= Math.max(0, 1 + minionPool / 100); // MinionPool9 (above)
 
 
 
@@ -27392,6 +27443,12 @@ window.BOCharacter = function (ctx) {
     if (oneOnly) {
       alive = 1;
       let extra = 0;
+
+
+
+
+
+      if (apiBuildAtLeast(GD, 103, '2026-12-05T12')) for (const m of pickMods(mods, 'MinionCap', 'Flat')) if (!fit(m) && (m.tags || []).length && (m.tags || []).every(t => lc(t) === lc(mi.MonsterId || ''))) { alive += m.v; use(m, 'golem cap (patch 103)'); }
       for (const m of pickMods(mods, 'MinionCap', 'Flat')) if (fit(m)) { extra += m.v; use(m, 'minion, 30% more for the one golem'); }
 
 
@@ -27446,6 +27503,10 @@ window.BOCharacter = function (ctx) {
     const casterMinions = is0563(GD) && ranged;
     for (const m of mods) if ((m.stat === 'MinionSpeed' || (m.stat === 'AttackSpeed' && fromSupport(m)) || (casterMinions && m.stat === 'CastSpeed' && String(m.key || '').startsWith('support:'))) && m.mode === 'More' && fit(m)) { spMore *= 1 + m.v / 100; use(m, 'minion'); }
     if (golem && golem.speed > 0) spMore *= 1 + golem.speed / 100;
+
+
+
+    if (apiBuildAtLeast(GD, 103, '2026-12-05T12')) spMore *= 1.15;
 
     const spd = Math.max(0.05, (1 + spInc / 100) * spMore);
 

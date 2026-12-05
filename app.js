@@ -18637,6 +18637,32 @@ window.BOCharacter = function (ctx) {
   const woeAuraOn = (GD, ch, c, o) => !!c && c.Kind === 'Woe' && !!c.Skill && !(o && o.off && o.off.has('vow:woebringer_aura'))
     && (ch.hotbar || []).some(h => lc(h) === lc(c.Skill))
     && (ch.sockets || []).some(s => lc(s.skill) === lc(c.Skill) && (s.supports || []).some(x => lc(x) === 'woebringer'));
+
+
+
+
+
+
+
+
+  const swornResonance = (GD, ch, c, o) => {
+    if (!apiBuildAtLeast(GD, 92, '2026-11-26T13') || !woeAuraOn(GD, ch, c, o)) return 1;
+    const el = (GD.skills[lc(c.Skill)] || {}).DamageType; if (!el) return 1;
+    const off = (o && o.off) || new Set(), tryH = (o && o.tryHeralds) || {};
+    let n = 0;
+    for (const b of Object.values(GD.blessings || {})) {
+      if (b.Kind !== 'Vow' || !b.Skill || !/herald/i.test(b.Id) || off.has('vow:' + b.Id)) continue;
+      if (!((ch.hotbar || []).some(h => lc(h) === lc(b.Skill)) || tryH[b.Id] > 0)) continue;
+      if ((GD.skills[lc(b.Skill)] || {}).DamageType === el) n++;
+    }
+    for (const x of Object.values(GD.curses || {})) if (x !== c && x.Id !== c.Id && woeAuraOn(GD, ch, x, o) && (GD.skills[lc(x.Skill)] || {}).DamageType === el) n++;
+    return 1 + 0.12 * n;
+  };
+
+
+
+
+  const auraBossDread = (GD, ch, c, o, isBoss) => isBoss && c && c.Dread && c.Dread.Cap > 0 && apiBuildAtLeast(GD, 102, '2026-12-04T12') && woeAuraOn(GD, ch, c, o) ? c.Dread.Cap : 0;
   const bannerValourMax = (GD, ch, c, mods) => {
     if (!c || c.Kind !== 'Banner') return 0;
     let v = 0, own = 0;
@@ -23903,7 +23929,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
+      const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough, auraBossDread(GD, ch, c, o, isBoss)) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
 
       const aura = c.Dread && woeAuraOn(GD, ch, c, o);
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
@@ -23923,12 +23949,12 @@ window.BOCharacter = function (ctx) {
 
 
       const echoCurse = woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1;
-      const eff = (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse;
+      const eff = (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1);
 
 
 
 
-      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse };
+      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 };
 
 
 
@@ -25011,7 +25037,13 @@ window.BOCharacter = function (ctx) {
           const t = trigParse(m);
           if (t.shape === 'DawnPillar' && t.when === 'Hit' && t.nth > 0 && condsOk(ctx, t.conds.filter(x => !GD.skills[lc(x)]))) pillarRolls += 1 / t.nth;
         }
-        const mu = hitsPerSec / sparkAilK * (1 + pillarRolls) * igChance / 100 * dur;
+
+
+
+
+
+        const chainRolls = res.unusedChains && res.unusedChains.k > 1 && apiBuildAtLeast(GD, 102, '2026-12-04T12') ? res.unusedChains.k : 1;
+        const mu = hitsPerSec / sparkAilK * (1 + pillarRolls) * chainRolls * igChance / 100 * dur;
         if (pillarRolls > 0) res.notes.push('Dawn Pillars roll ignites too: ' + Math.round((1 + pillarRolls) * 100) + '% of the hit\'s ignite rolls, each at the hit\'s ignite size (the skill panel, 1 Dec 2026).');
         const uptime = 1 - Math.exp(-mu);
 
@@ -26196,7 +26228,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const igPanelCrit = ail.ignite ? critFactor / ailCrit('Ignite') : 1;
+
+
+
+
+    const igPanelCrit = ail.ignite ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 1 : critFactor) / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
 
@@ -26243,7 +26279,12 @@ window.BOCharacter = function (ctx) {
 
         const sheetDread = r => {
           const c = GD.curses[r.id] || {}, T = c.Tough && c.Tough.Holds ? c.Tough : null;
-          if (r.aura && r.dreadCap > 0) return r.dreadCap;
+
+
+
+
+
+          if (r.aura && r.dreadCap > 0 && !(T && T.Cap > 0)) return r.dreadCap;
           if (T && T.Cap > 0) return T.Cap;
           return r.dread || 0;
         };
@@ -26259,13 +26300,30 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
         const dreadSheet = apiBuildAtLeast(GD, 102, '2026-12-04T12'), SHEET_RES_FLOOR = dreadSheet ? -75 : RESIST_FLOOR;
         const ks = wsRows.map(atSheet); let sum = 0, tot = 0;
+
+
+
+
+
+
+
+
+
+        let rotK = 1;
+        wsRows.forEach((r, i) => { if (r.dot > 0) rotK *= 1 + r.dot * ks[i] / 100; });
+        if (dreadSheet && rotK > 1) res.panelRot = rotK;
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
           let woe = 0, sen = 0, cut = 0;
           wsRows.forEach((r, i) => { const t = ((r.taken || 0) + (r.elem[d] || 0)) * ks[i]; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
-          if (dreadSheet && cut > 0) cut += pen[d] || 0;
 
 
           const k = (1 + woe / 100) * (1 + sen / 100) * (1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
@@ -26275,7 +26333,7 @@ window.BOCharacter = function (ctx) {
       }
       if (panelPen > 0 || panelPool > 1) res.panelPool = { pen: panelPen, curses: panelPool };
     }
-    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) + panelCrack + panelQuake + panelAil * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0)));
+    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0)));
 
 
 
@@ -27447,7 +27505,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
+      const dreadCap = (isBoss ? Math.max(c.Dread ? c.Dread.BossCap || c.Dread.Cap || 0 : 0, tough, auraBossDread(GD, ch, c, o, isBoss)) : c.Dread ? c.Dread.Cap : 0) + (c.Dread ? bannerValourMax(GD, ch, c, mods) : 0) + (c.Kind === 'Mark' ? pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + m.v, 0) : 0);
 
       const aura = c.Dread && woeAuraOn(GD, ch, c, o);
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
@@ -27456,8 +27514,8 @@ window.BOCharacter = function (ctx) {
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
       let curseMore = 0;
       for (const sid of woeSups) for (const m of ((GD.supports[lc(sid)] || {}).Mods || [])) if (m.Stat === 'CurseMore' && m.Mode === 'Flat') curseMore += m.Value;
-      const eff = stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1);
-      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1 }; // for the page's line under the curse, as on the hero's sheet
+      const eff = stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1) * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1); // Resonance: see swornResonance
+      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 }; // for the page's line under the curse, as on the hero's sheet
       const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {} };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
       curseRows.push(row);
@@ -30966,6 +31024,7 @@ window.BOStartApp = function () {
           if (w.more) why.push('x' + num(1 + w.more / 100, 2) + ' Deepened Woe');
           if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' Spell Echo');
           if (w.minK && w.minK !== 1) why.push('x' + num(w.minK, 2) + ' from your minions');
+          if (w.reson && w.reson !== 1) why.push('x' + num(w.reson, 2) + ' Resonance (a sworn Herald of its element)');
         }
       }
       const half = why.length ? '<span class="why"> (' + why.map(esc).join(', ') + ')</span>' : '';

@@ -31049,10 +31049,13 @@ window.BOStartApp = function () {
 
 
 
-      const planters = c.Kind === 'Banner' && !onBar ? [...new Set((r.mods || []).filter(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'))
+
+
+      const bannerEnds = !(GD.apiBuild ? +GD.apiBuild >= 102 : String(GD.filesAt || '') >= '2026-12-04T12');
+      const planters = c.Kind === 'Banner' && !onBar && bannerEnds ?[...new Set((r.mods || []).filter(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'))
         .map(m => String(m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\([^)]*\)\s*$/, '')).filter(Boolean))] : [];
       const plantWarn = planters.length ? '<span class="curse-warn">' + esc(planters.join(', ')) + (planters.length > 1 ? ' do' : ' does') + ' nothing while War Banner is not on your skill bar: the game ends a planted Banner there. Put the gem on the bar to count it.</span>' : '';
-      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + half + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + (c.Kind === 'Banner' || c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + plantWarn + (cs.on && row && r.enemy.activeCurses.indexOf(c.Id) < 0 ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
+      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + half + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + ((c.Kind === 'Banner' && bannerEnds) || c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + plantWarn + (cs.on && row && r.enemy.activeCurses.indexOf(c.Id) < 0 ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
         (c.Dread && c.Dread.Cap && cs.on ? (() => {
           const max = row && row.dreadCap ? row.dreadCap : c.Dread.Cap + S.bannerValourMax(GD, ch, c);
 

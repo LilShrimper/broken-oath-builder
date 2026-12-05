@@ -4283,14 +4283,27 @@ window.BOPlanner = function (ctx) {
 
 
 
+
+
+
   const testOf = ch => { const t = ch && ch.testSkill, hb = (ch && ch.hotbar) || []; return t && hb.indexOf(t, BAR) >= BAR && !hb.slice(0, BAR).includes(t) ? t : ''; };
   const stripTest = ch => { const t = testOf(ch); return t ? ch.hotbar.filter((h, i) => i < BAR || h !== t) : (ch.hotbar || []).slice(); };
+
+  function testGems(ch) {
+    const t = ch && ch.testNew && testOf(ch), gems = ((ch && ch.gems) || []).slice(), gemLevels = Object.assign({}, (ch && ch.gemLevels) || {});
+    if (!t) return { gems, gemLevels };
+    if (ch.testLevel != null) { gemLevels[t] = ch.testLevel; return { gems, gemLevels }; } // the player's own gem: kept at its own level
+    delete gemLevels[t]; return { gems: gems.filter(g => g !== t), gemLevels };
+  }
   function setTest(ch, id) {
     const old = testOf(ch);
-    if (old) { ch.hotbar = stripTest(ch); if (ch.testNew && old !== id) removeSkill(ch, old); }
-    delete ch.testSkill; delete ch.testNew;
+    if (old) { ch.hotbar = stripTest(ch); if (ch.testNew && old !== id) { if (ch.testLevel != null) ch.gemLevels[old] = ch.testLevel; removeSkill(ch, old); } }
+    delete ch.testSkill; delete ch.testNew; delete ch.testLevel;
     if (!id || ch.hotbar.slice(0, BAR).includes(id)) return;
-    if (!rows(ch).some(r => r.skill === id)) { newSkillSetup(ch, id); ch.testNew = true; }
+    if (!rows(ch).some(r => r.skill === id)) {
+      if (ch.gemLevels[id] != null && ch.gemLevels[id] !== GEM_NEW) ch.testLevel = ch.gemLevels[id];
+      newSkillSetup(ch, id); ch.testNew = true;
+    }
     while (ch.hotbar.length < BAR) ch.hotbar.push('');
     ch.hotbar = ch.hotbar.filter((h, i) => i < BAR || h !== id).concat([id]);
     ch.testSkill = id;
@@ -4316,8 +4329,8 @@ window.BOPlanner = function (ctx) {
     const p = Object.assign({}, ch); delete p.id; delete p.from; delete p.savedAt; delete p.shareId;
 
     const t = testOf(p);
-    if (t && p.testNew) { p.sockets = (p.sockets || []).filter(x => x.skill !== t); p.gems = (p.gems || []).filter(g => g !== t); p.gemLevels = Object.assign({}, p.gemLevels); delete p.gemLevels[t]; if (p.mainSkill === t) p.mainSkill = ''; }
-    if (p.hotbar) p.hotbar = stripTest(p); delete p.testSkill; delete p.testNew;
+    if (t && p.testNew) { p.sockets = (p.sockets || []).filter(x => x.skill !== t); Object.assign(p, testGems(p)); if (p.mainSkill === t) p.mainSkill = ''; }
+    if (p.hotbar) p.hotbar = stripTest(p); delete p.testSkill; delete p.testNew; delete p.testLevel;
     const z = new Uint8Array(await new Response(new Blob([JSON.stringify(p)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
     let bin = ''; for (const b of z) bin += String.fromCharCode(b);
     return 'BOP1.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -4627,9 +4640,11 @@ window.BOPlanner = function (ctx) {
   const GEM_NEW = 20;
   const newGemLevel = () => GEM_NEW;
 
+
+
   function newSkillSetup(ch, skill) {
     const s = ensureSocket(ch, skill);
-    if (!ch.gemLevels[skill]) ch.gemLevels[skill] = newGemLevel(ch);
+    ch.gemLevels[skill] = newGemLevel(ch);
     if (!s.supports.length && ch.mainSkill !== skill) s.supports = presetFor(ch, skill, s.conduit).map(id => (GD.supports[id] || {}).Id || id);
     return s;
   }
@@ -5408,7 +5423,7 @@ window.BOPlanner = function (ctx) {
         if (!v || v === skill || rows(ch).some(r => r.skill === v)) return render();
         for (const s of ch.sockets) { if (s.skill === skill) s.skill = v; if (lc(s.conduit) === lc(skill)) s.conduit = v; }
         ch.hotbar = ch.hotbar.map(h => h === skill ? v : h);
-        if (!ch.gemLevels[v]) ch.gemLevels[v] = newGemLevel(ch); // a gem swapped in is a new gem: level 20 (owner, 30 Nov 2026)
+        ch.gemLevels[v] = newGemLevel(ch); // a gem swapped in is a new gem: level 20 (owner, 30 Nov 2026), also when the save lists it lower
         if (!ch.gems.includes(v)) ch.gems.push(v);
         if (ch.mainSkill === skill) ch.mainSkill = v;
         return done({ skills: true, select: v });
@@ -5843,7 +5858,7 @@ window.BOPlanner = function (ctx) {
     return status;
   }
   const classIds = () => Object.values(GD.classes).map(c => c.Id);
-  return { supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
+  return { supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
 };
 
 ;
@@ -6167,10 +6182,10 @@ window.BOCreator = function (ctx) {
     }
     if (parts.skills) {
 
-      const testOnly = ch.testNew && planner.testOf(ch);
-      const gl = Object.assign({}, ch.gemLevels || {}); if (testOnly) delete gl[testOnly];
 
-      for (const g of (ch.gems || []).filter(g => g !== testOnly)) { const k = GD.skills[lc(g)]; if (!gl[g] && k && (k.Kind || 'Gem') === 'Gem') gl[g] = 1; }
+      const testOnly = ch.testNew && planner.testOf(ch), own = planner.testGems(ch), gl = own.gemLevels;
+
+      for (const g of own.gems) { const k = GD.skills[lc(g)]; if (!gl[g] && k && (k.Kind || 'Gem') === 'Gem') gl[g] = 1; }
       setArr(rec, 'Gems', Object.keys(gl));
       setMap(rec, 'GemLevels', gl);
       setMap(rec, 'GemXp', Object.fromEntries(Object.entries(gl).map(([k, l]) => [k, xpFor(l)])));
@@ -16634,7 +16649,7 @@ window.BOCharacter = function (ctx) {
   let note = null; // { id, text }: what the last Copy / Paste did, shown on that character's page
 
 
-  const UNDO_KEYS = { gear: ['items', 'idolShelf'], skill: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill'], bar: ['hotbar'], test: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill', 'testSkill', 'testNew'] };
+  const UNDO_KEYS = { gear: ['items', 'idolShelf'], skill: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill'], bar: ['hotbar'], test: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill', 'testSkill', 'testNew', 'testLevel'] };
   let undo = null; // { id, kind, label, snap }
   function remember(kind, label) {
     const ch = ctx.current(); if (!ch) return;
@@ -17067,12 +17082,14 @@ window.BOCharacter = function (ctx) {
     const hb = (ch.hotbar || []).slice();
     while (hb.length < BAR_SLOTS.length) hb.push('');
     const id = v === '-' ? '' : v;
+
+    const isNew = id && id !== 'move' && !planner.rows(ch).some(r => r.skill === id);
     hb[i] = id;
 
     ch.hotbar = hb.slice(0, BAR_SLOTS.length).concat(hb.slice(BAR_SLOTS.length).filter(x => x && x !== id));
-    if (id && id === ch.testSkill) { delete ch.testSkill; delete ch.testNew; } // the tested skill is on the bar for real now
+    if (id && id === ch.testSkill) { delete ch.testSkill; delete ch.testNew; delete ch.testLevel; } // the tested skill is on the bar for real now
     if (id && id !== 'move' && !ch.gems.includes(id)) ch.gems.push(id);
-    if (id && id !== 'move' && !(ch.gemLevels || {})[id]) (ch.gemLevels = ch.gemLevels || {})[id] = planner.newGemLevel(ch); // a gem put on the bar: level 20, as Add skill
+    if (id && id !== 'move' && (isNew || !(ch.gemLevels || {})[id])) (ch.gemLevels = ch.gemLevels || {})[id] = planner.newGemLevel(ch); // a gem put on the bar: level 20, as Add skill
     ctx.commit(ch, { skills: true }); render(); if (SW) renderSkill();
   }
 
@@ -17384,7 +17401,7 @@ window.BOCharacter = function (ctx) {
       return render();
     }
     if (act === 'copyskills') {
-      const c = { from: cur.name, sockets: cur.testNew && planner.testOf(cur) ? cur.sockets.filter(x => x.skill !== cur.testSkill) : cur.sockets, hotbar: planner.stripTest(cur), gems: cur.gems, gemLevels: cur.gemLevels, mainSkill: cur.mainSkill || '', supportGems: cur.supportGems || [] };
+      const c = { from: cur.name, sockets: cur.testNew && planner.testOf(cur) ? cur.sockets.filter(x => x.skill !== cur.testSkill) : cur.sockets, hotbar: planner.stripTest(cur), ...planner.testGems(cur), mainSkill: cur.mainSkill || '', supportGems: cur.supportGems || [] };
       say(LS.set('clip:skills', copyOf(c)) ? 'Copied ' + plural(planner.rows(cur).length, 'skill') + ' from ' + cur.name + ' with their supports and gem levels. Open another character or plan and use Paste skills.' : 'Could not copy: this browser does not let the page store anything.');
       return render();
     }
@@ -17402,7 +17419,7 @@ window.BOCharacter = function (ctx) {
       if (had && !window.confirm('Replace the ' + plural(had, 'skill') + ' on ' + cur.name + ' with the ones copied from ' + c.from + '? Supports, gem levels and the skill bar are replaced too.')) return;
       const ch = ctx.editable(); if (!ch) return;
       const n = copyOf(c), gd = ctx.gd();
-      Object.assign(ch, { sockets: n.sockets, hotbar: n.hotbar || [], gems: n.gems || [], gemLevels: n.gemLevels || {}, mainSkill: n.mainSkill || '', supportGems: n.supportGems || [] }); delete ch.testSkill; delete ch.testNew;
+      Object.assign(ch, { sockets: n.sockets, hotbar: n.hotbar || [], gems: n.gems || [], gemLevels: n.gemLevels || {}, mainSkill: n.mainSkill || '', supportGems: n.supportGems || [] }); delete ch.testSkill; delete ch.testNew; delete ch.testLevel;
 
       const dropped = [];
       for (const s of ch.sockets) {

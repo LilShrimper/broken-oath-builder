@@ -17851,7 +17851,9 @@ window.BOCharacter = function (ctx) {
       if (fxQueue.some(q => q.k === k && q.F === F)) continue;
       if (k.startsWith('rm:')) {
         const ai = +k.slice(3);
-        fxQueue.push({ F, k, run: () => { const b = base(); if (!(b > 0)) return null; const w = fxDps(swap(Object.assign({}, it, { affixes: it.affixes.filter((_, i) => i !== ai) }))); return w > 0 ? b / w - 1 : null; } });
+        fxQueue.push({ F, k, run: () => { const b = base(); if (!(b > 0)) return null; // A unique's line is switched off (sim.js `off`), not taken out: a missing fixed line is counted again by the sim (patch 98 add-back).
+        const without = it.affixes.flatMap((a, i) => i !== ai ? [a] : a.id.startsWith('unique:') ? [Object.assign({}, a, { off: true })] : []);
+        const w = fxDps(swap(Object.assign({}, it, { affixes: without }))); return w > 0 ? b / w - 1 : null; } });
       } else if (k.startsWith('add:')) {
         const [, flag, id] = k.split(':'), af = gd.affixes[lc(id)]; if (!af) continue;
         fxQueue.push({ F, k, add: true, run: () => {
@@ -19855,7 +19857,7 @@ window.BOCharacter = function (ctx) {
 
 
     const redLineOf = stat => { let best = 0; for (const it of ch.items) { if (off.has('item:' + it.slot)) continue; const u = it.unique && GD.uniques[lc(it.unique)]; if (!u) continue;
-      (u.Mods || []).forEach((um, i) => { if ((um.Mod || {}).Stat !== stat) return; const a = (it.affixes || []).find(x => x.id === 'unique:' + i); best = Math.max(best, a && typeof a.v === 'number' ? a.v : um.Max || 0); }); } return best; };
+      (u.Mods || []).forEach((um, i) => { if ((um.Mod || {}).Stat !== stat) return; const a = (it.affixes || []).find(x => x.id === 'unique:' + i); best = Math.max(best, a && a.off ? 0 : a && typeof a.v === 'number' ? a.v : um.Max || 0); }); } return best; };
 
 
 
@@ -19913,6 +19915,10 @@ window.BOCharacter = function (ctx) {
       const rareBoost = rareBoostOf(GD, rareKind);
       for (let a of it.affixes) { // let: RollClamp98 below may swap in a clamped copy
         if (a.id.startsWith('unique:')) {
+
+
+
+          if (a.off) continue;
           const u = GD.uniques[lc(it.unique)]; const ui = +a.id.slice(7), um = u && u.Mods[ui];
           if (um && um.Gone) continue; // a line the game took off this red: counts 0 (src/gamedata.js goneLine)
 

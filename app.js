@@ -739,6 +739,14 @@ window.PAGE_LANGS = {
       riven: { opensAt: RA.OpensAtBestML, first: RA.FirstLevel, raise: RA.RaiseFromBestMinus, lordsTitle: RA.LordsTitleId, lordAt: RA.LordLevel, lordEvery: RA.LordEvery, titles: (RA.Titles || []).map(t => ({ at: t.AtLevel, id: t.Id, name: t.Name })) } };
 
 
+
+    try {
+      const CR = J('Rifts/core_ruptures.json') || {}, tiers = ((CR.Pressure89 || {}).Tiers || []).length;
+      const sw = ((J('Gameplay/switches.json') || {}).switches || []).find(s => s.key === 'CoreEndless91');
+      if (tiers) rupture.core = { tiers, endless: sw ? +sw.value || 0 : 0, minLevel: CR.MinLevel || 90 };
+    } catch (e) { /* older game data: no pressure ladder */ }
+
+
     const P = J('Gameplay/potions.json');
     const potions = Object.assign(pick(P, ['Slots', 'Charges', 'Unlock', 'Vessels', 'Pour', 'Costs', 'Imbue113', 'Drops', 'Early80']), {
       Types: (P.Types || []).map(t => pick(t, ['Id', 'Name', 'Role', 'RecoverPct', 'Seconds', 'Mods', 'Text', 'Ward', 'OnDrinkCharge', 'Weight'])),
@@ -1039,7 +1047,9 @@ window.PAGE_LANGS = {
     i32(x) { this.num('setInt32', 4, x); }
     str(s) {
       if (s === '') return this.i32(0);
-      if (/^[\x00-\xff]*$/.test(s)) { this.i32(s.length + 1); const b = new Uint8Array(s.length + 1); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); this.buf(b); }
+
+
+      if (/^[\x00-\x7f]*$/.test(s)) { this.i32(s.length + 1); const b = new Uint8Array(s.length + 1); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); this.buf(b); }
       else { this.i32(-(s.length + 1)); const b = new Uint8Array((s.length + 1) * 2); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b[i * 2] = c & 255; b[i * 2 + 1] = c >> 8; } this.buf(b); }
     }
     done() { const o = new Uint8Array(this.len); let at = 0; for (const p of this.parts) { o.set(p, at); at += p.length; } return o; }
@@ -6336,7 +6346,7 @@ window.BOCreator = function (ctx) {
 
   const RUNE_FILL = RUNE_MAX, SUPPORT_FILL = 15, GEM_FILL = 20, GOLD_FILL = 10000000, TEMPER_FILL = 5;
   const FILL_FIELDS = { gems: ['Gems', 'GemLevels', 'GemXp'], supports: ['SupportGems'], temper: ['SupportTemper126'], gold: ['gold'],
-    forge: ['ForgeMats', 'ForgeEchoes', 'ForgeRecipes'], sigils: ['Pouch', 'CoreSigils'], cube: ['ZoneFlags'], runes: [] };
+    forge: ['ForgeMats', 'ForgeEchoes', 'ForgeRecipes', 'DwarvenDust'], sigils: ['Pouch', 'CoreSigils'], cube: ['ZoneFlags'], runes: [] };
   function fillAll(keys = Object.keys(C.fill)) {
     const selected = C.fill, out = [];
     try {
@@ -6464,7 +6474,10 @@ window.BOCreator = function (ctx) {
       const echoes = raise('ForgeEchoes', groups, ECHO_FILL);
       const have = marr('ForgeRecipes'), add = ids.forgeRecipes.filter(r => !have.includes(r));
       if (add.length) mset('ForgeRecipes', { items: have.concat(add) });
-      if (mats || echoes || add.length) out.push('Forge: ' + mats + ' materials to ' + MAT_FILL.toLocaleString('en-US') + ', ' + echoes + ' echoes to ' + ECHO_FILL + ', ' + add.length + ' recipes.');
+
+
+      const dust = (mval('DwarvenDust', 0) || 0) < MAT_FILL; if (dust) mset('DwarvenDust', MAT_FILL);
+      if (mats || echoes || add.length || dust) out.push('Forge: ' + mats + ' materials to ' + MAT_FILL.toLocaleString('en-US') + ', ' + echoes + ' echoes to ' + ECHO_FILL + ', ' + add.length + ' recipes' + (dust ? ', ' + MAT_FILL.toLocaleString('en-US') + ' Dwarven Dust' : '') + '.');
     }
     if (C.fill.sigils) {
       const keys = []; for (const u of ids.sigilUps) for (const d of ids.sigilDowns) keys.push(u + '.' + SIGIL_TIER + '.' + d);
@@ -6931,7 +6944,7 @@ window.BOCreator = function (ctx) {
     RivenLords: ['ArrayProperty', ['NameProperty']], RivenTitles: ['ArrayProperty', ['NameProperty']], RivenLordTier: 'IntProperty', RivenTierDone: 'IntProperty',
     RivenTierFrom: 'IntProperty', GenVersion: 'IntProperty', AtlasRules: 'IntProperty',
     Pouch: ['MapProperty', ['NameProperty', 'IntProperty']], CoreSigils: 'IntProperty', ForgeMats: ['MapProperty', ['NameProperty', 'IntProperty']],
-    ForgeEchoes: ['MapProperty', ['NameProperty', 'IntProperty']], ForgeRecipes: ['ArrayProperty', ['NameProperty']] };
+    ForgeEchoes: ['MapProperty', ['NameProperty', 'IntProperty']], ForgeRecipes: ['ArrayProperty', ['NameProperty']], DwarvenDust: 'IntProperty' };
   const mmap = name => { const v = mval(name, null); return v ? Object.fromEntries(v.pairs) : {}; };
   const msetMap = (name, obj) => mset(name, { rem: [], pairs: Object.entries(obj) });
   const RU = GD.rupture || { gen: 1, lands: [], gates: 7, riven: { opensAt: 78, first: 80, raise: 1, titles: [], lordsTitle: 'five_oaths' } };
@@ -7069,6 +7082,56 @@ window.BOCreator = function (ctx) {
 
 
 
+
+
+
+
+
+
+  const CATA_AT = 90, CATA_ROWS = 7, CATA_ABYSS = 50;
+  MAPT.CataCleared = ['ArrayProperty', [['StructProperty', [['IntPoint', ['/Script/CoreUObject']]]]]];
+  const le32 = n => [0, 8, 16, 24].map(sh => ((n >>> sh) & 255).toString(16).padStart(2, '0')).join('');
+  const cataCell = (col, row) => le32(col) + le32(row);
+  const cataCleared = () => new Set(marr('CataCleared').map(c => String(c.hex || '').toLowerCase()));
+  const CORE = RU.core || { tiers: 10, endless: 25, minLevel: 90 };
+  const CORE_TOP = CORE.tiers + CORE.endless;
+  const hasFlag = f => arr(R(), 'ZoneFlags').includes(f);
+  const cataFull = () => {
+    if (!hasFlag('unlk_catacombs') || (mval('DeepBest', 0) || 0) < RT_AT) return false;
+    const have = cataCleared();
+    for (let c = 0; c < CATA_ABYSS; c++) if (!Array.from({ length: CATA_ROWS }, (_, r) => cataCell(c, r)).some(h => have.has(h))) return false;
+    return true;
+  };
+  function openCatacombs() {
+    if (ruptureNow() < RT_AT) setRupture(RT_AT);
+    if ((mval('DeepBest', 0) || 0) < RT_AT) { mset('DeepBest', RT_AT); syncTitles(); } // as a played save after its RL 200 clears
+    addFlag('unlk_catacombs');
+    const have = cataCleared(), items = marr('CataCleared').slice();
+    for (let c = 0; c < CATA_ABYSS; c++) for (let r = 0; r < CATA_ROWS; r++) { const h = cataCell(c, r); if (!have.has(h)) { items.push({ hex: h }); have.add(h); } }
+    mset('CataCleared', { items });
+  }
+
+
+
+
+  MAPT.CorePress89 = 'IntProperty'; MAPT.CorePressTop89 = 'IntProperty';
+  const pressNow = () => Math.min(CORE_TOP, (mval('CorePressTop89', 0) || 0) + 1);
+  function setPressure(n) {
+    n = Math.max(1, Math.min(CORE_TOP, Math.round(+n) || 1));
+    if (ruptureNow() < CORE.minLevel) setRupture(CORE.minLevel);
+    addFlag('unlk_core_open');
+    mset('CorePressTop89', Math.max(mval('CorePressTop89', 0) || 0, n - 1));
+    mset('CorePress89', Math.max(mval('CorePress89', 0) || 0, n));
+    return pressNow();
+  }
+
+
+
+
+
+
+
+
   const BAR_SLOTS = ['Left click', 'M5', 'Right click', 'Key 1', 'Key 2', 'Key 3', 'Key 4', 'Key 5', 'Ctrl bar 1', 'Ctrl bar 2', 'Ctrl bar 3', 'Ctrl bar 4', 'Ctrl bar 5'];
   const BAR_MAIN = 8;
   const barName = id => id === 'move' ? 'Move only' : (GD.skills[lc(id)] || {}).Name || id;
@@ -7114,13 +7177,17 @@ window.BOCreator = function (ctx) {
         '<label class="cr-toggle cr-riven"><input type="checkbox" id="crRiven"' + (riven ? ' checked' : '') + '><span>Riven Tier unlock<small>Sets the Rupture Level to ' + RT_AT + ', where Riven Tiers start</small></span></label>';
       if (riven) h += '<label class="field"><span>Riven Tier to unlock</span><input type="number" id="crTier" min="1" max="999" value="' + (tierNow() || '') + '"></label>' +
         '<p class="hint">Opens every Riven Tier up to this one. Past Rupture Level ' + RT_AT + ' the map goes on in Riven Tiers, each with stronger monsters and better rewards. Riven points come with them: one at tier 5, 10 and 15, then one every 25. Lower numbers never take progress away.</p>';
+      const cata = cataFull();
+      h += '<label class="cr-toggle cr-riven"><input type="checkbox" id="crCata"' + (cata ? ' checked disabled' : '') + '><span>Catacombs at full depth<small>' + (cata ? 'Open to The Abyss: chambers of the first ' + CATA_ABYSS + ' columns cleared, Rupture Level ' + RT_AT : 'Opens the Catacombs (from Rupture Level ' + CATA_AT + '), sets the Rupture Level to ' + RT_AT + ' and clears the chambers of the first ' + CATA_ABYSS + ' columns, so the chart opens to The Abyss') + '</small></span></label>';
+      h += '<label class="field"><span>Core pressure to unlock</span><input type="number" id="crPress" min="1" max="' + CORE_TOP + '" value="' + (hasFlag('unlk_core_open') || mval('CorePressTop89', null) != null ? pressNow() : '') + '" placeholder="1-' + CORE_TOP + '"></label>' +
+        '<p class="hint">Opens the Core and every pressure up to this one (' + CORE.tiers + ' named tiers, then ' + CORE.endless + ' Deep Core tiers, ' + CORE_TOP + ' in all). The Core needs Rupture Level ' + CORE.minLevel + '; lower numbers never take progress away.</p>';
       h += '</div>';
     }
     h += '<div class="cr-qol-options">' + toggle('runes', 'Runes', RUNE_FILL + ' of every rune') +
       toggle('gems', 'All gems at level ' + GEM_FILL, 'Adds missing skill gems and raises gem levels') +
       toggle('supports', SUPPORT_FILL + ' of every support gem', 'Loose copies, excluding retired supports and ones not in the game yet') +
       toggle('temper', 'Support gems Tempered ' + TEMPER_FILL + '/' + TEMPER_FILL, 'Every support gem at the top Forge Tempering level') +
-      toggle('forge', 'Crafting materials', MAT_FILL.toLocaleString('en-US') + ' of each material, ' + ECHO_FILL + ' echoes and all forge recipes') +
+      toggle('forge', 'Crafting materials', MAT_FILL.toLocaleString('en-US') + ' of each material and of Dwarven Dust, ' + ECHO_FILL + ' echoes and all forge recipes') +
       toggle('cube', 'Cube recipes unlocked', 'Unlocks the Oathstone Cube and every recipe') +
       toggle('gold', 'Gold', GOLD_FILL.toLocaleString('en-US')) +
       toggle('sigils', 'Sigils', SIGIL_FILL + ' of each tier ' + SIGIL_TIER + ' kind and ' + CORE_FILL + ' core sigils') + '</div>';
@@ -7260,6 +7327,8 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crRupture' && mapProps()) { const n = setRupture(t.value); changed('Rupture Level ' + n + ' unlocked.'); return render(); }
       if (t.id === 'crRiven' && mapProps()) { setRiven(t.checked); changed(t.checked ? 'Riven Tiers unlocked (Rupture Level ' + RT_AT + ').' : 'Riven Tier unlock removed.'); return render(); }
       if (t.id === 'crTier' && mapProps()) { const n = setTier(t.value); changed('Riven Tier ' + n + ' unlocked.'); return render(); }
+      if (t.id === 'crCata' && t.checked && mapProps()) { openCatacombs(); changed('Catacombs opened to The Abyss: chambers of the first ' + CATA_ABYSS + ' columns cleared, Rupture Level ' + RT_AT + '.'); return render(); }
+      if (t.id === 'crPress' && mapProps()) { const n = setPressure(t.value); changed('Core pressure ' + n + ' unlocked.'); return render(); }
       if (t.id === 'crSlot') { C.newSlot = t.value; C.edit = { level: C.edit.level, items: [] }; C.kit = g.newKit(true); return render(); }
       if (t.id === 'crQuality') { const it = C.edit && C.edit.items[0]; if (it) it.quality = Math.max(0, Math.min(crQualityMax(it), Math.round(+t.value) || 0)); return render(); }
       if (C.edit && t.closest('[data-cred]') && t.dataset.f) g.change(C.edit, t, C.kit, render, render);
@@ -11669,11 +11738,13 @@ window.BOBosses = function (ctx) {
   root.BOMarket = function (ctx) {
     const { $, esc } = ctx, GD = () => ctx.gd() || {};
     const S = { index: null, league: null, info: null, list: null, loaded: 0, pages: 0, err: '', loading: false, shown: PAGE, F: blank(),
-      open: { item: true, base: false, mods: true, trade: true }, hide: false, view: 'cards', sug: false, sugIdx: -1, numsBusy: false, numsN: 0, openRows: new Set(), up: { key: '', base: null, busy: false } };
+      open: { item: false, base: false, mods: false, trade: false, how: false }, hide: false, view: 'cards', sug: false, sugIdx: -1, numsBusy: false, numsN: 0, openRows: new Set(), up: { key: '', base: null, busy: false } };
     try {
       S.league = localStorage.getItem('bods:marketLeague') || null;
       S.view = localStorage.getItem('bods:marketView') === 'list' ? 'list' : 'cards';
-      Object.assign(S.open, JSON.parse(localStorage.getItem('bods:marketOpen') || '{}'));
+
+
+      Object.assign(S.open, JSON.parse(localStorage.getItem('bods:marketOpen2') || '{}'));
     } catch (e) { /* storage off */ }
     const keep = (k, v) => { try { localStorage.setItem('bods:' + k, v); } catch (e) { /* storage off */ } };
     const mem = new Map(); // path -> { at, data } (this page only; the worker does the real caching)
@@ -11703,6 +11774,7 @@ window.BOBosses = function (ctx) {
       const m = Math.round((Date.now() - t) / 60000);
       return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 48 * 60 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + ' days ago';
     };
+    const clockOf = iso => { const t = Date.parse(iso || ''); return t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''; };
     const until = iso => {
       const t = Date.parse(iso || ''); if (!t) return '';
       const m = Math.round((t - Date.now()) / 60000);
@@ -11764,7 +11836,7 @@ window.BOBosses = function (ctx) {
         if (!quiet) { S.loaded = Math.min(files.length, i + 4); S.list = all; paint(); }
       }
       if (quiet && failed) throw new Error('some market files did not load');
-      S.info = info; S.pages = files.length; S.loaded = files.length; S.list = all;
+      S.info = info; S.pages = files.length; S.loaded = files.length; S.list = all; S.readAt = Date.now();
       if (failed) S.err = failed + ' of ' + files.length + ' market files did not load, so some listings are missing. Press Refresh to try again.';
     }
     async function refresh(fn) {
@@ -12028,7 +12100,7 @@ window.BOBosses = function (ctx) {
       const uniques = I && I.facets && I.facets.rarity ? I.facets.rarity.Unique || 0 : null;
       return '<div class="lad-top"><div class="cmp-intro"><div class="eyebrow">WAGON MARKET</div><h2>Market</h2>' +
         '<p>Every item listed on the Wagon Market in the public trade leagues, to search by name, slot, mods and price. Look only: you buy in the game, at the Settler Wagon\'s Market.</p>' +
-        '<div class="lad-status"><span class="lad-dot' + (fresh ? ' on' : '') + '" aria-hidden="true"></span>' + (gen ? 'Listings from ' + esc(ago(gen)) + ' (the game refreshes them every 5 minutes)' : S.loading ? 'Loading…' : 'Not loaded') + '</div></div>' +
+        '<div class="lad-status"><span class="lad-dot' + (fresh ? ' on' : '') + '" aria-hidden="true"></span>' + (gen ? 'Listings as of ' + esc(clockOf(gen)) + ' (' + esc(ago(gen)) + '). The game makes a new list every 5 minutes and our server keeps each one up to 5 minutes, so up to about 10 minutes old is normal.' : S.loading ? 'Loading…' : 'Not loaded') + '</div></div>' +
         '<div class="build-summary lad-kpis mk-kpis">' +
         kpi('League', lg ? esc((lg.hardcore ? 'Hardcore' : 'Softcore') + ' Trade') : '–', lg ? esc(lg.name || lg.league) : '') +
         kpi('Listings', I ? n(I.total) : '–', I && I.capped ? 'the feed is capped' : '') +
@@ -12064,7 +12136,10 @@ window.BOBosses = function (ctx) {
       const r = S.F.r[k] || ['', ''], inp = i => '<input type="number" inputmode="decimal" data-k="r:' + k + ':' + i + '" placeholder="' + (off ? '–' : i ? 'max' : 'min') + '" aria-label="' + esc(label) + (i ? ', highest' : ', lowest') + '" value="' + esc(r[i] == null ? '' : r[i]) + '"' + (off ? ' disabled' : '') + '>';
       return '<div class="mk-range"><span>' + esc(label) + (ph ? ' <small class="meta">' + esc(ph) + '</small>' : '') + '</span><div>' + inp(0) + inp(1) + '</div></div>';
     };
-    const group = (id, title, body) => { const c = setIn(id); return '<details class="card mk-group" data-g="' + id + '"' + (S.open[id] ? ' open' : '') + '><summary><b>' + title + '</b>' + (c ? '<span class="lad-tag mk-set">' + c + ' set</span>' : '') + '</summary><div class="mk-group-body">' + body + '</div></details>'; };
+
+
+    const groupTab = (id, title) => { const c = setIn(id); return '<button type="button" class="card mk-tab' + (S.open[id] ? ' on' : '') + '" data-gtab="' + id + '" aria-expanded="' + !!S.open[id] + '" aria-controls="mkG-' + id + '"><b>' + title + '</b>' + (c ? '<span class="lad-tag mk-set">' + c + ' set</span>' : '') + '<span class="mk-tab-arrow" aria-hidden="true"></span></button>'; };
+    const group = (id, title, body) => S.open[id] ? '<section class="card mk-group" id="mkG-' + id + '" data-g="' + id + '" aria-label="' + title + '"><div class="mk-group-body">' + body + '</div></section>' : '';
     const short = x => x == null || !isFinite(x) ? '–' : x >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : x >= 1e6 ? (x / 1e6).toFixed(x >= 1e7 ? 1 : 2) + 'M' : x >= 1e4 ? Math.round(x / 1e3) + 'k' : Math.round(x).toLocaleString('en-US');
 
     function upBox() {
@@ -12150,7 +12225,7 @@ window.BOBosses = function (ctx) {
         '<label class="mk-check"><input type="checkbox" id="mkOnline"' + (F.online ? ' checked' : '') + '> Seller online now</label>' +
         '<label class="mk-check"><input type="checkbox" id="mkOne"' + (F.one ? ' checked' : '') + '> One listing per seller</label>';
       const body = { item: gItem, base: gBase, mods: gMods, trade: gTrade };
-      return top + search + rarity + watchBox() + upBox() + '<div class="mk-groups">' + GROUPS.map(g => group(g[0], g[1], body[g[0]])).join('') + '</div>';
+      return top + search + rarity + watchBox() + upBox() + '<div class="mk-groups">' + GROUPS.map(g => groupTab(g[0], g[1])).join('') + '</div>' + '<div class="mk-panels">' + GROUPS.map(g => group(g[0], g[1], body[g[0]])).join('') + '</div>';
     }
 
     function view(l) {
@@ -12260,7 +12335,8 @@ window.BOBosses = function (ctx) {
         '<small class="meta">' + esc((SLOT_NAME[l.slot] || l.slot || '') + ' · ' + (l.rarity || '') + (l._gt ? ' · ' + window.BOItemSearch.redTierName(l._gt) : '')) + '</small></div></div>' +
         '<div class="mk-price">' + esc(priceText(l._p)) + (v.tags || gainChip(l) ? '<span class="mk-tags">' + gainChip(l) + v.tags + '</span>' : '') + '</div>' +
         (v.facts ? '<div class="meta lad-facts">' + esc(v.facts) + '</div>' : '') +
-        tipInline(l) + (v.marks ? '<div class="meta mk-marks">' + esc(v.marks) + '</div>' : '') +
+
+        '<div class="mk-body" tabindex="0" aria-label="Item lines">' + tipInline(l) + (v.marks ? '<div class="meta mk-marks">' + esc(v.marks) + '</div>' : '') + '</div>' +
         '<div class="mk-seller">' + sellerBit(l) + '</div>' +
         '<div class="meta mk-times">' + times(l) + '</div></div>';
     }
@@ -12296,7 +12372,7 @@ window.BOBosses = function (ctx) {
 
 
     function howTo() {
-      return '<details class="card mk-group mk-how" data-g="how"' + (S.open.how !== false ? ' open' : '') + '><summary><b>How to buy</b></summary>' +
+      return '<details class="card mk-group mk-how" data-g="how"' + (S.open.how ? ' open' : '') + '><summary><b>How to buy</b></summary>' +
         '<p>Find the item here, then buy it in the game: open the <b>Settler Wagon</b>, go to <b>Market</b>, paste the item\'s name into "Name or base" (<b>Copy search</b> on a listing copies it: a unique\'s name, or the base name for other items) and press <b>Buy</b> on the listing. For a rare or magic item, <b>Copy mods</b> copies three of its mods for the "Mods" box next to it (for example "Fire Resistance 31+, maximum Life 62+"): with a character loaded, the three worth the most to it (DPS of the main skill, and EHP when Prioritize weighs defence), else its best-tier mods. The price and the seller\'s name tell you which one it is.</p>' +
         '<p class="hint">To ask a seller something first, copy their seller code, open the <b>Social</b> window in the game, paste it into the box at the top and press <b>Add friend</b> (a hero name works there too). Listings here are a snapshot, so an item may already be sold.</p></details>';
     }
@@ -12389,7 +12465,7 @@ window.BOBosses = function (ctx) {
       });
       el.addEventListener('toggle', e => {
         const g = e.target.dataset && e.target.dataset.g; if (!g) return;
-        S.open[g] = e.target.open; keep('marketOpen', JSON.stringify(S.open));
+        S.open[g] = e.target.open; keep('marketOpen2', JSON.stringify(S.open));
       }, true);
       el.addEventListener('click', async e => {
         const t = e.target;
@@ -12402,6 +12478,7 @@ window.BOBosses = function (ctx) {
         if (t.closest('#mkUnpick')) { F().pick = null; again(); return; }
         if (t.closest('#mkUnseller')) { F().seller = ''; again(); return; }
         if (t.closest('#mkHide')) { S.hide = !S.hide; paint(); return; }
+        const gt = t.closest('[data-gtab]'); if (gt) { const g = gt.dataset.gtab; S.open[g] = !S.open[g]; keep('marketOpen2', JSON.stringify(S.open)); paint(); return; }
         if (t.closest('#mkMore')) { S.shown += PAGE; paint(); return; }
         if (t.closest('#mkAddMod')) { if (F().mods.length < MAX_MODS) F().mods.push({ id: '', min: '', max: '', not: false }); paint(); return; }
         const del = t.closest('[data-moddel]');
@@ -12464,6 +12541,13 @@ window.BOBosses = function (ctx) {
       if (!started && /^#m=/.test(location.hash)) openFromHash(location.hash);
       if (!started) { started = true; await refresh(async () => { await loadIndex(); await loadLeague(); }); return; }
       paint();
+
+
+      if (!S.loading && !W.on && S.list && S.readAt && Date.now() - S.readAt > watchEvery()) {
+        S.readAt = Date.now();
+        try { await loadIndex(); await loadLeague(true); } catch (e) { /* the old list stays; Refresh still works */ }
+        paint();
+      }
     }
     return { render, openFromHash };
   };
@@ -24840,8 +24924,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+      const chillCap = A.ChillEffectCap > 0 ? +A.ChillEffectCap : 50;
       const chillRaw = (cMin + (cMax - cMin) * Math.min(1, coldPctLife / cFull)) * Math.max(0, 1 + ce / 100);
-      const chill = Math.min(50, chillRaw);
+      const chill = Math.min(chillCap, chillRaw);
 
 
 
@@ -24851,7 +24937,7 @@ window.BOCharacter = function (ctx) {
       const chillSec = 2 * (1 + deepChillLonger / 100);
       const up = 1 - Math.exp(-coldRate * chillSec);
       const chillF = 1 + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) * chill * up / 100;
-      ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= 50 };
+      ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= chillCap };
 
 
 
@@ -24865,7 +24951,7 @@ window.BOCharacter = function (ctx) {
         ail.chill.counted = true; ail.chill.k = k; ail.chill.addedTo = (shockF - 1) * 100;
         for (const d of Object.keys(byType)) byType[d] *= k;
         hitDpsVs *= k; res.hitDps = hitDpsVs; shockF += chillPct / 100;
-        res.notes.push('Chill: ' + Math.round(chill) + '% chill makes the enemy take ' + (chillPct / Math.max(up, 1e-9)).toFixed(1) + '% more damage from hits (' + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) + '% per 1% chill), on ' + Math.round(up * 100) + '% of the time, added to your shock (shock, chill and Brittle add together: developer stacking table, game tooltips). Poison, ignite and bleed ticks do not take it. Chill is ' + cMin + '% for a small cold hit up to ' + cMax + '% at a hit worth ' + cFull + '% of the enemy\'s life (game log 19 Nov 2026), chill effect raises it up to 50%; yours is about ' + (coldPctLife < 0.1 ? 'under 0.1' : coldPctLife.toFixed(1)) + '% of its ~' + Math.round(cLife).toLocaleString('en-US') + ' life' + (isBoss || o.enemyLife ? '.' : ' (a typical rare of this level: an estimate).') + (chillRaw >= 50 && ce > 0 ? ' Your +' + Math.round(ce) + '% chill effect would make it ' + Math.round(chillRaw) + '%: it is at the 50% cap, so more chill effect (Oath of the Long Winter, Heartscale, ...) adds nothing here.' : ''));
+        res.notes.push('Chill: ' + Math.round(chill) + '% chill makes the enemy take ' + (chillPct / Math.max(up, 1e-9)).toFixed(1) + '% more damage from hits (' + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) + '% per 1% chill), on ' + Math.round(up * 100) + '% of the time, added to your shock (shock, chill and Brittle add together: developer stacking table, game tooltips). Poison, ignite and bleed ticks do not take it. Chill is ' + cMin + '% for a small cold hit up to ' + cMax + '% at a hit worth ' + cFull + '% of the enemy\'s life (game log 19 Nov 2026), chill effect raises it up to ' + chillCap + '%; yours is about ' + (coldPctLife < 0.1 ? 'under 0.1' : coldPctLife.toFixed(1)) + '% of its ~' + Math.round(cLife).toLocaleString('en-US') + ' life' + (isBoss || o.enemyLife ? '.' : ' (a typical rare of this level: an estimate).') + (chillRaw >= chillCap && ce > 0 ? ' Your +' + Math.round(ce) + '% chill effect would make it ' + Math.round(chillRaw) + '%: it is at the ' + chillCap + '% cap, so more chill effect (Oath of the Long Winter, Heartscale, ...) adds nothing here.' : ''));
       }
 
 
@@ -25135,6 +25221,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
         const IGNITE_CAP = apiBuildAtLeast(GD, 102, '2026-12-04T09') ? 25 : 8;
         if (stacks > IGNITE_CAP) { res.notes.push('Ignites burning at once: ' + stacks + ' from your lines, the game keeps at most ' + IGNITE_CAP + (IGNITE_CAP === 25 ? ' (in-game tooltip, build 102, 4 Dec 2026).' : ' (game log "IgniteTop262" and the skill tooltip, 2 Dec 2026).')); stacks = IGNITE_CAP; }
         let burning = uptime;
@@ -25255,6 +25344,8 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
       let bleedChanceRaw = sumMod('BleedChance', 'Flat');
 
 
@@ -25280,7 +25371,7 @@ window.BOCharacter = function (ctx) {
       const bleedChance = clamp(bleedChanceRaw, 0, 100);
       if (bleedChance > 0 && hit.Physical) {
         const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + dotInc() + bSpill, bMore = sumMod('BleedDamage', 'More') * wheelMore;
-        let baseDur = 4;
+        let baseDur = A.BleedSeconds > 0 ? +A.BleedSeconds : 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
         const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's bleed is the body strike's

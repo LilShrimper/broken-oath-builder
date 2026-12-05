@@ -19062,13 +19062,24 @@ window.BOCharacter = function (ctx) {
 
 
 
-      let woe = 0, sen = 0, mk = 0, vu = 0;
+
+
+
+
+
+
+
+      let woe = 0, sen = 0, mk = 0, vu = 0, woeG = 0, senG = 0, dotPct = 0;
       for (const r of rows) {
-        const v = (r.taken || 0) + typedOf(r);
-        if (r.kind === 'Banner' || r.kind === 'Mark') mk += v; else if (r.kind === 'Sentence') sen += v; else woe += v;
+        const dv = dot ? r.dot || 0 : 0, v = (r.taken || 0) + typedOf(r) - dv;
+        dotPct += dv;
+        if (r.kind === 'Banner' || r.kind === 'Mark') mk += v; else if (r.kind === 'Sentence') { sen += v; senG += r.taken || 0; } else { woe += v; woeG += r.taken || 0; }
       }
-      for (const x of extras || []) { if (x && typeof x === 'object') { if (x.k === 'curse') woe += x.v || 0; else mk += x.v || 0; } else vu += x || 0; }
-      return (1 + woe / 100) * (1 + sen / 100) * (1 + mk / 100) * (1 + vu / 100);
+      for (const x of extras || []) { if (x && typeof x === 'object') { if (x.k === 'curse') { woe += x.v || 0; woeG += x.v || 0; } else mk += x.v || 0; } else vu += x || 0; }
+      const full = (1 + woe / 100) * (1 + sen / 100) * (1 + mk / 100) * (1 + vu / 100);
+      if (!(dotPct > 0)) return full;
+      const gen = (1 + woeG / 100) * (1 + senG / 100) * (1 + mk / 100);
+      return full / gen * Math.max(gen, 1 + dotPct / 100);
     }
     if (one === 'add') return 1 + (rows.reduce((a, r) => a + (r.taken || 0) + typedOf(r), 0) + (extras || []).reduce((a, x) => a + (x || 0), 0)) / 100;
     if (!one) return rows.reduce((p, r) => p * (1 + (r.taken + typedOf(r)) / 100), 1) * (extras || []).reduce((p, x) => p * (1 + (x || 0) / 100), 1);
@@ -23661,7 +23672,10 @@ window.BOCharacter = function (ctx) {
     let unusedK = 1;
     const mUnused = !xh && !mLone ? /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc) : null;
     if (mUnused && !(o.hitsPerSecOverride > 0)) {
-      let chains = sk.Chains || 0; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) chains += m.v;
+
+
+
+      const chains = sk.Chains || 0;
       if (chains > 0) {
         const w = 1 + chains * mUnused[1] / 100;
         unusedK = w; res.unusedChains = { chains, pct: +mUnused[1], k: w };
@@ -25158,7 +25172,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20), Math.max(0, mu - 1)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 * igTop1 : 0;
+
+
+
+
+
+        const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20) * igTop1, mu) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
         ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu) };
         if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). The count matches the game\'s "N kept" and its tooltip\'s "up to N at once" (2 Dec 2026).');
 
@@ -26305,7 +26324,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-          if (r.aura && r.dreadCap > 0 && !(T && T.Cap > 0)) return r.dreadCap;
+
+
+          if (r.aura && r.dreadCap > 0) return r.dreadCap;
           if (T && T.Cap > 0) return T.Cap;
           return r.dread || 0;
         };
@@ -26340,14 +26361,37 @@ window.BOCharacter = function (ctx) {
 
         let rotK = 1;
         wsRows.forEach((r, i) => { if (r.dot > 0) rotK *= 1 + r.dot * ks[i] / 100; });
-        if (dreadSheet && rotK > 1) res.panelRot = rotK;
+
+
+
+
+
+
+
+
+
+
+        let genWoe = 0, genSen = 0;
+        wsRows.forEach((r, i) => { const t = (r.taken || 0) * ks[i]; if (r.kind === 'Woe') genWoe += t; else genSen += t; });
+        const genPool = panelPool * (1 + genWoe / 100) * (1 + genSen / 100);
+        if (dreadSheet && rotK > 1) res.panelRot = Math.max(1, rotK / genPool);
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
           let woe = 0, sen = 0, cut = 0;
           wsRows.forEach((r, i) => { const t = ((r.taken || 0) + (r.elem[d] || 0)) * ks[i]; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
 
 
-          const k = (1 + woe / 100) * (1 + sen / 100) * (1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
+
+
+
+
+
+
+
+
+
+          const pd = (pen[d] || 0) / 100;
+          const k = (1 + woe / 100) * (1 + sen / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
           sum += hit[d].avg * k; tot += hit[d].avg;
         }
         if (tot > 0) panelPool *= sum / tot;

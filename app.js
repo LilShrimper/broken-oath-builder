@@ -1560,7 +1560,14 @@ window.PAGE_LANGS = {
 
 
 
-  const READ_FLAGS = new Set(['NeverCrit', 'MinionNeverCrit29']);
+
+
+
+
+
+
+  const READ_FLAGS = new Set(['NeverCrit', 'MinionNeverCrit29', 'ElementCadence', 'EdgeOnMove', 'MomentumOnChannel', 'HallowStill', 'HitOnlyMore',
+    'EntropySheathe', 'EntropyCrit', 'EntropySlam', 'EntropyMarks']);
   function uncountedLine(S, m, on) {
     if (m.Mode === 'Trigger') return !(S.trigCounted && S.trigCounted(m));
     if (m.Mode === 'Flag') return !READ_FLAGS.has(m.Stat);
@@ -19578,7 +19585,7 @@ window.BOCharacter = function (ctx) {
     the_patient_bastion: { 0: 0.25 }, the_heartwood_girdle: { 0: 0.25 }, crown_of_the_quiet_ward: { 0: 0.1875 },
     windwrit_treads: { 0: 0.125 }, the_oathkeepers_stand: { 0: 0.25 }, mouth_of_the_mire: { 0: 0.5, 1: 0.5, 2: 0.5 },
     drune_grave_rot: { 1: 0.5 }, cinderwick: { 5: 0.6 }, cinderwick_primal: { 7: 0.6 },
-    starcallers_staff: { 1: 2, 3: 1.5 }, wintercall_orb: { 1: 2 }, dawnwardens_verdict: { 0: 1.5, 1: 1.5, 2: 1.5 },
+    starcallers_staff: { 3: 1.5 }, wintercall_orb: { 1: 2 }, dawnwardens_verdict: { 0: 1.5, 1: 1.5, 2: 1.5 },
     halo_of_the_restless_saint: { 3: 0.4, 5: 0.39 }, lightsworn_reliquary: { 2: 2 }, hollowhorn: { 2: 1.25, 4: 1.3 },
     charnel_bell: { 2: 0.4 }, wand_of_the_ash_march: { 0: 2, 3: 1.5 }, skyrend: { 2: 2, 3: 3 },
     thornwake: { 2: 0.5, 3: 2 }, ravenmaw: { 2: 2 }, hoarfall: { 2: 2 },
@@ -19587,8 +19594,8 @@ window.BOCharacter = function (ctx) {
     templars_troth: { 0: 2, 1: 2 }, the_gate_that_answers: { 0: 1.5 }, overclock_coil: { 1: 1.5 },
     kingbreaker_primal: { 0: 0.3, 1: 0.3, 3: 1.5 }, gravesong_primal: { 0: 1.5, 1: 1.5, 2: 1.5 }, gravecleaver_primal: { 1: 1.5, 2: 2 },
     stormfang_primal: { 0: 1.75, 1: 1.75, 2: 1.75, 4: 1.75 }, rimecrown_staff_primal: { 0: 1.5, 1: 0.35 }, wintercall_orb_primal: { 1: 2 },
-    charnel_bell_primal: { 2: 0.4 }, the_thousand_sparks_primal: { 0: 0.667 }, twinscar: { 0: 0.7, 6: 0.7, 7: 0.3334 },
-    community_sleepy_cats_coil: { 0: 0.8 }, stormstring: { 0: 0.34, 4: 0.6, 6: 0.6 }, veinwrit_grips: { 0: 0.8 } };
+    charnel_bell_primal: { 2: 0.4 }, twinscar: { 0: 0.7, 6: 0.7, 7: 0.3334 }, community_sleepy_cats_coil: { 0: 0.8 },
+    stormstring: { 0: 0.34, 4: 0.6, 6: 0.6 }, veinwrit_grips: { 0: 0.8 } };
 
 
 
@@ -22445,12 +22452,20 @@ window.BOCharacter = function (ctx) {
     const hallowSrc = o.enemyHallowedGround ? hallowedSources(GD, ch, mods, !!o.hallowedCG, !o.moving) : [];
     const hallowCrit = hallowSrc.reduce((b, s) => Math.max(b, s.crit || 0), 0);
     const critBase = clamp((baseCrit + critFlat) * (1 + critInc / 100) * critMore, 0, 95);
-    let critChance = hallowCrit ? Math.min(95, critBase + hallowCrit) : critBase;
+
+
+
+
+
+
+
+    const cannotCrit = critMore <= 0;
+    let critChance = cannotCrit ? 0 : hallowCrit ? Math.min(95, critBase + hallowCrit) : critBase;
 
 
 
     const bigFoe = ['rare', 'boss', 'unique'].includes(o.enemyRarity || 'rare');
-    if (ascFlag('Asc71_GroundedStorm') && (ctx.convMain ? ctx.convMain === 'Lightning' : ctx.dealt.has('Lightning'))) {
+    if (!cannotCrit && ascFlag('Asc71_GroundedStorm') && (ctx.convMain ? ctx.convMain === 'Lightning' : ctx.dealt.has('Lightning'))) {
       const gs = ((GD.dragon || {}).rules || {}).GroundedStorm || {};
       const before = critChance;
       critChance = bigFoe ? Math.min(95, critChance + (gs.BigCrit ?? 12)) : critChance * (1 - (gs.OtherCritLess ?? 25) / 100);
@@ -24072,11 +24087,11 @@ window.BOCharacter = function (ctx) {
     const groundPct = hallowBest ? hallowBest.taken : 0;
 
     const groundTaken = groundPct && takenRule(GD, isBoss) !== 'add' && takenRule(GD, isBoss) !== 'kinds' ? 1 + groundPct / 100 : 1;
-    res.hallowed = { sources: hallowSrc, best: hallowBest, taken: groundTaken, crit: hallowCrit, critBefore: critBase };
+    res.hallowed = { sources: hallowSrc, best: hallowBest, taken: groundTaken, crit: cannotCrit ? 0 : hallowCrit, critBefore: critBase };
     if (o.enemyHallowedGround) res.notes.push(hallowBest
       ? 'Hallowed ground: the enemy takes ' + +hallowBest.taken.toFixed(1) + '% more damage from your hits (' + hallowBest.name + (hallowBest.half ? ', half outside the Paladin' : '') + '). Only your strongest hallowed ground counts, on top of your curses (game log 14 Nov, on a Guardian).' +
         (!(ch.hotbar || []).map(lc).includes('consecrated_ground') && hallowBest.name === (GD.skills.consecrated_ground || {}).Name ? ' Consecrated Ground is not on your skill bar: counted anyway, as ticked.' : '') +
-        (hallowCrit ? ' Your hits on it get +' + +hallowCrit.toFixed(1) + '% critical strike chance, added after your increased crit (' + +critBase.toFixed(1) + '% becomes ' + +critChance.toFixed(1) + '%).' : '')
+        (hallowCrit && cannotCrit ? ' Its critical strike chance does nothing here: your hits cannot crit.' : hallowCrit ? ' Your hits on it get +' + +hallowCrit.toFixed(1) + '% critical strike chance, added after your increased crit (' + +critBase.toFixed(1) + '% becomes ' + +critChance.toFixed(1) + '%).' : '')
       : 'Hallowed ground: none of your skills or Dragonling nodes makes hallowed ground, so no extra damage taken is counted.');
 
 
@@ -26059,7 +26074,7 @@ window.BOCharacter = function (ctx) {
         const whyB = []; let kB = 1;
         const ignN = ail.ignite ? ail.ignite.burning || 0 : 0;
         const kf = sumOf88('Feed85Crit_IgniteStacks');
-        if (kf && ignN > 0 && critChance < 95) {
+        if (kf && ignN > 0 && !cannotCrit && critChance < 95) {
           const c3 = Math.min(95, critChance + kf * ignN);
           kB *= ((1 - c3 / 100) * nonCritMult + c3 / 100 * effectiveMulti / 100) / (critFactor || 1);
           whyB.push('Kindled Flesh: +' + kf + '% crit chance for each of ' + ignN.toFixed(2) + ' Ignites burning (' + critChance.toFixed(1) + '% -> ' + c3.toFixed(1) + '%)');

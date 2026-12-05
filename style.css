@@ -3808,3 +3808,23 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .faq-xp-levels-tbl { font-size: 12px; font-variant-numeric: tabular-nums; }
 .faq-xp-levels-tbl thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .faq-xp-levels-tbl td:not(:first-child), .faq-xp-levels-tbl th:not(:first-child) { text-align: right; }
+/* Lock on a worn gear item (character.js lockBtn, owner 5 Dec 2026): top right, just left of the × (top left met the next card's ×). Unlocked it stays
+   quiet (shown on hover or focus); locked it is filled like the × and the box gets an accent edge, so a locked slot reads at a glance. */
+.ch-item-lock { position: absolute; top: -7px; right: 17px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--faint); cursor: pointer; opacity: 0; box-shadow: 0 1px 4px #0006; }
+.ch-slot:hover .ch-item-lock, .ch-slot:focus-within .ch-item-lock, .ch-item-lock:focus-visible, .ch-item-lock.on { opacity: 1; }
+@media (hover: none) { .ch-item-lock { opacity: 1; } }
+.ch-item-lock:hover, .ch-item-lock:focus-visible { color: var(--accent); border-color: var(--accent); }
+.ch-item-lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ch-item-lock.on { background: linear-gradient(135deg, var(--accent-strong), var(--accent-2)); border-color: transparent; color: var(--accent-ink); }
+.ch-slot.locked { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+body.live-view .ch-item-lock:not(.on) { display: none; }
+body.live-view .ch-item-lock { pointer-events: none; }
+/* Dragonling marks (app.js paintDragonMarks, 5 Dec 2026): the passive tree's cross and keep ring, sized for the smaller tree. */
+.dl-tree .tban { stroke-width: 2.6; }
+.dl-tree .tkeep { stroke-width: 1.8; }
+.dl-tree .tkeep.want { stroke-dasharray: 4 3; }
+.dl-tree .tkeep-pole { stroke-width: 1.4; }
+.dl-tree .tkeep-flag { stroke-width: .6; }
+.dl-markbox { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.dl-markbox[hidden] { display: none; }

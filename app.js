@@ -2306,7 +2306,11 @@ window.PAGE_LANGS = {
       const crowns = new Set(R.crownKinds || []), crownCost = S.freeCrowns && S.freeCrowns(GD, ch) ? 0 : R.crownCost || 3; // 0 with The Wyrmling's Second Heart worn (sim.js freeCrowns, game data 102)
       const isCrown = id => crowns.has(dT[id].Kind);
       const cost = set => { let n = 0, c = 0; for (const id of set) { if (isCrown(id)) c++; else n++; } return n + Math.max(0, c - 1) * crownCost; };
-      const walk = id => !!dT[id] && dT[id].Kind !== 'Core';
+
+
+
+      const dBan = new Set((cfg.dragon.ban || []).filter(id => dT[id]));
+      const walk = id => !!dT[id] && dT[id].Kind !== 'Core' && !dBan.has(id);
       const lines = id => (dT[id].Mods || []).concat(((dT[id].AspectMods || {})[dA]) || []);
 
       const unc = m => m.Mode === 'Trigger' || (m.Mode === 'Flag' && m.Stat !== 'Dragonling') || !S.counted(m.Stat);
@@ -2322,7 +2326,11 @@ window.PAGE_LANGS = {
       };
       const dpath = (b, set, t) => { const p = []; let x = t; while (x && !set.has(x) && x !== c0) { p.push(x); x = b.prev.get(x); } return p.reverse(); };
       const deps = (set, id) => { const s = new Set(set); s.delete(id); const k = reach(s); return [...set].filter(x => !k.has(x)); };
-      const have = new Set(dHave0.filter(walk)), points = Math.max(0, +cfg.dragon.points || 0);
+      const held = new Set(dHave0.filter(id => dT[id] && dT[id].Kind !== 'Core'));
+      const have = dBan.size ? reach(new Set([...held].filter(walk))) : new Set([...held].filter(walk)), points = Math.max(0, +cfg.dragon.points || 0);
+      const dNeed = (cfg.dragon.keep || []).filter(walk);
+
+      const withNeed = set => { const s = new Set(set); for (const t of dNeed) { if (s.has(t)) continue; const b = dbfs(s); if (b.dist.has(t)) for (const x of dpath(b, s, t)) s.add(x); } return s; };
 
       function* planFor() {
         const why = {};
@@ -2332,7 +2340,9 @@ window.PAGE_LANGS = {
           if (ls.some(unc)) why[id] = 'has lines the sim does not count';
           else if (cfg.keepDefence && ls.length && !ls.some(dmg)) why[id] = 'no damage lines';
         }
+        for (const id of dNeed) if (!why[id]) why[id] = have.has(id) ? 'marked keep' : 'marked must take';
         const kept = new Set(Object.keys(why));
+        const start0 = withNeed(have);
         const useful = Object.keys(dT).filter(id => walk(id) && lines(id).some(m => dmg(m) || defish(m)));
 
         function* spendD(start, pts, steps) {
@@ -2361,13 +2371,13 @@ window.PAGE_LANGS = {
         let best = have, bestV = vHave;
         yield { phase: 'Dragonling tree', p: 0, q: DRAGON_Q, dq: true };
         if (cfg.addOnly) {
-          best = yield* spendD(have, points - cost(have), steps); bestV = VD(best);
+          best = yield* spendD(start0, points - cost(start0), steps); bestV = VD(best);
         } else {
-          const budget = Math.max(points, cost(have));
+          const budget = Math.max(points, cost(start0));
 
           const bare = new Set();
           for (const t of [...kept].sort()) { const b = dbfs(bare); for (const x of dpath(b, bare, t)) bare.add(x); }
-          const starts = [have]; if (cost(bare) <= budget) starts.push(bare);
+          const starts = [start0]; if (cost(bare) <= budget) starts.push(bare);
           for (const s of starts) {
             const t = yield* spendD(s, budget - cost(s)), v = VD(t);
             if (v > bestV * (1 + 1e-9)) { best = t; bestV = v; }
@@ -2395,7 +2405,7 @@ window.PAGE_LANGS = {
             if (!found) break;
             best = found; bestV = fv;
           }
-          if (!(bestV > vHave * (1 + MIN_GAIN))) { best = have; bestV = vHave; } // not worth moving points for less than 0.1%
+          if (!(bestV > vHave * (1 + MIN_GAIN)) && start0.size === have.size && have.size === held.size) { best = have; bestV = vHave; } // not worth moving points for less than 0.1% (marks that change the tree still apply)
         }
         return { best, bestV, steps, kept, why };
       }
@@ -2653,8 +2663,12 @@ window.PAGE_LANGS = {
     const COMMON_DROP = 10; // DropWeight from which a unique counts as a common drop (the rarer ones are 1, 4 and 6)
     const runeTier = id => (GD.runes[lc(id)] || {}).Tier || 1;
     const chaseRed = u => !!(u.Primal || u.DwarvenSockets || u.Chase || u.Core || u.Limited || (GD.bases[lc(u.BaseId)] || {}).Slot === 'DwarvenRune');
+
+
+    const GR = root.BOGrail && root.BOGrail.dropsKnown ? root.BOGrail : (() => { try { return typeof require === 'function' ? require('./grail.js') : null; } catch (e) { return null; } })();
+    const drops = u => GR && GR.dropsKnown ? GR.dropsKnown(GD, u) : u.DropWeight > 0 || !!u.Signature;
     const uniqueOk = u => uPool === 'all' ? useLimited || !u.Limited
-      : (useLimited && u.Limited) || !chaseRed(u) && (u.DropWeight > 0 || u.Signature) && !((u.Level || 0) > ilvl) && (uPool !== 'common' || u.DropWeight >= COMMON_DROP);
+      : (useLimited && u.Limited) || !chaseRed(u) && drops(u) && !((u.Level || 0) > ilvl) && (uPool !== 'common' || u.DropWeight >= COMMON_DROP);
 
     const rollAt = (lo, hi, roll) => {
       if (hi == null) return 0; if (lo == null) lo = hi;
@@ -10390,6 +10404,13 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   const DROPS_AGAIN_LINE = 'A boss drop the public data does not name';
   const REPORTED_SOURCE = { u200_slimeheart_idol: 'Rare monsters (players\' find, not in the game data)' };
 
+
+
+
+  const MARKET_SEEN = new Set(['u200_seal_of_the_hammerbearer', 'u200_seal_of_the_iaido_master', 'u200_seal_of_the_pyromancer',
+    'u200_seal_of_the_plague_lord', 'u200_heart_of_the_earthbreaker', 'u200_seal_of_the_skyhunter']);
+  const MARKET_SEEN_LINE = 'Sold on the Wagon Market (where it drops is not in the public data)';
+
   function sourceLines(g, u) {
     const out = [], gs = Object.values((g || {}).guardians || {});
 
@@ -10410,6 +10431,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     if (!out.length && /^idol_/.test(u.Id) && u.DropWeight === 0) out.push("The Core's jackpot (unique idol)");
     if (!out.length && REPORTED_SOURCE[u.Id]) out.push(REPORTED_SOURCE[u.Id]);
     if (!out.length && u.DropWeight === 0 && DROPS_AGAIN.has(lc(u.Id))) out.push(DROPS_AGAIN_LINE);
+    if (!out.length && u.DropWeight === 0 && MARKET_SEEN.has(lc(u.Id))) out.push(MARKET_SEEN_LINE);
     if (!out.length && u.DropWeight > 0) out.push('Drops anywhere from item level ' + (u.Level || 1));
     if (!out.length) out.push(flagged(u) ? 'Source not in the game files' : NO_SOURCE);
     return out;
@@ -10429,6 +10451,16 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
   const noKnownSource = (g, u) => !!u && !!g && sourceLines(g, u)[0] === NO_SOURCE;
+
+
+
+
+  function dropsKnown(g, u) {
+    if (!u || !g) return false;
+    if (u.DropWeight > 0 || u.Signature) return true;
+    const l = sourceLines(g, u)[0];
+    return l !== NO_SOURCE && l !== 'Source not in the game files' && !/jackpot/i.test(l);
+  }
 
   function compact(save, file, savedAt) {
     const P = (save && save.props) || {};
@@ -10679,12 +10711,13 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
   BOGrail.sourceLines = sourceLines;
   BOGrail.noKnownSource = noKnownSource;
+  BOGrail.dropsKnown = dropsKnown;
   BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, noKnownSource, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, noKnownSource, dropsKnown, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -16688,12 +16721,24 @@ window.BOCharacter = function (ctx) {
 
   const rmItemBtn = (idx, name) => '<button class="ch-item-x" type="button" data-rmitem="' + idx + '" aria-label="Remove ' + esc(name) + '">×</button>';
 
+
+
+  const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  const OPEN_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.5-.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  const lockKeyOf = (ch, idx) => { const it = ch.items[idx]; if (!it || it.slot === 'Idol') return ''; if (it.slot !== 'DwarvenRune') return it.slot; let n = 0; for (let i = 0; i < idx; i++) if (ch.items[i] && ch.items[i].slot === 'DwarvenRune') n++; return n ? 'DwarvenRune2' : 'DwarvenRune'; };
+  function lockBtn(ch, idx, name) {
+    const key = ctx.gearLock && lockKeyOf(ch, idx); if (!key) return '';
+    const v = ctx.gearLock(key), on = !!v;
+    return '<button class="ch-item-lock' + (on ? ' on' : '') + '" type="button" data-lockitem="' + esc(key) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Unlock ' : 'Lock ') + esc(name) + '" title="' +
+      (on ? 'Locked: the gear searches keep this item' + (v === 'refill' ? ' and pick its lines again' : ' as worn') + '. Click to unlock' : 'Lock: the gear searches keep this item as worn') + '">' + (on ? LOCK_SVG : OPEN_SVG) + '</button>';
+  }
+
   function slotCell(ch, slot, at, name) {
     const idx = at != null ? at : ch.items.findIndex(i => i.slot === slot), it = ch.items[idx];
     const label = name || planner.slotName[slot] || slot;
     if (!it) return '<div class="ch-slot ch-slot-' + slot + ' empty" data-open="1" data-slot="' + slot + '" data-idx="-1" tabindex="0" role="button" aria-label="Pick an item for ' + esc(label) + '"><span class="ch-slot-label">' + esc(label) + '</span><span class="meta">empty · click to add</span></div>';
-    const n = itemName(it, slot), a = itemArt(it, BIG_SLOTS[slot]);
-    return '<div class="ch-slot ch-slot-' + slot + ' ' + n.cls + withArt(a) + '"' + (a ? artScale(it, slot) : '') + ' data-open="1" data-tip="item" data-slot="' + slot + '" data-idx="' + idx + '" tabindex="0" role="button">' + rmItemBtn(idx, n.name) + '<span class="ch-slot-label">' + esc(label) + '</span>' + a + '<b class="ch-item-name">' + esc(n.name) + '</b><span class="ch-item-base">' + esc(n.base) + (it.level ? ' · ilvl ' + it.level : '') + '</span>' +
+    const n = itemName(it, slot), a = itemArt(it, BIG_SLOTS[slot]), locked = ctx.gearLock && ctx.gearLock(lockKeyOf(ch, idx));
+    return '<div class="ch-slot ch-slot-' + slot + ' ' + n.cls + withArt(a) + (locked ? ' locked' : '') + '"' + (a ? artScale(it, slot) : '') + ' data-open="1" data-tip="item" data-slot="' + slot + '" data-idx="' + idx + '" tabindex="0" role="button">' + rmItemBtn(idx, n.name) + lockBtn(ch, idx, n.name) + '<span class="ch-slot-label">' + esc(label) + '</span>' + a + '<b class="ch-item-name">' + esc(n.name) + '</b><span class="ch-item-base">' + esc(n.base) + (it.level ? ' · ilvl ' + it.level : '') + '</span>' +
       (it.runes && it.runes.length ? '<span class="ch-item-base">' + it.runes.length + ' rune' + (it.runes.length > 1 ? 's' : '') + '</span>' : '') +
       (slot === 'DwarvenRune' && unsocketed(ch).includes(it) ? '<span class="ch-item-base ch-unsocketed" title="Take a Dwarven Rune Socket on the passive tree for it to count">No socket on the tree: not counted</span>' : '') + '</div>';
   }
@@ -17273,7 +17318,7 @@ window.BOCharacter = function (ctx) {
   const hide = () => { if (tip) tip.hidden = true; };
   function show(e) {
 
-    if (e.target.closest && e.target.closest('.x, .ch-item-x, [data-rmitem], [data-rmshelf], [data-rmskill], [data-barclear]')) return hide();
+    if (e.target.closest && e.target.closest('.x, .ch-item-x, .ch-item-lock, [data-rmitem], [data-rmshelf], [data-rmskill], [data-barclear]')) return hide();
 
     const t = e.target.closest && (e.target.closest('#characterPane [data-tip], .sp-back [data-tip]') || e.target.closest('.sw-back .sup-name[data-sup]'));
     const ch = ctx.current();
@@ -17326,6 +17371,8 @@ window.BOCharacter = function (ctx) {
       const bs = e.target.closest && e.target.closest('[data-barslot]');
       if (bs && barJust) return;
       if (bs) { hide(); const sel = el.querySelector('[data-barsel="' + bs.dataset.barslot + '"]'); if (sel && ctx.current()) { sel.value = (ctx.current().hotbar || [])[+bs.dataset.barslot] || '-'; planner.openPicker(sel); } return; }
+      const lk = e.target.closest && e.target.closest('[data-lockitem]');
+      if (lk) { e.stopPropagation(); hide(); const k = lk.dataset.lockitem; ctx.setGearLock(k, ctx.gearLock(k) ? '' : 'keep'); render(); return; }
       const ri = e.target.closest && e.target.closest('[data-rmitem]');
       if (ri) {
         e.stopPropagation();
@@ -30521,6 +30568,8 @@ window.BOStartApp = function () {
 
     st.ban = new Set(store.get('ban:' + ch.id, []) || []);
     st.keep = new Set(store.get('keep:' + ch.id, []) || []);
+    st.dban = new Set(store.get('dban:' + ch.id, []) || []); // the Dragonling panel's marks (dBanned / dKeepMarked)
+    st.dkeep = new Set(store.get('dkeep:' + ch.id, []) || []);
     st.execOn = store.get('exec:' + ch.id, null) || {};
     st.optW = store.get('optw:' + ch.id, null);
     if (!st.optW) { st.optW = {}; for (const id of store.get('combo:' + ch.id, []) || []) st.optW[id] = 1; store.set('optw:' + ch.id, st.optW); }
@@ -34245,6 +34294,50 @@ window.BOStartApp = function () {
   $('#treeTabs').addEventListener('dblclick', e => { if (e.target.closest('.tree-tab.active')) renameTreeTab(); });
 
   let dFind = '';
+
+
+
+
+  const dBanned = id => !!(st.dban && st.dban.has(id));
+  const dKeepMarked = id => !!(st.dkeep && st.dkeep.has(id));
+  const dMarkKey = k => k + ':' + (st.chOrig || st.ch).id;
+  const dTaken = id => { const d = planner.dragon.info(st.ch, id); return !!d && d.state === 'taken'; };
+  const dNextMark = id => { const on = dTaken(id), k = dKeepMarked(id), b = dBanned(id); return on ? (k ? 'ban' : b ? null : 'keep') : (b ? 'keep' : k ? null : 'ban'); };
+  const dMarkHint = id => { const m = dNextMark(id), on = dTaken(id); return m === 'keep' ? (on ? 'Right-click: keep (Optimize never refunds it)' : 'Right-click: must take (Optimize routes to it)') : m === 'ban' ? 'Right-click: never take' : 'Right-click: clear the mark'; };
+  const dMarksArg = () => ({ ban: [...(st.dban || [])], keep: [...(st.dkeep || [])] });
+  function dSay(t) { const s = $('#dragonStatus'); if (s) s.textContent = t; }
+  function dSetMark(id, mark) {
+    const d = planner.dragon.info(st.ch, id); if (!st.ch || !d || d.kind === 'Core') return;
+    if (!st.dban) st.dban = new Set(); if (!st.dkeep) st.dkeep = new Set();
+    st.dban.delete(id); st.dkeep.delete(id);
+    if (mark === 'ban') st.dban.add(id); else if (mark === 'keep') st.dkeep.add(id);
+    store.set(dMarkKey('dban'), [...st.dban]); store.set(dMarkKey('dkeep'), [...st.dkeep]);
+    clearOpt(); DV.key = '';
+    const on = dTaken(id);
+    if (mark === 'ban' && on) {
+
+      const p = planner.dragon.plan(st.ch, id), gone = p ? p.n : 0;
+      if (p) { setDragon({ dragonNodes: p.nodes }); dSay(d.name + ' is marked never take (refunded' + (gone > 1 ? ' with ' + (gone - 1) + ' node' + (gone > 2 ? 's' : '') + ' behind it' : '') + '): Optimize and the node values skip it.'); return; }
+    }
+    renderDragon();
+    dSay(mark === 'ban' ? d.name + ' is marked never take: Optimize and the node values skip it. Right-click it again to mark it must take instead, or once more to clear.'
+      : mark === 'keep' ? (on ? d.name + ' is marked keep: Optimize never refunds it. Right-click it again for never take.' : d.name + ' is marked must take: Optimize routes to it first. Right-click it again to clear.')
+      : d.name + ' has no mark now.');
+  }
+
+  function paintDragonMarks() {
+    const svg = $('#dragonBody').querySelector('.dl-tree'); if (!svg || !st.ch) return;
+    let g = svg.querySelector('.dl-marks'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'dl-marks'); svg.appendChild(g); }
+    const at = id => { const c = svg.querySelector('[data-dn="' + CSS.escape(id) + '"] circle:not(.dl-find)'); return c ? { x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') || 9 } : null; };
+    g.innerHTML = [...(st.dban || [])].map(id => { const p = at(id); if (!p) return ''; const r = p.r * 0.8;
+      return '<path class="tban" d="M' + (p.x - r) + ' ' + (p.y - r) + 'L' + (p.x + r) + ' ' + (p.y + r) + 'M' + (p.x - r) + ' ' + (p.y + r) + 'L' + (p.x + r) + ' ' + (p.y - r) + '"/>'; }).join('') +
+      [...(st.dkeep || [])].map(id => { const p = at(id); if (!p) return ''; const R = p.r * 1.45, on = dTaken(id);
+        const ring = '<circle class="tkeep' + (on ? '' : ' want') + '" cx="' + p.x + '" cy="' + p.y + '" r="' + R + '"/>'; if (on) return ring;
+        const bx = p.x + R * 0.71, by = p.y - R * 0.71, top = by - R * 1.25, w = R * 0.85, h = R * 0.55;
+        return ring + '<path class="tkeep-pole" d="M' + bx + ' ' + by + 'L' + bx + ' ' + top + '"/><path class="tkeep-flag" d="M' + bx + ' ' + top + 'L' + (bx + w) + ' ' + (top + h / 2) + 'L' + bx + ' ' + (top + h) + 'Z"/>'; }).join('');
+    const box = $('#dragonBody').querySelector('[data-dl-marks]'), nb = st.dban ? st.dban.size : 0, nk = st.dkeep ? st.dkeep.size : 0;
+    if (box) { box.hidden = !(nb || nk); box.innerHTML = (nb ? '<button class="btn small ghost" type="button" data-act="dbanclear">Never take: ' + nb + ' · clear</button>' : '') + (nk ? '<button class="btn small ghost" type="button" data-act="dkeepclear">Keep: ' + nk + ' · clear</button>' : ''); }
+  }
   function renderDragon() {
     const btn = $('#dragonBtn'), panel = $('#dragonPanel'), badge = $('#dragonBadge');
     const has = !!(st.ch && Object.keys((GD.dragon.classes || {})[String(st.ch.classId).toLowerCase()] || {}).length);
@@ -34266,7 +34359,7 @@ window.BOStartApp = function () {
     badge.classList.toggle('over', free < 0);
     btn.title = 'Dragonling tree: ' + p.used + ' of ' + p.total + ' points' + (free > 0 ? ', ' + free + ' to spend' : free < 0 ? ' (' + -free + ' over)' : '');
     const tipEl = $('#dragonTip'); tipEl.hidden = true; tipEl.dataset.id = '';
-    if (!panel.hidden) { $('#dragonBody').innerHTML = planner.dragon.html(st.ch, dFind) + '<p class="hint dragon-status" id="dragonStatus"></p>'; paintDragonFind(); paintDragonOpt(); dragonScore(); }
+    if (!panel.hidden) { $('#dragonBody').innerHTML = planner.dragon.html(st.ch, dFind) + '<p class="hint dl-markbox" data-dl-marks hidden></p><p class="hint dragon-status" id="dragonStatus"></p>'; paintDragonMarks(); paintDragonFind(); paintDragonOpt(); dragonScore(); }
   }
 
 
@@ -34300,6 +34393,8 @@ window.BOStartApp = function () {
     if (DV.nodes.has(id)) return DV.nodes.get(id);
     if (!st.ch || !st.skill || !DV.key || !(DV.base > 0)) return null;
     const p = planner.dragon.plan(st.ch, id), refund = planner.dragon.info(st.ch, id).state === 'taken';
+
+    if (!refund && (dBanned(id) || (p && p.nodes.some(x => dBanned(x) && !dTaken(x))))) { DV.nodes.set(id, null); return null; }
     const f = dps || (c => S.calcSkill(GD, Object.assign({}, st.ch, c), st.skill, opts()).totalDps / DV.base - 1);
     const out = p ? { d: f({ dragonNodes: p.nodes }), cost: p.cost, n: p.n, refund } : null;
 
@@ -34371,9 +34466,12 @@ window.BOStartApp = function () {
     if (bt && st.ch) { const p = planner.dragon.plan(st.ch, bt.dataset.dtake); if (p) setDragon({ dragonNodes: p.nodes }); return; }
     const b = e.target.closest('[data-act]'); if (!b || !st.ch) return;
     if (b.dataset.act === 'dreset') return setDragon({ dragonNodes: [] });
+    if (b.dataset.act === 'dbanclear') { st.dban = new Set(); store.set(dMarkKey('dban'), []); clearOpt(); DV.key = ''; renderDragon(); return dSay('No Dragonling node is marked never take any more.'); }
+    if (b.dataset.act === 'dkeepclear') { st.dkeep = new Set(); store.set(dMarkKey('dkeep'), []); clearOpt(); renderDragon(); return dSay('No Dragonling node is marked keep any more.'); }
     if (b.dataset.act === 'dopt') return runDragonOptimize();
     if (b.dataset.act === 'daspect') return setDragon({ dragonAspect: b.dataset.asp || '' });
     if (b.dataset.act !== 'dnode') return;
+    if (dBanned(b.dataset.id) && !dTaken(b.dataset.id)) return dSay(planner.dragon.info(st.ch, b.dataset.id).name + ' is marked never take. Right-click it to allow it again.');
     const r = planner.dragon.toggle(st.ch, b.dataset.id);
     if (!r.nodes) { const s = $('#dragonStatus'); if (s) s.textContent = r.msg; return; }
 
@@ -34430,6 +34528,8 @@ window.BOStartApp = function () {
       const notTot = /\(not totems\)|shot yourself|with your own skill/i.test(d.text || '') && /totem/i.test(DV.shape || '');
       h += '<div class="gain down">This node itself adds ' + (Math.abs(v.own) > 0.0005 ? (v.own > 0 ? 'only ' : '') + pct(v.own) : 'nothing') + ' to ' + esc(skillName) + ' DPS' + (notTot ? ': your own hits only, and a totem fires this skill' : '') + '. The gain above is the path to it.</div>';
     }
+    if (dBanned(id) && d.state !== 'taken') return h + '<div class="gain down">Marked never take: Optimize and the node values skip it.</div><div class="tk tk-ban">' + dMarkHint(id) + '</div>';
+    if (dKeepMarked(id)) h += '<div class="tk" style="margin-top:5px">' + (d.state === 'taken' ? 'Marked keep: Optimize never refunds it' : 'Marked must take: Optimize routes to it first') + '</div>';
     if (d.state === 'locked' && v) h += '<div class="tk" style="margin-top:5px">Click to take it with its path</div>';
     else if (d.why) h += '<div class="gain down">' + esc(d.why.replace(/^./, c => c.toUpperCase())) + '</div>';
     else if (!v) h += '<div class="tk">Click to ' + verb.toLowerCase() + '</div>';
@@ -34437,6 +34537,7 @@ window.BOStartApp = function () {
     if (tw) h += '<div class="tk tk-note" style="margin-top:5px">' + esc(tw) + '</div>';
     const unc = d.mods.filter(m => m.Mode === 'Flag' ? m.Stat !== 'Dragonling' : lineUncounted(m)).map(m => m.Mode === 'Flag' || m.Mode === 'Trigger' ? d.text : modLine(m)).filter((x, i, a) => x && a.indexOf(x) === i);
     if (unc.length) h += '<div class="tk" style="margin-top:5px">Not in the DPS number: ' + esc(unc.join(' · ')) + '</div>';
+    if (d.kind !== 'Core') h += '<div class="tk tk-ban">' + dMarkHint(id) + '</div>';
     return h;
   }
   $('#dragonBody').addEventListener('pointermove', e => {
@@ -34452,6 +34553,10 @@ window.BOStartApp = function () {
     tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
   });
   $('#dragonBody').addEventListener('pointerleave', () => { $('#dragonTip').hidden = true; });
+  $('#dragonBody').addEventListener('contextmenu', e => {
+    const g = e.target.closest && e.target.closest('.dl-tree [data-dn]'); if (!g || !st.ch || g.classList.contains('dl-core')) return;
+    e.preventDefault(); $('#dragonTip').hidden = true; dSetMark(g.dataset.dn, dNextMark(g.dataset.dn));
+  });
   $('#dragonBody').addEventListener('change', e => {
     const t = e.target, f = t.dataset.f; if (!st.ch || !f) return;
     if (f === 'aspect') setDragon({ dragonAspect: t.value });
@@ -35201,8 +35306,8 @@ window.BOStartApp = function () {
 
 
   const optDragonOn = () => !!(st.ch && $('#optDragon').checked && (GD.dragon.tree || {}).asc2 && Object.keys((GD.dragon.classes || {})[String(st.ch.classId).toLowerCase()] || {}).length);
-  const optDragon = () => optDragonOn() ? { points: planner.dragon.points(st.ch).total, aspects: true } : null; // aspects: also try every Aspect (25 Nov 2026)
-  const optDragonKey = () => optDragonOn() ? JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total]) : '';
+  const optDragon = () => optDragonOn() ? Object.assign({ points: planner.dragon.points(st.ch).total, aspects: true }, dMarksArg()) : null; // aspects: also try every Aspect (25 Nov 2026)
+  const optDragonKey = () => optDragonOn() ? JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total, dMarksArg()]) : '';
   const dNode = id => ((GD.dragon.classes || {})[String(st.ch.classId).toLowerCase()] || {})[id];
   const D_KIND = { WarCrown: 'War crown', WardCrown: 'Ward crown' };
 
@@ -35229,7 +35334,10 @@ window.BOStartApp = function () {
   }
   function optDragonHtml(o) {
     const d = o.dragon; if (!d || !(d.points || d.before)) return ''; // no Dragon Rupture cleared yet: nothing to plan
-    const kept = d.kept.length ? ' Dragonling nodes left where they are: ' + d.kept.map(k => esc((dNode(k.id) || { Name: k.id }).Name) + ' (' + esc(k.why) + ')').join(', ') + '.' : '';
+
+    const nm = k => esc((dNode(k.id) || { Name: k.id }).Name), must = d.kept.filter(k => k.why === 'marked must take'), stay = d.kept.filter(k => k.why !== 'marked must take');
+    const kept = (stay.length ? ' Dragonling nodes left where they are: ' + stay.map(k => nm(k) + ' (' + esc(k.why) + ')').join(', ') + '.' : '') +
+      (must.length ? ' Taken because you marked ' + (must.length > 1 ? 'them' : 'it') + ' must take: ' + must.map(nm).join(', ') + '.' : '');
     const note = '<p class="hint">Dragonling picks are green and red on the Dragonling panel. They may include keystones and crowns: the first crown is free, each further one costs ' + (S.freeCrowns && S.freeCrowns(GD, st.ch) ? "nothing while you wear The Wyrmling's Second Heart" : ((GD.dragon.tree || {}).crownCost || 3) + ' points') + '.</p>';
     if (o.addOnly) {
       let n = d.before;
@@ -35321,7 +35429,7 @@ window.BOStartApp = function () {
 
 
 
-  const dOptKey = () => optKey() + '|dOnly|' + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total]);
+  const dOptKey = () => optKey() + '|dOnly|' + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total, dMarksArg()]);
   const dOptBtn = () => document.querySelector('#dragonBody [data-act="dopt"]');
   function runDragonOptimize() {
     if (!st.ch) return;
@@ -35330,7 +35438,7 @@ window.BOStartApp = function () {
     clearOpt();
     const job = T.optJob, key = dOptKey(), skillName = optLabel(), points = planner.dragon.points(st.ch).total;
     card.hidden = false; card.innerHTML = '<p class="hint">Optimizing the Dragonling tree for ' + esc(skillName) + '…</p>';
-    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: { points, aspects: true },
+    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, aspects: true }, dMarksArg()),
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
     let q = 0;
     const busy = on => { const b = dOptBtn(); if (!b) return; b.disabled = on; b.textContent = on ? 'Optimizing · ' + Math.round(q * 100) + '%' : 'Optimize'; };
@@ -35760,7 +35868,7 @@ window.BOStartApp = function () {
     mid: { name: 'Midgame', set: { ilvl: 70, limited: false, vows: false, maxVows: 0, runes: true, rareSockets: 2, maxRiven: 0, basicOnly: true, oathsworn: false, lineRoll: 0.5, topLines: 1, rareLines: 4, runeTier: 3, uniquePool: 'common', uniqueRoll: 0.5, forged: false, quality: 30, grade: 100 },
       text: 'Gear you can expect to find while working through the Rupture. Rares are item level 70 with up to 4 lines, at most one on its best tier and the rest one tier lower, rolled mid-range. Uniques that drop often (no chase uniques), rolled mid-range, no Vows. Runes up to tier 3, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods, basic bases only (no Core Touched or Ashen).' },
     end: { name: 'Endgame', set: { ilvl: 84, limited: false, vows: true, maxVows: 3, runes: true, rareSockets: 2, maxRiven: 0, basicOnly: false, oathsworn: true, lineRoll: 0.75, topLines: 3, rareLines: 6, runeTier: 5, uniquePool: 'regular', uniqueRoll: 0.75, forged: false, quality: 30, grade: 100 },
-      text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), rolled at 75%, up to 3 Vows. Runes up to tier 5, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods.' },
+      text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), the same as the Grail tab says (boss drops, Signature drops and uniques sold on the market count), rolled at 75%, up to 3 Vows. Runes up to tier 5, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods.' },
     bis: { name: 'BiS', set: { ilvl: 84, limited: true, vows: true, maxVows: 4, runes: true, rareSockets: 2, maxRiven: '', basicOnly: false, oathsworn: true, lineRoll: 1, topLines: '', rareLines: 6, runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: true, quality: 30, grade: 100 },
       text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Vows. Every rune, 4 sockets on two-handers, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
     custom: { name: 'Custom', set: GEAR_TIER_FIELDS, text: 'Set the boxes yourself. Every line and unique rolls at its best, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
@@ -35795,6 +35903,7 @@ window.BOStartApp = function () {
 
 
 
+  const GS_UNIQUE_POOLS = [['common', 'Common drops'], ['regular', 'All that drop (no chase)'], ['all', 'Check all uniques']];
   const gsTopHtml = (off, gear, idols) => {
     const S_ = GS.set, dis = off ? ' disabled' : '';
     const chk = (f, label, tip, forced) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] || forced ? ' checked' : '') + (off || forced ? ' disabled' : '') + '><span>' + label + '</span></label>';
@@ -35802,7 +35911,12 @@ window.BOStartApp = function () {
       '<label class="field inline" title="Item level of the rares: 84 and up gives the top tier of every line"><span>Item level</span><input type="number" min="1" max="100" id="gsIlvl" value="' + S_.ilvl + '"' + dis + '></label>' +
       (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, higher with Cogs. Past 30% only Core Touched rares take it (every other item and every unique stays at 30%), Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="999" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
       '<label class="field inline" title="The most Vows a unique (red) item may carry (up to 11). Empty: 3"><span>Max Vows on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + (off || !S_.vows ? ' disabled' : '') + '></label>' +
-      '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label></div>' +
+      '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label>' +
+
+
+      '<label class="field inline" title="Which unique items the search may use"><span>Uniques</span><select id="gsUniquePool"' + dis + '>' +
+      GS_UNIQUE_POOLS.map(([v, t]) => '<option value="' + v + '"' + ((S_.uniquePool || 'all') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label></div>' +
+      ((S_.uniquePool || 'all') === 'all' ? '<p class="hint gs-pool-note">Check all uniques: some of these items may not be obtainable. The game data marks some uniques as never dropping, yet players still find some of them, so we cannot tell from the data which ones you can get.</p>' : '') +
       (+S_.maxRiven === 0 && S_.maxRiven !== '' ? '<p class="gs-attn-note">Riven mods are off (0). Raise this number to let the search use them, or clear the box for no limit.</p>' : '') +
       '<div class="gs-checks">' +
       chk('ignoreLevel', 'Ignore level requirements', 'Off: only bases, uniques and runes your character\'s level can use') +
@@ -36179,7 +36293,7 @@ window.BOStartApp = function () {
     const g = r.gearLevel || {}, T = GEAR_TIERS[r.tier], pc = x => Math.round(x * 100) + '%';
     let t = T && r.tier !== 'custom' ? '<b>' + T.name + '</b>' + (r.tierEdited ? ' (some boxes changed by hand)' : '') + ': ' : '';
     if (gsFull(r)) t += 'every line is at its top tier for item level ' + r.ilvl + ' and every unique is rolled at its best' + (g.forged ? ' as a forged copy' : '') + ', so this is the most the gear can give, not a drop you will see soon.';
-    else t += 'rare lines are item level ' + r.ilvl + ', ' + (g.topLines > 0 ? 'at most ' + g.topLines + ' on their best tier and the rest one tier lower' : 'one tier under their best') + ', rolled at ' + pc(g.lineRoll) + ' of their range' + (g.rareLines < 6 ? ', up to ' + g.rareLines + ' lines' : '') + '; uniques are rolled at ' + pc(g.uniqueRoll) + (g.uniquePool === 'common' ? ', only the ones that drop often' : g.uniquePool === 'regular' ? ', no chase uniques' : '') + '.';
+    else t += 'rare lines are item level ' + r.ilvl + ', ' + (g.topLines > 0 ? 'at most ' + g.topLines + ' on their best tier and the rest one tier lower' : 'one tier under their best') + ', rolled at ' + pc(g.lineRoll) + ' of their range' + (g.rareLines < 6 ? ', up to ' + g.rareLines + ' lines' : '') + '; uniques are rolled at ' + pc(g.uniqueRoll) + (g.uniquePool === 'common' ? ', only the ones that drop often' : g.uniquePool === 'regular' ? ', no chase uniques' : ', every unique (some may not be obtainable)') + '.';
     if (g.oathsworn) t += ' Rares found here carry an Oathsworn line (a 7th line from the Cube).';
     if (g.runeTier < 6) t += ' Runes up to tier ' + g.runeTier + '.';
     if (g.quality || g.grade) t += ' Items found here have ' + [g.quality ? g.quality + '% quality on weapons and armour' + (g.quality > 30 ? ' (30% on everything but Core Touched rares)' : '') : '', g.grade ? 'Base Grade ' + g.grade + (g.grade >= 90 ? ' (Truesworn)' : '') : ''].filter(Boolean).join(' and ') + '.';
@@ -36822,6 +36936,7 @@ window.BOStartApp = function () {
       if (t.id === 'gsMaxRiven') { const v = String(t.value).trim(); GS.set.maxRiven = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxRiven'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxVows') { const v = String(t.value).trim(); GS.set.maxVows = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(11, Math.round(+v))); gsTierTouch('maxVows'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsQuality') { GS.set.quality = Math.max(0, Math.min(999, Math.round(+t.value) || 0)); gsTierTouch('quality'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
+      if (t.id === 'gsUniquePool') { GS.set.uniquePool = GS_UNIQUE_POOLS.some(p => p[0] === t.value) ? t.value : 'all'; gsTierTouch('uniquePool'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsIlvl') { GS.set.ilvl = Math.max(1, Math.min(100, Math.round(+t.value) || 84)); gsTierTouch('ilvl'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'cmpFile') { if (t.files[0]) cmpReadImage(t.files[0]); return; }
       const s = side(t); if (!s || !t.dataset.f) return;
@@ -37656,6 +37771,7 @@ window.BOStartApp = function () {
       showTab('character'); window.scrollTo(0, 0);
     } });
   character = window.BOCharacter({ afterRender: () => fillOptimizerSlot(), copyGearLink,
+    gearLock: key => gsLocks()[key] || '', setGearLock: (key, mode) => { setGsLock(key, mode); GS.msg = ''; }, // the gear cards' lock (Gear Set Sim's Lock slots)
     beltCard: () => brewery ? brewery.beltCard() : '',
     $, esc, planner, sim: S, gd: () => GD, gemDot, skillDot, num, pct, current: () => st.ch, defence: defenceStats, enemyBtn: () => enemyBtn(),
     openIdolSim: from => openIdoWin(from), // "Sim Idols" by the Fossil: the Item Simulator's Idol Sim in a window

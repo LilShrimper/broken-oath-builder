@@ -19906,7 +19906,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const HELD_PAST = 1.3;
+
+
+
+
+
+
+  const HELD_PAST = 3;
   function heldRoll(GD, it, a) {
     if (!(+GD.apiBuild >= 102) || !a || (it && (it.unsworn || it.grow)) || a.grow || /^unique:/i.test(a.id || '')) return a;
     if (it && it.rarity === 'Unique' && !a.crafted) return a; // a Vow counts its stored roll
@@ -21581,7 +21587,10 @@ window.BOCharacter = function (ctx) {
 
 
       if (ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host && !o._sheetPass) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
-      if (ascFlag('Asc71_Hurricane') && sk.Channel) asc('Hurricane', (R.Hurricane || {}).Cap ?? 25, [], 'Eye of the Hurricane: your channelling hits after 10 s of channelling (counted at the cap)');
+
+
+
+      if (ascFlag('Asc71_Hurricane') && sk.Channel && !o._sheetPass) asc('Hurricane', (R.Hurricane || {}).Cap ?? 25, [], 'Eye of the Hurricane: your channelling hits after 10 s of channelling (counted at the cap)');
       if (ascFlag('Asc71_EndlessHunger') && sk.Channel) asc('EndlessHunger', 20, [], 'Endless Hunger: your channelling skills');
       if (ascFlag('Asc71_HammerAndAnvil') && melee && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && (k.Delivery === 'Orbit' || (k.Tags || []).includes('Orbit')); }))
         asc('HammerAndAnvil', (R.HammerAndAnvil || {}).More ?? 30, [], 'Hammer and Anvil: your Melee hits on an enemy your Orbit skill struck in the last 2 s (an Orbit skill is on your bar, counted as always)');
@@ -21593,7 +21602,11 @@ window.BOCharacter = function (ctx) {
 
 
       const selfCocSock = id => (ch.sockets || []).some(s => lc(s.skill) === lc(id) && (s.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'cast_on_crit') && !(s.conduit && lc(s.conduit) !== lc(s.skill)));
-      if (ascFlag('Asc71_SigilSurge') && isSpell && own && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))); }))
+
+
+
+
+      if (ascFlag('Asc71_SigilSurge') && isSpell && own && !o._sheetPass && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))); }))
         asc('SigilSurge', (R.SigilSurge || {}).More ?? 25, ['Spell'], 'Sigil Surge: your spells in the 4 s after you place a Totem or cast an Orb (one is on your bar, counted as always)');
       if (ascFlag('Asc71_RingingBlows') && orbitSk) {
         const G2 = R.RingingBlows || {}, n2 = (G2.Near || 200) / 100, f2 = (G2.Far || 500) / 100;
@@ -21736,8 +21749,12 @@ window.BOCharacter = function (ctx) {
 
       if (dexMore && is086(GD)) dexEngine = { v: dexMore * (attr.Dex || 0) / 10, types: [], src: dexMore + '% more Attack damage per 10 Dexterity (' + (attr.Dex || 0) + ' Dex)' };
       else if (dexMore) mods.push({ stat: 'Damage', mode: 'More', tags: ['Attack'], v: dexMore * (attr.Dex || 0) / 10, v2: 0, local: false, src: dexMore + '% more Attack damage per 10 Dexterity (' + (attr.Dex || 0) + ' Dex)', key: 'dexmore' });
+
+
+
       const ramp = sk.Channel ? sumOf('ChannelRamp') : 0;
-      if (ramp) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ramp, v2: 0, local: false, src: 'Channel ramp (full after the first second)', key: 'channelramp' });
+      res.channelRamp = ramp;
+      if (ramp && !o._sheetPass) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ramp, v2: 0, local: false, src: 'Channel ramp (full after the first second)', key: 'channelramp' });
       const orbMove = o.moving && ctx.tags.has('orbit') ? sumOf('OrbitMovingDamage') : 0;
       if (orbMove) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: orbMove, v2: 0, local: false, src: 'Orbit damage while you move', key: 'orbitmove' });
     }
@@ -26452,6 +26469,12 @@ window.BOCharacter = function (ctx) {
         if (more) { k *= 1 + more / 100; res.woeSheet = { woes, more }; }
       }
       if (res.feeders && res.feeders.F > 0) k *= 1 + res.feeders.F / 100;
+
+
+
+
+
+      if (o._sheetPass && res.channelRamp > 0) { k *= 1 + res.channelRamp / 100; res.sheetRamp = res.channelRamp; }
       if (k !== 1) {
         res.sheetHitDps *= k; res.sheetRateK = k;
         if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, (GD.scaling.Ailments || {}).PoisonMaxStacks || 40));
@@ -26918,7 +26941,14 @@ window.BOCharacter = function (ctx) {
     const postRamp = !!ruleNum(GD, 'r113.META.bPostRamp247', 0), panelPass = !o._panelPass && !o.vsOnly;
     if (res.coc && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: postRamp ? o.convergence : false, _convPanel: postRamp, _noSparkPool: true }));
-      if (p && isFinite(p.panelDps)) { res.cocPanel = { triggered: res.panelDps }; res.panelDps = p.panelDps; }
+      if (p && isFinite(p.panelDps)) {
+        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps }; res.panelDps = p.panelDps;
+
+
+
+
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps']) if (p[k] !== undefined) res[k] = p[k];
+      }
     }
 
 
@@ -26992,6 +27022,9 @@ window.BOCharacter = function (ctx) {
 
     const fightStates = [];
     if ([...res.used.keys()].some(m => m.key === 'dragon:ArcaneOverflow')) fightStates.push(dragonFlagName(GD, 'Asc71_ArcaneOverflow'));
+    if ([...res.used.keys()].some(m => m.key === 'channelramp')) fightStates.push('Channel ramp (on the sheet in the hits a second, not the hit)');
+    if ([...res.used.keys()].some(m => m.key === 'dragon:Hurricane')) fightStates.push(dragonFlagName(GD, 'Asc71_Hurricane', 'Eye of the Hurricane'));
+    if ([...res.used.keys()].some(m => m.key === 'dragon:SigilSurge')) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge'));
     if ([...res.used.keys()].some(m => m.key === 'charge:fury' && /Gather Fury|Defiant Roar|kept up/.test(m.src || ''))) fightStates.push('Fury you build in a fight');
     if ([...res.used.keys()].some(m => m.stat === 'ElementCadence' && /counting/.test(String(res.used.get(m) || '')))) fightStates.push(((GD.nodes || {}).r113_persona_mage_cadence || {}).Name || 'Elemental Cadence');
     if ([...res.used.keys()].some(m => m.stat === 'ItemOath114')) fightStates.push('your item Oath');
@@ -28377,8 +28410,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const chestK = stat === 'Armour' && it.slot === 'Chest' ? 1 + mods.filter(m => m.stat === 'ChestArmourMore113' && m.mode === 'Flat').reduce((x, m) => x + m.v, 0) / 100 : 1;
-      flat += (b[stat] * gradeMult(it.grade) + lf) * (1 + (li + armourQuality(it, b)) / 100) * chestK;
+
+
+
+      flat += (b[stat] * gradeMult(it.grade) + lf) * (1 + (li + armourQuality(it, b)) / 100);
     }
 
 

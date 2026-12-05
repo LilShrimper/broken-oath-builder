@@ -2828,7 +2828,9 @@ window.PAGE_LANGS = {
 
 
 
-      const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
+
+
+      const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
         .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)); // a Vow never takes one (game rule, planner.js vowAffixes)
@@ -4120,7 +4122,11 @@ window.BOPlanner = function (ctx) {
   const vowMoves = () => !(+GD.apiBuild >= 100);
   const vowKind = m => m ? m.Stat + '|' + (m.Tags || []).slice().sort().join(',') : '';
   const redOf = it => it && it.rarity === 'Unique' && it.unique && it.unique !== 'None' ? GD.uniques[lc(it.unique)] : null;
-  const heldKinds = it => { const u = redOf(it); return new Set(u ? (u.Mods || []).filter(m => m.Mod && !m.Gone).map(m => vowKind(m.Mod)) : []); };
+
+
+
+  const heldLine = m => !!(m && m.Mod && !m.Gone && !(+m.Max <= 0 && +m.Min <= 0));
+  const heldKinds = it => { const u = redOf(it); return new Set(u ? (u.Mods || []).filter(heldLine).map(m => vowKind(m.Mod)) : []); };
 
 
 
@@ -25019,8 +25025,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const IGNITE_CAP = 8;
-        if (stacks > IGNITE_CAP) { res.notes.push('Ignites burning at once: ' + stacks + ' from your lines, the game keeps at most ' + IGNITE_CAP + ' (game log "IgniteTop262" and the skill tooltip, 2 Dec 2026).'); stacks = IGNITE_CAP; }
+
+
+        const IGNITE_CAP = apiBuildAtLeast(GD, 102, '2026-12-04T09') ? 25 : 8;
+        if (stacks > IGNITE_CAP) { res.notes.push('Ignites burning at once: ' + stacks + ' from your lines, the game keeps at most ' + IGNITE_CAP + (IGNITE_CAP === 25 ? ' (in-game tooltip, build 102, 4 Dec 2026).' : ' (game log "IgniteTop262" and the skill tooltip, 2 Dec 2026).')); stacks = IGNITE_CAP; }
         let burning = uptime;
         if (stacks > 1) { burning = 0; let p = Math.exp(-mu), cum = 0; for (let k = 0; k < stacks; k++) { cum += p; burning += 1 - cum; p *= mu / (k + 1); } }
 
@@ -30326,9 +30334,14 @@ window.BOStartApp = function () {
 
 
 
+
+
+
+
+
   const POSTS = {
     post: { name: 'Training Post', rarity: 'rare', res: { Physical: 0, Fire: 0, Cold: 0, Lightning: 0, Poison: 0 }, armour: 0, life: 1e12 },
-    gpost: { name: 'Guardian Post', rarity: 'boss', res: { Physical: 0, Fire: 25, Cold: 25, Lightning: 25, Poison: 12.5 }, life: 1e12 },
+    gpost: { name: 'Guardian Post', rarity: 'boss', res: { Physical: 0, Fire: 25, Cold: 25, Lightning: 25, Poison: 12.5 }, life: undefined }, // a Guardian's life at the page's Rupture Level (see above)
   };
   const postNow = () => POSTS[st.post] || null;
   const rarityNow = () => (postNow() || {}).rarity || st.rarity;
@@ -30430,7 +30443,7 @@ window.BOStartApp = function () {
     if (P) $('#enemyPostHint').textContent = (st.post === 'gpost'
       ? 'Guardian Post as you find it: a Guardian, resists Fire, Cold and Lightning 25% and Poison 12.5%.'
       : 'Training Post as you find it: no resistances, no armour; counts as a Rare (not a Guardian).') +
-      ' Its plate counts your minions and totems too: tick them under Include in Sim to match. It never dies (its life grows past your hits), so your shocks and chills stay at their smallest and it does not freeze. Its plate is the average over the whole time you stand there: hit it without stopping for 20 s or more, and buffs that build up (Woe Dread, Convergence) need that time too. Set at the Proving Stone, pick "Set by hand" and enter that Guardian and Rupture Level instead.';
+      ' Its plate counts your minions and totems too: tick them under Include in Sim to match. ' + (st.post === 'gpost' ? 'It never dies; its life, shocks, chills and freeze bar are counted as those of a Guardian at the Rupture Level above.' : 'It never dies (its life grows past your hits), so your shocks and chills stay at their smallest and it does not freeze.') + ' Its plate is the average over the whole time you stand there: hit it without stopping for 20 s or more, and buffs that build up (Woe Dread, Convergence) need that time too. Set at the Proving Stone, pick "Set by hand" and enter that Guardian and Rupture Level instead.';
   }
 
   function resetFight() {

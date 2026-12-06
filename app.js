@@ -263,7 +263,7 @@ window.PAGE_LANGS = {
     for (const p of parts('skills.json')) skillsArr.push(...p.skills);
     const SKILL_KEYS = ['Id', 'Name', 'Kind', 'Attribute', 'Description', 'Tags', 'Delivery', 'DamageType', 'Family', 'Effectiveness',
       'EffectivenessLate', 'EffectivenessLateFrom', 'EffectivenessLateAt', 'EffectivenessEarly', 'EffectivenessEarlyHold', 'EffectivenessEarlyFull',
-      'SpellMin', 'SpellMax', 'SpellGrowth', 'CastTime', 'ActionSpeed', 'ManaCost', 'Cooldown', 'CooldownLate', 'CooldownLateAt', 'MinCooldown',
+      'SpellMin', 'SpellMax', 'SpellGrowth', 'CastTime', 'ActionSpeed', 'HeroHitStop', 'ManaCost', 'Cooldown', 'CooldownLate', 'CooldownLateAt', 'MinCooldown',
       'WeaponKinds', 'Projectiles', 'ProjectilesAtLevels', 'Chains', 'ChainScale', 'Pierce', 'Strikes', 'WaveCount', 'ConvertShare', 'LifeAsBase', 'bBothHands', 'bReturnFlight', 'Requires', 'AcceptsSupports'];
     const skills = {};
     for (const s of skillsArr) {
@@ -390,7 +390,6 @@ window.PAGE_LANGS = {
 
 
         const fam = id.replace(/_c\d+$/, ''), list = (old[fam] || {}).Notables || [];
-        const famSeats = seats.filter(x => ('om_' + x.Id.slice('om103_'.length)).replace(/_c\d+$/, '') === fam);
         for (const nid of list) {
           const y = nodes[nid]; if (!y) continue;
           const d = x => (x.X - y.X) ** 2 + (x.Y - y.Y) ** 2;
@@ -402,7 +401,16 @@ window.PAGE_LANGS = {
 
 
 
-          if (famSeats.every(x => d(s) <= d(x)) && d(s) <= SEAT_REACH ** 2) nb.add(nid);
+
+
+
+
+
+
+
+
+
+          if (seats.every(x => d(s) <= d(x)) && d(s) <= SEAT_REACH ** 2) nb.add(nid);
         }
         masteries[id] = { Id: id, Name: s.Name, X: s.X, Y: s.Y, Notables: [s.Id, ...nb], Class: base.Class || '', Oaths: base.Oaths.slice(), Seat: s.Id };
       }
@@ -749,7 +757,7 @@ window.PAGE_LANGS = {
 
     const P = J('Gameplay/potions.json');
     const potions = Object.assign(pick(P, ['Slots', 'Charges', 'Unlock', 'Vessels', 'Pour', 'Costs', 'Imbue113', 'Drops', 'Early80']), {
-      Types: (P.Types || []).map(t => pick(t, ['Id', 'Name', 'Role', 'RecoverPct', 'Seconds', 'Mods', 'Text', 'Ward', 'OnDrinkCharge', 'Weight'])),
+      Types: (P.Types || []).map(t => pick(t, ['Id', 'Name', 'Role', 'RecoverPct', 'Seconds', 'Mods', 'Text', 'Ward', 'OnDrinkCharge', 'Weight', 'Bottle', 'BottleUp'])), // Bottle / BottleUp: the bottle picture (plain / upgraded vessel), Character tab's belt tiles
       Mods: (P.Mods || []).map(m => pick(m, ['Id', 'Name', 'Kind', 'Roles', 'Effect', 'Seconds', 'Stat', 'Sign', 'Charge', 'Material', 'Tiers', 'Text', 'Weight', 'Later', 'Recipe', 'Price72'])), // Price72: the share of an Answer line that counts (see brewery.js)
       Uniques: (P.Uniques || []).map(u => pick(u, ['Id', 'Name', 'Type', 'Source', 'Lines', 'Text', 'Later'])),
       Liquid: Object.fromEntries((P.Types || []).map(t => [t.Id, rgb(t.Liquid)])) });
@@ -8530,13 +8538,19 @@ window.BOBrewery = function (ctx) {
 
     const box = e.target.closest && e.target.closest('.bw-pick');
     if (box && (e.target.closest('.io-pick-list') || box.querySelector('input:focus'))) return hideTip();
+
+    const pot = !box && e.target.closest && e.target.closest('[data-bw-tip]');
+    if (pot) { let html = ''; try { use(); html = potTip(+pot.dataset.bwTip); } catch (err) { html = ''; } return html ? placeTip(html, pot) : hideTip(); }
     const sel = box ? box.querySelector('select') : e.target.closest && e.target.closest('.bw-slot select, .bw-top select');
     if (!sel || sel.matches(':focus')) return hideTip();
     let html = ''; try { use(); html = selTip(sel); } catch (err) { html = ''; }
     if (!html) return hideTip();
+    placeTip(html, box || sel);
+  }
+  function placeTip(html, at) {
     if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'pl-tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
     tipEl.innerHTML = html; tipEl.hidden = false;
-    const r = (box || sel).getBoundingClientRect(), w = tipEl.offsetWidth, hg = tipEl.offsetHeight;
+    const r = at.getBoundingClientRect(), w = tipEl.offsetWidth, hg = tipEl.offsetHeight;
     let y = r.bottom + 6; if (y + hg > innerHeight - 8) y = Math.max(8, r.top - hg - 6);
     tipEl.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px'; tipEl.style.top = y + 'px';
   }
@@ -8593,7 +8607,48 @@ window.BOBrewery = function (ctx) {
     return h + '</div><button class="btn small ghost" type="button" data-goto-brewery="1">Edit potions in the Brewery</button></div>';
   }
 
-  return { render: () => { bind(); render(); }, simPotions, belt, beltOfSave: ch => fromItems(ch), ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, openSlot };
+
+
+
+
+
+
+
+
+  const BOTTLE = '<svg viewBox="0 0 24 36" aria-hidden="true"><path d="M9 2h6v2h-1v6.2c3.6 1.3 6 4.6 6 8.6V31a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V18.8c0-4 2.4-7.3 6-8.6V4H9z" fill="color-mix(in srgb, var(--liq) 14%, #0b0d14)" stroke="var(--dashboard-gold)" stroke-width="1.2"/>' +
+    '<path d="M5.2 20h13.6v10.6a2 2 0 0 1-2 2H7.2a2 2 0 0 1-2-2z" fill="var(--liq)" opacity=".9"/><path d="M7 13.5c1-1.4 2.2-2 3-2.3" stroke="#fff" stroke-opacity=".45" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>';
+  const flaskUrl = f => (window.SITE_BASE || '') + 'assets/flasks/' + f.toLowerCase() + '.webp';
+  function flaskArt(po, i) {
+    const v = vesselById(B.slots[i].vessel), f = (v && v.Upgraded && po.type.BottleUp) || po.type.Bottle;
+    if (!/^Flask_[0-9]+$/.test(f || '')) return BOTTLE;
+    const glass = 'url(' + flaskUrl(f + '_glass') + ')';
+    return '<span class="ch-flask" aria-hidden="true"><img src="' + flaskUrl(f) + '" alt="" draggable="false" decoding="async" onerror="this.closest(&quot;.ch-pot&quot;).classList.add(&quot;no-art&quot;)">' +
+      '<span class="ch-flask-liq" style="-webkit-mask-image:' + glass + ';mask-image:' + glass + '"></span></span>' + BOTTLE;
+  }
+  function beltTiles() {
+    const p = P(); if (!p || !p.Types) return '';
+    use(); if (!Bid) return '';
+    let h = '<div class="ch-pots" role="group" aria-label="Potions belt">';
+    for (let i = 0; i < 4; i++) {
+      tidy(i);
+      const open = isOpen(i), po = open ? potion(i) : null;
+      const lab = '<span class="ch-pot-label">Potion ' + (i + 1) + '</span>'; // so a "+" says what it is (owner, 6 Dec 2026)
+      const label = !open ? 'Potion slot ' + (i + 1) + ': opens at Rupture Level ' + slotOpenAt(i) : po ? 'Potion slot ' + (i + 1) + ': ' + po.name : 'Add a potion to slot ' + (i + 1);
+      h += '<div class="ch-pot' + (po ? (po.unique ? ' unique' : '') : open ? ' empty' : ' closed') + '" data-bw-tip="' + i + '"' + (open ? ' data-bw-slot="' + i + '" tabindex="0" role="button"' : '') + ' aria-label="' + esc(label) + '"' +
+        (po ? ' style="--liq:' + esc(p.Liquid[po.type.Id] || 'var(--faint)') + '">' + lab + flaskArt(po, i) : '>' + lab + (open ? '<span class="ch-pot-add" aria-hidden="true">+</span>' : '<span class="ch-pot-rl">RL ' + slotOpenAt(i) + '</span>')) + '</div>';
+    }
+    return h + '</div>';
+  }
+  function potTip(i) {
+    const open = isOpen(i), po = open ? potion(i) : null, sub = 'Potion slot ' + (i + 1) + ' · ' + ROLE_NAME[roleOf(i)];
+    if (!open) return '<b>Closed slot</b><span class="pl-tip-sub">' + esc(sub) + '</span><span class="pl-tip-desc">Opens at Rupture Level ' + slotOpenAt(i) + '.</span>';
+    if (!po) return '<b>Empty slot</b><span class="pl-tip-sub">' + esc(sub) + '</span><span class="pl-tip-desc">Click to make a potion for it.</span>';
+    const first = po.lines[0], rest = po.lines.slice(1);
+    return '<b>' + esc(po.name) + '</b><span class="pl-tip-sub">' + esc(sub) + (po.unique ? ' · Unique' : '') + '</span>' + (first && first.text ? '<span class="pl-tip-desc">' + esc(first.text) + '</span>' : '') + (rest.length ? '<ul class="pl-tip-base">' + rest.map(l => '<li>' + esc(l.text) + '</li>').join('') + '</ul>' : '') +
+      '<span class="pl-tip-sub">Click to edit</span>';
+  }
+
+  return { render: () => { bind(); render(); }, simPotions, belt, beltOfSave: ch => fromItems(ch), ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, beltTiles, openSlot };
 };
 
 ;
@@ -16793,6 +16848,14 @@ window.BOCharacter = function (ctx) {
   function slotCell(ch, slot, at, name) {
     const idx = at != null ? at : ch.items.findIndex(i => i.slot === slot), it = ch.items[idx];
     const label = name || planner.slotName[slot] || slot;
+
+    if (!it && slot === 'OffHand') {
+      const mi = ch.items.findIndex(i => i.slot === 'MainHand'), m = ch.items[mi], mb = m && ctx.gd().bases[lc(m.base)];
+      if (mb && (mb.bTwoHanded || (mb.Tags || []).includes('TwoHand')) && mb.Class !== 'Bow') {
+        const n = itemName(m, 'MainHand'), a = itemArt(m, true);
+        return '<div class="ch-slot ch-slot-OffHand ch-twohand empty' + withArt(a) + '"' + (a ? artScale(m, 'MainHand') : '') + ' data-open="1" data-slot="OffHand" data-idx="-1" tabindex="0" role="button" aria-label="Off hand: held by the two-handed ' + esc(n.name) + '"><span class="ch-slot-label">' + esc(label) + '</span>' + a + '<b class="ch-item-name">' + esc(n.name) + '</b><span class="ch-item-base">two-handed</span></div>';
+      }
+    }
     if (!it) return '<div class="ch-slot ch-slot-' + slot + ' empty" data-open="1" data-slot="' + slot + '" data-idx="-1" tabindex="0" role="button" aria-label="Pick an item for ' + esc(label) + '"><span class="ch-slot-label">' + esc(label) + '</span><span class="meta">empty · click to add</span></div>';
     const n = itemName(it, slot), a = itemArt(it, BIG_SLOTS[slot]), locked = ctx.gearLock && ctx.gearLock(lockKeyOf(ch, idx));
     return '<div class="ch-slot ch-slot-' + slot + ' ' + n.cls + withArt(a) + (locked ? ' locked' : '') + '"' + (a ? artScale(it, slot) : '') + ' data-open="1" data-tip="item" data-slot="' + slot + '" data-idx="' + idx + '" tabindex="0" role="button">' + rmItemBtn(idx, n.name) + lockBtn(ch, idx, n.name) + '<span class="ch-slot-label">' + esc(label) + '</span>' + a + '<b class="ch-item-name">' + esc(n.name) + '</b><span class="ch-item-base">' + esc(n.base) + (it.level ? ' · ilvl ' + it.level : '') + '</span>' +
@@ -16810,6 +16873,9 @@ window.BOCharacter = function (ctx) {
     const many = at.length > 1 || at.length < room;
     let h = at.map((n, k) => slotCell(ch, 'DwarvenRune', n, many ? 'Dwarven rune ' + (k + 1) : '')).join('');
     if (at.length < room) h += slotCell(ch, 'DwarvenRune', -1, at.length ? 'Dwarven rune ' + (at.length + 1) : '');
+
+    const off = unsocketed(ch), offAt = at.map((n, k) => off.includes(ch.items[n]) ? (many ? 'Dwarven rune ' + (k + 1) : 'The Dwarven rune') : '').filter(Boolean);
+    if (offAt.length) h += '<p class="ch-runes-note">' + esc(offAt.join(', ')) + ': no socket on the tree, not counted</p>';
     return '<div class="ch-runes" role="group" aria-label="Dwarven runes">' + h + '</div>';
   }
 
@@ -17046,7 +17112,7 @@ window.BOCharacter = function (ctx) {
     const clip = LS.get('clip:gear', null), has = clip && Array.isArray(clip.items);
     let h = '<div class="card ch-gear"><div class="ch-skills-head"><h2>Gear</h2><span class="ch-acts">' +
       '<button class="btn small ghost" type="button" data-clip="copygear" title="Copies every item here (idols too), to paste on another character or plan"' + (ch.items.length ? '' : ' disabled') + '>Copy gear</button>' +
-      '<button class="btn small ghost" type="button" data-clip="pastegear" title="' + esc(has ? 'Replaces the gear here with the ' + plural(clip.items.length, 'item') + ' copied from ' + clip.from : 'Use Copy gear on another character or plan first') + '"' + (has ? '' : ' disabled') + '>Paste gear</button></span></div><div class="ch-doll">' + SLOTS.map(s => s === 'DwarvenRune' ? runeCells(ch) : slotCell(ch, s)).join('') + '</div>';
+      '<button class="btn small ghost" type="button" data-clip="pastegear" title="' + esc(has ? 'Replaces the gear here with the ' + plural(clip.items.length, 'item') + ' copied from ' + clip.from : 'Use Copy gear on another character or plan first') + '"' + (has ? '' : ' disabled') + '>Paste gear</button></span></div><div class="ch-doll">' + SLOTS.map(s => s === 'DwarvenRune' ? (ctx.beltTiles ? ctx.beltTiles() : '') + runeCells(ch) : slotCell(ch, s)).join('') + '</div>';
 
     if (ctx.copyGearLink) h += '<div class="ch-oath"><button class="btn small ghost" type="button" data-oathexport title="Copies a link with the worn gear here (bases, item levels, lines and tiers) for Oathfilter"' + (ch.items.some(it => it.slot !== 'Idol' && it.slot !== 'DwarvenRune') ? '' : ' disabled') + '>Export for Oathfilter</button><span class="hint ch-oath-out" aria-live="polite"></span></div>';
     h += barCard(ch);
@@ -17325,7 +17391,7 @@ window.BOCharacter = function (ctx) {
     let h = '<div class="cmp-intro results-heading"><div><div class="eyebrow">BUILD OVERVIEW</div><h2>Character</h2><p>The loaded character at a glance: gear by slot, skills with their supports and the notable passives. Click a gear slot to pick or edit an item; hover an item or gem for its details.</p></div>' + (ch && ctx.enemyBtn ? ctx.enemyBtn() : '') + '</div>';
     if (!ch) { el.innerHTML = h + '<div class="card"><p class="hint">No character loaded. Load a save, a build code or start a plan first.</p></div>'; return; }
     if (note && note.id === ch.id) h += '<p class="hint pl-status" role="status">' + esc(note.text) + '</p>';
-    el.innerHTML = h + planRow(ch) + undoBar(ch) + '<div class="ch-cols"><div class="ch-col">' + gearCard(ch) + (ctx.beltCard ? ctx.beltCard() : '') + '<div id="chOptimizerSlot"></div>' + notesCard() + '</div><div class="ch-col">' + skillsCard(ch) + passivesCard(ch) + '</div></div>';
+    el.innerHTML = h + planRow(ch) + undoBar(ch) + '<div class="ch-cols"><div class="ch-col">' + gearCard(ch) + '<div id="chOptimizerSlot"></div>' + notesCard() + '</div><div class="ch-col">' + skillsCard(ch) + passivesCard(ch) + '</div></div>';
     fillContribs();
     if (ctx.afterRender) ctx.afterRender(); // app.js fills #chOptimizerSlot (Top Optimization Suggestions)
   }
@@ -19655,6 +19721,64 @@ window.BOCharacter = function (ctx) {
 
 
   const CLIP_FLOOR = { ranger: { split_shot: 0.35, hoarfrost_volley: 0.35 }, samurai: { viper_fang: 0.163, flurry: 0.184, twin_cuts: 0.138 }, necromancer: { orbiting_hammers: 0.3733 } };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const CLIP_SETS = {"dual_melee":[[0.574,0.287,1],[0.602,0.301,1],[0.574,0.287,1],[0.609,0.3045,1]],"mage_arc":[[0.7833,0.4833,1],[0.6333,0.3927,1]],"mage_bolt":[[0.94,0.58,1],[1.3067,0.686,1]],"mage_leap":[[1.35,0.837,0.7]],"mage_melee":[[0.8657,0.3757,0.85],[0.9583,0.3143,0.85]],"mage_nova":[[1.0133,0.02,1],[0.9333,0.02,1]],"mage_slam":[[1.4667,0.88,0.72]],"martial_both":[[0.42,0.2683,1.1],[0.5447,0.387,1.1],[0.5733,0.3297,1]],"martial_combo":[[0.4533,0.2833,1.1],[0.42,0.2683,1.1],[0.5447,0.387,1.1],[0.77,0.56,1]],"martial_flurry":[[0.3967,0.2683,1.25],[0.516,0.387,1.25],[0.504,0.396,1.25]],"necro_channel":[[1.1667,1.05,1],[0.9,0.45,1],[0.9,0.36,1]],"necro_melee":[[1.0417,0.5,1],[1.3433,0.91,1.1]],"necro_rally":[[0.88,0.4533,1.15]],"necro_reap":[[1.3433,0.52,1.15],[1.2953,0.4578,1.1]],"necro_summon_mage":[[1.5467,1.12,1.15]],"onehand_melee":[[0.525,0.245,1],[0.525,0.245,1],[0.825,0.525,1]],"paladin_buff":[[0.8,0.36,1]],"paladin_cast":[[0.4417,0.1943,1]],"paladin_charge":[[0.9808,0.4458,1]],"paladin_consecrate":[[0.9208,0.7258,1.2]],"paladin_hammer_blow":[[0.5833,0.245,1],[0.4858,0.1943,1],[0.9,0.375,1],[0.8,0.3333,1]],"paladin_holy_slash":[[0.9167,0.35,1.35]],"paladin_judgement":[[0.9333,0.4,1.1]],"paladin_melee":[[0.6417,0.35,1],[0.6508,0.355,1],[0.55,0.3,1],[0.7333,0.4,1]],"paladin_slam":[[1.15,0.7973,1.1]],"raise_ground":[[2.0267,1.3933,1.2]],"ranger_cast":[[0.615,0.369,1]],"ranger_lightning":[[0.6667,0.3067,1.15]],"ranger_nova":[[0.775,0.5,1]],"ranger_place":[[0.8333,0.125,1.3]],"ranger_power":[[0.8983,0.5063,1.2]],"ranger_quick":[[0.56,0.24,1],[0.574,0.2733,1],[0.6017,0.2533,1],[0.6333,0.285,1]],"ranger_rain":[[1.1573,0.504,1.25]],"ranger_split":[[1.4,0.9333,1.35]],"ranger_vault":[[0.9333,0.6417,1.25]],"samurai_chain":[[0.645,0.301,1]],"samurai_charge":[[0.97,0.4042,1]],"samurai_crescent":[[0.72,0.464,1.2]],"samurai_flurry":[[1.1,0.2383,1]],"samurai_iaido":[[0.5542,0.3208,1]],"samurai_melee":[[0.7,0.336,1],[0.775,0.372,1],[0.7667,0.368,1],[0.675,0.324,1]],"samurai_mirage":[[0.42,0.07,1]],"samurai_nova":[[0.6,0.23,1]],"samurai_slam":[[1.36,0.864,1.2]],"samurai_spin":[[0.31,0.21,1],[0.2,0.1,1],[0.56,0.28,1]],"samurai_throw":[[0.56,0.294,1]],"samurai_twin_cuts":[[0.615,0.287,1],[0.645,0.301,1],[0.6225,0.2905,1],[0.6525,0.3045,1]],"shield_melee":[[0.5833,0.245,1],[0.6508,0.4733,1],[0.45,0.23,1],[0.7333,0.44,1]],"unarmed_punch":[[0.5667,0.2607,1],[0.5833,0.2683,1],[0.78,0.52,1]],"warrior_bolt":[[0.7833,0.3603,1]],"warrior_chain":[[0.9,0.46,1]],"warrior_leap":[[1.612,1.092,0.62]],"warrior_nova":[[1,0.58,1]],"warrior_slam":[[1.4667,0.02,0.72],[1.3933,0.02,0.72]],"warrior_slash":[[0.66,0.345,1],[0.658,0.3603,1],[0.66,0.345,1]],"warrior_strike":[[0.8657,0.3757,1],[0.9583,0.3143,1]]};
+  const CLIP_PICK = {"cls":{"warrior":[{"punch":"unarmed_punch","slash":"warrior_slash"},{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"warrior_bolt","nova":"warrior_nova","chain":"warrior_chain"}],"mage":[{"punch":"unarmed_punch","slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"necromancer":[{"punch":"unarmed_punch","slash":"warrior_slash","reap":"necro_reap","summon_skeletal_mage":"necro_summon_mage","summon_bone_golem":"necro_summon_mage","grave_call":"necro_rally","grave_reap":"necro_reap","soul_rend":"necro_melee","pyre_burst":"necro_summon_mage","marrow_lance":"necro_melee","summon_flame_golem":"necro_summon_mage","summon_ice_golem":"necro_summon_mage","summon_storm_golem":"necro_summon_mage","summon_venom_golem":"necro_summon_mage"},{"melee":"necro_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","summon":"raise_ground","beam":"necro_channel"}],"paladin":[{"punch":"unarmed_punch","hammer_blow":"paladin_hammer_blow","holy_slash":"paladin_holy_slash","judgement":"paladin_judgement","consecrated_ground":"paladin_consecrate","holy_charge":"paladin_charge","orbiting_hammers":"paladin_buff","hammerstorm":"paladin_buff","cyclone":"samurai_spin"},{"melee":"paladin_melee","slam":"paladin_slam","leap":"warrior_leap","projectile":"paladin_cast","nova":"paladin_buff","chain":"paladin_cast","charge":"paladin_charge","orbit":"paladin_buff","skyfall":"paladin_judgement","ground":"paladin_consecrate","summon":"paladin_buff","totem":"paladin_buff","blink":"paladin_cast","rain":"paladin_buff"}],"ranger":[{"punch":"unarmed_punch","quick_shot":"ranger_quick","power_shot":"ranger_power","split_shot":"ranger_split","arrow_rain":"ranger_rain","wind_vault":"ranger_vault","lightning_arrow":"ranger_lightning","summon_ballista":"ranger_place","caustic_arrow":"ranger_lightning","fuse_arrow":"ranger_power","hoarfrost_volley":"ranger_split"},{"projectile":"ranger_cast","chain":"ranger_cast","nova":"ranger_nova","rain":"ranger_rain","dash":"ranger_vault","totem":"ranger_nova","summon":"ranger_nova"}],"samurai":[{"punch":"unarmed_punch","twin_cuts":"samurai_twin_cuts","flurry":"samurai_flurry","iaido_thrust":"samurai_iaido","crescent_slash":"samurai_crescent","thousand_cuts":"samurai_mirage","sheathe":"samurai_nova"},{"melee":"samurai_melee","slam":"samurai_slam","leap":"warrior_leap","projectile":"samurai_throw","nova":"samurai_nova","chain":"samurai_chain","spin":"samurai_spin","charge":"samurai_charge","orbit":"samurai_nova"}]},"style":{"SwordShield":[["paladin"],{"hammer_blow":"paladin_hammer_blow","holy_slash":"paladin_holy_slash","judgement":"paladin_judgement","consecrated_ground":"paladin_consecrate","holy_charge":"paladin_charge","orbiting_hammers":"paladin_buff","hammerstorm":"paladin_buff","cyclone":"samurai_spin"},{"melee":"shield_melee","slam":"paladin_slam","leap":"warrior_leap","projectile":"paladin_cast","nova":"paladin_buff","chain":"paladin_cast","charge":"paladin_charge","orbit":"paladin_buff","skyfall":"paladin_judgement","ground":"paladin_consecrate","summon":"paladin_buff","totem":"paladin_buff","blink":"paladin_cast","rain":"paladin_buff"}],"DualWield":[[],{"twin_cuts":"samurai_twin_cuts","flurry":"samurai_flurry","iaido_thrust":"samurai_iaido","crescent_slash":"samurai_crescent","thousand_cuts":"samurai_mirage","sheathe":"samurai_nova"},{"melee":"dual_melee","slam":"samurai_slam","leap":"warrior_leap","projectile":"samurai_throw","nova":"samurai_nova","chain":"samurai_chain","spin":"samurai_spin","charge":"samurai_charge","orbit":"samurai_nova"}],"Martial":[[],{"punch":"martial_combo","twin_cuts":"martial_both","flurry":"martial_flurry","cyclone":"samurai_spin"},{"melee":"martial_combo"}],"OneHand":[[],{"slash":"onehand_melee","strike":"onehand_melee","flurry":"onehand_melee","cyclone":"samurai_spin"},{"melee":"onehand_melee"}],"Wield_Bow":[["ranger"],{"quick_shot":"ranger_quick","power_shot":"ranger_power","split_shot":"ranger_split","arrow_rain":"ranger_rain","wind_vault":"ranger_vault","lightning_arrow":"ranger_lightning","summon_ballista":"ranger_place","caustic_arrow":"ranger_lightning","fuse_arrow":"ranger_power"},{"projectile":"ranger_cast","chain":"ranger_cast","nova":"ranger_nova","rain":"ranger_rain","dash":"ranger_vault","totem":"ranger_nova","summon":"ranger_nova"}],"Wield_Staff":[["mage"],{"slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"Wield_Scythe":[["necromancer"],{"slash":"warrior_slash","reap":"necro_reap","summon_skeletal_mage":"necro_summon_mage","summon_bone_golem":"necro_summon_mage","grave_call":"necro_rally","grave_reap":"necro_reap","soul_rend":"necro_melee","pyre_burst":"necro_summon_mage","summon_flame_golem":"necro_summon_mage","summon_ice_golem":"necro_summon_mage","summon_storm_golem":"necro_summon_mage","summon_venom_golem":"necro_summon_mage"},{"melee":"necro_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","summon":"raise_ground","beam":"necro_channel"}],"Wield_TwoHandSword":[["warrior"],{"slash":"warrior_slash"},{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"warrior_bolt","nova":"warrior_nova","chain":"warrior_chain"}],"Wield_Wand":[["mage","necromancer"],{"slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"Default":[[],{},{}]},"def":{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}};
+
+
+
+
+
+  const CLIP_SHAPES = new Set(['Melee', 'Slam', 'Leap', 'Projectile', 'Nova', 'Chain', 'Skyfall', 'Rain']);
+
+
+
+
+
+  const weaponStance = (GD, ch) => {
+    const kind = slot => { const it = (ch.items || []).find(i => i.slot === slot); const b = it && GD.bases[lc(it.base)]; const k = b ? String(b.Class || '') : ''; return k === 'Greatsword' ? 'TwoHandSword' : k; }; // the game data calls a two-handed sword Greatsword, weapon_styles.json TwoHandSword (Wield_TwoHandSword)
+    const n = kind('MainHand'), r = kind('OffHand');
+    const two = k => k === 'TwoHandSword' || k === 'Staff' || k === 'Scythe' || k === 'Bow', fist = k => k === 'Claw' || k.includes('Fist');
+    const shield = !!r && r.includes('Shield') && r !== 'MaceShield', dual = !!r && !shield && r !== 'Tome' && r !== 'Quiver' && !two(r);
+    let st = n ? (n === 'MaceShield' ? 'SwordShield' : n === 'DualBlades' ? 'DualWield' : two(n) ? '' : fist(n) ? 'Martial' : shield ? 'SwordShield' : dual ? 'DualWield' : 'OneHand')
+      : shield ? 'SwordShield' : r && fist(r) ? 'Martial' : '';
+    if (n && (!st || st === 'OneHand')) { const w = CLIP_PICK.style['Wield_' + n]; if (w && !w[0].includes(lc(ch.classId))) st = 'Wield_' + n; }
+    return st;
+  };
+  const clipSetFor = (GD, ch, skillId, sk) => {
+    const id = lc(skillId), dv = lc(sk.Delivery || ''), st = weaponStance(GD, ch), s = st && CLIP_PICK.style[st], c = CLIP_PICK.cls[lc(ch.classId)];
+    const set = (s && !s[0].includes(lc(ch.classId)) && (s[1][id] || s[2][dv])) || (c && (c[0][id] || c[1][dv])) || CLIP_PICK.def[dv];
+    return set && CLIP_SETS[set] ? { set, stance: st, clips: CLIP_SETS[set] } : null;
+  };
+
+  const clipCycle = (clips, use, rmin, rmax) => {
+    let t = 0;
+    for (const [span, blow, rate] of clips) { const u = Math.max(rmin, Math.min(span / Math.max(0.1, use) * Math.max(0.05, rate), Math.max(rmin, rmax))); t += Math.max(span / u, blow / u + 0.02); }
+    return t / clips.length;
+  };
 
 
   const TC_RATE_CAP = 6.74 / 1.342, TC_CAP_CYCLE = 0.684;
@@ -23019,12 +23143,33 @@ window.BOCharacter = function (ctx) {
     const META = (GD.scaling && GD.scaling.Meta) || {};
 
     const animRate = ((GD.animRate || {})[lc(ch.classId)] || {})[skillId] || 1;
-    const animOn = animRate !== 1 && !(sk.Channel && sk.Channel.Tick);
+
+
+    const clip = is084(GD) && !auditOff('clipModel') && !(sk.Channel && sk.Channel.Tick) && !(sk.Mirage && sk.Mirage.Hops > 0) && !(isAttack && sk.Strikes && typeof sk.Strikes === 'object' && sk.Strikes.Count > 1)
+      && CLIP_SHAPES.has(sk.Delivery) ? clipSetFor(GD, ch, skillId, sk) : null;
+    const animOn = !clip && animRate !== 1 && !(sk.Channel && sk.Channel.Tick);
     if (animOn) rateMult *= animRate;
     let usesPerSec, useTime, countFactor = 1, totemOver = 0; // totemOver: bow engines past the limit (see the Ballista block)
     if (sk.Channel && sk.Channel.Tick) { usesPerSec = rateMult / sk.Channel.Tick; useTime = sk.Channel.Tick / rateMult; }
     else if (isAttack) { const aps = weapon ? weapon.aps : 1.2; usesPerSec = aps * rateMult; useTime = 1 / usesPerSec; }
     else { const ct = sk.CastTime || 0.5; usesPerSec = rateMult / ct; useTime = ct / rateMult; }
+    let clipOver = 1;
+    if (clip) {
+      const baseT = isAttack ? 1 / (weapon ? weapon.aps : 1.2) : (sk.CastTime || 0.5);
+      const use = baseT / Math.max(0.01, (1 + speedInc / 100) * speedMore * (sk.ActionSpeed || 1)); // the sheet's use time (Copy stats use_s), not held to the 0.75-4 range: that is the clip's
+
+
+
+
+      const stop = (sk.Delivery === 'Slam' || sk.Delivery === 'Leap') && sk.HeroHitStop > 0 ? Math.min(sk.HeroHitStop + clamp(critChance / 100, 0, 1) * 0.015, 0.075) : 0;
+      const rmin = H.ActionRateMin || 0.75, rmax = H.ActionRateMax || 4;
+      useTime = clipCycle(clip.clips, use, rmin, rmax) + stop; usesPerSec = 1 / useTime; rateMult = baseT / useTime;
+
+
+
+      clipOver = useTime / (clipCycle(clip.clips, Math.max(use, 0.12), rmin, 1000) + stop);
+      res.clip = { set: clip.set, stance: clip.stance, use, cycle: useTime };
+    }
 
 
 
@@ -23088,14 +23233,32 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const clipFloor = (CLIP_FLOOR[lc(ch.classId)] || {})[skillId];
+    const clipFloor = clip ? 0 : (CLIP_FLOOR[lc(ch.classId)] || {})[skillId];
 
 
 
 
     const channelOver = is084(GD) && !!(sk.Channel && sk.Channel.Tick) && !isAttack;
     const floor = clipFloor || (!mirage && !flight && sk.Delivery !== 'Summon' ? 0.12 : 0);
-    if (floor && (channelOver || !(sk.Channel && sk.Channel.Tick)) && useTime < floor) {
+    if (clip) {
+
+
+
+
+
+
+
+
+
+
+      let over = clipOver; if (useTime < 0.12) { over *= 0.12 / useTime; useTime = 0.12; usesPerSec = 1 / useTime; }
+      if (over > 1.0005) {
+        const pays = ['Melee', 'Projectile', 'Chain', 'Nova'].includes(sk.Delivery) || (!isAttack && sk.Delivery === 'Skyfall');
+        res.speedCapped = true;
+        res.notes.push('Speed cap: ' + sk.Name + '\'s animation plays at most ' + (H.ActionRateMax || 4) + 'x its own speed, so a use takes at least ' + useTime.toFixed(3) + ' s (' + usesPerSec.toFixed(2) + ' a second; the game\'s clip times; Copy stats agree for melee, leap, projectile, chain and skyfall skills). ' + (pays ? 'The speed past the cap becomes damage: x' + Math.sqrt(over).toFixed(3) + ' (the square root of the overshoot; game log, 12 Nov 2026).' : 'More ' + (isAttack ? 'attack' : 'cast') + ' speed adds nothing to this skill (the game\'s own tooltip and log for Leap Slam and Ground Slam, 6 Dec 2026).'));
+        if (pays) { speedOverK *= Math.sqrt(over); res.speedOver = { over, damage: speedOverK }; speedCapNote = res.notes.length - 1; }
+      }
+    } else if (floor && (channelOver || !(sk.Channel && sk.Channel.Tick)) && useTime < floor) {
       res.notes.push('Speed cap: ' + skillId.replace(/_/g, ' ') + ' can\'t be used faster than once per ' + floor + ' s (' + (1 / floor).toFixed(2) + ' a second; ' + (clipFloor ? 'the game\'s animation plays at most ' + (H.ActionRateMax || 4) + 'x its speed' : 'the game\'s shortest use time for any skill') + '). You have ' + usesPerSec.toFixed(2) + ' a second of speed, so more attack speed adds nothing to this skill.');
 
 
@@ -23948,6 +24111,7 @@ window.BOCharacter = function (ctx) {
 
     if (o.castsPerSecOverride > 0 && !(o.hitsPerSecOverride > 0)) { usesPerSec = o.castsPerSecOverride; useTime = 1 / usesPerSec; res.notes.push('Casts per second from your fights: ' + o.castsPerSecOverride + ' (each cast keeps all its hits).'); }
     if (o.hitsPerSecOverride > 0) { usesPerSec = o.hitsPerSecOverride; useTime = 1 / usesPerSec; res.notes.push('Hits per second set by hand: ' + o.hitsPerSecOverride + '.'); }
+    if (res.clip && Math.abs(res.clip.cycle - res.clip.use) > 0.0005 && !res.speedCapped && Math.abs(usesPerSec - 1 / res.clip.cycle) < 1e-9) res.notes.push('Animation: a use takes ' + res.clip.cycle.toFixed(3) + ' s where the ' + (isAttack ? 'weapon and attack speed' : 'cast time and cast speed') + ' alone give ' + res.clip.use.toFixed(3) + ' s (the skill\'s animation' + (res.clip.stance ? ' in your weapon stance' : '') + ' has its own speed' + (sk.HeroHitStop > 0 && (sk.Delivery === 'Slam' || sk.Delivery === 'Leap') ? ', and the hit stop on contact counts' : '') + '; the game\'s clip times).');
     if (animUses != null && usesPerSec === animUses) res.notes.push('Animation speed: this skill\'s clip plays ' + Math.round(Math.abs(animRate - 1) * 100) + '% ' + (animRate > 1 ? 'faster' : 'slower') + ' than the weapon\'s attack time or the cast time (the game\'s animation Rate ' + animRate + '; matches the attack timing in the game log).');
     res.speed = { inc: speedInc, more: speedMore, animRate: animOn ? animRate : 1, rateMult, usesPerSec, useTime, cooldown, stat: speedStat, hitFactor };
 
@@ -24109,6 +24273,13 @@ window.BOCharacter = function (ctx) {
 
     if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || trapSky) && sk.Delivery !== 'Brand' && !ownClock) {
       for (const m of pickMods(mods, 'SkyfallRepeat', 'Flat')) if (applies(ctx, m)) { skyRep += m.v; use(m); }
+
+
+
+
+
+      const ownFall = /From gem level (\d+), its strikes fall again [\d.]+ seconds later for (\d+(?:\.\d+)?)% of the damage/i.exec(sk.Description || '');
+      if (ownFall && res.gem && res.gem.own >= +ownFall[1]) { skyRep += +ownFall[2]; res.notes.push(sk.Name + ': from gem level ' + ownFall[1] + ' its strikes fall again for ' + ownFall[2] + '% (the gem\'s own line; added to other second-fall lines).'); }
 
       skyRep = (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? skyRep : Math.min(SKYFALL_REPEAT_CAP, skyRep)) / 100;
       if (skyRep > 0) res.notes.push('Skyfall falls again 0.4 s later for ' + Math.round(skyRep * 100) + '% of the damage' + (skyRep >= SKYFALL_REPEAT_CAP / 100 ? ' (the game caps this at ' + SKYFALL_REPEAT_CAP + '%)' : '') + ': the target is struck a second time each cast.');
@@ -25633,7 +25804,10 @@ window.BOCharacter = function (ctx) {
         let stacks = 1;
         for (const m of pickMods(mods, 'IgniteStacks', 'Flat')) { stacks += m.v; use(m, 'ignite stacks'); }
         stacks = Math.max(1, Math.round(stacks));
-        if (ownIg && ownIg[2] && +ownIg[2] > stacks) { res.notes.push(sk.Name + ': its own ignites stack up to ' + ownIg[2] + ' (skill text, patch 104; not checked in game).'); stacks = +ownIg[2]; }
+
+
+
+        if (ownIg && +ownIg[2] > 1) { stacks += +ownIg[2] - 1; res.notes.push(sk.Name + ': its own ignites stack up to ' + ownIg[2] + ', and other ignite stack lines add to that (skill text, patch 104; not checked in game).'); }
 
 
 
@@ -32041,7 +32215,7 @@ window.BOStartApp = function () {
     if (!viewOnly() || !e.target.closest) return;
     if (e.target.closest(sel) && !e.target.closest('a')) { e.preventDefault(); e.stopPropagation(); }
   };
-  document.addEventListener('click', liveStop('.cr-bar-put, .fo-cell, .bw-belt-slot, .ch-slot.empty, .ch-idol, .ch-skill, input[data-vwon], input[data-vw]'), true);
+  document.addEventListener('click', liveStop('.cr-bar-put, .fo-cell, .bw-belt-slot, .ch-pot, .ch-slot.empty, .ch-idol, .ch-skill, input[data-vwon], input[data-vw]'), true);
   document.addEventListener('pointerdown', liveStop('.cr-bar-put, .fo-cell, .ch-idol, .ch-slot'), true);
   let addrReady = false, liveBusy = 0; // liveAddress (by syncUrl): set once the page's addresses work; a live link being fetched
   function liveBar() {
@@ -38291,7 +38465,7 @@ window.BOStartApp = function () {
     } });
   character = window.BOCharacter({ afterRender: () => fillOptimizerSlot(), copyGearLink,
     gearLock: key => gsLocks()[key] || '', setGearLock: (key, mode) => { setGsLock(key, mode); GS.msg = ''; }, // the gear cards' lock (Gear Set Sim's Lock slots)
-    beltCard: () => brewery ? brewery.beltCard() : '',
+    beltTiles: () => brewery ? brewery.beltTiles() : '', // the potions belt as bottle tiles in the gear doll (brewery.js beltTiles)
     $, esc, planner, sim: S, gd: () => GD, gemDot, skillDot, num, pct, current: () => st.ch, defence: defenceStats, enemyBtn: () => enemyBtn(),
     openIdolSim: from => openIdoWin(from), // "Sim Idols" by the Fossil: the Item Simulator's Idol Sim in a window
     supportSearch: supportSearchFor, supMarks: marksFor, temperAllHtml, simSkill: () => st.skill, // the main skill: the plan's own, or the one the Damage tab sims

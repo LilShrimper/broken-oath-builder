@@ -124,7 +124,7 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 body.live-view :is(input[data-vwon], input[data-vw]) { pointer-events: none; }
 body.live-view :is(.ch-item-x, [data-barclear], .x[data-vwoff], .ch-skill-x,.ch-simsup, .ch-shelf-add, #chAddSkillBtn, #chAddSkill, [data-clip="pastegear"], [data-clip="pasteskills"], [data-testslot], [data-simidols], [data-goto-brewery], .ch-skill .check-row, #runUpgradeOptimizer,
   .tree-tab-act, #treeUndo, #treeReset, .opt-bar, #saveBuildBtn) { display: none !important; }
-body.live-view :is(.ch-slot, .cr-bar-put, .fo-cell, .bw-belt-slot, .ch-bar-sel) { cursor: default; }
+body.live-view :is(.ch-slot, .cr-bar-put, .fo-cell, .bw-belt-slot, .ch-pot, .ch-bar-sel) { cursor: default; }
 body.live-view :is(.ch-slot.empty, .bw-belt-slot.empty) .meta, body.live-view .ch-slot.empty small { visibility: hidden; }
 body.live-view #chNotes { resize: none; }
 .char-pick-item > span:first-child { flex: 1; }
@@ -2189,13 +2189,76 @@ body.fo-drag-idol .fo-outdrop { display: block; }
 .ch-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .ch-col { display: grid; gap: 16px; min-width: 0; }
 .ch-gear h2, .ch-skills h2, .ch-passives h2 { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
-.ch-doll { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas: 'MainHand Helm OffHand' 'MainHand Chest OffHand' 'Ring1 Gloves Ring2' 'Amulet Boots Belt' 'DwarvenRune DwarvenRune DwarvenRune'; }
+/* The gear doll as the game's inventory (owner's sketch, 6 Dec 2026): weapon and off hand tall at the sides, helm, body armour
+   and belt down the middle, a ring beside each, the amulet above the right ring, gloves and boots below, Dwarven runes under it all.
+   Rings and amulet are small squares, the belt a short bar. Narrow docks fall back to three columns. */
+.ch-doll { display: grid; gap: 8px; grid-template-columns: 1fr 1fr 1fr 2fr 1fr 1fr 1fr;
+  grid-template-areas: 'MainHand MainHand . Helm Amulet OffHand OffHand' 'MainHand MainHand . Chest . OffHand OffHand' 'MainHand MainHand Ring1 Chest Ring2 OffHand OffHand'
+    '. Gloves Gloves Chest Boots Boots .' '. Gloves Gloves Belt Boots Boots .' 'Potions Potions Potions Potions Potions Potions Potions' 'DwarvenRune DwarvenRune DwarvenRune DwarvenRune DwarvenRune DwarvenRune DwarvenRune'; }
+.ch-doll > * { min-width: 0; }
 .ch-slot-MainHand { grid-area: MainHand; } .ch-slot-Helm { grid-area: Helm; } .ch-slot-OffHand { grid-area: OffHand; }
 .ch-slot-Chest { grid-area: Chest; } .ch-slot-Ring1 { grid-area: Ring1; } .ch-slot-Gloves { grid-area: Gloves; }
 .ch-slot-Ring2 { grid-area: Ring2; } .ch-slot-Amulet { grid-area: Amulet; } .ch-slot-Boots { grid-area: Boots; }
-.ch-slot-Belt { grid-area: Belt; }
-.ch-runes { grid-area: DwarvenRune; display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ch-slot-Belt { grid-area: Belt; } .ch-doll > .ch-slot-DwarvenRune { grid-area: DwarvenRune; justify-self: center; width: min(100%, 180px); }
+.ch-doll .ch-slot-Helm { min-height: 110px; }
+.ch-doll .ch-slot-Ring1, .ch-doll .ch-slot-Ring2, .ch-doll .ch-slot-Amulet { min-height: 0; aspect-ratio: 1; padding: 5px; gap: 1px; }
+.ch-doll .ch-slot-Amulet { align-self: start; } /* level with the weapon and helm tops (owner, 6 Dec 2026) */
+.ch-doll .ch-slot-Ring1 .ch-item-name, .ch-doll .ch-slot-Ring2 .ch-item-name, .ch-doll .ch-slot-Amulet .ch-item-name { font-size: 11px; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ch-doll .ch-slot-Ring1 .ch-item-base, .ch-doll .ch-slot-Ring2 .ch-item-base, .ch-doll .ch-slot-Amulet .ch-item-base { display: none; }
+.ch-doll .ch-slot-Ring1 .ch-slot-label, .ch-doll .ch-slot-Ring2 .ch-slot-label, .ch-doll .ch-slot-Amulet .ch-slot-label { font-size: 9px; letter-spacing: .06em; }
+.ch-doll .ch-slot-Ring1.empty .meta, .ch-doll .ch-slot-Ring2.empty .meta, .ch-doll .ch-slot-Amulet.empty .meta { font-size: 10.5px; }
+/* With the game's picture a small square shows only the picture; the hover card has the name */
+.ch-doll .ch-slot-Ring1.has-art .ch-item-name, .ch-doll .ch-slot-Ring2.has-art .ch-item-name, .ch-doll .ch-slot-Amulet.has-art .ch-item-name { display: none; }
+.ch-doll .ch-slot-Ring1.has-art > .is-ico.art, .ch-doll .ch-slot-Ring2.has-art > .is-ico.art, .ch-doll .ch-slot-Amulet.has-art > .is-ico.art { flex: 1 1 0; width: 100%; height: auto; min-height: 0; max-width: 56px; margin: 0 auto; }
+.ch-doll .ch-slot-Ring1.has-art > .is-ico.art img, .ch-doll .ch-slot-Ring2.has-art > .is-ico.art img, .ch-doll .ch-slot-Amulet.has-art > .is-ico.art img { width: 100%; height: 100%; object-fit: contain; }
+.ch-doll .ch-slot-Belt { min-height: 0; padding: 5px 8px; }
+.ch-doll .ch-slot-Belt.has-art > .is-ico.art { width: 30px; height: 30px; margin: 0; }
+.ch-doll .ch-slot-Belt.has-art > .is-ico.art { width: 26px; height: 26px; }
+.ch-doll .ch-slot-Belt .ch-item-name { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-doll .ch-slot-Belt .ch-item-base { display: none; }
+.ch-doll .ch-slot-Gloves, .ch-doll .ch-slot-Boots { min-height: 110px; }
+.ch-runes { grid-area: DwarvenRune; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+/* Dwarven runes as small tiles like the potions (owner, 6 Dec 2026): the picture only, the hover card has the rest; an empty one
+   is a "+", one the tree has no socket for has a red frame and the note under the tiles (character.js runeCells) */
+.ch-runes > .ch-slot-DwarvenRune { width: 92px; height: 92px; min-height: 0; padding: 14px 4px 4px; gap: 2px; align-items: center; justify-content: flex-start; box-sizing: border-box; }
+.ch-runes > .ch-slot-DwarvenRune > .ch-item-base, .ch-runes > .ch-slot-DwarvenRune > .meta, .ch-runes > .ch-slot-DwarvenRune.has-art > .ch-item-name { display: none; }
+.ch-runes > .ch-slot-DwarvenRune > .ch-slot-label { align-self: center; text-align: center; font-size: 9px; letter-spacing: .06em; white-space: nowrap; }
+.ch-runes > .ch-slot-DwarvenRune .ch-item-name { font-size: 10px; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; text-align: center; }
+.ch-runes > .ch-slot-DwarvenRune.has-art > .is-ico.art { width: 54px; height: 54px; margin: 2px 0 0; }
+.ch-runes > .ch-slot-DwarvenRune.empty::after { content: "+"; flex: 1; display: grid; place-items: center; color: var(--dashboard-gold); font: 600 26px/1 system-ui, sans-serif; }
+.ch-runes > .ch-slot-DwarvenRune:has(.ch-unsocketed) { border-color: var(--bad); }
+.ch-runes-note { flex-basis: 100%; margin: 0; text-align: center; font-size: 12px; color: var(--bad); }
+body.live-view .ch-runes > .ch-slot-DwarvenRune.empty::after { visibility: hidden; }
+/* Potions belt in the doll (brewery.js beltTiles): four bottle tiles in a row above the Dwarven runes, framed in gold as the game's belt */
+.ch-pots { grid-area: Potions; display: flex; justify-content: center; gap: 6px; margin-top: 4px; }
+.ch-pot { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 66px; height: 92px; padding: 5px 3px 3px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--dashboard-gold) 55%, var(--line)); border-radius: 6px; background: color-mix(in srgb, var(--panel) 70%, #000); box-sizing: border-box; }
+.ch-pot-label { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.ch-pot > .ch-flask, .ch-pot > svg, .ch-pot-add, .ch-pot-rl { flex: 1 1 0; min-height: 0; width: 100%; }
+.ch-pot svg { height: 100%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+/* The game's bottle: the picture, then the liquid colour multiplied over its glass (the glass mask), as the game tints it */
+.ch-flask { position: relative; display: block; isolation: isolate; transform: scale(1.15); }
+.ch-flask img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.ch-flask-liq { position: absolute; inset: 0; background: var(--liq); mix-blend-mode: multiply; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.ch-pot .ch-flask + svg { display: none; }
+.ch-pot.no-art .ch-flask { display: none; } .ch-pot.no-art .ch-flask + svg { display: block; }
+.ch-pot.unique { border-color: #e8893c; }
+.ch-pot[data-bw-slot] { cursor: pointer; }
+.ch-pot[data-bw-slot]:hover, .ch-pot[data-bw-slot]:focus-visible { border-color: var(--dashboard-gold); box-shadow: 0 0 0 1px var(--dashboard-gold); outline: none; }
+.ch-pot-add { display: grid; place-items: center; color: var(--dashboard-gold); font: 600 26px/1 system-ui, sans-serif; }
+.ch-pot.closed { opacity: .45; border-style: dashed; border-color: var(--line); }
+.ch-pot-rl { display: grid; place-items: center; font-size: 10px; color: var(--faint); text-align: center; }
+body.live-view .ch-pot.empty .ch-pot-add { visibility: hidden; }
+/* Off hand while a two-hander is held: the weapon shown faded, as in the game */
+.ch-slot.ch-twohand { opacity: 1; position: relative; }
+.ch-slot.ch-twohand > .is-ico.art { opacity: .28; filter: grayscale(.6); }
+.ch-slot.ch-twohand .ch-item-name { color: var(--faint) !important; font-weight: 500; }
+.ch-gear { container: chgear / inline-size; }
+@container chgear (max-width: 340px) {
+  .ch-doll { grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: 'MainHand Helm OffHand' 'MainHand Chest OffHand' 'Ring1 Gloves Ring2' 'Amulet Boots Belt' 'Potions Potions Potions' 'DwarvenRune DwarvenRune DwarvenRune'; }
+  .ch-doll .ch-slot-Ring1, .ch-doll .ch-slot-Ring2, .ch-doll .ch-slot-Amulet { aspect-ratio: auto; min-height: 64px; }
+  .ch-doll .ch-slot-Belt .ch-item-name { white-space: normal; }
+}
 .ch-slot { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 76px; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--panel) 85%, var(--bg)); overflow-wrap: anywhere; }
 .ch-slot.empty { opacity: .55; }
 .ch-slot[data-tip] { cursor: help; }

@@ -4918,12 +4918,15 @@ window.BOPlanner = function (ctx) {
 
     const lim = (lo, hi) => lo == null || hi == null ? '' : ' min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '"';
     const out = (x, lo, hi) => lo != null && hi != null && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
-    const off = t && (out(a.v, t.Min, t.Max) || (two && out(a.v2, t.Min2, t.Max2)));
-    const gs = S.affixLineShown(GD, it, a), scNote = gs.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +gs.k.toFixed(2) + '. The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts.">(game counts x' + +gs.k.toFixed(2) + ')</span>' : '';
+
+    const gs = S.affixLineShown(GD, it, a), tg = gs.grow ? gs.tier(t) : t;
+    const off = tg && !gs.grewOnly && (out(a.v, tg.Min, tg.Max) || (two && out(a.v2, tg.Min2, tg.Max2)));
+    const grew = gs.grow || gs.grewOnly ? ' <span class="meta" title="A Riven defence line found in a Riven Tier map is multiplied by 1 + Riven Tier / 50. The number here is already the grown one.">(grew ' + (gs.grow ? 'x' + +gs.grow.toFixed(2) + ' ' : '') + 'in a Riven Tier map)</span>' : '';
+    const scNote = gs.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +gs.k.toFixed(2) + '. The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts.">(game counts x' + +gs.k.toFixed(2) + ')</span>' : '';
     return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="pl-type" title="' + (tag ? tag + ' · ' : '') + af.Type + '">' + (tag ? tag[0] : af.Type[0]) + '</span>' +
       '<select data-f="tier"' + dis + '>' + af.Tiers.map((y0, ti) => { const y = gs.tier(y0); return opt(ti, (af.Kind || 'T' + (ti + 1)) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')', ti === a.tier); }).join('') + '</select>' +
-      '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (t ? lim(t.Min, t.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
-      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(modLine(af.Mod, gs.v, gs.v2)) + scNote + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
+      '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (tg ? lim(tg.Min, tg.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
+      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(modLine(af.Mod, gs.v, gs.v2)) + scNote + grew + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
   }
   function itemEditor(it, slot, idx, edit, dis, k = K) {
     const key = it ? idx : slot; // idols are found by index, other slots by name
@@ -5121,7 +5124,7 @@ window.BOPlanner = function (ctx) {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
         const xt = u ? '' : extraTag(a), gs = S.affixLineShown(GD, Object.assign({ slot }, it), a); // value and range as the game shows them
-        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? vowTag(vi++, a) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), modLine(af.Mod, gs.v, gs.v2) + (xt ? ' (' + xt + ')' : ''), gs.tier(af.Tiers[a.tier] || af.Tiers[0])).replace('</li>', (u ? vowLevelNote(a) : '') + '</li>'));
+        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? vowTag(vi++, a) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), modLine(af.Mod, gs.v, gs.v2) + (xt ? ' (' + xt + ')' : ''), gs.tier(af.Tiers[a.tier] || af.Tiers[0])).replace('</li>', (u ? vowLevelNote(a) : '') + (gs.grow || gs.grewOnly ? ' <span class="pl-range">· grew ' + (gs.grow ? 'x' + +gs.grow.toFixed(2) + ' ' : '') + 'in a Riven Tier map</span>' : '') + '</li>'));
       }
     }
     if (!u && it.rarity !== 'Normal') {
@@ -11857,8 +11860,10 @@ window.BOBosses = function (ctx) {
       slot: l.slot === 'Ring' ? 'Ring1' : l.slot, base: lc(l.base), rarity: l.rarity || 'Normal', unique: l.unique && l.unique !== 'None' ? l.unique : 'None',
       item_level: l.item_level || it.itemLevel || 1, quality: it.quality || 0, sockets: it.sockets || 0, forged: it.forged79 || 0, grade: it.baseGrade95 || 0, ...(holdOk(l) ? { hold: true } : {}),
 
-      ...(+it.unsworn93 > 0 ? { unsworn: +it.unsworn93 } : {}), ...(+it.rivenGrowNG > 0 ? { grow: +it.rivenGrowNG } : {}),
-      affixes: (it.affixes || []).map(a => ({ id: a.affixId, tier: a.tier || 0, value: a.value, value2: a.value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93 })),
+
+
+      ...(+it.unsworn93 > 0 ? { unsworn: +it.unsworn93 } : {}),
+      affixes: (it.affixes || []).map(a => ({ id: a.affixId, tier: a.tier || 0, value: a.value, value2: a.value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93, ...(+a.rivenGrowNG > 0 ? { grow: Math.round(+a.rivenGrowNG * 100) / 100 } : {}) })),
       runes: (it.runes || []).filter(Boolean),
     };
   }
@@ -18145,18 +18150,21 @@ window.BOCharacter = function (ctx) {
 
     const lim = (lo, hi) => lo == null || hi == null ? '' : ' min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '"';
     const out = (x, lo, hi) => lo != null && hi != null && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
-    const off = t && (out(a.v, t.Min, t.Max) || (two && out(a.v2, t.Min2, t.Max2)));
 
-    const gs = window.BOSim.affixLineShown(GD(), it, a), scNote = gs.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +gs.k.toFixed(2) + '. The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts.">(game counts x' + +gs.k.toFixed(2) + ')</span>' : '';
+    const gs = window.BOSim.affixLineShown(GD(), it, a), tg = gs.grow ? gs.tier(t) : t;
+    const off = tg && !gs.grewOnly && (out(a.v, tg.Min, tg.Max) || (two && out(a.v2, tg.Min2, tg.Max2)));
+    const grew = gs.grow || gs.grewOnly ? ' <span class="meta" title="A Riven defence line found in a Riven Tier map is multiplied by 1 + Riven Tier / 50. The number here is already the grown one.">(grew ' + (gs.grow ? 'x' + +gs.grow.toFixed(2) + ' ' : '') + 'in a Riven Tier map)</span>' : '';
+
+    const scNote = gs.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +gs.k.toFixed(2) + '. The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts.">(game counts x' + +gs.k.toFixed(2) + ')</span>' : '';
 
     if (tag && gs.sh < 1) tag += ' · counts ' + Math.round(gs.sh * 100) + '%';
-    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for a Vow in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(safe(() => G.modLine(af.Mod, gs.v, gs.v2))) + scNote + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
+    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for a Vow in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(safe(() => G.modLine(af.Mod, gs.v, gs.v2))) + scNote + grew + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
       chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
       (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') +
       (gs.held ? ' <span class="meta" title="Rolled before the game\'s current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : '') +
       (off && !gs.held ? ' <span class="bad">outside this tier\'s range (' + t.Min + ' to ' + t.Max + (two ? ' / ' + t.Min2 + ' to ' + t.Max2 : '') + ')</span>' : '') + (note || '') + '</span>' + fxSpan('rm:' + ai) +
       '<select data-f="tier" aria-label="Tier">' + af.Tiers.map((y0, ti) => { const y = gs.tier(Object.assign({}, y0)); return '<option value="' + ti + '"' + (ti === a.tier ? ' selected' : '') + '>T' + (ti + 1) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')</option>'; }).join('') + '</select>' +
-      '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '" aria-label="Value"' + (t ? lim(t.Min, t.Max) : '') + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '" aria-label="Second value"' + lim(t.Min2, t.Max2) + '>' : '') +
+      '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '" aria-label="Value"' + (tg ? lim(tg.Min, tg.Max) : '') + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '" aria-label="Second value"' + lim(t.Min2, t.Max2) + '>' : '') +
       '<button class="io-rm" type="button" data-io="rmaffix" data-ai="' + ai + '" title="Remove">×</button></div>';
   }
 
@@ -20203,9 +20211,25 @@ window.BOCharacter = function (ctx) {
 
 
 
-
   const HELD_PAST = 3;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const RIVEN_DEF_LINES = new Set(['life_large', 'life', 'life_pct_ng', 'es_pct_ng', 'es_local', 'es_local_small', 'es_global', 'armour_local', 'armour_local_small', 'evasion_local', 'evasion_local_small'].map(x => 'riven95_' + x));
   function heldRoll(GD, it, a) {
+    if (a && RIVEN_DEF_LINES.has(lc(a.id || ''))) return a;
     if (!(+GD.apiBuild >= 102) || !a || (it && (it.unsworn || it.grow)) || a.grow || /^unique:/i.test(a.id || '')) return a;
     if (it && it.rarity === 'Unique' && !a.crafted) return a; // a Vow counts its stored roll
     const af = GD.affixes[lc(a.id)], T = af && (af.Tiers || [])[a.tier || 0];
@@ -20233,13 +20257,20 @@ window.BOCharacter = function (ctx) {
     const top = sh !== 1 && k === 1 && !idol ? rivenFloor(GD, a.id) : null; // [T1 top x1.05, ...]: the Riven range's true low end
     const cutFirst = +GD.apiBuild >= 102; // the cut, then the Vow share (heldRoll's tooltips)
     const val = (x, lo) => { const y = cutFirst ? idolRound(x, k) : idolRound(cnt(x), k); const z = rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; return cutFirst ? cnt(z) : z; };
+
+
+
+    const grow = !idol && a.grow > 1 && RIVEN_DEF_LINES.has(lc(a.id)) ? a.grow : 0;
+    const T0 = af && (af.Tiers || [])[a.tier || 0], grewOnly = !grow && !idol && T0 && RIVEN_DEF_LINES.has(lc(a.id)) && typeof a.v === 'number' && a.v > T0.Max;
+    const grown = t => { if (!t || !grow) return t; const o = Object.assign({}, t); for (const f of ['Min', 'Max', 'Min2', 'Max2']) if (typeof o[f] === 'number') o[f] = Math.round(o[f] * grow); return o; };
     const tier = t => {
+      if (grow) return grown(t);
       if (!t || (k === 1 && sh === 1)) return t;
       const o = Object.assign({}, t);
       for (const [f, i] of [['Min', 0], ['Max', 0], ['Min2', 1], ['Max2', 1]]) if (o[f] != null) o[f] = f[1] === 'i' && top && top[i] > o[f] && top[i] < o[f] + 1 && Number.isInteger(o[f]) ? Math.round(top[i] * sh) || 1 : val(o[f], rf && rf[i]);
       return o;
     };
-    return { k, sh, vowN, v: val(a.v, rf && rf[0]), v2: val(a.v2, rf && rf[1]), tier, held: a.held || null };
+    return { k, sh, vowN, v: val(a.v, rf && rf[0]), v2: val(a.v2, rf && rf[1]), tier, held: a.held || null, grow, grewOnly: !!grewOnly };
   }
   function itemLabel(GD, it) {
     const base = GD.bases[lc(it.base)];
@@ -38333,7 +38364,7 @@ window.BOStartApp = function () {
 
     itemLines: ladderItemLines = (item, classId) => {
       const out = [], it = Object.assign({}, item, { unique: item.unique && item.unique !== 'hidden' ? item.unique : 'None',
-        affixes: (item.affixes || []).filter(a => a.id !== 'hidden').map(a => ({ id: a.id, tier: a.tier || 0, v: +a.value || 0, v2: +a.value2 || 0, crafted: !!a.crafted, oath: !!a.oath })),
+        affixes: (item.affixes || []).filter(a => a.id !== 'hidden').map(a => ({ id: a.id, tier: a.tier || 0, v: +a.value || 0, v2: +a.value2 || 0, crafted: !!a.crafted, oath: !!a.oath, ...(a.grow > 0 ? { grow: a.grow } : {}) })),
         runes: item.runes_hidden ? [] : (item.runes || []).filter(r => r && r !== 'hidden'), level: item.item_level || 1 });
       try { for (const x of planner.gear.baseStats(it, it.slot)) out.push(lineText(Object.assign({ v2: 0 }, x))); } catch (e) { /* no base stats */ }
       const lone = { items: [it], passives: [], dragonNodes: [], dragonAspect: '', hotbar: [], gemLevels: {}, gems: [], classId };
@@ -38362,7 +38393,7 @@ window.BOStartApp = function () {
 
 
   const marketItem = item => Object.assign({}, item, { level: item.item_level || 1, name: '', unique: item.unique && item.unique !== 'hidden' ? item.unique : 'None',
-    affixes: (item.affixes || []).filter(a => a.id !== 'hidden').map(a => ({ id: a.id, tier: a.tier || 0, v: +a.value || 0, v2: +a.value2 || 0, crafted: !!a.crafted, oath: !!a.oath, scar: !!a.scar })),
+    affixes: (item.affixes || []).filter(a => a.id !== 'hidden').map(a => ({ id: a.id, tier: a.tier || 0, v: +a.value || 0, v2: +a.value2 || 0, crafted: !!a.crafted, oath: !!a.oath, scar: !!a.scar, ...(a.grow > 0 ? { grow: a.grow } : {}) })),
     runes: (item.runes || []).filter(r => r && r !== 'hidden') });
   market =window.BOMarket({ $, esc, gd: () => GD,
     api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/',

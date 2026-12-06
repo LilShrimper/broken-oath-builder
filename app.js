@@ -821,6 +821,15 @@ window.PAGE_LANGS = {
     const RULE_SECTIONS = /^r\d+b?\.(SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
+
+
+
+
+
+    try {
+      const sw = ((J('Gameplay/switches.json') || {}).switches || []).find(s => /^r\d+\.SUPPORTS$/.test(s.section) && s.key === 'bTrapSky87');
+      if (sw && ruleVal(sw.value) === true && skills.judgement) skills.judgement.AcceptsSupports = [...new Set([...(skills.judgement.AcceptsSupports || []), 'trap_support'])];
+    } catch (e) { /* not served */ }
     let trapPrice = {};
     try { const tp = J('Gameplay/trap_price95.json'); for (const [k, v] of Object.entries((tp && tp.prices) || {})) if (v > 0) trapPrice[k.toLowerCase()] = +v; } catch (e) { /* older game files: no price table */ }
 
@@ -4743,9 +4752,11 @@ window.BOPlanner = function (ctx) {
     const known = new Set(choices.map(c => c.id));
     const strays = [...inSet].filter(id => !known.has(id)).map(id => ({ id, name: (GD.supports[id] || { Name: id }).Name }));
     const tag = c => {
-      const on = inSet.has(c.id), kept = canSim && on && marks.pin.has(c.id), blk = canSim && !on && marks.block.has(c.id);
+
+
+      const fitsIt = known.has(c.id), on = inSet.has(c.id), kept = canSim && on && fitsIt && marks.pin.has(c.id), blk = canSim && !on && marks.block.has(c.id);
       return '<span class="sup' + (on ? ' on' : '') + (blk ? ' blocked' : '') + '" data-find="' + esc(lc(c.name + ' ' + (c.desc || ''))) + '"><button type="button" class="sup-name"' + (edit ? ' data-act="togsup"' : ' disabled') + ' data-sup="' + esc(c.id) + '" aria-pressed="' + on + '">' + ctx.gemDot(c.id) + esc(c.name) + '</button>' +
-        (canSim && on ? '<button type="button" class="sup-pin' + (kept ? ' kept' : '') + '" data-act="suppin" data-sup="' + esc(c.id) + '" aria-pressed="' + kept + '" aria-label="' + (kept ? 'Unpin ' : 'Pin ') + esc(c.name) + '" title="' + (kept ? 'Pinned: every setup Sim Supports tries keeps it' : 'Pin: keep it in every setup Sim Supports tries') + '">' + PIN + '</button>' : '') +
+        (canSim && on && fitsIt ? '<button type="button" class="sup-pin' + (kept ? ' kept' : '') + '" data-act="suppin" data-sup="' + esc(c.id) + '" aria-pressed="' + kept + '" aria-label="' + (kept ? 'Unpin ' : 'Pin ') + esc(c.name) + '" title="' + (kept ? 'Pinned: every setup Sim Supports tries keeps it' : 'Pin: keep it in every setup Sim Supports tries') + '">' + PIN + '</button>' : '') +
         (canSim && !on ? '<button type="button" class="sup-block' + (blk ? ' kept' : '') + '" data-act="supblock" data-sup="' + esc(c.id) + '" aria-pressed="' + blk + '" aria-label="' + (blk ? 'Unblock ' : 'Block ') + esc(c.name) + '" title="' + (blk ? 'Blocked: Sim Supports never picks it. Click to allow it again' : 'Block: Sim Supports never picks it') + '">' + BLOCK + '</button>' : '') + '</span>';
     };
 
@@ -18853,10 +18864,15 @@ window.BOCharacter = function (ctx) {
       '<button class="btn small ghost" type="button" data-sp="rerun"' + (SP.job ? ' disabled' : '') + '>Run again</button></div>' +
       (ctx.temperAllHtml ? ctx.temperAllHtml() : ''); // "Temper every support gem": a change searches again (bo:temperall below)
     h += '<p class="hint">Against the enemy set on the Damage tab. New supports are highlighted; struck-through ones come out. <b>Use</b> sockets that setup on this skill.</p>';
-    const mk = ctx.supMarks ? ctx.supMarks(SP.skill) : null, pins = mk ? [...mk.pin].filter(id => inUse.includes(id)) : [], blks = mk ? [...mk.block] : [];
+    const mk = ctx.supMarks ? ctx.supMarks(SP.skill) : null, pinsAll = mk ? [...mk.pin].filter(id => inUse.includes(id)) : [], blks = mk ? [...mk.block] : [];
+
+
+    let fitSet = null; try { fitSet = new Set(ctx.sim.supportChoices(ctx.gd(), ch, SP.skill, { conduit: s && s.conduit }).map(x => x.id)); } catch (e) { fitSet = null; }
+    const pins = fitSet ? pinsAll.filter(id => fitSet.has(id)) : pinsAll, unfit = fitSet ? pinsAll.filter(id => !fitSet.has(id)) : [];
+    const needs = id => { const t = ((ctx.gd().supports[id] || {}).RequiresAnyTag || []); return t.length ? ' (needs a ' + t.join(', ').replace(/, ([^,]*)$/, ' or $1') + ' skill)' : ''; };
 
     const names = ids => ids.map(id => supSpan(id)).join(', ');
-    if (pins.length || blks.length) h += '<p class="hint">' + (pins.length ? '<span>Pinned, in every setup:</span> ' + names(pins) + '<br>' : '') + (blks.length ? '<span>Blocked, never picked:</span> ' + names(blks) + '<br>' : '') + '<span>Change these on the skill\'s support chips.</span></p>';
+    if (pins.length || blks.length || unfit.length) h += '<p class="hint">' + (pins.length ? '<span>Pinned, in every setup:</span> ' + names(pins) + '<br>' : '') + unfit.map(id => '<span>Does not fit ' + esc(name) + ', left out:</span> ' + supSpan(id) + '<span>' + esc(needs(id)) + '</span><br>').join('') + (blks.length ? '<span>Blocked, never picked:</span> ' + names(blks) + '<br>' : '') + '<span>Change these on the skill\'s support chips.</span></p>';
     if (SP.msg) h += '<p class="hint pl-status" role="status">' + esc(SP.msg) + '</p>';
     if (SP.job) h += '<p class="hint" id="spProg" role="status">Searching… ' + SP.pct + '%</p>';
     else if (R && R.none) h += '<p class="hint bad">No support setup found for ' + esc(name) + (SP.manaOk ? ' that keeps your mana up. Untick Mana sustained to see the rest.' : '.') + '</p>';
@@ -23860,6 +23876,27 @@ window.BOCharacter = function (ctx) {
         countFactor *= ambushK; res.trapSheet.ambush = ambush; res.trapSheet.ambushK = ambushK;
         res.notes.push('Trap first strike: each thrown trap\'s first strike deals ' + ambush + '% more (patch 96); over a ' + life + ' s trap life of ' + strikes.toFixed(1) + ' strikes that is x' + ambushK.toFixed(3) + ' (assumes each trap is thrown again when it runs out).');
       }
+
+
+
+
+
+
+
+
+
+      if (sk.Delivery === 'Skyfall' && !isAttack && acceptsSup(GD.supports.trap_support, sk)) {
+        const arm = 0.5, beat = rearm + trapLock, life = traps * handCycle; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line
+        const perTrap = 1 + Math.max(0, (life - arm) / beat - 0.5);
+        const perThrow = perTrap + ambush / 100;
+        const ambK = res.trapSheet.ambushK || 1, price = (GD.trapPrice || {})[lc(skillId)] || 1;
+        if (perThrow / handCycle > traps / beat * ambK) {
+          usesPerSec = 1 / handCycle; useTime = handCycle;
+          countFactor *= perThrow / ambK * price;
+          res.trapSky = { perThrow, price, life, strikesPerSec: perThrow / handCycle };
+          res.notes.push(sk.Name + ' thrown as a trap: a trap a throw at your cast pace, each throw past the ' + traps + ' trap limit replaces the oldest, so a trap lives ' + life.toFixed(2) + ' s and strikes once on landing with its ' + ambush + '% more (x' + perThrow.toFixed(2) + ' a throw, ' + (perThrow / handCycle).toFixed(2) + ' strikes a second; game log 6 Dec 2026), each strike ' + Math.round(price * 100) + '% of your own cast. Counting it this way in the fight is our reading (you keep throwing); not checked in a fight.');
+        }
+      }
     }
 
     let hitFactor = 1; const desc = sk.Description || '';
@@ -24650,7 +24687,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const echoTrap = shape === 'trap_support' && !totemAttack && repeats > 0;
+    const echoTrap = shape === 'trap_support' && !totemAttack && repeats > 0 && !res.trapSky; // a Judgement trap's repeat lands its own strike (trapSky above)
     let hitsPerUse = o.hitsPerSecOverride > 0 ? 1 : (echoTrap || ownClock ? 1 : 1 + repeats) * projOnTarget * strikes * falls;
 
 
@@ -27346,7 +27383,14 @@ window.BOCharacter = function (ctx) {
 
     {
       let k = 1; const T = res.trapSheet;
-      if (T && T.cycle > 0 && T.beat > 0 && bSwitch(GD, 'r91.METAPOSTS.bTrapSheet91', false)) {
+
+
+
+
+
+
+      if (res.trapSky) { k /= res.trapSky.perThrow * res.trapSky.price; res.trapSky.sheet = 'hand pace'; }
+      else if (T && T.cycle > 0 && T.beat > 0 && bSwitch(GD, 'r91.METAPOSTS.bTrapSheet91', false)) {
         const arm = 0.5; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line; no switch gives it
         const perThrow = 1 + T.ambush / 100 + Math.max(0, (T.traps * T.cycle - arm) / T.beat - 0.5);
         const game = perThrow / T.cycle, own = T.traps / T.beat * T.ambushK;
@@ -30039,7 +30083,9 @@ window.BOCharacter = function (ctx) {
     const host = conduitHost(GD, ch, skillId, mods0, o.conduit);
     const tagSets = [socketTags(sk)];
     if (host) tagSets.push(socketTags(GD.skills[lc(host.skill)]));
-    const fitsTags = (s, tags) => (!(s.RequiresAnyTag || []).length || minionEngine(GD, s, host ? GD.skills[lc(host.skill)] : sk) || s.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(s, host ? GD.skills[lc(host.skill)] : sk, GD).some(t => tags.has(lc(t))) && !noFit(s, host ? GD.skills[lc(host.skill)] : sk);
+
+
+    const fitsTags = (s, tags) => acceptsSup(s, host ? GD.skills[lc(host.skill)] : sk) || (!(s.RequiresAnyTag || []).length || minionEngine(GD, s, host ? GD.skills[lc(host.skill)] : sk) || s.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(s, host ? GD.skills[lc(host.skill)] : sk, GD).some(t => tags.has(lc(t))) && !noFit(s, host ? GD.skills[lc(host.skill)] : sk);
     const owned = ownedSupports(ch);
 
     const fits = Object.values(GD.supports).filter(s => !retiredSup(s) && (host ? fitsTags(s, tagSets[1]) : fitsTags(s, tagSets[0])));

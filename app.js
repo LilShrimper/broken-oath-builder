@@ -9720,6 +9720,21 @@ window.BOItemSearch = function (ctx) {
     if (e.added === NEWEST) return '<span class="is-badge new"' + title + '>New this patch</span>';
     return F.newFirst ? '<span class="is-badge muted"' + title + '>Added ' + esc(day || buildName(e.added)) + '</span>' : '';
   }
+
+
+
+  let mkData = null, mkAsked = 0;
+  function marketBadge(k, id) {
+    const M = ctx.market && ctx.market(); if (!M || !M.counts || !id) return '';
+    if (!mkData && Date.now() - mkAsked > 60000) {
+      mkAsked = Date.now();
+      M.counts().then(d => { mkData = d; setTimeout(() => { mkData = null; }, 5 * 60000); const r = $('#isResults'), el = $('#itemSearchPane'); if (r && el && !el.hidden) r.innerHTML = results(); }).catch(() => {});
+    }
+    if (!mkData) return '';
+    const c = mkData[k][lc(id)] || 0;
+    if (!c) return '<span class="is-badge muted">None on current market</span>';
+    return '<button type="button" class="is-badge is-mk" data-mk="' + k + ':' + esc(lc(id)) + '">' + c.toLocaleString('en-US') + ' listed on current market</button>';
+  }
   function entries() {
     const GD = ctx.gd();
     if (!GD || cacheFor === GD) return ALL;
@@ -10042,6 +10057,9 @@ window.BOItemSearch = function (ctx) {
       const inv = owned(), n = inv && inv.loaded ? inv.runes[lc(r.Id)] || 0 : null;
       if (n != null) badges.push(badge(n ? 'You have ' + n + ' (' + inv.runeWhere[lc(r.Id)].join(', ') + ')' : 'You have none', n ? 'held' : 'muted'));
     }
+    if (e.cat === 'unique') badges.push(marketBadge('u', e.u.Id));
+    else if (e.cat === 'base') badges.push(marketBadge('b', e.b.Id));
+    else if (e.cat === 'rune') badges.push(marketBadge('b', 'rune_' + e.r.Id));
     const nb = addedBadge(e); if (nb) badges.unshift(nb);
     return '<article class="is-card cat-' + e.cat + '"><header>' + ico + '<div class="is-head"><b class="is-name">' + esc(e.name) + (nameTag ? ' ' + nameTag : '') + '</b><small>' + (GEM_CATS[e.cat] ? [e.cat === 'skill' ? skillKind(e.sk) : CAT_NAME[e.cat]].concat(sub ? sub.split(' · ') : []).map(t => '<span>' + esc(t) + '</span>').join(' · ') : esc((e.cat === 'rune' ? (e.jewel ? 'Jewel' : 'Rune') : CAT_NAME[e.cat]) + (sub ? ' · ' + sub : ''))) + '</small></div>' +
       (GEM_CATS[e.cat] ? '' : '<span class="is-lvl" title="' + (e.cat === 'mod' ? 'Item level the ' + (tierIdx(e) >= 0 ? F.tier : 'lowest') + ' tier needs' : 'Level') + '">' + (e.cat === 'mod' ? 'iLvl ' : 'Lvl ') + levelOf(e) + '</span>') + '</header>' +
@@ -10308,6 +10326,8 @@ window.BOItemSearch = function (ctx) {
     el.addEventListener('click', e => {
       const c = e.target.closest('[data-cat]');
       if (c) { const k = c.dataset.cat; if (k === F.cat && k === 'all') return; F.cat = k === F.cat ? 'all' : k; F.tier = ''; F.gtier = ''; F.type = ''; F.affix = ''; F.sort = sortFor(F.cat); shown = PAGE; return refresh(); }
+      const mk = e.target.closest('[data-mk]');
+      if (mk && mkData && ctx.openMarket) { const v = mk.dataset.mk, top = mkData.top[v]; if (top) ctx.openMarket(top[0], v.slice(0, 1), v.slice(2)); return; }
       if (e.target.closest('#isMore')) { shown += PAGE * 2; $('#isResults').innerHTML = results(); return; }
       if (e.target.closest('#isNew')) { F.newFirst = !F.newFirst; shown = PAGE; return refresh(); }
       if (e.target.closest('#isReset')) { F = Object.assign({}, BLANK, { sort: F.sort, sortBy: F.sortBy, secrets: F.secrets, newFirst: F.newFirst }); shown = PAGE; refresh(); }
@@ -12173,8 +12193,16 @@ window.BOBosses = function (ctx) {
         const b = tbl('bases', id);
         out.push({ k: 'b', id: lc(id), name: nm, group: runeOfBase(id) ? 'Runes and jewels' : (b && (b.TypeName || SLOT_NAME[b.Slot])) || 'Bases', c });
       }
+
+
+      const seen = new Set(out.filter(x => x.k === 'u').map(x => x.id));
+      for (const [id, u] of Object.entries(GD().uniques || {})) {
+        if (isHidden(id) || seen.has(lc(id)) || !u || !u.Name || !hit(u.Name)) continue;
+        out.push({ k: 'u', id: lc(id), name: u.Name, group: 'Uniques not listed now', c: 0 });
+      }
+      const rank = x => (x.c ? (x.k === 'u' ? 0 : 1) : 2);
       const first = x => (x.name.toLowerCase().startsWith(words[0]) ? 0 : 1);
-      return out.sort((a, b) => (a.k === b.k ? 0 : a.k === 'u' ? -1 : 1) || first(a) - first(b) || b.c - a.c || a.name.localeCompare(b.name)).slice(0, SUGGEST);
+      return out.sort((a, b) => rank(a) - rank(b) || first(a) - first(b) || b.c - a.c || a.name.localeCompare(b.name)).slice(0, SUGGEST);
     }
     function suggestBox() {
       if (!S.sug) return '';
@@ -12182,7 +12210,7 @@ window.BOBosses = function (ctx) {
       let h = '', g = '';
       list.forEach((x, i) => {
         if (x.group !== g) { g = x.group; h += '<div class="mk-sug-group">' + esc(g) + '</div>'; }
-        h += '<button type="button" class="mk-sug' + (i === S.sugIdx ? ' on' : '') + '" role="option" data-pick="' + x.k + ':' + esc(x.id) + '"><span>' + esc(x.name) + '</span><small class="meta">' + n(x.c) + ' listed</small></button>';
+        h += '<button type="button" class="mk-sug' + (i === S.sugIdx ? ' on' : '') + '" role="option" data-pick="' + x.k + ':' + esc(x.id) + '"><span>' + esc(x.name) + '</span><small class="meta">' + (x.c ? n(x.c) + ' listed' : 'none listed') + '</small></button>';
       });
       return '<div class="mk-suggest" id="mkSuggest" role="listbox" aria-label="Items listed">' + h + '</div>';
     }
@@ -12603,7 +12631,30 @@ window.BOBosses = function (ctx) {
         paint();
       }
     }
-    return { render, openFromHash };
+
+
+
+    let countsP = null, countsAt = 0;
+    function counts() {
+      if (countsP && Date.now() - countsAt < 5 * 60000) return countsP;
+      countsAt = Date.now();
+      countsP = (async () => {
+        const ix = await get('market/index.json');
+        const ls = ((ix && ix.leagues) || []).filter(x => (x.total || 0) > 0 && /^[a-z0-9-]{1,40}$/.test(x.league || ''));
+        const out = { u: {}, b: {}, top: {}, at: (ix && ix.generated_at) || '' };
+        for (const x of ls) {
+          const info = await get('market/' + x.league + '/index.json').catch(() => null), fac = (info && info.facets) || {};
+          for (const [k, f] of [['u', fac.unique], ['b', fac.base]]) for (const [id, c] of Object.entries(f || {})) {
+            if (isHidden(id) || !(+c > 0)) continue;
+            const key = k + ':' + lc(id); out[k][lc(id)] = (out[k][lc(id)] || 0) + +c;
+            if (!out.top[key] || c > out.top[key][1]) out.top[key] = [x.league, +c]; // the league a click opens: the one with most
+          }
+        }
+        return out;
+      })().catch(e => { countsP = null; throw e; });
+      return countsP;
+    }
+    return { render, openFromHash, counts };
   };
   if (typeof module !== 'undefined') module.exports = { priceOf, itemOf };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -19107,7 +19158,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175, blade_vortex: 1.32, flurry: 1.169, shuriken_fan: 1.196 };
+
+
+
+
+
+  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175, blade_vortex: 1.32, flurry: 1.169, shuriken_fan: 1.196, thunderfall: 1.401 };
   const atkAddLift = (GD, sk) => (bSwitch(GD, 'r103.META.bAtkAdd103', false) && ATK_LATE_LIFT_101[lc(sk.Id || '')]) || 1;
 
 
@@ -19602,6 +19658,14 @@ window.BOCharacter = function (ctx) {
 
 
   const TC_RATE_CAP = 6.74 / 1.342, TC_CAP_CYCLE = 0.684;
+
+
+
+
+
+
+
+  const TF_RATE_CAP = 2.20 * (1 + 0.57 + 0.203) * 0.94 * 0.94 / 1.010, TF_CAP_CYCLE = 0.416;
 
 
 
@@ -21130,7 +21194,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const UNIT_SHEET = { hitAvg: 1, panelDps: 1, sheetHitDps: 1 };
+  const UNIT_SHEET = { hitAvg: 1, panelDps: 1, sheetHitDps: 1, panelHitPart: 1, tipDps: 1, tipHitDps: 1 };
   const UNIT_FIELDS = Object.assign({}, UNIT_SHEET, { hitAvgCrit: 1, hitDps: 1, totalDps: 1, poisonDps: 1, igniteDps: 1, bleedDps: 1, entropyDps: 1, ownPanelDps: 1,
     hit: { '*': { min: 1, max: 1, avg: 1 } }, hitDpsByType: { '*': 1 }, base: { min: 1, max: 1 }, baseParts: { '*': [1] }, convertedParts: { '*': [1] },
     scaleInfo: { '*': { base: 1, scaledAvg: 1, _w: 1 } },
@@ -22373,7 +22437,14 @@ window.BOCharacter = function (ctx) {
     if (addEff !== 1) res.notes.push(sk.Name + ': flat "Adds ..." lines on gear and the tree count x' + addEff + ' (the game\'s Damage Effectiveness for this skill, its tooltip on build 101).');
     for (const m of pickMods(mods, 'AddedDamage', 'Flat')) {
       const { types, conds, gemScaled } = splitTags(m.tags);
-      if (!condsOk(ctx, conds) || !types.length) continue;
+
+
+
+
+
+
+      const condsA = spellDamageAttack && conds.some(c => lc(c) === 'spell') ? conds.filter(c => lc(c) !== 'spell') : conds;
+      if (!condsOk(ctx, condsA) || !types.length) continue;
 
 
 
@@ -23036,7 +23107,20 @@ window.BOCharacter = function (ctx) {
     }
 
     const strikeSeq = isAttack && (STRIKE_SEQ_PROVEN.has(lc(skillId)) || STRIKE_SEQ_GUESS.has(lc(skillId)) && !auditOff('strikeGuess')) && !mirage && !(sk.Channel && sk.Channel.Tick) && sk.Strikes && typeof sk.Strikes === 'object' && sk.Strikes.Count > 1 && sk.Strikes.Interval > 0 ? sk.Strikes : null;
-    if (strikeSeq) {
+    if (strikeSeq && lc(skillId) === 'thunderfall' && apiBuildAtLeast(GD, 104, '2026-12-05T21')) {
+
+
+      const rate = (weapon ? weapon.aps : 1.2) * speedRate, cap = TF_RATE_CAP;
+      if (rate > cap) {
+        const over = rate / cap, k = Math.sqrt(over);
+        speedOverK *= k; res.speedOver = { over, damage: speedOverK }; res.speedCapped = true;
+        useTime = TF_CAP_CYCLE; usesPerSec = 1 / useTime;
+        res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second against ' + cap.toFixed(2) + '), so a use takes ' + TF_CAP_CYCLE + ' s and the speed past the cap becomes damage: x' + k.toFixed(3) + ' (game log, 6 Dec 2026: "cycle 0.416 s", five uses every 2.04 s in a fight).');
+      } else {
+        useTime = TF_CAP_CYCLE * cap / Math.max(0.01, rate); usesPerSec = 1 / useTime;
+        res.notes.push(sk.Name + ': a use (3 strikes) takes ' + useTime.toFixed(3) + ' s at ' + rate.toFixed(2) + ' attacks a second (0.416 s at its cap of ' + cap.toFixed(2) + ', game log 6 Dec 2026; shorter with speed under the cap is our reading, not checked in game).');
+      }
+    } else if (strikeSeq) {
       const swing = useTime, gaps = (strikeSeq.Count - 1) * strikeSeq.Interval;
       useTime = swing * STRIKE_RELEASE + gaps + swing * (1 - STRIKE_RELEASE) * STRIKE_TAIL; usesPerSec = 1 / useTime;
       res.notes.push(sk.Name + ': a use is the swing to its release (' + (swing * STRIKE_RELEASE).toFixed(3) + ' s), ' + (strikeSeq.Count - 1) + ' more strikes ' + strikeSeq.Interval + ' s apart (not sped up by attack speed), then the end of the swing: ' + useTime.toFixed(3) + ' s, ' + usesPerSec.toFixed(2) + ' uses a second (' + (STRIKE_SEQ_PROVEN.has(lc(skillId)) ? 'game log and skill panel, Viper Fang, 17 Nov 2026' : lc(skillId) === 'flurry' ? 'the rule proven on Viper Fang; one Flurry use in the game log fits it, 27 Nov 2026; not yet checked on the skill panel' : 'best guess: the rule proven on Viper Fang, not checked in game for this skill') + ').');
@@ -25088,7 +25172,7 @@ window.BOCharacter = function (ctx) {
         const avg = stacks > 1 ? many : up; // shocks on it on average
         const pct = Math.min(allCap, size * avg + staticAvg * up);
         const kShock = addShock(pct, byType);
-        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg };
+        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
@@ -26900,7 +26984,32 @@ window.BOCharacter = function (ctx) {
       const kept = Math.max(b.dps1, b.dpsKept || 0), wound = Math.min(kept * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
       return kept * b.uptime + wound * Math.min(1, u);
     };
-    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    let panelShock = 0;
+    if (ail.shock && ail.shock.floor > 0 && apiBuildAtLeast(GD, 103, '2026-12-05T12')) {
+      const s = ail.shock, size = s.floor, slots = Math.max(1, s.stacks || 1), mu = (s.rate || 0) * (s.duration || 0);
+      const slotsUp = slots * (1 - Math.exp(-mu / slots)), upS = mu / (1 + mu);
+      const avgS = size + (s.staticOn ? (s.staticPer || 0) * (s.rate || 0) * (s.duration || 0) / 2 : 0);
+      let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { wSum += hit[d].avg * shockW(d); wAll += hit[d].avg; }
+      const share = wAll > 0 ? wSum / wAll : 1;
+      panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size + avgS * upS) / 100 * share);
+      if (panelShock > 0) res.panelShock = { size, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock };
+    }
+    res.panelHitPart = panelPool * panelHitDps * (1 + panelPen) * (1 + panelShock);
+    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) * (1 + panelShock) + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
 
@@ -27353,7 +27462,19 @@ window.BOCharacter = function (ctx) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noFort: true, barShock: false, off: new Set([...(o.off || []), 'fortify']) }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.fortified = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];
+
+        const pf = apiBuildAtLeast(GD, 96, '2026-11-28') && p.hitDps > 0 ? calcSkill(GD, ch, skillId, Object.assign({}, o, { _noFort: true, barShock: false })) : null;
+        const fortHit = pf && pf.hitDps > 0 ? pf.hitDps / p.hitDps : 1;
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelHitPart']) if (p[k] !== undefined) res[k] = p[k];
+
+
+
+
+
+
+        if (fortHit > 1.0001 && isFinite(res.panelDps)) {
+          res.tipFort = fortHit; // tipDps / tipHitDps are set after the Cast on Crit add below
+        }
         res.notes.push('Fortified is counted in the vs-enemy DPS only (full stacks in a fight); the hit, its breakdown and the panel DPS are the character sheet\'s, out of combat (no stacks).');
       }
     }
@@ -27391,7 +27512,12 @@ window.BOCharacter = function (ctx) {
           try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined })); } catch (e) { t = null; }
           if (!t || !isFinite(t.panelDps) || !(t.panelDps > 0)) continue;
 
-          const cyc = GD.skills[id].Orbit ? 1 : (t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1);
+
+
+
+
+
+          const cyc = GD.skills[id].Orbit ? 1 : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
           rows.push({ id, name: GD.skills[id].Name || id, dps: each * t.panelDps * cyc });
         }
         const add = rows.reduce((s, r) => s + r.dps, 0);
@@ -27402,6 +27528,7 @@ window.BOCharacter = function (ctx) {
         }
       }
     }
+    if (res.tipFort > 1 && isFinite(res.panelDps)) { res.tipHitDps = res.sheetHitDps * res.tipFort; res.tipDps = res.panelDps + (res.panelHitPart || 0) * (res.tipFort - 1); }
 
 
 
@@ -27431,7 +27558,7 @@ window.BOCharacter = function (ctx) {
           stacks = next;
         }
         if (r && isFinite(r.totalDps)) {
-          for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'fortified']) if (res[k] !== undefined) r[k] = res[k];
+          for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'fortified', 'panelHitPart', 'tipFort', 'tipDps', 'tipHitDps']) if (res[k] !== undefined) r[k] = res[k];
           r.kindling = { stacks, rl, lifePerKill: per, dpsWithout: res.totalDps };
           r.notes.push('Kindling: ' + stacks.toFixed(1) + ' of ' + KINDLE_MAX + ' stacks on this Guardian (every ' + Math.round(per).toLocaleString('en-US') + (hitsOnly ? ' hit damage' : ' damage') + ', 4% of its life at Rupture ' + rl + ', counts as a kill' + (hitsOnly ? '; its ailments do not count, launch log of build 97' : '') + '; each stack lasts ' + KINDLE_SECONDS + ' s): +' + (KINDLE_DMG * stacks).toFixed(1) + '% increased spell damage and +' + (KINDLE_SPEED * stacks).toFixed(1) + '% increased cast speed in the fight. From the support\'s text, not yet checked in game.');
           return r;
@@ -37958,7 +38085,9 @@ window.BOStartApp = function () {
 
   grail = window.BOGrail({ $, esc, gd: () => GD, current: () => st.ch, icons: () => itemSearch,
     onChange: () => { if (!$('#itemSearchPane').hidden) itemSearch.render(); } });
-  itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv) });
+  itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv),
+
+    market: () => market, openMarket: (league, k, id) => { const h = '#m=' + encodeURIComponent(league) + '&' + k + '=' + encodeURIComponent(id); if (market && market.openFromHash(h)) { try { history.replaceState(history.state, '', location.pathname + location.search + h); } catch (e) { /* a file page */ } showTab('market'); } } });
 
   bosses = window.BOBosses({ $, esc, gd: () => GD, sim: () => window.BOSim, affixInfo: a => faq && faq.affixInfo ? faq.affixInfo(a) : null,
     uniqueTip: id => itemSearch.uniqueTip(id), uniqueIcon: u => itemSearch.uniqueIcon(u), runeIcon: r => itemSearch.runeIcon(r) });

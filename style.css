@@ -2658,7 +2658,9 @@ input.io-add::placeholder { color: var(--faint); }
 .gr-check { flex: none; align-self: flex-start; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; background: #d0703f; }
 .gr-craft { flex: none; align-self: flex-start; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 4px; color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
 /* Item Search: owned / craftable */
-.is-badge.craft { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); color: var(--good); }
+.is-badge.is-mk { background: transparent; font: inherit; font-size: 11px; line-height: inherit; cursor: pointer; border-color: color-mix(in srgb, var(--accent, #6fa8e0) 55%, var(--line)); color: var(--text); }
+.is-badge.is-mk:hover, .is-badge.is-mk:focus-visible { border-color: var(--dashboard-gold); color: var(--dashboard-gold); outline: none; }
+.is-badge.craft {border-color: color-mix(in srgb, var(--good) 55%, var(--line)); color: var(--good); }
 .is-badge.held { border-color: color-mix(in srgb, #e0896f 55%, var(--line)); color: #e0896f; }
 :root[data-theme="light"] .is-badge.held { color: #b2522f; }
 /* New this patch (GD.itemAdded) */

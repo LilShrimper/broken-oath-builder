@@ -281,7 +281,7 @@ window.PAGE_LANGS = {
       if (s.Dash && typeof s.Dash === 'object' && s.Dash.OnLandArrows > 0) { o.OnLandArrows = s.Dash.OnLandArrows; o.OnLandScale = s.Dash.OnLandScale; }
 
       if (s.Mirage) o.Mirage = pick(s.Mirage, ['Hops', 'Interval', 'HopTime', 'FinalScale']);
-      if (s.Orbit) o.Orbit = typeof s.Orbit === 'object' ? pick(s.Orbit, ['Count', 'CountPerLevels', 'Max', 'AngularSpeed', 'SweepPeriod', 'HitInterval', 'RingSplitAt', 'EmpowerSpeed', 'EmpowerMore', 'EmpowerExtra']) : true; // Empower*: Hammerstorm (sim.js orbit ring)
+      if (s.Orbit) o.Orbit = typeof s.Orbit === 'object' ? pick(s.Orbit, ['Count', 'CountPerLevels', 'Max', 'AngularSpeed', 'SweepPeriod', 'HitInterval', 'RingSplitAt', 'EmpowerSpeed', 'EmpowerMore', 'EmpowerExtra', 'Radius', 'RadiusMin', 'HitRadius', 'BodyLock', 'OuterRadiusMult', 'EmpowerReach']) : true; // Empower*: Hammerstorm (sim.js orbit ring)
       skills[s.Id.toLowerCase()] = Object.assign(skills[s.Id.toLowerCase()] || {}, o);
     }
 
@@ -19100,7 +19100,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175 };
+
+
+
+
+
+
+
+  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175, blade_vortex: 1.32, flurry: 1.169, shuriken_fan: 1.196 };
   const atkAddLift = (GD, sk) => (bSwitch(GD, 'r103.META.bAtkAdd103', false) && ATK_LATE_LIFT_101[lc(sk.Id || '')]) || 1;
 
 
@@ -19330,6 +19337,12 @@ window.BOCharacter = function (ctx) {
   const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && kind === 'Notable' && m && m.Mode === 'More' && (STACK_POOL_STATS.has(m.Stat) || (m.Stat === 'MinionDamage' && apiBuildAtLeast(GD, 103, '2026-12-05T12')));
 
 
+
+
+  const CROWN_KINDS = new Set(['Keystone', 'WarCrown', 'WardCrown']);
+  const crownPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && CROWN_KINDS.has(kind) && m && m.Mode === 'More' && (STACK_POOL_STATS.has(m.Stat) || (m.Stat === 'MinionDamage' && apiBuildAtLeast(GD, 103, '2026-12-05T12')));
+
+
   const burstUsesUp = GD => true;
 
 
@@ -19533,7 +19546,17 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
   const COC_ATTACK_GAP = 0.75, COC_ATTACK_LESS = -44;
+  const cocAtkGap = GD => ruleNum(GD, 'r85.TRUST.CocAtkCd', COC_ATTACK_GAP);
+
+
+
+
+
+  const poisonCap = GD => apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 1e6 : (((GD.scaling || {}).Ailments || {}).PoisonMaxStacks || 40);
+  const cocAtkLess = GD => -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
 
   const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [17, 0.870], [19, 0.966], [20, 1]];
   const linkRamp = g => { if (g <= 9) return 0; if (g >= 20) return 1; for (let i = 1; i < LINK_RAMP.length; i++) { const [g1, w1] = LINK_RAMP[i], [g0, w0] = LINK_RAMP[i - 1]; if (g <= g1) return w0 + (w1 - w0) * (g - g0) / (g1 - g0); } return 1; };
@@ -20425,7 +20448,7 @@ window.BOCharacter = function (ctx) {
             if (quirk.skipLess && m0.Stat === 'Damage' && m0.Mode === 'More' && m0.Value < 0) { notes.push(quirk.skipLess); continue; }
             const m = aspectAlso(m0);
             const dx = a ? { text: a.Text } : null;
-            add(m, m.Value, m.Value2, label + (m !== m0 ? ' (counts for ' + aspId + ' too)' : ''), 'dragon', !a && stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, dx) : dx); // StackPool1 (see stackPoolOf)
+            add(m, m.Value, m.Value2, label + (m !== m0 ? ' (counts for ' + aspId + ' too)' : ''), 'dragon', !a && stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, dx) : !a && crownPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: 'crown' }, dx) : dx); // StackPool1 / CrownSlot9 (see stackPoolOf, crownPoolOf)
           }
         }
       }
@@ -21547,7 +21570,7 @@ window.BOCharacter = function (ctx) {
       for (const m of mods) if (m.stat === 'TrigCooldown') use(m, 'trigger cooldown');
 
 
-      if (coc.attack && !(sk.Orbit && apiBuildAtLeast(GD, 104, '2026-12-05T21'))) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: COC_ATTACK_LESS, v2: 0, local: false, src: 'Support · ' + (cs.Name || 'Cast on Crit') + ' (attack strikes by itself)', key: 'support:cast_on_crit' });
+      if (coc.attack && !(sk.Orbit && apiBuildAtLeast(GD, 104, '2026-12-05T21'))) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cocAtkLess(GD), v2: 0, local: false, src: 'Support · ' + (cs.Name || 'Cast on Crit') + ' (attack strikes by itself)', key: 'support:cast_on_crit' });
     }
 
 
@@ -22662,7 +22685,7 @@ window.BOCharacter = function (ctx) {
         const flat = loc.filter(m => m.stat === st && m.mode === 'Flat').reduce((x, m) => x + m.v, 0);
         const incp = loc.filter(m => m.mode === 'Inc' && (m.stat === st || m.stat === 'Defences')).reduce((x, m) => x + m.v, 0);
         if (!offBase[st] && !flat) continue;
-        total += ((offBase[st] || 0) * gradeMult(offItem.grade) + flat) * (1 + (incp + armourQuality(offItem, offBase)) / 100);
+        total += ((offBase[st] || 0) * gradeMult(itemGrade(GD, offItem)) + flat) * (1 + (incp + armourQuality(offItem, offBase)) / 100);
       }
 
 
@@ -22701,12 +22724,12 @@ window.BOCharacter = function (ctx) {
       let hitOnlyK = 1;
       let moreL = moreFor.get(sKey);
       if (!moreL) { moreFor.set(sKey, moreL = dmgMore.filter(e => !e.types.length || e.types.some(t => p.scales.has(t)))); for (const e of moreL) use(e.m); }
-      let pool = 0, poolHit = 0; // StackPool1 (game data 102): notable more lines add into one more (see stackPoolOf)
+      const pools = {}; // StackPool1 (game data 102): notable more lines add into one more (see stackPoolOf); CrownSlot9: the crowns' into another
       for (const e of moreL) {
-        if (e.m.stackPool) { pool += e.m.v; if (e.m.hitOnly) poolHit += e.m.v; continue; }
+        if (e.m.stackPool) { const q = pools[e.m.stackPool] || (pools[e.m.stackPool] = [0, 0]); q[0] += e.m.v; if (e.m.hitOnly) q[1] += e.m.v; continue; }
         if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100;
       }
-      if (pool) { more *= Math.max(0, 1 + pool / 100); if (poolHit) hitOnlyK *= Math.max(0, 1 + pool / 100) / Math.max(0.01, 1 + (pool - poolHit) / 100); }
+      for (const [pool, poolHit] of Object.values(pools)) if (pool) { more *= Math.max(0, 1 + pool / 100); if (poolHit) hitOnlyK *= Math.max(0, 1 + pool / 100) / Math.max(0.01, 1 + (pool - poolHit) / 100); }
       if (redAdd) for (const v of Object.values(redAdd)) more *= 1 + v / 100;
 
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
@@ -23106,12 +23129,16 @@ window.BOCharacter = function (ctx) {
       for (const m of pickMods(mods, 'TotemTotalLift', 'Flat')) if (is104(GD)) use(m, 'the shared total'); // the same +2 as Ancestral Host's TotemCount (totemBase104)
       if (o.totemCount > 0) tcount = Math.max(1, Math.floor(o.totemCount));
       const tCap = (bowEngine ? ruleNum(GD, 'r80.CAPS.Ballistas', 7) : ruleNum(GD, 'r80.CAPS.Totems', 10)) + siegeLift(GD, mods);
-      totemOver = bowEngine ? Math.max(0, tcount - tCap) : 0;
+
+      totemOver = bowEngine || apiBuildAtLeast(GD, 102, '2026-12-04T12') ? Math.max(0, tcount - tCap) : 0;
       if (is0562(GD)) tcount = Math.min(tcount, tCap);
 
 
 
       let tsInc = 0; for (const m of pickMods(mods, 'TotemSpeed', 'Inc')) if (applies(ctx, m)) { tsInc += m.v; use(m); }
+
+
+
 
 
 
@@ -23152,7 +23179,11 @@ window.BOCharacter = function (ctx) {
 
 
       const trapTop = ruleNum(GD, 'r108.CAPS.TrapTop', 0);
-      if (trapTop > 0 && traps > trapTop) { res.notes.push('Traps: ' + traps + ' capped at ' + trapTop + ' (game rule TrapTop).'); traps = trapTop; }
+      if (trapTop > 0 && traps > trapTop) {
+
+        if (apiBuildAtLeast(GD, 102, '2026-12-04T12')) totemOver = traps - trapTop;
+        res.notes.push('Traps: ' + traps + ' capped at ' + trapTop + ' (game rule TrapTop).'); traps = trapTop;
+      }
 
 
 
@@ -23301,6 +23332,8 @@ window.BOCharacter = function (ctx) {
 
         let extra = 0; for (const m of pickMods(mods, 'BrandCount', 'Flat')) if (applies(ctx, m)) { extra += m.v; use(m); }
         const cap = capM ? Math.min(ruleNum(GD, 'r80.CAPS.Sparks', 27), +capM[1] + extra) : 0;
+
+        if (capM && apiBuildAtLeast(GD, 102, '2026-12-04T12') && +capM[1] + extra > cap) { totemOver = +capM[1] + extra - cap; res.sparkOver = true; }
 
 
 
@@ -23486,6 +23519,34 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+      function orbitPassCuts() {
+        if (!(ob.HitInterval > 0 && ob.Radius > 0 && ob.HitRadius > 0 && (ob.BodyLock || 0) >= 0.5) || !apiBuildAtLeast(GD, 101, '2026-12-01T18')) return null;
+        let aInc = 0, aMore = 1;
+        for (const m of pickMods(mods, 'Area', 'Inc')) if (applies(ctx, m)) aInc += m.v;
+        for (const m of pickMods(mods, 'Area', 'More')) if (applies(ctx, m)) aMore *= 1 + m.v / 100;
+        const sc = clamp(Math.sqrt(aMore * Math.max(0.1, 1 + aInc / 100)), 0.5, 2);
+        const body = ruleNum(GD, 'r113.META.fSheetBody246', 77);
+        const stand = Math.max(sc * (ob.RadiusMin || 0), Math.min(sc * ob.Radius, 200));
+        const theta = 2 * Math.asin(clamp((body + ob.HitRadius) / stand, 0, 1)) * 180 / Math.PI;
+        const spin = ob.AngularSpeed * Math.max(0.1, 1 + orbInc / 100), contact = theta / spin;
+        if (apiBuildAtLeast(GD, 103, '2026-12-05T12')) return { cuts: Math.min(3, 0.5 + contact / ob.HitInterval), contact, v103: true };
+        return { cuts: clamp(contact / (0.9 * ob.HitInterval), 1, 3), contact, v103: false };
+      }
+
+
+
+
       if (o.hammerstorm !== false && (ch.hotbar || []).some(id => lc(id) === 'hammerstorm') && ob.EmpowerSpeed > 0) {
 
 
@@ -23496,7 +23557,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const stormShare = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0.32 : 0.1;
+
+
+
+        const pc = orbitPassCuts(), stormShare = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? (pc && pc.v103 ? 0.5 / pc.cuts : 0.32) : 0.1;
         const stormSpeed = apiBuildAtLeast(GD, 101, '2026-12-01T18') ? 1 + (ob.EmpowerSpeed - 1) * stormShare : ob.EmpowerSpeed;
         count += ob.EmpowerExtra || 0; turns *= stormSpeed;
         if (ob.EmpowerMore) hitFactor *= 1 + ob.EmpowerMore / 100;
@@ -23516,10 +23580,30 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const passStrikes = lc(skillId) === 'blade_vortex' ? 1.4 : 1;
+      const pcNow = orbitPassCuts();
+      const passStrikes = pcNow ? +pcNow.cuts.toFixed(3) : lc(skillId) === 'blade_vortex' ? 1.4 : 1;
+
+
+
+
+
+
+
+      const bvExtra = lc(skillId) === 'blade_vortex' && pcNow && pcNow.v103 ? 1 : 0;
+      if (bvExtra) { count += bvExtra; res.notes.push(sk.Name + ': the game counts one blade more than the ring shows (its panel fits ' + count + '; our reading: the blade a landed attack adds).'); }
+
+
+
+
+      if (pcNow && ob.RingSplitAt > 0 && count >= ob.RingSplitAt && ob.OuterRadiusMult > 1 && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+        const rIn = 0.8 * ob.Radius, rOut = ob.OuterRadiusMult * ob.Radius, reach = 200 + ruleNum(GD, 'r113.META.fSheetBody246', 77) + ob.HitRadius;
+        const share = 1 - Math.acos(2 * clamp((reach - rIn) / (rOut - rIn), 0, 1) - 1) / Math.PI;
+        const was = count; count = Math.ceil(count / 2) + Math.floor(count / 2) * share;
+        res.notes.push(sk.Name + ': ' + was + ' in the ring, in two circles past ' + ob.RingSplitAt + '; the outer one reaches one enemy ' + (share * 100).toFixed(0) + '% of the time, so ' + count.toFixed(2) + ' count (game launch log "outer share 0.39"; which hammers go outside is our reading, not checked).');
+      }
       usesPerSec = count * turns * passStrikes; useTime = 1 / usesPerSec;
       res.orbitRing = { count, turnsPerSec: turns, passStrikes };
-      res.notes.push(sk.Name + ': ' + count + ' in the ring, turning ' + turns.toFixed(2) + ' times a second' + (passStrikes !== 1 ? ', each blade striking ' + passStrikes + ' times a pass (the game\'s skill panel)' : '') + ', so a target is struck ' + usesPerSec.toFixed(2) + ' times a second (cast speed does not change it).');
+      res.notes.push(sk.Name + ': ' + count + ' in the ring, turning ' + turns.toFixed(2) + ' times a second' + (passStrikes !== 1 ? ', each ' + (lc(skillId) === 'blade_vortex' ? 'blade' : 'hammer') + ' striking ' + passStrikes + ' times a pass (the game\'s skill panel)' : '') + ', so a target is struck ' + usesPerSec.toFixed(2) + ' times a second (cast speed does not change it).');
 
 
 
@@ -23662,8 +23746,8 @@ window.BOCharacter = function (ctx) {
 
       const cs = GD.supports.cast_on_crit || {};
       const trig = (cs.Mods || []).filter(m => m.Stat === 'TrigDamage').reduce((k, m) => k * (1 + m.Value / 100), 1);
-      const price = trig * (1 + COC_ATTACK_LESS / 100);
-      const c = clamp(critChance / 100, 0, 1), lam = usesPerSec * c, T = usesPerSec > 0 ? 1 / usesPerSec : Infinity, tau = COC_ATTACK_GAP;
+      const price = trig * (1 + cocAtkLess(GD) / 100);
+      const c = clamp(critChance / 100, 0, 1), lam = usesPerSec * c, T = usesPerSec > 0 ? 1 / usesPerSec : Infinity, tau = cocAtkGap(GD);
       let rate = lam / (1 + lam * Math.max(0, tau - T)); rate = Math.min(rate, 1 / tau) / (coc.shared || 1);
       if (usesPerSec > 0 && rate > 0) {
         const k = 1 + price * rate / usesPerSec;
@@ -23696,7 +23780,7 @@ window.BOCharacter = function (ctx) {
           const cdLine = modsOf(mods, 'TrigCooldown').find(m => m.stat === 'TrigCooldown') || (cs.Mods || []).map(m => ({ v: m.Stat === 'TrigCooldown' ? m.Value : 0 })).find(m => m.v > 0);
           const srcSk = GD.skills[lc(coc.skill)] || {};
           const totemSrc = !!(srcSk.Totem || hr.shape === 'totem_support');
-          let tau = coc.attack ? COC_ATTACK_GAP : totemSrc ? Math.max(1, cdLine ? cdLine.v : 0.15) : (cdLine ? cdLine.v : 0.15);
+          let tau = coc.attack ? cocAtkGap(GD) : totemSrc ? Math.max(1, cdLine ? cdLine.v : 0.15) : (cdLine ? cdLine.v : 0.15);
 
           const coc565 = is0565(GD) && !coc.attack && !totemSrc;
           const selfTurns = coc565 && coc.mode === 'self' ? (coc.selfSpells || 1) : 1;
@@ -23918,7 +24002,8 @@ window.BOCharacter = function (ctx) {
 
     if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || trapSky) && sk.Delivery !== 'Brand' && !ownClock) {
       for (const m of pickMods(mods, 'SkyfallRepeat', 'Flat')) if (applies(ctx, m)) { skyRep += m.v; use(m); }
-      skyRep = Math.min(SKYFALL_REPEAT_CAP, skyRep) / 100;
+
+      skyRep = (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? skyRep : Math.min(SKYFALL_REPEAT_CAP, skyRep)) / 100;
       if (skyRep > 0) res.notes.push('Skyfall falls again 0.4 s later for ' + Math.round(skyRep * 100) + '% of the damage' + (skyRep >= SKYFALL_REPEAT_CAP / 100 ? ' (the game caps this at ' + SKYFALL_REPEAT_CAP + '%)' : '') + ': the target is struck a second time each cast.');
     }
     const falls = skyRep > 0 ? 2 : 1;
@@ -24172,10 +24257,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     const overF = ruleNum(GD, 'r107.TOTEMPOOL.fOverflow107', 0);
     if (totemOver > 0 && overF > 0) {
+      const bowOver = !res.sparkOver && ((sk.Totem && sk.Totem.Kind === 'Ballista') || shape === 'arrow_totem');
       countFactor *= 1 + totemOver * overF;
-      res.notes.push('Bow engine limit: ' + totemOver + ' count' + (totemOver > 1 ? 's' : '') + ' past it, so every bow engine deals ' + Math.round(totemOver * overF * 100) + '% more (Ballista text; checked in game).');
+      res.notes.push((res.sparkOver ? 'Spark limit: ' : shape === 'trap_support' && !sk.Totem ? 'Trap limit: ' : (sk.Totem && sk.Totem.Kind === 'Ballista') || shape === 'arrow_totem' ? 'Bow engine limit: ' : 'Totem limit: ') + totemOver + ' count' + (totemOver > 1 ? 's' : '') + ' past it, so ' + (bowOver ? 'every bow engine deals ' + Math.round(totemOver * overF * 100) + '% more (Ballista text; checked in game).' : 'each deals ' + Math.round(totemOver * overF * 100) + '% more (game launch log OverflowNG, build 102+; not checked in game).'));
     }
     if (res.totem) Object.assign(res.totem, { share: countFactor, over: totemOver });
     perHitFactor *= countFactor * shapeWeight;
@@ -24461,7 +24551,7 @@ window.BOCharacter = function (ctx) {
       const fl = +((((GD.dragon || {}).rules || {}).FaultLines || {}).Maim) || 12;
       if (fl > maimPct) { maimPct = fl; res.notes.push('Fault Lines: your Slams Maim the enemy (best guess from the node text, not checked in game).'); }
     }
-    if (maimPct) res.notes.push('Maim: the enemy takes ' + maimPct + '% more Physical damage from your hits (the game\'s skill panel counts it too).');
+    if (maimPct) res.notes.push('Maim: the enemy takes ' + maimPct + '% more Physical damage from your hits' + (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? ' in a fight (the game\'s skill panel leaves it out from build 102).' : ' (the game\'s skill panel counts it too).'));
 
 
 
@@ -24712,8 +24802,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const slamOther = flag('EntropySlam') && !ctx.tags.has('slam') ? [...bar].map(id => GD.skills[id]).find(s => s && (s.Tags || []).includes('Slam')) : null;
-        if (flag('EntropySlam') && (ctx.tags.has('slam') || slamOther)) {
+
+
+
+        const ledgerMelee = apiBuildAtLeast(GD, 102, '2026-12-04T12'), ledgerHit = t => t.has('slam') || (ledgerMelee && t.has('melee'));
+        const slamOther = flag('EntropySlam') && !ledgerHit(ctx.tags) ? [...bar].map(id => GD.skills[id]).find(s => s && !isSummon(s) && ledgerHit(new Set((s.Tags || []).map(lc)))) : null;
+        if (flag('EntropySlam') && (ledgerHit(ctx.tags) || slamOther)) {
           trig = (1 + ruleNum(GD, 'r114.CHAOS.SlamImplodeMorePct', 20) / 100) * (1 + sumFlat('EntropySlamMore') / 100);
           if (slamOther && flag('EntropySheathe')) panelTrig = 0; // "QuietSheet145: orbiting_hammers Quiet Ruin, 85% laid, drawn x0.0" (27 Nov, a Slam on the bar)
           why.push(slamOther ? 'your ' + slamOther.Name + ' implodes it at once (Blood Ledger, x' + trig.toFixed(2) + '; taken as used before it ' + (flag('EntropySheathe') ? 'fades' : 'implodes on its own') + ')' : 'your Slam implodes it at once (Blood Ledger, x' + trig.toFixed(2) + ')');
@@ -24843,7 +24937,7 @@ window.BOCharacter = function (ctx) {
     const dotTakenFor = d => (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf(d, false, true) : dteOn ? mitig[d].taken * takenOf(undefined, false, true) / takenOf(undefined, false) : takenOf(undefined, false, true)) * dotShockF;
     let dotMulti = 0;
     for (const m of pickMods(mods, 'DotMulti', 'Flat')) { dotMulti += m.v; use(m); }
-    const sumMod = (stat, mode) => { let s = mode === 'More' ? 1 : 0, pool = 0; for (const m of pickMods(mods, stat, mode)) if (applies(ctx, m)) { if (mode === 'More' && m.stackPool) pool += m.v; else s = mode === 'More' ? s * (1 + m.v / 100) : s + m.v; use(m); } return mode === 'More' && pool ? s * Math.max(0, 1 + pool / 100) : s; }; // AilPool9: notable ailment more lines add (stackPoolOf)
+    const sumMod = (stat, mode) => { let s = mode === 'More' ? 1 : 0; const pools = {}; for (const m of pickMods(mods, stat, mode)) if (applies(ctx, m)) { if (mode === 'More' && m.stackPool) pools[m.stackPool] = (pools[m.stackPool] || 0) + m.v; else s = mode === 'More' ? s * (1 + m.v / 100) : s + m.v; use(m); } if (mode === 'More') for (const p of Object.values(pools)) s *= Math.max(0, 1 + p / 100); return s; }; // AilPool9: notable ailment more lines add (stackPoolOf)
     const ail = { dotMulti, durationInc: ailDur };
     res.ailments = ail;
 
@@ -25353,7 +25447,7 @@ window.BOCharacter = function (ctx) {
         const maimDur = pdm > 0 ? (1 + (ailDur + pdm) / 100) / Math.max(0.01, 1 + ailDur / 100) : 1;
         if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
-        const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : A.PoisonMaxStacks;
+        const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : poisonCap(GD);
 
 
 
@@ -25390,7 +25484,7 @@ window.BOCharacter = function (ctx) {
           if (burstUsesUp(GD)) res.notes.push('Poison burst (patch 80): every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s), about ' + shownN(GD, burstDps) + ' a second brought forward. It uses up those poisons, so it adds no damage on a lasting target (it helps kill before poisons run out).');
           else res.notes.push('Poison burst: every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s) = +' + shownN(GD, burstDps) + ' DPS. Model from the item text, not checked against the game yet.');
         }
-        const panelStacks = Math.min(rate * tipDur, A.PoisonMaxStacks);
+        const panelStacks = Math.min(rate * tipDur, poisonCap(GD));
         ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * dur };
         if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons last ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s; ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + 'Rares and Guardians hold up to ' + virulence.Cap + ' stacks.' + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
       }
@@ -25641,10 +25735,17 @@ window.BOCharacter = function (ctx) {
 
         let bStacks = 0; for (const m of pickMods(mods, 'BleedStacks', 'Flat')) { bStacks += m.v; use(m, 'bleed stacks'); }
         if (bStacks > 0) {
-          const capB = 1 + Math.round(bStacks), mu = rollsPerSec * dur;
+
+
+          const capB = 1 + Math.min(Math.round(bStacks), apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 24 : Infinity), mu = rollsPerSec * dur;
           let onAt = 0, p = Math.exp(-mu), cum = 0; for (let k = 0; k < capB; k++) { cum += p; onAt += 1 - cum; p *= mu / (k + 1); }
-          const stackDps = dps1 * 0.35 * onAt;
-          res.notes.push('Bleeds stack (+' + Math.round(bStacks) + '): ' + onAt.toFixed(2) + ' of ' + capB + ' on the enemy on average, each 65% weaker: ' + shownN(GD, stackDps) + '/s against ' + shownN(GD, dpsKept * uptime) + '/s for the strongest bleed alone.');
+
+
+
+
+          const first = 1 - Math.exp(-mu), lone = apiBuildAtLeast(GD, 99, '2026-11-30');
+          const stackDps = lone ? dps1 * (first + 0.35 * Math.max(0, onAt - first)) : dps1 * 0.35 * onAt;
+          res.notes.push('Bleeds stack (+' + Math.round(bStacks) + '): ' + onAt.toFixed(2) + ' of ' + capB + ' on the enemy on average, each ' + (lone ? 'past the first ' : '') + '65% weaker: ' + shownN(GD, stackDps) + '/s against ' + shownN(GD, dpsKept * uptime) + '/s for the strongest bleed alone.');
           dpsKept = stackDps / Math.max(uptime, 1e-9); // so dpsKept x uptime below equals the stacked bleed
         }
         const wound = is079(GD) ? feedsOnTop(rollsPerSec * dur, p80(GD, 'r103.AILMENTS.WoundMax103', 6)) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * dps1 : 0;
@@ -26615,10 +26716,15 @@ window.BOCharacter = function (ctx) {
       if (o._sheetPass && res.channelRamp > 0) { k *= 1 + res.channelRamp / 100; res.sheetRamp = res.channelRamp; }
       if (k !== 1) {
         res.sheetHitDps *= k; res.sheetRateK = k;
-        if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, (GD.scaling.Ailments || {}).PoisonMaxStacks || 40));
+        if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, poisonCap(GD)));
       }
     }
-    const panelHitDps = res.sheetHitDps * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPct / 100);
+
+
+
+
+    const maimPanel = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0 : maimPct;
+    const panelHitDps = res.sheetHitDps * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPanel / 100);
     if (res.tollDread) panelAil /= res.tollDread.more; // Toll of Dread's Dread more is the enemy's (its Woes), like the sheet's hit: not on the panel
 
 
@@ -26755,7 +26861,21 @@ window.BOCharacter = function (ctx) {
       }
       if (panelPen > 0 || panelPool > 1) res.panelPool = { pen: panelPen, curses: panelPool };
     }
-    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? ail.bleed.dps1 * ail.bleed.uptime : 0)));
+
+
+
+
+
+
+
+
+    const panelBleed = b => {
+      if (!apiBuildAtLeast(GD, 103, '2026-12-05T12')) return b.dps1 * b.uptime;
+      const u = b.rollsPerLife || 0, room = p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * p80(GD, 'r103.AILMENTS.WoundMax103', 6);
+      const kept = Math.max(b.dps1, b.dpsKept || 0), wound = Math.min(kept * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
+      return kept * b.uptime + wound * Math.min(1, u);
+    };
+    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
 
@@ -27224,8 +27344,11 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     if (CALC_DEPTH === 1 && !o.vsOnly && !o._noTrigPanel && !o._barProbe && !o.armyProbe && apiBuildAtLeast(GD, 103, '2026-12-05T12') && res.crit && res.crit.chance > 0 && isFinite(res.panelDps)
-      && sk.Delivery !== 'Aura' && !sk.Totem && shape !== 'totem_support' && !(sk.Tags || []).includes('Ground')
+      && sk.Delivery !== 'Aura' && !sk.Totem && shape !== 'totem_support' && !(sk.Tags || []).includes('Ground') && sk.Delivery !== 'Ground'
       && !res.supports.some(s => s.ok && lc(s.id) === 'cast_on_crit') && res.speed && res.speed.useTime > 0 && isFinite(res.speed.useTime)) {
       const isCocSup = x => lc(String(x).replace('@granted', '')) === 'cast_on_crit';
       const bar = new Set(((ch.hotbar || []).filter(Boolean).length ? ch.hotbar.filter(Boolean) : ch.sockets.map(s => s.skill).filter(Boolean)).map(lc));
@@ -27233,7 +27356,7 @@ window.BOCharacter = function (ctx) {
       if (users.length && !users.includes(lc(skillId))) {
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;
-        const clock = Math.max(...users.map(id => ((GD.skills[id].Tags || []).includes('Attack') ? Math.max(COC_ATTACK_GAP, trigCd) : Math.max(trigCd, 0.3))));
+        const clock = Math.max(...users.map(id => ((GD.skills[id].Tags || []).includes('Attack') ? Math.max(cocAtkGap(GD), trigCd) : Math.max(trigCd, 0.3))));
         const gap = Math.max(res.speed.useTime, res.speed.cooldown > 0 ? res.speed.cooldown : 0) / (1 + ((res.hits && res.hits.repeats) || 0)); // the cycle: Iaido Thrust's is its cooldown (Copy stats cycle_s 0.460856 = cooldown_s)
         const c = Math.min(100, res.crit.chance);
         const each = 1 / ((100 / c - 0.5) * gap + clock) / users.length;
@@ -27370,6 +27493,13 @@ window.BOCharacter = function (ctx) {
   function minionSheet(GD, ch, sk, res, mods, use, attr, L, o) {
     const H = GD.scaling.Hero, G = GD.scaling.Gem, mi = sk.Minion;
     const tags = new Set([...(sk.Tags || []), sk.Delivery].map(lc));
+
+
+
+
+
+    if (apiBuildAtLeast(GD, 91, '2026-11-25T20') && !(o && o.off && o.off.has('dirge'))
+      && (ch.hotbar || []).filter(Boolean).some(id => ((GD.skills[lc(id)] || {}).Tags || []).includes('Channelling'))) tags.add('whilechannelling');
 
 
     const fit = m => { const { types, conds } = splitTags(m.tags); return conds.every(c => tags.has(lc(c))) ? types : null; };
@@ -27563,7 +27693,7 @@ window.BOCharacter = function (ctx) {
       if (spellbound) for (const m of pickMods(mods, 'Damage', 'Inc')) { const t = spellboundLine(m); if (t && (!t.length || t.includes(d))) { v += m.v * spellbound; use(m, 'minion, Spellbound Dead x' + spellbound); } }
       return v;
     };
-    let minionMore = 1, minionPool = 0;
+    let minionMore = 1, minionPool = 0, minionCrown = 0;
 
 
 
@@ -27573,15 +27703,16 @@ window.BOCharacter = function (ctx) {
 
     const is103 = apiBuildAtLeast(GD, 103, '2026-12-05T12');
     const kindFit = m => is103 && (m.tags || []).length && (m.tags || []).every(t => lc(t) === lc(mi.MonsterId || ''));
-    for (const m of pickMods(mods, 'MinionDamage', 'More')) if (fit(m) || kindFit(m)) { if (is103 && m.stackPool) minionPool += m.v; else minionMore *= 1 + m.v / 100; use(m, 'minion'); }
+    for (const m of pickMods(mods, 'MinionDamage', 'More')) if (fit(m) || kindFit(m)) { if (is103 && m.stackPool === 'crown') minionCrown += m.v; else if (is103 && m.stackPool) minionPool += m.v; else minionMore *= 1 + m.v / 100; use(m, 'minion'); }
 
 
 
 
 
 
-    for (const m of mods) if (m.stat === 'Damage' && m.mode === 'More' && m.key === 'passives' && (m.tags || []).includes('Minion')) { const t = fit(m); if (!t) continue; if (is103 && m.stackPool) minionPool += m.v; else minionMore *= 1 + m.v / 100; use(m, 'minion'); }
+    for (const m of mods) if (m.stat === 'Damage' && m.mode === 'More' && m.key === 'passives' && (m.tags || []).includes('Minion')) { const t = fit(m); if (!t) continue; if (is103 && m.stackPool === 'crown') minionCrown += m.v; else if (is103 && m.stackPool) minionPool += m.v; else minionMore *= 1 + m.v / 100; use(m, 'minion'); }
     if (minionPool) minionMore *= Math.max(0, 1 + minionPool / 100); // MinionPool9 (above)
+    if (minionCrown) minionMore *= Math.max(0, 1 + minionCrown / 100); // CrownSlot9: the crowns' own pool (crownPoolOf)
 
 
 
@@ -27850,6 +27981,16 @@ window.BOCharacter = function (ctx) {
       if (army.total > AR.total && !oneOnly) alive = Math.max(1, Math.round(alive * AR.total / army.total));
       const standing = Math.min(AR.total, army.total);
       armyK = armyBodies(GD, standing) / standing;
+
+
+
+
+      const overF = ruleNum(GD, 'r113.META.fOverArmy113', 0);
+      if (overF > 0 && army.total > AR.total && !oneOnly) {
+        const overK = 1 + overF * (army.total - AR.total) / standing;
+        armyK *= overK;
+        res.notes.push('Your summons\' maximum is ' + (army.total - AR.total) + ' past the army of ' + AR.total + ': each point past it adds a quarter of a body (x' + overK.toFixed(3) + ', game switch OverArmy113; spread over the army is our reading, not checked in game).');
+      }
     }
     let strikes = 1;
 
@@ -28207,14 +28348,14 @@ window.BOCharacter = function (ctx) {
 
 
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
-        const pStacks = Math.min(A.PoisonMaxStacks || 40, row.lay * sheetK * (A.PoisonSeconds || 2));
+        const pStacks = Math.min(poisonCap(GD), row.lay * sheetK * (A.PoisonSeconds || 2));
         const pPanel = pStacks * row.stack / critFactor * res.minionPanel.hubK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
         res.panelDps += pPanel;
       }
       const rows = [row].concat(army && !oneKind ? army.parts.map(p => p.poison).filter(p => p && p.lay > 0) : []).filter(p => p.lay > 0 && p.stack > 0);
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe) {
-        const dur = A.PoisonSeconds || 2, cap = A.PoisonMaxStacks || 40;
+        const dur = A.PoisonSeconds || 2, cap = poisonCap(GD);
         const R = rows.reduce((a, p) => a + p.lay, 0);
         let left = cap, plain = 0, mine = 0, myStacks = 0;
         for (const p of rows.slice().sort((a, b) => b.stack - a.stack)) {
@@ -28494,6 +28635,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const itemGrade = (GD, it) => it && it.unique && it.unique !== 'None' && apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0 : (it ? it.grade : 0);
+
+
+
 
 
 
@@ -28594,7 +28739,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      flat += (b[stat] * gradeMult(it.grade) + lf) * (1 + (li + armourQuality(it, b)) / 100);
+      flat += (b[stat] * gradeMult(itemGrade(GD, it)) + lf) * (1 + (li + armourQuality(it, b)) / 100);
     }
 
 
@@ -28668,7 +28813,7 @@ window.BOCharacter = function (ctx) {
     const xb = extraBase || 0;
 
 
-    const gm = gradeMult(item.grade);
+    const gm = gradeMult(itemGrade(GD, item));
     dmg.Physical = [(base.DamageMin * gm + added.Physical[0]) * (1 + physInc / 100) + xb, (base.DamageMax * gm + added.Physical[1]) * (1 + physInc / 100) + xb];
     for (const d of DT) if (d !== 'Physical') dmg[d] = added[d];
     return { name: base.Name, dmg, aps: (base.AttacksPerSecond || 1) * (1 + asInc / 100), crit: (base.Crit || GD.scaling.Hero.CritBase) * (1 + critInc / 100), physInc, isStaff: lc(base.Class) === 'staff' };

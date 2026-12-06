@@ -21880,7 +21880,7 @@ window.BOCharacter = function (ctx) {
       if (hostTags && !granted && !fitsHost) { res.supports.push({ id, key, name: sd.Name, ok: false, why: 'cannot be socketed in ' + host.name + ' (needs ' + req.join(' or ') + ')', desc: sd.Description }); continue; }
       const onHost = !ok && fitsHost && !granted;
       if (onHost) { res.supports.push({ id, key, name: sd.Name + ' (on ' + host.name + ')', ok: true, hostOnly: true, why: '', desc: 'Works on ' + host.name + ' itself; for this spell it only matters through ' + host.name + '\'s ticks. ' + sd.Description }); continue; }
-      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
+      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
       if (!ok || (o.off && o.off.has(key))) continue;
       const k = engShare || 1;
 
@@ -24506,12 +24506,16 @@ window.BOCharacter = function (ctx) {
 
 
     const statue = !!(sk.Totem && sk.Totem.Kind === 'Ancestral');
-    let chanDropped = 0, statueDropped = 0;
+    let chanDropped = 0, statueDropped = 0, chanEcho = false;
     if (!noEcho && !cocNoEcho) for (const m of pickMods(mods, 'Repeats', 'Flat').concat(chanRep)) if (applies(ctx, m)) {
       if (chanNoRep && m.stat === 'Repeats' && !String(m.key || '').startsWith('support:')) { chanDropped += m.v; use(m, 'channelled skills never repeat'); continue; }
+
+
+      if (chanNoRep && m.stat === 'Repeats' && m.key === 'support:spell_echo') { const v = m.v * 0.5 * 0.9; repeats += v; use(m); repSup += v; repByKey[m.key] = (repByKey[m.key] || 0) + v; chanEcho = true; continue; }
       if (statue) { statueDropped += m.v; use(m, 'the statue slams on its own timer'); continue; }
       repeats += m.v; use(m); if (String(m.key || '').startsWith('support:')) { repSup += m.v; repByKey[m.key] = (repByKey[m.key] || 0) + m.v; } else repGear += m.v; }
     if (statueDropped) res.notes.push('Repeats: ' + sk.Name + ' is slammed by its statue on its own timer, so the ' + statueDropped + ' repeat' + (statueDropped > 1 ? 's' : '') + ' from your gear or passives add' + (statueDropped > 1 ? '' : 's') + ' nothing.');
+    if (chanEcho) res.notes.push('Spell Echo on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
     if (chanDropped) res.notes.push('Repeats: ' + sk.Name + ' is channelled, so the ' + chanDropped + ' repeat' + (chanDropped > 1 ? 's' : '') + ' from your gear or passives add' + (chanDropped > 1 ? '' : 's') + ' nothing (Way of the Blade: "Channelled skills such as Cyclone never repeat").');
 
 
@@ -29871,7 +29875,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const NO_HIT_SKILL_MISS = new Set(['inspiration', 'hunters_mark_support']);
+
+
+  const NO_HIT_SKILL_MISS = new Set(['inspiration', 'hunters_mark_support', 'honed_edge']);
 
 
 
@@ -29882,7 +29888,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const BANNER_FITS = new Set(['cast_on_crit', 'cast_when_hit', 'bloodbound', 'increased_area', 'faster_casting']);
+
+
+
+  const BANNER_FITS = new Set(['cast_on_crit', 'cast_when_hit', 'bloodbound', 'increased_area', 'faster_casting', 'affliction_support', 'haemorrhage']);
   const bannerMiss = (sp, sk) => !!sp && !!sk && (sk.Tags || []).includes('Banner') && !(sp.RequiresAnyTag || []).includes('Banner') && !BANNER_FITS.has(lc(sp.Id));
 
 
@@ -29943,6 +29952,12 @@ window.BOCharacter = function (ctx) {
     return shapeMissWhy(sp, sk);
   }
   const noFit = (sp, sk) => !!noFitWhy(sp, sk);
+
+
+
+
+
+  const raiserSup = (sp, sk) => !!sp && !!sk && !!sk.Minion && !(sk.Tags || []).includes('Minion') && (sp.RequiresAnyTag || []).length > 0 && (sp.RequiresAnyTag || []).every(t => t === 'Minion');
 
   const castsForMinions = (sp, sk) => !!sp && lc(sp.Id) === 'faster_casting' && !!sk && isSummon(sk) && (sk.Tags || []).includes('Projectile');
   const minionCounts = (sp, sk) => castsForMinions(sp, sk) || (!!sp && MINION_ENGINE_COUNTED.has(lc(sp.Id)) && minionSummon(sk)) || forMinions(sp) &&(sp.Mods || []).some(m => (m.Stat === 'Damage' && m.Mode === 'More') || m.Stat === 'DamageAsExtra' || m.Stat === 'MinionStrikes' || m.Stat === 'RuthlessBlow' || m.Stat === 'CritChance' || m.Stat === 'CritMulti' || ((m.Stat === 'MinionSpeed' || m.Stat === 'AttackSpeed') && m.Mode === 'More') || (m.Stat === 'MinionSpeed' && m.Mode === 'Inc'));
@@ -30021,9 +30036,18 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+  const mirageMove = sk => !!sk && !!sk.Mirage && sk.Mirage.Hops > 0 && !(sk.Tags || []).includes('Movement');
   const exTagsFor = (sp, sk, GD) => {
-    const ex = (sp.ExcludeTags || []).filter(t => !(sk && sk.Totem && sk.Totem.Interval > 0 && (sk.Tags || []).includes('Attack') && lc(t) === 'totem' && ['trap_support', 'skyfall'].includes(lc(sp.Id))) && !(GD && lc(t) === 'minion' && minionEngine(GD, sp, sk)));
-    return ex.some(t => lc(t) === 'cry') && !ex.some(t => lc(t) === 'banner') ? ex.concat('Banner') : ex;
+    const ex = (sp.ExcludeTags || []).filter(t => !(mirageMove(sk) && lc(t) === 'movement') && !(lc(sp.Id) === 'spell_echo' && lc(t) === 'channelling')).filter(t => !(sk && sk.Totem && sk.Totem.Interval > 0 && (sk.Tags || []).includes('Attack') && lc(t) === 'totem' && ['trap_support', 'skyfall'].includes(lc(sp.Id))) && !(GD && lc(t) === 'minion' && minionEngine(GD, sp, sk)));
+    return ex.some(t => lc(t) === 'cry') && !ex.some(t => lc(t) === 'banner') && !BANNER_FITS.has(lc(sp.Id)) ? ex.concat('Banner') : ex;
   };
 
 
@@ -30048,8 +30072,8 @@ window.BOCharacter = function (ctx) {
     const host = conduitHost(GD, ch, skillId, mods0, (o || {}).conduit);
     const base = host ? GD.skills[lc(host.skill)] || sk : sk;
     const tags = socketTags(base);
-    const fits = sp => acceptsSup(sp, base) || ((!(sp.RequiresAnyTag || []).length || minionEngine(GD, sp, base) || sp.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(sp, base, GD).some(t => tags.has(lc(t))) && !noFit(sp, base));
-    const list = Object.values(GD.supports).filter(sp => !retiredSup(sp) && fits(sp)).map(sp => ({ id: lc(sp.Id), name: sp.Name, desc: sp.Description || '', own: ownKindSup(sp, base), packOnly: ownKindSup(sp, base) ? false : isSummon(sk) ? !(minionCounts(sp, sk) || furyForMinions(sp, sk, mods0)) : NO_SINGLE_TARGET.has(lc(sp.Id)) && !['cast_on_crit', 'channel_conduit'].includes(lc(sp.Id)), shape: SHAPES.includes(lc(sp.Id)), notInGame: !!sp.NotInGame }))
+    const fits = sp => acceptsSup(sp, base) || raiserSup(sp, base) || ((!(sp.RequiresAnyTag || []).length || minionEngine(GD, sp, base) || sp.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(sp, base, GD).some(t => tags.has(lc(t))) && !noFit(sp, base));
+    const list = Object.values(GD.supports).filter(sp => !retiredSup(sp) && fits(sp)).map(sp => ({ id: lc(sp.Id), name: sp.Name, desc: sp.Description || '', own: ownKindSup(sp, base), packOnly: raiserSup(sp, base) ? true : ownKindSup(sp, base) ? false : isSummon(sk) ? !(minionCounts(sp, sk) || furyForMinions(sp, sk, mods0)) : NO_SINGLE_TARGET.has(lc(sp.Id)) && !['cast_on_crit', 'channel_conduit'].includes(lc(sp.Id)), shape: SHAPES.includes(lc(sp.Id)), notInGame: !!sp.NotInGame }))
       .sort((a, b) => (b.own - a.own) || a.name.localeCompare(b.name));
 
 

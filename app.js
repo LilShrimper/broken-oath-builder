@@ -19307,7 +19307,9 @@ window.BOCharacter = function (ctx) {
   const staticFaded = (g, room, T, up) => {
     if (!(g > 0) || !(T > 0) || !(room > 0) || !(up > 0)) return 0;
     const tau = STATIC_FADE_SEC, mu = up >= 1 ? Infinity : -Math.log(1 - up);
-    const L = mu > 1e-9 ? T * Math.expm1(mu) / mu : T; // Infinity when always shocked: the steady level g x tau
+
+
+    const L = !isFinite(mu) ? Infinity : mu > 1e-9 ? T * Math.expm1(mu) / mu : T;
     return Math.min(room, g * tau * (1 - tau * (1 - Math.exp(-L / tau)) / L));
   };
 
@@ -19597,6 +19599,9 @@ window.BOCharacter = function (ctx) {
 
 
   const CLIP_FLOOR = { ranger: { split_shot: 0.35, hoarfrost_volley: 0.35 }, samurai: { viper_fang: 0.163, flurry: 0.184, twin_cuts: 0.138 }, necromancer: { orbiting_hammers: 0.3733 } };
+
+
+  const TC_RATE_CAP = 6.74 / 1.342, TC_CAP_CYCLE = 0.684;
 
 
 
@@ -22966,6 +22971,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+    let speedOverTC = 1;
     const mirage = isAttack && sk.Mirage && sk.Mirage.Hops > 0 ? sk.Mirage : null;
     if (mirage && !(sk.Channel && sk.Channel.Tick)) {
       const aps = weapon ? weapon.aps : 1.2;
@@ -22973,6 +22979,23 @@ window.BOCharacter = function (ctx) {
       const gap = mirage.HopTime || 0.09, hops = (mirage.Hops - 1) * gap;
       useTime = swing + hops; usesPerSec = 1 / useTime;
       res.notes.push(sk.Name + ': one swing at your attack speed (' + swing.toFixed(2) + ' s) plus ' + (mirage.Hops - 1) + ' gaps of ' + gap + ' s between its ' + mirage.Hops + ' hops (' + hops.toFixed(2) + ' s, not sped up by attack speed): ' + useTime.toFixed(2) + ' s per use.');
+
+
+
+
+
+
+
+
+      if (lc(skillId) === 'thousand_cuts' && apiBuildAtLeast(GD, 104, '2026-12-05T21')) {
+        const rate = aps * (sk.ActionSpeed || 1) * (1 + speedInc / 100) * speedMore, cap = TC_RATE_CAP; // the shown rate (SpeedBase113: base x speed), before the ActionRateMax clip
+        if (rate > cap) {
+          const over = rate / cap;
+          speedOverTC = Math.sqrt(over); useTime = TC_CAP_CYCLE; usesPerSec = 1 / useTime; res.speedCapped = true;
+          res.speedOver = { over, damage: speedOverTC };
+          res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second against ' + cap.toFixed(2) + '), so a use takes ' + TC_CAP_CYCLE + ' s and the speed past the cap becomes damage: x' + speedOverTC.toFixed(3) + ' (the square root; game log and Copy stats, 6 Dec 2026).');
+        }
+      }
     }
 
 
@@ -22989,7 +23012,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    let speedOverK = 1, speedCapNote = -1;
+    let speedOverK = speedOverTC, speedCapNote = -1; // speedOverTC: Thousand Cuts past its cap (above)
 
 
 
@@ -26072,7 +26095,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-          for (const d of Object.keys(byType)) { const q = rawQ(d), add = rawPerSec > 0 ? (q > 0 ? rawBy[d] * q : byType[d]) * (size * events) / rawPerSec : 0; adds[d] = add; dps += add; }
+
+
+          for (const d of Object.keys(byType)) { const q = rawQ(d), add = rawPerSec > 0 && d in rawBy ? (q > 0 ? rawBy[d] * q : byType[d]) * (size * events) / rawPerSec : 0; adds[d] = add; dps += add; }
           for (const d of Object.keys(adds)) { byType[d] += adds[d]; extraBy[d] = (extraBy[d] || 0) + adds[d]; }
         }
         hitDpsVs += dps; res.hitDps = hitDpsVs;

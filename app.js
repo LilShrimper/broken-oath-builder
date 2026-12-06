@@ -443,7 +443,13 @@ window.PAGE_LANGS = {
 
 
 
-        { Id: 'oath_settled_blade', Name: 'Oath of the Settled Blade', Text: '+10% to critical strike multiplier with Dash skills', Vow: '', Mods: [{ Stat: 'CritMulti', Mode: 'Flat', Tags: ['Dash'], Value: 19 }] },
+
+
+
+
+
+
+        { Id: 'oath_settled_blade', Name: 'Oath of the Settled Blade', Text: '+5% to Critical Strike Multiplier with Dash skills', Vow: '', Mods: [{ Stat: 'CritMulti', Mode: 'Flat', Tags: ['Dash'], Value: 5 }] },
       ],
 
 
@@ -11637,6 +11643,8 @@ window.BOBosses = function (ctx) {
         return '<li' + (s.skill === main ? ' class="main"' : off ? ' class="off"' : '') + '><b>' + (ctx.skillDot && !isHidden(s.skill) ? ctx.skillDot(s.skill) : '') + esc(skillName(s.skill)) + '</b>' + (lv ? ' <small class="meta">gem ' + lv + '</small>' : '') + (s.skill === main ? ' <span class="lad-tag">main</span>' : '') + (off ? ' <small class="meta lad-off">not on hotbar</small>' : '') +
           (sup.length ? '<div class="lad-sups">' + sup.join('') + '</div>' : '') + (s.conduit_link ? '<br><small class="meta">Conduit: ' + esc(skillName(s.conduit_link)) + '</small>' : '') + '</li>';
       }).join('');
+
+      const coc = (b.skills || []).filter(s => s.skill && on(s) && (s.supports || []).some(x => String(x).toLowerCase() === 'cast_on_crit')).map(s => skillName(s.skill));
       const nodes = (b.passive_nodes || []);
       const hiddenNodes = nodes.filter(isHidden).length;
       const big = nodes.filter(id => !isHidden(id)).map(id => (GD().nodes || {})[nodeId(id)]).filter(n => n && (n.Kind === 'Keystone' || n.Kind === 'Notable'));
@@ -11662,7 +11670,7 @@ window.BOBosses = function (ctx) {
         '<div class="lad-actions"><button type="button" class="btn" id="ladOpen">Open in Build Planner</button><button type="button" class="btn ghost" id="ladLink">Copy link</button><button type="button" class="btn ghost" id="ladClose" aria-label="Close hero">Close</button></div></div>' +
         measuredAll + (keptNote(h) && !emptyBuild(b) ? '<p class="warn">' + esc(keptNote(h)) + '</p>' : '') +
         (emptyBuild(b) ? '<p class="hint">The game published this build without gear, skills or passives, so there is nothing to show or sim. It may fill in at the next hourly build refresh.</p></div>' :
-        '<h3>Skills</h3><ul class="lad-skills">' + (skills || '<li class="meta">None listed</li>') + '</ul>' +
+        '<h3>Skills</h3>' + (coc.length ? '<p class="hint lad-coc">Cast on Crit casts: ' + coc.map(n => '<b>' + esc(n) + '</b>').join(', ') + '</p>' : '') + '<ul class="lad-skills">' + (skills || '<li class="meta">None listed</li>') + '</ul>' +
         '<h3>Passives</h3><p>' + nodes.length + ' points' + (b.bonus_passive_points ? ' (' + b.bonus_passive_points + ' bonus)' : '') + (hiddenNodes ? ', ' + hiddenNodes + ' undiscovered' : '') + '.' +
         (keys.length ? '<br><b>Keystones:</b> ' + esc(keys.join(', ')) : '') + (notables.length ? '<br><b>Notables:</b> ' + esc(notables.join(', ')) : '') + '</p>' +
         (asc.aspect && asc.aspect !== 'None' ? '<h3>Dragonling</h3><p>' + esc(asc.aspect) + ' aspect, ' + (asc.nodes || []).length + ' nodes.</p>' : '') +
@@ -20044,7 +20052,10 @@ window.BOCharacter = function (ctx) {
   };
 
 
-  const TC_RATE_CAP = 6.74 / 1.342, TC_CAP_CYCLE = 0.684;
+
+
+  const TC_OVER = { at: 6.74, over: 1.342, slope: 0.1215 }, TC_RATE_TOP = 1 / 0.12;
+  const TC_CYCLE = [[1.031, 0.706], [1.077, 0.699], [1.146, 0.693], [1.283, 0.686], [1.321, 0.684], [1.342, 0.683], [1.533, 0.678]];
 
 
 
@@ -21245,6 +21256,16 @@ window.BOCharacter = function (ctx) {
 
     if (mainBase && (mainBase.bTwoHanded || (mainBase.Tags || []).includes('TwoHand'))) gear.add('twohanded');
     if (mainBase && (lc(mainBase.Class) === 'staff' || (mainBase.Tags || []).includes('Staff'))) gear.add('wieldingstaff');
+
+
+
+
+
+
+
+
+
+    gear.delete('martial');
     if (!mainBase) gear.add('martial');
     if (mainBase && ['fist', 'claw'].includes(lc(mainBase.Class))) gear.add('martial');
 
@@ -21281,8 +21302,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
   const WIELD_CONDS = new Set(['dualwielding', 'holdingshield', 'twohanded', 'wieldingstaff',
-    'holdingtome', 'wieldingbow', 'wieldingwand', 'wieldingscythe', 'wieldingonehandsword', 'freehand', 'unarmed', 'bothhands', 'standingstill', 'lowlife']);
+    'holdingtome', 'wieldingbow', 'wieldingwand', 'wieldingscythe', 'wieldingonehandsword', 'wieldingdagger', 'freehand', 'unarmed', 'bothhands', 'standingstill', 'lowlife']);
   function condsOk(ctx, conds) {
     for (const c of conds) {
       const t = lc(c);
@@ -23490,12 +23515,23 @@ window.BOCharacter = function (ctx) {
 
 
       if (lc(skillId) === 'thousand_cuts' && apiBuildAtLeast(GD, 104, '2026-12-05T21')) {
-        const rate = aps * (sk.ActionSpeed || 1) * (1 + speedInc / 100) * speedMore, cap = TC_RATE_CAP; // the shown rate (SpeedBase113: base x speed), before the ActionRateMax clip
-        if (rate > cap) {
-          const over = rate / cap;
-          speedOverTC = Math.sqrt(over); useTime = TC_CAP_CYCLE; usesPerSec = 1 / useTime; res.speedCapped = true;
+
+
+
+
+
+
+
+
+
+        const rate = Math.min(aps * (sk.ActionSpeed || 1) * (1 + speedInc / 100) * speedMore, TC_RATE_TOP); // the shown rate (SpeedBase113: base x speed)
+        const over = TC_OVER.over + TC_OVER.slope * (rate - TC_OVER.at);
+        if (over > 1) {
+          let cyc = TC_CYCLE[0][1];
+          for (let i = 1; i < TC_CYCLE.length; i++) if (over > TC_CYCLE[i - 1][0]) { const [a, ta] = TC_CYCLE[i - 1], [b, tb] = TC_CYCLE[i]; cyc = ta + (tb - ta) * Math.min(1, (over - a) / (b - a)); }
+          speedOverTC = Math.sqrt(over); useTime = cyc; usesPerSec = 1 / useTime; res.speedCapped = true;
           res.speedOver = { over, damage: speedOverTC };
-          res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second against ' + cap.toFixed(2) + '), so a use takes ' + TC_CAP_CYCLE + ' s and the speed past the cap becomes damage: x' + speedOverTC.toFixed(3) + ' (the square root; game log and Copy stats, 6 Dec 2026).');
+          res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second' + (rate >= TC_RATE_TOP ? ', the most the game counts' : '') + '), so a use takes ' + cyc.toFixed(3) + ' s and the speed past the cap becomes damage: x' + speedOverTC.toFixed(3) + ' (the square root of x' + over.toFixed(3) + '; game logs and Copy stats, 5 and 6 Dec 2026).');
         }
       }
     }
@@ -26673,7 +26709,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        else if (t.shape === 'Nova' && t.when === 'Hit' && /Long Night/i.test(String(m.src || '')) && hitsPerSec > 0) {
+
+
+
+
+
+        else if (t.shape === 'Nova' && t.when === 'Hit' && (/Long Night/i.test(String(m.src || '')) || apiBuildAtLeast(GD, 104, '2026-12-05T21')) && hitsPerSec > 0) {
           let pe = hitsPerSec * share / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
           trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count;
         }
@@ -26935,7 +26976,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-        if (st === 'Feed85_WoeEffectMatch') { use(m, 'engine feeder: nothing in a fight (game test, 1 Dec 2026)'); continue; }
+        if (st === 'Feed85_WoeEffectMatch') {
+          use(m, 'engine feeder: nothing in a fight (game test, 1 Dec 2026)');
+          res.notes.push(String(m.src || 'Brand of the Woe').replace(/^Passive · /, '') + ': counted as nothing. In a game test (Guardian Post, 1 Dec 2026) kills took the same time with the notable taken and refunded, though the game log names the bonus.');
+          continue;
+        }
         const [n, what] = COUNT[st] || lazy[st]();
         if (!(n > 0)) { use(m, 'engine feeder: none held'); continue; }
 
@@ -27327,6 +27372,21 @@ window.BOCharacter = function (ctx) {
         const wm = (GD.supports.woeweaver || {}).Mods || [], w1 = (wm.find(m => m.Stat === 'WoeWeave103') || {}).Value || 25, wl = (wm.find(m => m.Stat === 'WoeWeaveLess103') || {}).Value || 15;
         const more = woes === 1 ? w1 : woes === 2 ? w1 - wl : 0;
         if (more) { k *= 1 + more / 100; res.woeSheet = { woes, more }; }
+      }
+
+
+
+
+
+
+
+
+
+      if (lc(sk.Delivery || '') === 'melee' && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
+        const ps = hit.Physical.avg / hitAvg;
+        let ruth = 0; for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
+        const pk = (1 + ps * ruth / 300) * (1 + ps * maimPct / 100);
+        if (pk > 1) { k *= pk; res.physSheet = { ruthless: ruth / 3, maim: maimPct, k: pk }; }
       }
       if (res.feeders && res.feeders.F > 0) k *= 1 + res.feeders.F / 100;
 
@@ -28040,7 +28100,21 @@ window.BOCharacter = function (ctx) {
         }
       }
     }
-    if (res.tipFort > 1 && isFinite(res.panelDps)) { res.tipHitDps = res.sheetHitDps * res.tipFort; res.tipDps = res.panelDps + (res.panelHitPart || 0) * (res.tipFort - 1); }
+
+
+
+
+
+
+
+    if (!o.vsOnly && !o._barProbe && apiBuildAtLeast(GD, 104, '2026-12-05T21') && ascFlag('Asc71_TempestEdge') && ctx.tags.has('melee') && res.hits && res.hits.hitsPerUse > 0 && isFinite(res.panelDps)) {
+      const te = ((GD.dragon || {}).rules || {}).TempestEdge || {};
+      const perSec = res.hits.hitsPerSec / res.hits.hitsPerUse * (1 + (res.hits.repeats || 0));
+      const more = Math.min(te.Cap ?? 25, (te.PerHit ?? 3) * perSec);
+      if (more > 0) res.tipTempest = 1 + more / 100;
+    }
+    { const tipK = (res.tipFort > 1 ? res.tipFort : 1) * (res.tipTempest || 1);
+      if (tipK > 1 && isFinite(res.panelDps)) { res.tipHitDps = res.sheetHitDps * tipK; res.tipDps = res.panelDps + (res.panelHitPart || 0) * (tipK - 1); } }
 
 
 
@@ -28070,7 +28144,7 @@ window.BOCharacter = function (ctx) {
           stacks = next;
         }
         if (r && isFinite(r.totalDps)) {
-          for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'fortified', 'panelHitPart', 'tipFort', 'tipDps', 'tipHitDps']) if (res[k] !== undefined) r[k] = res[k];
+          for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'fortified', 'panelHitPart', 'tipFort', 'tipTempest', 'tipDps', 'tipHitDps']) if (res[k] !== undefined) r[k] = res[k];
           r.kindling = { stacks, rl, lifePerKill: per, dpsWithout: res.totalDps };
           r.notes.push('Kindling: ' + stacks.toFixed(1) + ' of ' + KINDLE_MAX + ' stacks on this Guardian (every ' + Math.round(per).toLocaleString('en-US') + (hitsOnly ? ' hit damage' : ' damage') + ', 4% of its life at Rupture ' + rl + ', counts as a kill' + (hitsOnly ? '; its ailments do not count, launch log of build 97' : '') + '; each stack lasts ' + KINDLE_SECONDS + ' s): +' + (KINDLE_DMG * stacks).toFixed(1) + '% increased spell damage and +' + (KINDLE_SPEED * stacks).toFixed(1) + '% increased cast speed in the fight. From the support\'s text, not yet checked in game.');
           return r;
@@ -29654,12 +29728,16 @@ window.BOCharacter = function (ctx) {
     const ut = types.filter((x, i, a) => a.indexOf(x) === i);
     const isEle = ut.length === 3 && ['Fire', 'Cold', 'Lightning'].every(x => ut.includes(x));
     const typeWords = isEle ? 'Elemental' : ut.length > 1 ? ut.slice(0, -1).join(', ') + ' and ' + ut[ut.length - 1] : ut.join('');
-    const tagWords = [typeWords, ...conds].filter(Boolean).join(' ');
-    return t.replace('{v}', fmt(m.v)).replace('{v2}', fmt(m.v2)).replace('{abs}', fmt(Math.abs(m.v))).replace('{tags}', tagWords || '').replace('{skills}', (conds.join(' ') || (typeWords ? typeWords + ' Skills' : 'Skills')))
+
+
+
+    const cw = conds.map(c => c === 'Brand' ? 'Spark' : c);
+    const tagWords = [typeWords, ...cw].filter(Boolean).join(' ');
+    return t.replace('{v}', fmt(m.v)).replace('{v2}', fmt(m.v2)).replace('{abs}', fmt(Math.abs(m.v))).replace('{tags}', tagWords || '').replace('{skills}', (cw.join(' ') === 'Spark' ? 'Spark Skills' : cw.join(' ') || (typeWords ? typeWords + ' Skills' : 'Skills')))
       .replace('{tag0}', m.tags[0] || '').replace('{tag1}', m.tags[1] || '').replace(/\{n\}\|plural\(one=([^,]+),other=([^)]+)\)/, (_, a, b) => Math.abs(m.v) === 1 ? a : b).replace(/\s+/g, ' ').trim()
 
 
-      + (conds.length && !/\{tags\}|\{skills\}/.test(t) && !t.includes(conds[0]) && !('+' + tk.split('+').slice(1).join('+') + '+').includes('+' + conds[0] + '+') ? ' (' + conds.join(', ') + ')' : '');
+      + (conds.length && !/\{tags\}|\{skills\}/.test(t) && !t.includes(conds[0]) && !('+' + tk.split('+').slice(1).join('+') + '+').includes('+' + conds[0] + '+') ? ' (' + cw.join(', ') + ')' : '');
   }
 
 

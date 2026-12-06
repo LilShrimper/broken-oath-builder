@@ -2497,6 +2497,9 @@ input.io-add::placeholder { color: var(--faint); }
 .bs-pool.bs-over { background: color-mix(in srgb, var(--bad) 12%, transparent); box-shadow: inset 3px 0 0 var(--bad); }
 .bs-warn { grid-column: 4; justify-self: start; margin-left: 6px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .bs-warn[hidden] { display: none; }
+/* Unreserved mana under the total, smaller (owner, 6 Dec 2026): the cell is too narrow (~130 px) to hold it beside the number. */
+.bs-free { grid-column: 3 / -1; grid-row: 2; justify-self: start; margin-top: -2px; color: var(--muted); font-size: 10px; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bs-free[hidden] { display: none; }
 .bs-cell.bs-pools:has(.bs-over) { grid-template-columns: 0 auto auto minmax(0, 1fr); } /* room for the badge in a narrow cell */
 /* Tooltip DPS over Boss DPS in one summary cell, split by a line like Life / Mana (owner, 3 Dec 2026). Label above the
    number in each half: DPS numbers are too long to sit beside their label in this column. */
@@ -3683,6 +3686,31 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .ido-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--panel-2); margin-left: 4px; }
 .ido-key:first-child { margin-left: 0; }
 @media (max-width: 520px) { #comparePane > .cmp-modes .cmp-mode { flex: 1 1 30%; } .ido-col { flex: 1 1 100%; } }
+/* Want to Help? tab (help.js, 6 Dec 2026) */
+.hp-card > p { max-width: 900px; }
+.hp-item { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.hp-num { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--dashboard-gold); border-radius: 50%; color: var(--dashboard-gold); font-weight: 700; }
+.hp-body h3 { margin: 4px 0 6px; font-size: 16px; }
+.hp-how { margin: 0 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13.5px; line-height: 1.5; max-width: 860px; }
+.hp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.hp-row input[type=text] { flex: 1 1 260px; min-width: 0; max-width: 520px; }
+.hp-card textarea { width: 100%; max-width: 860px; resize: vertical; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; font: inherit; }
+.hp-card #hpSheet { font: 12px/1.4 ui-monospace, Consolas, monospace; }
+.hp-drop { max-width: 860px; padding: 18px 14px; border: 2px dashed var(--line); border-radius: 10px; background: var(--panel-2); color: var(--muted); text-align: center; }
+.hp-drop.over, .hp-drop:focus-visible { border-color: var(--dashboard-gold); outline: none; }
+.hp-drop b { color: var(--text); }
+.hp-shots { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.hp-shots:empty { display: none; }
+.hp-shot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.hp-shot img { max-width: 260px; max-height: 160px; border: 1px solid var(--line); border-radius: 6px; }
+.hp-card details.report { max-width: 860px; }
+.hp-send { padding-top: 14px; border-top: 1px solid var(--line); }
+.hp-send .field { max-width: 860px; } .hp-send .field input { max-width: 320px; }
+.hp-send .report-status { font-size: 13px; } .hp-send .report-status.ok { color: var(--good, var(--accent)); } .hp-send .report-status.bad { color: var(--bad); }
+.hp-support { display: flex; flex-wrap: wrap; gap: 14px 28px; margin: 12px 0; }
+.hp-pay { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.hp-pay a { height: 42px; padding: 0 16px; gap: 8px; border-radius: 9px; font-size: 16px; align-self: flex-start; }
+.hp-pay a svg { height: 24px; }
 /* New Players tab (newplayers.js, 27 Nov 2026) */
 .main-tabs .np-tab-btn { color: var(--dashboard-gold); }
 .np-jump { flex-wrap: wrap; margin: 0 0 12px; }

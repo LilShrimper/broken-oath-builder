@@ -16032,13 +16032,14 @@ window.BOFaq = function (ctx) {
   function privacy() {
     let h = intro('Privacy', 'What stays on your computer and what leaves it.');
     h += card('Stays on your computer', list([
-      'Your <b>save files</b> and the <b>game log</b> (BrokenOath.log) are read in this browser tab only. They are never uploaded.',
+      'Your <b>save files</b> and the <b>game log</b> (BrokenOath.log) are read in this browser tab only. Save files are never uploaded; log lines only when you attach them to a report yourself (below).',
       'The characters and plans you load are kept in this browser\'s storage so they are there next time. <b>Reset loaded characters</b> removes them.',
       'The <b>Save Creator</b> works in your browser and hands you a file to download. It only edits offline characters.',
     ]));
     h += card('Leaves your computer only when you choose', list([
       '<b>Share links</b>: the short link stores the build code (name, class, level, gear, tree, skills) so the link can open it. The long link carries the code itself and stores nothing.',
       '<b>Reports</b> (Report a problem, Send a check report): your text, the check report\'s numbers if there is one, a Discord username only if you type one (optional, so a reply can reach you), a share link only if you tick it, and fight log lines only if you load your game log and tick "Attach log lines" (you see the exact lines first: fight lines only, no date or time of day, no name, no Steam ID, no file paths). No account. Check reports leave out your character name, Steam ID and file paths. Reports are kept 180 days.',
+      '<b>Want to Help?</b>: what you add there and nothing else: a share link, up to 3 screenshots (made smaller in your browser, without the file\'s details), the game\'s Copy stats text, a note, and the newest lines of your game log if you pick it. Your Steam information is removed from the log lines in your browser before sending (Steam IDs, Steam name, character names, your user folder), and you can read the lines first. Kept 180 days.',
       'No IP addresses or cookies are stored with share links or reports. To stop spam, the report limit keeps a scrambled IP and date for one hour.',
       'The Buy me a coffee and Ko-fi buttons are plain links: nothing loads from those sites until you click one.',
     ]));
@@ -16785,6 +16786,252 @@ window.BONewPlayers = function (ctx) {
     };
   }
   return { render };
+};
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+window.BOHelp = function (ctx) {
+  'use strict';
+  const { $, esc } = ctx;
+  const LOG_SEND = 500000, SHOT_SIDE = 1920, SHOT_CHARS = 850000, SHOTS = 3, SHEET_MAX = 20000, NOTE_MAX = 4000;
+  const LOG_PATH = '%LOCALAPPDATA%\\BrokenOath\\Saved\\Logs';
+  const TS = /^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]\[[^\]]*\]/;
+  const TAG = /^Log(?:BrokenOath|Temp): (?:Display: |Warning: |Error: )?(\w+)/;
+  const NOISE = /^(?:Audio|Appearance|RiftDress|FloatLayer)\w*$/;
+  const IDENT = /^(?:Save|Stash|FileSeal|Roster|Steam|STEAMMP|Persona|Online|Friend|Social|Invite|COOP|Coop|Chat|BOOTALL|OPTIN|SpotReport|Wallet|Transmog|Achievements|AppTag|OURMENU|TrustFix)\w*$/;
+
+  const state = { shots: [], logText: '', logName: '', log: null, built: false, sending: false };
+
+
+  function scrub(line, names) {
+    let s = line.replace(/\b7656119\d{10}\b/g, '<id>').replace(/\b[0-9A-Fa-f]{32}\b/g, '<id>').replace(/[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+[^\\/\s"']+/gi, '<path>');
+    for (const n of names) s = s.split(n).join('<name>');
+    return s;
+  }
+
+  function logLines(text, clean) {
+    const all = text.split(/\r?\n/);
+    let names = [];
+    if (clean) {
+      const set = new Set((ctx.names ? ctx.names() : []).filter(Boolean));
+      const re = /Hero (.+?) \(\w+, level \d+/g; let m;
+      while ((m = re.exec(text))) set.add(m[1]);
+      names = [...set].filter(n => n.length > 1).sort((a, b) => b.length - a.length);
+    }
+    const kept = []; let size = 0, of = 0, dropped = 0, full = false;
+    for (let i = all.length - 1; i >= 0; i--) {
+      const l = all[i], ts = TS.exec(l); if (!ts) continue;
+      const body = l.slice(ts[0].length), tag = TAG.exec(body);
+      if (!tag || NOISE.test(tag[1])) continue;
+      if (clean && IDENT.test(tag[1])) { if (!full) dropped++; continue; }
+      of++;
+      if (full) continue;
+      const out = (clean ? scrub(body, names) : body).replace(/^LogBrokenOath: (?:Display: )?/, '');
+      if (size + out.length + 14 > LOG_SEND) { full = true; continue; }
+      size += out.length + 14;
+      kept.push({ t: new Date(+ts[1], ts[2] - 1, +ts[3], +ts[4], +ts[5], +ts[6], +ts[7]).getTime(), out });
+    }
+    if (!kept.length) return null;
+    kept.reverse();
+    const t0 = kept[0].t;
+    return { text: kept.map(x => '+' + ((x.t - t0) / 1000).toFixed(3) + ' ' + x.out).join('\n'), lines: kept.length, of, seconds: (kept[kept.length - 1].t - t0) / 1000, dropped };
+  }
+  const span = s => s >= 90 ? Math.round(s / 60) + ' minutes' : Math.max(1, Math.round(s)) + ' seconds';
+  function showLog() {
+    const box = $('#hpLogInfo'), pre = $('#hpLogLines'), det = $('#hpLogDetails');
+    if (!state.logText) { box.textContent = 'No log picked.'; det.hidden = true; state.log = null; $('#hpLogRemove').hidden = true; return; }
+    state.log = logLines(state.logText, true);
+    $('#hpLogRemove').hidden = false;
+    if (!state.log) { box.textContent = 'No game lines found in ' + state.logName + '.'; det.hidden = true; return; }
+    const g = state.log;
+    box.textContent = state.logName + ': the newest ' + g.lines.toLocaleString('en-US') + ' of ' + g.of.toLocaleString('en-US') + ' game lines will be sent, the last ' + span(g.seconds) + ' of play' +
+      '. Steam information removed' + (g.dropped ? ' (' + g.dropped.toLocaleString('en-US') + (g.dropped === 1 ? ' line' : ' lines') + ' left out, names and IDs replaced).' : '.');
+    det.hidden = false; det.open = false; pre.textContent = '';
+  }
+  async function pickLog(file) {
+    const box = $('#hpLogInfo');
+    box.textContent = 'Reading ' + file.name + '…';
+    try {
+      const text = await file.text();
+      if (!/LogBrokenOath: /.test(text.slice(0, 2000000))) throw new Error('This does not look like a Broken Oath game log (BrokenOath.log).');
+      state.logText = text; state.logName = file.name; showLog();
+    } catch (err) { state.logText = ''; state.log = null; showLog(); box.textContent = 'Could not read ' + file.name + ': ' + err.message; }
+  }
+
+
+
+  async function shrink(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('not a picture this browser can read')); i.src = url; });
+      let side = SHOT_SIDE, q = 0.86;
+      for (let n = 0; n < 8; n++) {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        const data = c.toDataURL('image/jpeg', q);
+        if (data.length <= SHOT_CHARS) return { data, w: c.width, h: c.height };
+        if (q > 0.7) q -= 0.08; else side = Math.round(side * 0.8);
+      }
+      throw new Error('the picture is too large');
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function showShots() {
+    $('#hpShots').innerHTML = state.shots.map((s, i) => '<div class="hp-shot"><img src="' + s.data + '" alt="Screenshot ' + (i + 1) + '"><button type="button" class="btn small ghost" data-shot-del="' + i + '">Remove</button></div>').join('');
+    $('#hpShotInfo').textContent = state.shots.length ? state.shots.length + ' of ' + SHOTS + ' pictures added.' : '';
+    $('#hpDrop').hidden = state.shots.length >= SHOTS;
+  }
+  async function addShots(files) {
+    const info = $('#hpShotInfo');
+    for (const f of files) {
+      if (!/^image\//.test(f.type)) continue;
+      if (state.shots.length >= SHOTS) { showShots(); info.textContent = 'At most ' + SHOTS + ' pictures. Remove one first.'; return; }
+      try { state.shots.push(await shrink(f)); } catch (err) { showShots(); info.textContent = 'Could not add ' + (f.name || 'the picture') + ': ' + err.message + '.'; return; }
+    }
+    showShots();
+  }
+
+
+  const card = (id, title, body, sub) => '<div class="card faq-card np-card hp-card" id="' + id + '"><h2>' + title + (sub ? ' <small>' + sub + '</small>' : '') + '</h2>' + body + '</div>';
+  const item = (n, title, how, body) => '<div class="hp-item"><div class="hp-num">' + n + '</div><div class="hp-body"><h3>' + title + '</h3><ol class="hp-how">' + how.map(x => '<li>' + x + '</li>').join('') + '</ol>' + body + '</div></div>';
+  function html() {
+    const intro = '<div class="cmp-intro"><div class="eyebrow">WANT TO HELP?</div><h2>Help the sim, or help the site</h2><p>The sim is checked against real numbers from the game. The more builds it is checked against, the closer it gets. Everything here is optional and needs no account.</p></div>';
+    const sim = '<p>The best report has all four from the same moment: the same gear, the same skill, nothing changed in between. One or two still help.</p>' +
+      item(1, 'Your build (share link)', [
+        'On this site, open <b>Build Planner</b> and load your character from its save with <b>Load saves folder</b>. A save carries your real item rolls; a build code does not.',
+        'Press <b>Copy share link</b> in the strip under the tabs and paste it below. Or press <b>Use the build on screen</b>.',
+      ], '<div class="hp-row"><input type="text" id="hpLink" maxlength="6000" autocomplete="off" spellcheck="false" placeholder="https://builder.lilshrimper.dev/b/…"><button type="button" class="btn ghost" id="hpUseBuild">Use the build on screen</button></div><p class="faq-note" id="hpLinkInfo"></p>') +
+      item(2, 'Training dummy DPS (screenshot)', [
+        'In the Capital yard, go to the <b>Guardian Post</b> (the dummy next to the Proving Stone).',
+        'At the <b>Proving Stone</b>, set it to a Guardian and a Rupture Level. Set this way the dummy falls and stands back up, and each fall is timed.',
+        'Hit it with one skill for at least 30 seconds, or until it has fallen a few times.',
+        'Take a screenshot of the dummy\'s panel (<b>Win + Shift + S</b> on Windows), then press <b>Ctrl + V</b> on this page. A file works too.',
+        'A screenshot of the skill\'s tooltip (hover the skill on your bar) helps as well.',
+      ], '<div class="hp-drop" id="hpDrop" tabindex="0"><b>Paste a screenshot (Ctrl + V)</b>, drop a picture here, or <button type="button" class="linkish" id="hpShotPick">choose a file</button><input type="file" id="hpShotInput" accept="image/*" multiple hidden></div><div class="hp-shots" id="hpShots"></div><p class="faq-note" id="hpShotInfo"></p>' +
+        '<p class="faq-note">Up to ' + SHOTS + ' pictures. They are made smaller here before sending. Crop out anything you do not want to share.</p>') +
+      item(3, 'Game log', [
+        'Do your test first: the log is long and only its newest lines are sent.',
+        'Press <b>Copy log folder path</b>, then <b>Choose log file</b>. In the file picker, click the address bar, paste (Ctrl + V), press Enter and pick <b>BrokenOath.log</b>.',
+        'Your Steam information is removed here before anything is sent: lines about your Steam account, friends and save files are left out, and Steam IDs, character names and your Windows user folder are replaced. You can look at the lines before you send.',
+      ], '<div class="hp-row"><button type="button" class="btn ghost" id="hpLogPath">Copy log folder path</button><button type="button" class="btn ghost" id="hpLogPick">Choose log file</button><button type="button" class="btn ghost" id="hpLogRemove" hidden>Remove log</button><input type="file" id="hpLogInput" accept=".log,.txt,text/plain" hidden></div>' +
+        '<p class="faq-note" id="hpLogInfo">No log picked.</p><details class="report" id="hpLogDetails" hidden><summary>Log lines that would be sent</summary><pre id="hpLogLines"></pre></details>') +
+      item(4, 'Copy stats', [
+        'In the game, open your character sheet.',
+        'At the foot of the sheet, click <b>Copy stats</b>.',
+        'Paste it below (Ctrl + V). Do it with the same gear and skills as the share link.',
+      ], '<textarea id="hpSheet" rows="5" maxlength="' + SHEET_MAX + '" spellcheck="false" placeholder="Broken Oath sheet | build … | class … | level …"></textarea><p class="faq-note" id="hpSheetInfo"></p>') +
+      '<div class="hp-send"><label class="field"><span>Note (optional)</span><textarea id="hpNote" rows="3" maxlength="' + NOTE_MAX + '" placeholder="Which skill you tested, what the dummy was set to (Guardian, Rupture Level), potions or buffs running, the DPS it showed"></textarea></label>' +
+      '<label class="field"><span>Discord username (optional)</span><input type="text" id="hpContact" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Only if you want a reply"></label>' +
+      '<p class="faq-note">Sent to the site\'s owner only, kept 180 days, used to check and fix the sim. Nothing is sent until you press Send.</p>' +
+      '<div class="hp-row"><button type="button" class="btn" id="hpSend">Send to help the sim</button><span class="report-status" id="hpStatus" role="status"></span></div></div>';
+    const site = '<p>The site is free. A tip helps pay for the domain and hosting. Both buttons are plain links: you pay on their site, and this site never sees your payment details.</p>' +
+      '<div class="hp-support">' +
+      '<div class="hp-pay"><a class="kofi-btn" href="https://ko-fi.com/lilshrimper" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12v6.5A4.5 4.5 0 0 1 11.5 18h-3A4.5 4.5 0 0 1 4 13.5z" fill="#fff"/><path d="M16 8.5h1.5a2.5 2.5 0 0 1 0 5H16" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M10 15.2l-2.6-2.5a1.5 1.5 0 0 1 2.1-2.1l.5.5.5-.5a1.5 1.5 0 0 1 2.1 2.1z" fill="#FF5E5B"/></svg><span>Support via Ko-fi</span></a><span>Card or PayPal. No account needed.</span></div>' +
+      '<div class="hp-pay"><a class="bmc-btn" href="https://buymeacoffee.com/Lilshrimper" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h11l-1.3 11.2a2 2 0 0 1-2 1.8H9.3a2 2 0 0 1-2-1.8z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 5.5h13l-.4 2.5H5.4z" fill="#000"/><path d="M7.4 11.5h8.2l-.6 5.5H8z" fill="#FFDD00"/></svg><span>Buy me a coffee</span></a><span>Card, Apple Pay or Google Pay. No account needed.</span></div>' +
+      '</div>' +
+      '<p class="faq-note">Something wrong on the site itself? <button type="button" class="linkish" id="hpReport">Report a problem</button> takes a few words, no account needed.</p>';
+    return intro + '<nav class="cmp-modes np-jump" aria-label="Want to Help sections"><button type="button" class="cmp-mode" data-hp-jump="hp-sim">Help the Sim</button><button type="button" class="cmp-mode" data-hp-jump="hp-site">Help the site</button></nav>' +
+      card('hp-sim', 'Help the Sim?', sim) + card('hp-site', 'Help the site?', site);
+  }
+
+  function say(msg, cls) { const s = $('#hpStatus'); s.textContent = msg || ''; s.className = 'report-status' + (cls ? ' ' + cls : ''); }
+  async function send() {
+    if (state.sending) return;
+    const link = $('#hpLink').value.trim(), sheet = $('#hpSheet').value.trim(), note = $('#hpNote').value.trim();
+    if (!link && !sheet && !note && !state.shots.length && !state.log) { say('Add at least one of the four first.', 'bad'); return; }
+    const id = link ? ctx.linkId(link) : null;
+
+    const text = [note, link && !id ? 'Build link or code: ' + link : ''].filter(Boolean).join('\n\n').slice(0, 12000);
+    state.sending = true; $('#hpSend').disabled = true; say('Sending…');
+    try {
+      const body = JSON.stringify({ kind: 'help', text, build: id || '', page: ctx.page ? ctx.page() : '', contact: $('#hpContact').value.trim().slice(0, 40),
+        sheet, shots: state.shots.map(s => s.data), biglog: state.log ? state.log.text : '' });
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+      let r; try { r = await fetch(ctx.api + '/r', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, signal: ctl.signal }); } finally { clearTimeout(t); }
+      if (!r.ok) throw new Error(await r.text() || 'The report service answered ' + r.status + '.');
+      const j = await r.json().catch(() => ({})), got = j.got || {};
+
+      const lost = [state.shots.length > (got.shots || 0) ? 'the screenshots' : '', state.log && !got.log ? 'the log' : '', sheet && !got.sheet ? 'the Copy stats' : ''].filter(Boolean);
+      if (lost.length) { say('Sent, but the service did not keep ' + lost.join(', ') + '. Please try again later.', 'bad'); return; }
+      state.shots = []; state.logText = ''; state.logName = ''; state.log = null;
+      $('#hpLink').value = ''; $('#hpSheet').value = ''; $('#hpNote').value = ''; $('#hpSheetInfo').textContent = ''; $('#hpLinkInfo').textContent = '';
+      showShots(); showLog();
+      say('Sent, thank you.', 'ok');
+    } catch (e) {
+      say(e.name === 'AbortError' || e instanceof TypeError ? 'Could not reach the report service. Check your connection and try again.' : e.message, 'bad');
+    } finally { state.sending = false; $('#hpSend').disabled = false; }
+  }
+
+  function bind(pane) {
+    pane.addEventListener('click', async e => {
+      const t = e.target;
+      const jump = t.closest('[data-hp-jump]');
+      if (jump) { const el = document.getElementById(jump.dataset.hpJump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      const del = t.closest('[data-shot-del]');
+      if (del) { state.shots.splice(+del.dataset.shotDel, 1); showShots(); return; }
+      if (t.closest('#hpShotPick')) { $('#hpShotInput').click(); return; }
+      if (t.closest('#hpLogPick')) { $('#hpLogInput').click(); return; }
+      if (t.closest('#hpLogRemove')) { state.logText = ''; state.logName = ''; showLog(); return; }
+      if (t.closest('#hpLogPath')) {
+        try { await navigator.clipboard.writeText(LOG_PATH); $('#hpLogInfo').textContent = 'Copied ' + LOG_PATH + '. Now press Choose log file and paste it in the picker\'s address bar.'; }
+        catch (err) { window.prompt('Copy this path:', LOG_PATH); }
+        return;
+      }
+      if (t.closest('#hpUseBuild')) {
+        const info = $('#hpLinkInfo');
+        if (!ctx.hasBuild()) { info.textContent = 'No build on screen. Load a character in the Build Planner first.'; return; }
+        info.textContent = 'Making a share link…';
+        const id = await ctx.shareCurrent();
+        if (id) { $('#hpLink').value = 'https://builder.lilshrimper.dev/b/' + id; info.textContent = 'Share link of the build on screen added.'; }
+        else info.textContent = 'Could not make a share link (the link service could not be reached). Try again, or paste one.';
+        return;
+      }
+      if (t.closest('#hpReport')) { ctx.openReport(); return; }
+      if (t.closest('#hpSend')) send();
+    });
+    $('#hpShotInput').addEventListener('change', e => { addShots([...e.target.files]); e.target.value = ''; });
+    $('#hpLogInput').addEventListener('change', e => { if (e.target.files[0]) pickLog(e.target.files[0]); e.target.value = ''; });
+    $('#hpLogDetails').addEventListener('toggle', e => { if (e.target.open && state.log && !$('#hpLogLines').textContent) $('#hpLogLines').textContent = state.log.text; });
+    $('#hpSheet').addEventListener('input', e => { const v = e.target.value.trim(); $('#hpSheetInfo').textContent = !v || /^Broken Oath sheet \|/.test(v) ? '' : 'This does not start like the game\'s Copy stats text ("Broken Oath sheet | build …"). Check that you pasted the right thing.'; });
+    $('#hpLink').addEventListener('input', () => { $('#hpLinkInfo').textContent = ''; });
+    const drop = $('#hpDrop');
+    drop.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); addShots([...e.dataTransfer.files]); });
+
+    document.addEventListener('paste', e => {
+      if (pane.hidden || !e.clipboardData) return;
+      const files = [...e.clipboardData.items].filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+      if (!files.length) return;
+      e.preventDefault(); addShots(files);
+    });
+  }
+
+  function render() {
+    const pane = $('#helpPane');
+    if (!state.built) { pane.innerHTML = html(); bind(pane); state.built = true; showShots(); }
+    $('#hpUseBuild').disabled = !ctx.hasBuild();
+  }
+  return { render, logLines };
 };
 
 ;
@@ -18739,7 +18986,7 @@ window.BOCharacter = function (ctx) {
 
 
     'MinionLifeRegen', 'MinionLifeOnKill', 'EnergyShieldLeech', 'LifeCap124', 'ScabEs124', 'NoMoveSkill124', 'PlantedLess124', 'CritRestoreLife113',
-    'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
+    'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield',
 
 
@@ -25212,6 +25459,32 @@ window.BOCharacter = function (ctx) {
       if (k !== 1) { for (const d of Object.keys(byType)) byType[d] *= k; hitDpsVs *= k; }
       if (why.length) res.notes.push(why.join('. ') + '. Patch 79 supports, from their texts.');
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    let cloud = null;
+    {
+      const g = sk.Ground;
+      if (lc(skillId) === 'caustic_arrow' && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('causticCloud')) {
+        const laid = Math.min(1, hitsPerSec), ticks = laid * g.Duration / g.Tick;
+        cloud = { laid, ticks, scale: g.TickScale, k: ticks * g.TickScale / (hitsPerSec * perHitFactor) };
+        for (const d of Object.keys(byType)) byType[d] *= 1 + cloud.k; hitDpsVs *= 1 + cloud.k;
+        res.cloud = cloud;
+        res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
+      }
+    }
     res.hitDpsByType = byType;
     res.hitDps = hitDpsVs;
 
@@ -25771,12 +26044,36 @@ window.BOCharacter = function (ctx) {
 
 
         const pPool = (res.scaleInfo || {})[sk.DamageType] && hit[sk.DamageType] ? sk.DamageType : hit.Poison ? 'Poison' : 'Physical';
-        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+
+
+
+
+
+
+
+
+
+
+
+
+        let poisonRateK = 1;
+        if (apiBuildAtLeast(GD, 100, '2026-12-01T03')) { const pr = sumMod('PoisonRate', 'Inc'); if (pr) poisonRateK = Math.max(0, 1 + pr / 100); }
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMulti / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+
+
+
+
+
+
+
+        const virK = virulence && virulence.DurMult > 0 && virulence.DurMult < 1 ? 1 / virulence.DurMult : 1;
 
         const rolls = hitsPerSec / sparkAilK * perHitFactor / arrowShare * hitFactor * pChance / 100;
         const rate = rolls * arrowShare;
-        const stackAvg = perStack * arrowShare; // a weaker arrow lays a smaller stack
-        const stacksRaw = rolls * dur;
+        const stackAvg = perStack * virK * arrowShare; // a weaker arrow lays a smaller stack
+
+        const cloudRolls = cloud ? cloud.ticks * cloud.scale * hitFactor * pChance / 100 / arrowShare : 0;
+        const stacksRaw = (rolls + cloudRolls) * dur;
         const stacks = Math.min(stacksRaw, cap);
         const m = A.bPoisonTakesDamageTaken ? dotTakenFor('Poison') : 1;
         poisonDps = stacks * stackAvg * m;
@@ -25802,8 +26099,10 @@ window.BOCharacter = function (ctx) {
           else res.notes.push('Poison burst: every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s) = +' + shownN(GD, burstDps) + ' DPS. Model from the item text, not checked against the game yet.');
         }
         const panelStacks = Math.min(rate * tipDur, poisonCap(GD));
-        ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * dur };
-        if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons last ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s; ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + 'Rares and Guardians hold up to ' + virulence.Cap + ' stacks.' + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
+        ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
+        if (virK !== 1) ail.poison.fightStack = perStack * virK;
+        if (poisonRateK !== 1) res.notes.push('Your Poisons tick ' + Math.round((poisonRateK - 1) * 100) + '% faster: ' + Math.round((poisonRateK - 1) * 100) + '% more Poison damage a second for the same time (game log, 6 Dec 2026).');
+        if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons deal their damage in ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s (the same total, faster; game log, 6 Dec 2026); ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + 'Rares and Guardians hold up to ' + virulence.Cap + ' stacks.' + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
       }
 
 
@@ -31087,6 +31386,7 @@ window.BOStartApp = function () {
   let scaling = null; // the Skills tab (scaling.js)
   let faq = null; // the FAQ / Game Mechanics tab (faq.js)
   let newPlayers = null; // the New Players tab (newplayers.js)
+  let helpTab = null; // the Want to Help? tab (help.js)
   let atlas = null; // the Riven Atlas tab (atlas.js), a Build Planner view
   let advancedTab = null; // the Advanced tab (advanced.js): every number behind the build, a Build Planner view
   let vowsTab = null; // the Vows, Curses, Sentences tab (vows.js), a Build Planner view
@@ -32145,8 +32445,17 @@ window.BOStartApp = function () {
 
     const row = $('#supportEnemyRow'); if (row) row.innerHTML = st.ch ? enemyRow() : '';
   }
+  let supStale = false;
+  const supDrawStale = () => { if (supStale && st.ch && st.skill) renderSupportPicker(S.calcSkill(GD, st.ch, st.skill, opts())); };
+  const supSeen = window.IntersectionObserver ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) supDrawStale(); }) : null;
+  if (supSeen) supSeen.observe($('#supportChips'));
   function renderSupportPicker(r) {
     const box = $('#supportChips'); if (!box) return;
+
+
+
+    if (supSeen && box.checkVisibility && !box.checkVisibility()) { supStale = true; return; }
+    supStale = false;
     const inSet = new Set((st.supports || []).map(s => s.toLowerCase()));
     const status = {}; for (const s of r.supports || []) status[s.id.toLowerCase()] = s;
     const choices = S.supportChoices(GD, st.ch, st.skill, Object.assign({}, opts(), { inert: true }));
@@ -32448,7 +32757,7 @@ window.BOStartApp = function () {
     const mc = $('#bsManaCell'), ec = $('#bsEsCell'); if (!mc || !ec) return;
     const set = (el, html) => { if (html) { el.dataset.tiphtml = html; el.removeAttribute('title'); } else { delete el.dataset.tiphtml; el.title = el.dataset.plainTitle || el.title; } };
     for (const el of [mc, ec]) if (!el.dataset.plainTitle && el.title) el.dataset.plainTitle = el.title;
-    if (!st.ch) { set(mc, ''); set(ec, ''); mc.classList.remove('bs-over'); const w = $('#bsManaWarn'); if (w) w.hidden = true; return; }
+    if (!st.ch) { set(mc, ''); set(ec, ''); mc.classList.remove('bs-over'); const w = $('#bsManaWarn'); if (w) w.hidden = true; const f = $('#bsManaFree'); if (f) f.hidden = true; return; }
     let raw = [], dm = []; try { raw = S.collectMods(GD, st.ch, opts()).mods; dm = defenceMods(st.ch, raw); } catch (e) { raw = []; dm = []; }
     let m = null; try { m = barMana(r); } catch (e) { m = null; }
     if (m && m.max) {
@@ -32462,6 +32771,9 @@ window.BOStartApp = function () {
     const warn = $('#bsManaWarn'), overPct = m && m.max && m.reserved > m.max ? m.reserved / m.max * 100 : 0;
     mc.classList.toggle('bs-over', overPct > 0);
     if (warn) { warn.hidden = !(overPct > 0); warn.textContent = overPct > 0 ? '⚠ ' + num(overPct, 0) + '%' : ''; }
+
+    const free = $('#bsManaFree'), freeOn = !!(m && m.max && m.reserved > 0 && !(overPct > 0));
+    if (free) { free.hidden = !freeOn; free.textContent = freeOn ? '(' + num(m.max - m.reserved, 0) + ' unreserved)' : ''; }
     let es = 0; try { es = defenceCore(st.ch, dm, (r && r.attr) || heroDefence(st.ch, opts()).attr).es; } catch (e) { es = 0; }
     const E = esRecharge(es, dm, raw);
     if (E) set(ec, spTip('Energy shield', 'Lines on gear and tree, added up', [['Maximum', num(es, 0)], ['Recharge starts after', num(E.delay, 2) + ' s (base ' + num(E.base, 1) + ' s)'],
@@ -37768,11 +38080,11 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers', help: 'help',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
     compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
-    faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
+    faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', help: 'Want to Help?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
   let skillsView = 'scaling';
@@ -37888,7 +38200,7 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
@@ -37907,7 +38219,7 @@ window.BOStartApp = function () {
 
     document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -37927,6 +38239,7 @@ window.BOStartApp = function () {
     if (tab === 'patch') patches.render();
     if (tab === 'faq') faq.render();
     if (tab === 'newplayers') newPlayers.render();
+    if (tab === 'help') helpTab.render();
     if (tab === 'skillscaling') renderSkillsTab();
     if (tab === 'character') character.render();
     if (tab === 'atlas') atlas.render();
@@ -38491,6 +38804,12 @@ window.BOStartApp = function () {
 
   { const a = $('#bsDummy'); if (a) { a.href = routeUrl('faq:dummy') || '#'; a.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); faq.open('dummy'); showTab('faq'); window.scrollTo(0, 0); }; } }
 
+  helpTab = window.BOHelp({ $, esc, linkId, api: new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API,
+    hasBuild: () => !!st.ch, names: () => CHARS.map(c => c.name),
+    shareCurrent: async () => { try { return st.ch ? await shortLink(await planner.shareCode(liveCopy())) : null; } catch (e) { return null; } },
+    page: () => 'help tab, game data ' + (GD_BUILD || String(GD.filesAt || GD.builtAt).slice(0, 10)) + (/^(builder\.lilshrimper\.dev|lilshrimper\.github\.io)$/.test(location.hostname) ? '' : ', local copy'),
+    openReport: () => openReport('problem') });
+
   newPlayers = window.BONewPlayers({ $, esc, gd: () => GD, classIcon, skillIcon, showTab,
     openFaq: id => { faq.open(id); showTab('faq'); window.scrollTo(0, 0); },
     ladderFor: (cls, skill) => { ladder.filterTo(cls, skill); showTab('ladder'); },
@@ -38768,7 +39087,7 @@ window.BOStartApp = function () {
 
   const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'bosses', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'bosses', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 

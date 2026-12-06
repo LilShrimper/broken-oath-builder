@@ -18774,11 +18774,28 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
   const SIG_MORE_100 = { paladin: 15, samurai: 20 };
+  const SIG_KITS_104 = {
+    paladin: new Set(['holy_slash', 'judgement', 'orbiting_hammers', 'hammerstorm', 'consecrated_ground', 'holy_charge',
+      'summon_holy_elemental', 'pyre_of_faith', 'hallowed_slam', 'shield_throw']),
+    samurai: new Set(['flurry', 'iaido_thrust', 'crescent_slash', 'shuriken_fan', 'blade_vortex', 'thousand_cuts', 'sheathe',
+      'viper_fang', 'moonfall']),
+  };
   const classSkillMore = (GD, ch, sk) => {
     if (!sk || !apiBuildAtLeast(GD, 100, '2026-12-01T03')) return 0;
     const cls = lc(ch.classId || ''), v = SIG_MORE_100[cls];
-    return v && (sk.StarterClasses || []).some(c => lc(c) === cls) ? v : 0;
+    return v && SIG_KITS_104[cls].has(lc(sk.Id || '')) ? v : 0;
   };
   const is072 = GD => apiBuildAtLeast(GD, 72, '2026-11-13T01');
   const is073 = GD => apiBuildAtLeast(GD, 73, '2026-11-13T20');
@@ -20567,8 +20584,17 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+    const FORT_BASE = apiBuildAtLeast(GD, 104, '2026-12-05T21') ? 20 : 0;
     if (is070(GD)) {
-      const fortLines = modsOf(mods, 'FortifyMax').filter(m => m.stat === 'FortifyMax' && m.mode === 'Flat').reduce((s, m) => s + m.v, 0);
+      const fortLines = modsOf(mods, 'FortifyMax').filter(m => m.stat === 'FortifyMax' && m.mode === 'Flat').reduce((s, m) => s + m.v, 0) + (FORT_BASE && modsOf(mods, 'FortifyMax').some(m => m.stat === 'FortifyMax' && m.mode === 'Flat' && m.v > 0) ? FORT_BASE : 0);
       const fortSet = Math.max(0, Math.round(+(o.charges || {}).fortifyStacks || 0)), fortMax = fortSet || fortLines;
       if (fortMax > 0) {
         sources.push({ key: 'fortify', label: 'Fortified x' + fortMax + (fortSet ? ' (set by hand, melee)' : ' (full stacks, melee)'), group: 'Vows & Heralds' });
@@ -20576,7 +20602,7 @@ window.BOCharacter = function (ctx) {
           const perMore = modsOf(mods, 'FortifyDamage').filter(m => m.stat === 'FortifyDamage' && m.mode === 'Flat').reduce((s, m) => s + m.v, 0);
           add({ Stat: 'Damage', Mode: 'Inc', Tags: ['Melee'] }, 2 * fortMax, 0, 'Fortified x' + fortMax, 'fortify');
           if (perMore) add({ Stat: 'Damage', Mode: 'More', Tags: ['Melee'] }, perMore * fortMax, 0, 'Fortified x' + fortMax + ' (' + perMore + '% more a stack)', 'fortify');
-          notes.push('Fortified: ' + fortMax + ' stacks (' + (fortSet ? 'set by hand' : 'your "maximum Fortified" lines; the base the game adds is not in its data: set your stacks by hand in the Damage settings') + '), ' + (2 * fortMax) + '% increased melee damage' + (perMore ? ' and ' + +(perMore * fortMax).toFixed(1) + '% more' : '') + ' (patch 70).');
+          notes.push('Fortified: ' + fortMax + ' stacks (' + (fortSet ? 'set by hand' : FORT_BASE ? 'the game\'s base ' + FORT_BASE + ' plus your "maximum Fortified" lines (the base read from one character\'s game, 5 Dec 2026; set your stacks by hand in the Damage settings if yours differ)' : 'your "maximum Fortified" lines; the base the game adds is not in its data: set your stacks by hand in the Damage settings') + '), ' + (2 * fortMax) + '% increased melee damage' + (perMore ? ' and ' + +(perMore * fortMax).toFixed(1) + '% more' : '') + ' (patch 70).');
         }
       }
     }
@@ -21085,7 +21111,7 @@ window.BOCharacter = function (ctx) {
     cocPanel: { triggered: 1 }, corpse: { dps: 1, life: 1, perCast: 1 }, kindled: { dps: 1, life: 1, perBurst: 1 }, entropy: { dps: 1, raw: 1 }, freeze: { coldPerSec: 1, life: 1, helpers: [{ dps: 1 }] },
     fight: { dps: 1, life: 1, helperDps: 1 }, kindling: { lifePerKill: 1, dpsWithout: 1 },
     echoFight: UNIT_SHEET, fortified: UNIT_SHEET, unwrittenFight: UNIT_SHEET, stillFight: UNIT_SHEET, minion: { specAvg: 1, poisonRow: { stack: 1 } }, minionPanel: { poison: 1 },
-    pulses: [{ dps: 1, size: 1 }], risen: { dps: 1, hit: 1 }, triggers: [{ dps: 1 }] });
+    pulses: [{ dps: 1, size: 1 }], risen: { dps: 1, hit: 1 }, triggers: [{ dps: 1 }], trigPanel: { add: 1, own: 1, rows: [{ dps: 1 }] } });
   const unitScale = (o, spec, k) => {
     if (!o || typeof o !== 'object') return;
     if (Array.isArray(spec)) { if (Array.isArray(o)) for (let i = 0; i < o.length; i++) { if (spec[0] === 1) { if (typeof o[i] === 'number') o[i] *= k; } else unitScale(o[i], spec[0], k); } return; }
@@ -21520,7 +21546,8 @@ window.BOCharacter = function (ctx) {
       for (const m of lines) { use(m, 'triggered damage'); mods.push(Object.assign({}, m, { stat: 'Damage', tags: [] })); }
       for (const m of mods) if (m.stat === 'TrigCooldown') use(m, 'trigger cooldown');
 
-      if (coc.attack) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: COC_ATTACK_LESS, v2: 0, local: false, src: 'Support · ' + (cs.Name || 'Cast on Crit') + ' (attack strikes by itself)', key: 'support:cast_on_crit' });
+
+      if (coc.attack && !(sk.Orbit && apiBuildAtLeast(GD, 104, '2026-12-05T21'))) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: COC_ATTACK_LESS, v2: 0, local: false, src: 'Support · ' + (cs.Name || 'Cast on Crit') + ' (attack strikes by itself)', key: 'support:cast_on_crit' });
     }
 
 
@@ -22227,7 +22254,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (offItem && offBase && offBase.DamageMin && ctx.gear.has('dualwielding') && !ctx.gear.has('bothhands')) {
+
+
+
+
+
+      if (offItem && offBase && offBase.DamageMin && ctx.gear.has('dualwielding') && (!ctx.gear.has('bothhands') || lc(sk.Id) === 'thousand_cuts')) {
         const ow = weaponStats(GD, offItem, offBase, mods, use, lifeBase, ch.level), mw = weapon, dm = {};
         for (const d of DT) dm[d] = [(mw.dmg[d][0] + ow.dmg[d][0]) / 2, (mw.dmg[d][1] + ow.dmg[d][1]) / 2];
         weapon = Object.assign({}, mw, { name: mw.name + ' / ' + ow.name, dmg: dm, aps: (mw.aps + ow.aps) / 2, crit: (mw.crit + ow.crit) / 2, dual: { main: mw, off: ow } });
@@ -22639,7 +22671,6 @@ window.BOCharacter = function (ctx) {
       shieldInc = total / (+((GD.scaling || {}).Hero || {}).ShieldSkillDefencePerPct || 5);
       res.notes.push('Shield Throw: +' + Math.round(shieldInc) + '% increased damage from ' + Math.round(total) + ' armour, evasion and energy shield on your shield (patch 0.56.3).');
     }
-
 
 
 
@@ -23083,12 +23114,20 @@ window.BOCharacter = function (ctx) {
       let tsInc = 0; for (const m of pickMods(mods, 'TotemSpeed', 'Inc')) if (applies(ctx, m)) { tsInc += m.v; use(m); }
 
 
+
+
+
+
+
+
+
+
       const heroK = is104(GD) ? clamp((1 + speedInc / 100) * speedMore, H.ActionRateMin || 0, H.ActionRateMax || 99) : 1;
-      const baseEvery = every, spellEvery = baseEvery / Math.max(0.1, 1 + tsInc / 100) / heroK;
+      const baseEvery = every, spellEvery = baseEvery / Math.max(0.1, 1 + tsInc / 100 + (heroK - 1));
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
       const tLife = /\(\d+ at a time, (?:lasts )?([\d.]+) s(?:econds)?\)/i.exec((GD.supports[shape] || {}).Description || '');
       res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery }; dropOver();
-      res.notes.push('Totem: ' + tcount + ' totem' + (tcount > 1 ? 's' : '') + ', each ' + (isAttack ? 'firing' : 'casting') + ' it every ' + spellEvery.toFixed(2) + ' s' + (tsInc || heroK !== 1 ? ' (' + baseEvery + ' s' + (tsInc ? ' with ' + Math.round(tsInc) + '% increased totem speed' : '') + (heroK !== 1 ? ', x' + heroK.toFixed(2) + ' from your ' + (isAttack ? 'attack' : 'cast') + ' speed' : '') + ')' : '') + (is104(GD) ? '; patch 104: your ' + (isAttack ? 'attack' : 'cast') + ' speed fires it faster (our reading of the notes, not checked in game)' : '; your ' + (isAttack ? 'attack' : 'cast') + ' speed only places totems faster') + '; assumes every totem ' + (isAttack ? 'shoots' : 'casts at') + ' this enemy.');
+      res.notes.push('Totem: ' + tcount + ' totem' + (tcount > 1 ? 's' : '') + ', each ' + (isAttack ? 'firing' : 'casting') + ' it every ' + spellEvery.toFixed(2) + ' s' + (tsInc || heroK !== 1 ? ' (' + baseEvery + ' s' + (tsInc ? ' with ' + Math.round(tsInc) + '% increased totem speed' : '') + (heroK !== 1 ? (tsInc ? ' plus ' : ' with ') + Math.round((heroK - 1) * 100) + '% from your ' + (isAttack ? 'attack' : 'cast') + ' speed, added together' : '') + ')' : '') + (is104(GD) ? '; patch 104: your ' + (isAttack ? 'attack' : 'cast') + ' speed adds to totem speed (Arrow Totem tooltips, 5 Dec 2026' + (isAttack ? '' : '; Spell Totem not checked') + ')' : '; your ' + (isAttack ? 'attack' : 'cast') + ' speed only places totems faster') + '; assumes every totem ' + (isAttack ? 'shoots' : 'casts at') + ' this enemy.');
 
       if (is0565(GD) && tcount > 1) {
         const tt = /each past the first adds (\d+)% of one's damage/i.exec((GD.supports.multiple_totems || {}).Description || '');
@@ -23503,8 +23542,10 @@ window.BOCharacter = function (ctx) {
       let tsInc = 0; for (const m of pickMods(mods, 'TotemSpeed', 'Inc')) if (applies(ctx, m)) { tsInc += m.v; use(m); }
 
 
+
+
       const heroK = is104(GD) && tt.Kind === 'Ballista' ? clamp((1 + speedInc / 100) * speedMore, H.ActionRateMin || 0, H.ActionRateMax || 99) : 1;
-      const every = tt.Interval / Math.max(0.25, 1 + tsInc / 100) / heroK; // formulas.md section 3 (public API archive, 12 Nov 2026): "interval = Totem.Interval / max(0.25, 1 + increased totem speed)", which also settles that totem speed fires a Ballista faster
+      const every = tt.Interval / Math.max(0.25, 1 + tsInc / 100 + (heroK - 1)); // formulas.md section 3 (public API archive, 12 Nov 2026; still worded so in b104, before the attack speed term): "interval = Totem.Interval / max(0.25, 1 + increased totem speed)", which also settles that totem speed fires a Ballista faster
       usesPerSec = count / every; useTime = 1 / usesPerSec;
 
 
@@ -23535,7 +23576,7 @@ window.BOCharacter = function (ctx) {
         countFactor = (1 + (count - 1) * (1 - totemLess / 100)) / count;
         res.notes.push('Totems: your keystone makes each one past the first deal ' + totemLess + '% less (x' + countFactor.toFixed(3) + ' on average over ' + count + ').');
       }
-      res.notes.push(sk.Name + ': ' + count + ' totem' + (count > 1 ? 's' : '') + ', each firing every ' + every.toFixed(2) + ' s (' + (heroK !== 1 ? 'x' + heroK.toFixed(2) + ' from your attack speed, patch 104, our reading of the notes' : 'attack speed only places them faster') + '); assumes every totem shoots this enemy.');
+      res.notes.push(sk.Name + ': ' + count + ' totem' + (count > 1 ? 's' : '') + ', each firing every ' + every.toFixed(2) + ' s (' + (heroK !== 1 ? Math.round(tsInc) + '% increased totem speed plus ' + Math.round((heroK - 1) * 100) + '% from your attack speed, added together (patch 104; proven on Arrow Totems, Ballistas taken the same)' : 'attack speed only places them faster') + '); assumes every totem shoots this enemy.');
     } else if (sk.Delivery === 'Rain' && sk.Rain && sk.Rain.Waves > 0) {
       if (!(coc && coc.attack && coc.counted)) res.notes.push(sk.Name + ': every use rains ' + sk.Rain.Waves + ' waves on the area; an enemy that stays in it is struck by each.');
     } else if (sk.Delivery === 'CorpseBurst') {
@@ -23689,8 +23730,24 @@ window.BOCharacter = function (ctx) {
 
 
           if (res.orb && res.orb.setCasts && !res.conduit) { usesPerSec = res.orb.setCasts(rate); useTime = 1 / usesPerSec; }
+
+
+
+
+
+
+
+
+
+
+          const cocRing = coc.attack && sk.Orbit && res.orbitRing && res.orbitRing.count && apiBuildAtLeast(GD, 104, '2026-12-05T21');
+          if (cocRing) {
+            const ringCycle = 1, strikes = res.orbitRing.count * res.orbitRing.turnsPerSec * (res.orbitRing.passStrikes || 1);
+            usesPerSec = rate * strikes * ringCycle; useTime = 1 / usesPerSec;
+          }
           res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: hr.crit.chance, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
-          if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
+          if (cocRing) res.notes.push('Cast on Crit with nothing linked: ' + sk.Name + ' opens a whole ring each time ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one every ' + tau + ' s = ' + rate.toFixed(2) + ' rings a second, each worth one second of the ring (' + usesPerSec.toFixed(1) + ' strikes a second), with no further less (game log and skill panel, build 104). Using it by hand is not counted.');
+          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
           else
           res.notes.push('Cast on Crit from ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : coc.mode === 'chosen' ? ' (picked on the page)' : ' (its link)') + ': ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit (one roll per volley, so ' + Math.round(p * 100) + '% of volleys crit); at most one cast per ' + tau + ' s' + (cooldown > 0 ? ' (the spell\'s ' + cooldown.toFixed(2) + ' s cooldown does not apply to triggered casts)' : '') + ' = ' + rate.toFixed(2) + ' casts a second' + (res.conduit ? ' on top of the Conduit casts' : '') + '. Each triggered cast deals 25% less. Rate matched the 1 Nov log (Ember Bolt from Split Shot).');
         }
@@ -27167,6 +27224,48 @@ window.BOCharacter = function (ctx) {
 
 
 
+    if (CALC_DEPTH === 1 && !o.vsOnly && !o._noTrigPanel && !o._barProbe && !o.armyProbe && apiBuildAtLeast(GD, 103, '2026-12-05T12') && res.crit && res.crit.chance > 0 && isFinite(res.panelDps)
+      && sk.Delivery !== 'Aura' && !sk.Totem && shape !== 'totem_support' && !(sk.Tags || []).includes('Ground')
+      && !res.supports.some(s => s.ok && lc(s.id) === 'cast_on_crit') && res.speed && res.speed.useTime > 0 && isFinite(res.speed.useTime)) {
+      const isCocSup = x => lc(String(x).replace('@granted', '')) === 'cast_on_crit';
+      const bar = new Set(((ch.hotbar || []).filter(Boolean).length ? ch.hotbar.filter(Boolean) : ch.sockets.map(s => s.skill).filter(Boolean)).map(lc));
+      const users = [...new Set(ch.sockets.filter(s => s.skill && bar.has(lc(s.skill)) && (s.supports || []).some(isCocSup)).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
+      if (users.length && !users.includes(lc(skillId))) {
+        const cs = GD.supports.cast_on_crit || {};
+        const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;
+        const clock = Math.max(...users.map(id => ((GD.skills[id].Tags || []).includes('Attack') ? Math.max(COC_ATTACK_GAP, trigCd) : Math.max(trigCd, 0.3))));
+        const gap = Math.max(res.speed.useTime, res.speed.cooldown > 0 ? res.speed.cooldown : 0) / (1 + ((res.hits && res.hits.repeats) || 0)); // the cycle: Iaido Thrust's is its cooldown (Copy stats cycle_s 0.460856 = cooldown_s)
+        const c = Math.min(100, res.crit.chance);
+        const each = 1 / ((100 / c - 0.5) * gap + clock) / users.length;
+        const rows = [];
+        for (const id of users) {
+          let t = null;
+          try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined })); } catch (e) { t = null; }
+          if (!t || !isFinite(t.panelDps) || !(t.panelDps > 0)) continue;
+
+          const cyc = GD.skills[id].Orbit ? 1 : (t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1);
+          rows.push({ id, name: GD.skills[id].Name || id, dps: each * t.panelDps * cyc });
+        }
+        const add = rows.reduce((s, r) => s + r.dps, 0);
+        if (add > 0) {
+          res.trigPanel = { each, gap, clock, users: users.length, rows, add, own: res.panelDps };
+          res.panelDps += add;
+          res.notes.push('Panel DPS adds your Cast on Crit skills this skill\'s crits cast, as the game\'s panel does: ' + each.toFixed(2) + ' casts a second each (' + c.toFixed(1) + '% crit, a hit every ' + gap.toFixed(2) + ' s, clock ' + clock + ' s, shared by your ' + users.length + ' Cast on Crit skill' + (users.length > 1 ? 's' : '') + ') = ' + rows.map(r => r.name + ' +' + Math.round(r.dps)).join(', ') + '. The vs-enemy DPS counts those skills on their own cards instead.');
+        }
+      }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
     const kindle = o._kindle === undefined && !o.armyProbe && res.supports.find(s => s.ok && !s.hostOnly && lc(s.id) === 'kindling_support' && !(o.off && o.off.has(s.key)));
     if (kindle && isFinite(res.totalDps) && res.totalDps > 0) {
       if ((o.enemyRarity || 'rare') !== 'boss') res.notes.push('Kindling: stacks come from kills; counted against Guardians only (its text: every 4% of a Guardian\'s life counts as a kill). Not counted against this enemy.');
@@ -27500,6 +27599,7 @@ window.BOCharacter = function (ctx) {
     for (const [st, sid] of [['HolyElementalMore', 'summon_holy_elemental'], ['SkeletalMageMore', 'summon_skeletal_mage']]) {
       for (const m of pickMods(mods, st, 'Flat')) if (lc(sk.Id) === sid) { minionMore *= 1 + m.v / 100; use(m, 'minion more'); }
     }
+
 
 
 
@@ -30674,7 +30774,9 @@ window.BOStartApp = function () {
     TT = null;
     if (!ch) return;
     store.set('char', ch.id); tabStore.set('char', ch.id);
-    if (character && !$('#characterPane').hidden) character.render();
+
+
+    if (character && !$('#characterPane').hidden) setTimeout(() => character.render(), 0);
     if (advancedTab && !$('#advancedPane').hidden) setTimeout(() => advancedTab.render(), 0);
     if (vowsTab && !$('#vowsPane').hidden) setTimeout(() => vowsTab.render(), 0); // after the skill and curse ticks are set
     if (brewery && !$('#breweryPane').hidden) brewery.render(); // the Brewery shows this character's potions

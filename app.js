@@ -3085,7 +3085,7 @@ window.PAGE_LANGS = {
 
 
 
-      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : rarity === 'Unique' ? 30 : (b.Tags || []).includes('CoreTouched') ? 999 : 30);
+      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 999);
       const mk = (b, over) => {
         const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
         it.quality = qOf(b, it.rarity);
@@ -4230,11 +4230,19 @@ window.BOPlanner = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
   const ASHEN_QUALITY_MAX = 10, QUALITY_PLAIN_MAX = 30;
   const qualityMaxOf = (base, it) => !base || !(base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) ? 0
-    : (base.Tags || []).includes('Ashen') ? ASHEN_QUALITY_MAX
-    : it && it.rarity === 'Unique' ? QUALITY_PLAIN_MAX
-    : (base.Tags || []).includes('CoreTouched') ? QUALITY_MAX : QUALITY_PLAIN_MAX;
+    : (base.Tags || []).includes('Ashen') ? ASHEN_QUALITY_MAX : QUALITY_MAX;
   const newUnique = it => { rollUnique(it, 1); const q = Math.min(QUALITY_DEFAULT, qualityMaxOf(GD.bases[lc(it.base)])); if (q) it.quality = q; else delete it.quality; return it; };
 
   const gradeField = (it, base, dis, qualityOnly) => {
@@ -4244,7 +4252,7 @@ window.BOPlanner = function (ctx) {
 
 
       '<label class="field inline" title="Type the % the game shows on the item: Base Grade: 98 Truesworn, 124% of the base. 85% to 125%; 119% or more is Truesworn"><span>% of base</span><input type="number" min="85" max="125" data-f="gradepct" value="' + (g > 0 && S.gradeMult ? Math.round(S.gradeMult(g) * 100) : '') + '" placeholder="100"' + (dis || '') + '></label>') +
-      '<label class="field inline" title="Quality: up to 20% from stones and the Forge, 30% with Clockwork Cogs. Past 30% only on a Core Touched item (not a unique); Ashen bases stop at 10%. A weapon\'s counts as increased physical damage of that weapon, armour\'s as increased defences of that piece"><span>Quality</span><input type="number" min="0" max="' + (qualityMaxOf(base, it) || QUALITY_PLAIN_MAX) + '" data-f="quality" value="' + (it.quality || 0) + '"' + (dis || '') + '></label>' +
+      '<label class="field inline" title="Quality: up to 20% from stones and the Forge, 30% with Clockwork Cogs, and past 30% with the Skyforged Hone. Ashen bases stop at 10%. A weapon\'s counts as increased physical damage of that weapon, armour\'s as increased defences of that piece"><span>Quality</span><input type="number" min="0" max="' + (qualityMaxOf(base, it) || QUALITY_PLAIN_MAX) + '" data-f="quality" value="' + (it.quality || 0) + '"' + (dis || '') + '></label>' +
       (qualityOnly ? '' : '<label class="check-row pl-truesworn" title="Truesworn: Base Grade 90 or more"><input type="checkbox" data-f="truesworn"' + (ts ? ' checked' : '') + (dis || '') + '><span>Truesworn</span></label>');
   };
 
@@ -6947,7 +6955,7 @@ window.BOCreator = function (ctx) {
     h += readBoxHtml();
     if (it) h += '<div class="cmp-tip pl-tip">' + g.tip(it, slot) + '</div>';
     h += '<div class="pl-gear-grid" data-cred="1">' + g.editor(it, slot, it ? 0 : -1, true, '', C.kit) + '</div>';
-    if (it) h += '<label class="field inline" title="Up to 30%; past 30% only a Core Touched item (not a unique), Ashen bases at most 10%"><span>Quality</span><input type="number" min="0" max="' + crQualityMax(it) + '" id="crQuality" value="' + (it.quality || 0) + '"></label>';
+    if (it) h += '<label class="field inline" title="Stones to 20%, Clockwork Cogs to 30%, the Skyforged Hone past that. Ashen bases at most 10%"><span>Quality</span><input type="number" min="0" max="' + crQualityMax(it) + '" id="crQuality" value="' + (it.quality || 0) + '"></label>';
     h += '<div class="cmp-actions">' + (isNew ? '<button class="btn" type="button" data-cr="tobag"' + (it ? '' : ' disabled') + '>' + (at.slot ? 'Wear it' : at.idol ? 'Put it in the Fossil' : 'Put it in the bag') + '</button>' : '<button class="btn" type="button" data-cr="saveitem"' + (it ? '' : ' disabled') + '>Keep the changes</button>') +
       '<button class="btn ghost" type="button" data-cr="cancel">Cancel</button></div></div>';
     return h;
@@ -16106,7 +16114,7 @@ window.BOFaq = function (ctx) {
       '<b>Forge level 3:</b> Reforge, Crown of Steel (magic to rare), Deep Quench (every mod rolls a new tier).',
       '<b>Forge level 4:</b> Prefix Ward and Suffix Ward (keep one side, reroll the other), and Unswear.',
       '<b>Forge Tablets:</b> the land recipes (resistances, added damage, minion and spell lines) come from a tablet found in that land; the Oathsteel ones (Oathward, Deathblow, Widening Glyph, Fletcher\'s Oath, Vowkeeper\'s Blessing, Oathsteel Temper) from a Guardian.',
-      '<b>Quality:</b> Hone and Oathsteel Hone raise quality 1% at a time, to 10% and then to 20%. Past 20%, Clockwork Cogs take it up to 30%, and the Skyforged Hone further: 3 Core Embers, and 3 more for each further point. Only a Core Touched item goes past 30%. Uniques stop at 30%, Ashen bases at 10%.',
+      '<b>Quality:</b> Hone and Oathsteel Hone raise quality 1% at a time, to 10% and then to 20%. Past 20%, Clockwork Cogs take it up to 30%, and the Skyforged Hone further on any weapon or armour piece, uniques too: Clockwork Cogs and Core Embers, a little more each point. No top is known. Ashen bases stop at 10%.',
     ]));
     return h;
   }
@@ -36631,7 +36639,7 @@ window.BOStartApp = function () {
     const chk = (f, label, tip, forced) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] || forced ? ' checked' : '') + (off || forced ? ' disabled' : '') + '><span>' + label + '</span></label>';
     return '<div class="gs-top">' + gsTierHtml(off) + '<div class="gs-opts"><div class="gs-controls">' +
       '<label class="field inline" title="Item level of the rares: 84 and up gives the top tier of every line"><span>Item level</span><input type="number" min="1" max="100" id="gsIlvl" value="' + S_.ilvl + '"' + dis + '></label>' +
-      (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, higher with Cogs. Past 30% only Core Touched rares take it (every other item and every unique stays at 30%), Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="999" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
+      (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, 30% with Cogs, past that with the Skyforged Hone. Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="999" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
       '<label class="field inline" title="The most Vows a unique (red) item may carry (up to 11). Empty: 3"><span>Max Vows on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + (off || !S_.vows ? ' disabled' : '') + '></label>' +
       '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label>' +
 

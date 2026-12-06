@@ -11520,7 +11520,7 @@ window.BOBosses = function (ctx) {
           '<td class="go" aria-hidden="true">' + (r.has_build && r.build ? '›' : '') + '</td></tr>';
       }).join('');
       const note = extra ? (extra === 'EHP' ? ' EHP here: (life + energy shield) against elemental hits after the hero\'s resistances (capped at ' + cap() + '%) and evasion (half the hits taken as attacks, monsters at the hero\'s Rupture Level); armour and block are not counted.' : ' Life and energy shield as the Build Planner adds them up from gear and tree.') + ' Only heroes with a published build have one.' : '';
-      return '<div class="card lad-table-card"><div class="table-wrap"><table class="tbl lad-table"><thead><tr><th class="num">#</th><th title="Class, with its rank inside the class">Class</th><th>Main skill</th><th class="num">Level</th><th class="num" title="Best Rupture Level">Rupture</th><th class="num" title="The game\'s own median Guardian DPS over its real fights (heroes with a build file)">Boss DPS</th><th class="num" title="Our damage sim on the published build: the skill the hero has dealt the most damage with, against a Guardian at the hero\'s Rupture Level. An estimate">Sim DPS <small class="meta">est.</small></th>' + (extra ? '<th class="num">' + extra + '</th>' : '') + '<th aria-label="Build"></th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      return '<div class="card lad-table-card"><div class="table-wrap"><table class="tbl lad-table"><thead><tr><th class="num">#</th><th title="Class, with its rank inside the class">Class</th><th>Main skill</th><th class="num">Level</th><th class="num" title="Best Rupture Level, then Riven Tier">Rupture/Riven Tier</th><th class="num" title="The game\'s own median Guardian DPS over its real fights (heroes with a build file)">Boss DPS</th><th class="num" title="Our damage sim on the published build: the skill the hero has dealt the most damage with, against a Guardian at the hero\'s Rupture Level. An estimate">Sim DPS <small class="meta">est.</small></th>' + (extra ? '<th class="num">' + extra + '</th>' : '') + '<th aria-label="Build"></th></tr></thead><tbody>' + body + '</tbody></table></div>' +
         '<p class="hint">' + rows.length + ' heroes shown. Click a hero to see their build (published for the top ' + topN() + ' of each class). Ladder rank: best Rupture Level, then level, experience, fastest clear and who got there first. Boss DPS is the game\'s own median over its Guardian fights. Sim DPS is our damage sim run on the published build (the skill the hero has dealt the most damage with, named under the number when it is not the listed main skill, against a Guardian at that Rupture Level, curses on the hotbar counted): an estimate, which can be off for skills the sim has not been checked on.' + note + '</p></div>';
     }
     function itemCard(it, classId) {
@@ -19276,6 +19276,26 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+  const STATIC_FADE_SEC = 1.0;
+  const staticFadeOn = GD => apiBuildAtLeast(GD, 103, '2026-12-05T12');
+  const staticFaded = (g, room, T, up) => {
+    if (!(g > 0) || !(T > 0) || !(room > 0) || !(up > 0)) return 0;
+    const tau = STATIC_FADE_SEC, mu = up >= 1 ? Infinity : -Math.log(1 - up);
+    const L = mu > 1e-9 ? T * Math.expm1(mu) / mu : T; // Infinity when always shocked: the steady level g x tau
+    return Math.min(room, g * tau * (1 - tau * (1 - Math.exp(-L / tau)) / L));
+  };
+
+
+
+
+
+
+
+
+
+
   const p80 = (GD, key, nw) => +GD.apiBuild >= 80 ? ruleNum(GD, key, nw) : nw;
 
 
@@ -24887,14 +24907,16 @@ window.BOCharacter = function (ctx) {
         const staticOn = is079(GD) && (rarity === 'rare' || isBoss);
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hps * staticPer;
         const up1 = 1 - Math.exp(-mu);
-        const staticAvg = staticOn ? staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0) : 0;
+        const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)
+        const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
 
         const up = stacks === 1 && staticAvg > 0 ? mu / (1 + mu) : up1; // share of the time at least one shock is on it
         const avg = stacks > 1 ? many : up; // shocks on it on average
         const pct = Math.min(allCap, size * avg + staticAvg * up);
         const kShock = addShock(pct, byType);
         ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg };
-        if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
+        if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
+        else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
         if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119): this hit x' + kShock.toFixed(3) + '.');
         res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (isBoss ? (stackLines > 1 ? (stacks > 1 ? ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).' : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.') : ' Not checked against the game yet.'));
@@ -25011,7 +25033,7 @@ window.BOCharacter = function (ctx) {
           let left = slots, grow = 0, T = 0;
           for (const x of srcs) { const take = Math.min(x.count, left); pct += take * x.size; left -= take; miss *= 1 - x.up; grow += x.hps; T = Math.max(T, x.dur); }
           const top = srcs[0], per = own && own.staticPer ? own.staticPer : (is079(GD) && (rarity === 'rare' || isBoss) ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0);
-          pct += staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1)) * (1 - miss);
+          pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
           pct = Math.min(Math.max(...srcs.filter(x => x.slots > 1).map(x => x.allCap || 75)), pct);
         } else {
 

@@ -4270,10 +4270,12 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const MAX_BONUS = 29;
 
 
-  const bonusWarn = ch => (ch.bonusPoints || 0) > MAX_BONUS ? '<p class="pl-over">' + ch.bonusPoints + ' bonus points is more than this patch gives: ' + MAX_BONUS + ' at most (7 from Gates, ' + (MAX_BONUS - 7) + ' from Rupture milestones up to Rupture Level 145). The extra ' + (ch.bonusPoints - MAX_BONUS) + ' cannot be earned in the game.</p>' : '';
+  const MAX_BONUS = 42;
+
+
+  const bonusWarn = ch => (ch.bonusPoints || 0) > MAX_BONUS ? '<p class="pl-over">' + ch.bonusPoints + ' bonus points is more than this patch gives: ' + MAX_BONUS + ' at most (7 from Gates, ' + (MAX_BONUS - 7) + ' from Rupture milestones up to Rupture Level 200). The extra ' + (ch.bonusPoints - MAX_BONUS) + ' cannot be earned in the game.</p>' : '';
   function blankPlan(classId, level) {
 
     return { id: newId(), name: classId + ' plan', classId, level, league: '', lastZone: '', items: [], passives: [], bonusPoints: MAX_BONUS, dragonExtra: dExtraMax(), gems: [], gemLevels: {}, sockets: [], hotbar: [],
@@ -6159,7 +6161,8 @@ window.BOCreator = function (ctx) {
 
       const ahead = quartzFor(bonus);
       if (ahead) done.push(ahead + ' Inscribed Quartz marked as claimed for the bonus points (the game takes back points without one)');
-      if (bonus > QUARTZ_MAX) done.push('the game gives ' + QUARTZ_MAX + ' bonus passive points at most: it will take ' + (bonus - QUARTZ_MAX) + ' back, with the tree nodes over the total');
+      if (bonus > QUARTZ_ALL) done.push('the game gives ' + QUARTZ_ALL + ' bonus passive points at most: it will take ' + (bonus - QUARTZ_ALL) + ' back, with the tree nodes over the total');
+      else if (bonus > QUARTZ_MAX) done.push((bonus - QUARTZ_MAX) + ' bonus points need the Quartz from Rupture Levels 80 to 200 (patch 104), which the page cannot mark yet: the game may take them back until your hero has reached those levels');
 
 
 
@@ -7040,7 +7043,10 @@ window.BOCreator = function (ctx) {
     if (have.length > start && val(rec, 'QuartzVersion', null) == null) setV(rec, 'QuartzVersion', 1);
     return have.length - start;
   }
-  const QUARTZ_MAX = 7 + QUARTZ_RL.length; // every bonus passive point the game gives
+  const QUARTZ_MAX = 7 + QUARTZ_RL.length; // every bonus passive point whose Quartz the page can mark as claimed
+
+
+  const QUARTZ_ALL = QUARTZ_MAX + 13;
   function setOpen(n) {
     n = Math.max(RU.riven.first, Math.round(+n) || RU.riven.first);
     mset('RivenOpen', n); mset('DeepBest', n - (RU.riven.raise || 1));
@@ -7335,7 +7341,7 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crName') { const n = t.value.trim().slice(0, 24); if (n) { setV(sumP(), 'Name', n); changed('Name: ' + n + '.'); } return render(); }
       if (t.id === 'crLevel') { const l = setLevel(t.value); changed('Level ' + l + '.'); return render(); }
       if (t.id === 'crGold') { const v = Math.max(0, Math.round(+t.value) || 0); setV(rec, 'gold', v); C.manual.gold = true; changed('Gold ' + v + '.'); return render(); }
-      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > QUARTZ_MAX ? ' The game gives ' + QUARTZ_MAX + ' at most and will take the rest back.' : '')); return render(); }
+      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > QUARTZ_ALL ? ' The game gives ' + QUARTZ_ALL + ' at most and will take the rest back.' : v > QUARTZ_MAX ? ' Past ' + QUARTZ_MAX + ' they need the patch 104 Quartz (Rupture Levels 80 to 200), which the page cannot mark yet.' : '')); return render(); }
       if (t.dataset.gem) { const l = setGemLevel(t.dataset.gem, t.value); C.manual.gems[t.dataset.gem] = l; changed(((GD.skills[lc(t.dataset.gem)] || GD.supports[lc(t.dataset.gem)] || {}).Name || t.dataset.gem) + ' gem level ' + l + '.'); return render(); }
       if (t.id === 'crBuild') { C.buildId = t.value; return render(); }
       if (t.id === 'crBarMore') { if (t.value) { (C.barSeen = C.barSeen || new Set()).add(t.value); C.barPick = t.value; } return render(); }
@@ -18596,6 +18602,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     'MinionLifeRegen', 'MinionLifeOnKill', 'EnergyShieldLeech', 'LifeCap124', 'ScabEs124', 'NoMoveSkill124', 'PlantedLess124', 'CritRestoreLife113',
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'PoisonRate', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield',
@@ -19414,6 +19423,16 @@ window.BOCharacter = function (ctx) {
 
 
   const siegeLift = (GD, mods) => bSwitch(GD, 'r92.BUGSE.bSiegeLift92', is073(GD)) && modsOf(mods, 'TotemCount').some(m => m.stat === 'TotemCount' && /Siege Line/i.test(m.src || '')) ? 1 : 0;
+
+
+
+
+
+
+
+
+  const is104 = GD => apiBuildAtLeast(GD, 104, '2026-12-06T01');
+  const totemBase104 = (GD, kind) => !is104(GD) ? 0 : kind === 'bow' ? 2 : kind === 'spell' ? 4 : 0;
   const moreKnee = m => m <= 8 ? m : 8 * Math.pow(1.41, Math.log2(m / 8));
 
 
@@ -19770,8 +19789,28 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+  let LINE_SRC = null, LINE_TABLE = null;
+  function lineTable(GD) {
+    const g = GD || (typeof window !== 'undefined' ? window.GD : null), s = g && g.rules && g.rules['r85.METASYS.UniqueLineScale'];
+    if (typeof s !== 'string' || !s) return UNIQUE_LINE_SCALE;
+    if (s === LINE_SRC) return LINE_TABLE || UNIQUE_LINE_SCALE;
+    const t = {}; let ok = true; // "id:line=k,..." as the log prints it; entries at x1 left out, as in the block
+    for (const e of s.replace(/,\s*$/, '').split(',')) {
+      const p = /^\s*(\w+):(\d+)=([\d.]+)\s*$/.exec(e);
+      if (!p) { ok = false; break; }
+      if (+p[3] !== 1) (t[lc(p[1])] = t[lc(p[1])] || {})[p[2]] = +p[3];
+    }
+    LINE_SRC = s; LINE_TABLE = ok ? t : null; // a value we cannot read: the coded block
+    return LINE_TABLE || UNIQUE_LINE_SCALE;
+  }
   function uniqueLineScale(uid, i, GD) {
-    const u = UNIQUE_LINE_SCALE[lc(uid)]; return (u && u[i]) || 1;
+    const u = lineTable(GD)[lc(uid)]; return (u && u[i]) || 1;
   }
 
   function uniqueLineValue(uid, i, x, GD) {
@@ -19786,9 +19825,9 @@ window.BOCharacter = function (ctx) {
     return r === 0 && x !== 0 ? Math.round(x * k * p * 10) / (p * 10) : r;
   }
 
-  function uniqueLineShown(uid, i, um) {
-    if (!um || uniqueLineScale(uid, i) === 1) return um;
-    const o = Object.assign({}, um); for (const f of ['Min', 'Max', 'Min2', 'Max2']) if (o[f] != null) o[f] = uniqueLineValue(uid, i, o[f]);
+  function uniqueLineShown(uid, i, um, GD) {
+    if (!um || uniqueLineScale(uid, i, GD) === 1) return um;
+    const o = Object.assign({}, um); for (const f of ['Min', 'Max', 'Min2', 'Max2']) if (o[f] != null) o[f] = uniqueLineValue(uid, i, o[f], GD);
     return o;
   }
 
@@ -21890,7 +21929,8 @@ window.BOCharacter = function (ctx) {
       }
       const totemish = !!sk.Totem || supportList.some(s => ['totem_support', 'arrow_totem'].includes(lc(s)));
       const totemsStanding = () => {
-        let n = o.totemCount > 0 ? Math.floor(o.totemCount) : (sk.Totem ? (sk.Totem.Max || 1) : 1);
+        const b104 = totemBase104(GD, (sk.Totem && sk.Totem.Kind === 'Ballista') || (!sk.Totem && supportList.some(s => lc(s) === 'arrow_totem')) ? 'bow' : !sk.Totem && supportList.some(s => lc(s) === 'totem_support') ? 'spell' : '');
+        let n = o.totemCount > 0 ? Math.floor(o.totemCount) : Math.max(b104, sk.Totem ? (sk.Totem.Max || 1) : 1);
         if (!(o.totemCount > 0)) for (const t of pickMods(mods, 'TotemCount', 'Flat')) if (applies(ctx, t)) n += t.v;
 
 
@@ -23009,10 +23049,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-      let tcount = 1;
-      for (const m of pickMods(mods, 'TotemCount', 'Flat')) if (applies(ctx, m)) { tcount += m.v; use(m); }
-      if (o.totemCount > 0) tcount = Math.max(1, Math.floor(o.totemCount));
       const bowEngine = shape === 'arrow_totem';
+      let tcount = Math.max(1, totemBase104(GD, bowEngine ? 'bow' : 'spell')); // patch 104: 2 / 4 (totemBase104), before it 1
+      for (const m of pickMods(mods, 'TotemCount', 'Flat')) if (applies(ctx, m)) { tcount += m.v; use(m); }
+      for (const m of pickMods(mods, 'TotemTotalLift', 'Flat')) if (is104(GD)) use(m, 'the shared total'); // the same +2 as Ancestral Host's TotemCount (totemBase104)
+      if (o.totemCount > 0) tcount = Math.max(1, Math.floor(o.totemCount));
       const tCap = (bowEngine ? ruleNum(GD, 'r80.CAPS.Ballistas', 7) : ruleNum(GD, 'r80.CAPS.Totems', 10)) + siegeLift(GD, mods);
       totemOver = bowEngine ? Math.max(0, tcount - tCap) : 0;
       if (is0562(GD)) tcount = Math.min(tcount, tCap);
@@ -23020,11 +23061,14 @@ window.BOCharacter = function (ctx) {
 
 
       let tsInc = 0; for (const m of pickMods(mods, 'TotemSpeed', 'Inc')) if (applies(ctx, m)) { tsInc += m.v; use(m); }
-      const baseEvery = every, spellEvery = baseEvery / Math.max(0.1, 1 + tsInc / 100);
+
+
+      const heroK = is104(GD) ? clamp((1 + speedInc / 100) * speedMore, H.ActionRateMin || 0, H.ActionRateMax || 99) : 1;
+      const baseEvery = every, spellEvery = baseEvery / Math.max(0.1, 1 + tsInc / 100) / heroK;
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
       const tLife = /\(\d+ at a time, (?:lasts )?([\d.]+) s(?:econds)?\)/i.exec((GD.supports[shape] || {}).Description || '');
       res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery }; dropOver();
-      res.notes.push('Totem: ' + tcount + ' totem' + (tcount > 1 ? 's' : '') + ', each ' + (isAttack ? 'firing' : 'casting') + ' it every ' + spellEvery.toFixed(2) + ' s' + (tsInc ? ' (' + baseEvery + ' s with ' + Math.round(tsInc) + '% increased totem speed)' : '') + '; your ' + (isAttack ? 'attack' : 'cast') + ' speed only places totems faster; assumes every totem ' + (isAttack ? 'shoots' : 'casts at') + ' this enemy.');
+      res.notes.push('Totem: ' + tcount + ' totem' + (tcount > 1 ? 's' : '') + ', each ' + (isAttack ? 'firing' : 'casting') + ' it every ' + spellEvery.toFixed(2) + ' s' + (tsInc || heroK !== 1 ? ' (' + baseEvery + ' s' + (tsInc ? ' with ' + Math.round(tsInc) + '% increased totem speed' : '') + (heroK !== 1 ? ', x' + heroK.toFixed(2) + ' from your ' + (isAttack ? 'attack' : 'cast') + ' speed' : '') + ')' : '') + (is104(GD) ? '; patch 104: your ' + (isAttack ? 'attack' : 'cast') + ' speed fires it faster (our reading of the notes, not checked in game)' : '; your ' + (isAttack ? 'attack' : 'cast') + ' speed only places totems faster') + '; assumes every totem ' + (isAttack ? 'shoots' : 'casts at') + ' this enemy.');
 
       if (is0565(GD) && tcount > 1) {
         const tt = /each past the first adds (\d+)% of one's damage/i.exec((GD.supports.multiple_totems || {}).Description || '');
@@ -23033,6 +23077,10 @@ window.BOCharacter = function (ctx) {
         res.notes.push('Totems share their damage (patch 0.56.5): each past the first adds ' + Math.round(tNext * 100) + '% of one' + (tPast !== tNext ? ', past the sixth 20%' : '') + ' (x' + countFactor.toFixed(3) + ' on average over ' + tcount + ').');
       }
     } else if (shape === 'trap_support' && !totemAttack && sk.Delivery !== 'Brand') { // a Spark thrown as a trap (AcceptsSupports, build 89) latches on and strikes on its own Spark clock below: Trap adds its numbers and Trap tag only (the traps' re-arm, count share and Chain Detonation are about trap strikes, which a latched Spark does not make; our reading of the Sparks' text, not checked in game)
+
+
+
+
 
       const d = GD.supports.trap_support.Description; const n = /up to (\d+)/i.exec(d), re = /re-arms ([\d.]+) seconds/i.exec(d);
 
@@ -23423,15 +23471,20 @@ window.BOCharacter = function (ctx) {
 
 
       const tt = sk.Totem;
-      let count = (tt.Max || 1) + (tt.PerLevels || []).filter(l => own >= l).length;
+
+      let count = Math.max(tt.Kind === 'Ballista' ? totemBase104(GD, 'bow') : 0, tt.Max || 1) + (tt.PerLevels || []).filter(l => own >= l).length;
       for (const m of pickMods(mods, 'TotemCount', 'Flat')) if (applies(ctx, m)) { count += m.v; use(m); }
+      for (const m of pickMods(mods, 'TotemTotalLift', 'Flat')) if (is104(GD)) use(m, 'the shared total'); // see totemBase104
       if (o.totemCount > 0) count = Math.floor(o.totemCount); // set by hand (owner request, 9 Nov 2026)
 
       const tCap = (tt.Kind === 'Ballista' ? ruleNum(GD, 'r80.CAPS.Ballistas', 6) : ruleNum(GD, 'r80.CAPS.Totems', 10)) + siegeLift(GD, mods);
       if (tt.Kind === 'Ballista') totemOver = Math.max(0, count - tCap);
       if (is0562(GD)) count = Math.min(count, tCap);
       let tsInc = 0; for (const m of pickMods(mods, 'TotemSpeed', 'Inc')) if (applies(ctx, m)) { tsInc += m.v; use(m); }
-      const every = tt.Interval / Math.max(0.25, 1 + tsInc / 100); // formulas.md section 3 (public API archive, 12 Nov 2026): "interval = Totem.Interval / max(0.25, 1 + increased totem speed)", which also settles that totem speed fires a Ballista faster
+
+
+      const heroK = is104(GD) && tt.Kind === 'Ballista' ? clamp((1 + speedInc / 100) * speedMore, H.ActionRateMin || 0, H.ActionRateMax || 99) : 1;
+      const every = tt.Interval / Math.max(0.25, 1 + tsInc / 100) / heroK; // formulas.md section 3 (public API archive, 12 Nov 2026): "interval = Totem.Interval / max(0.25, 1 + increased totem speed)", which also settles that totem speed fires a Ballista faster
       usesPerSec = count / every; useTime = 1 / usesPerSec;
 
 
@@ -23462,7 +23515,7 @@ window.BOCharacter = function (ctx) {
         countFactor = (1 + (count - 1) * (1 - totemLess / 100)) / count;
         res.notes.push('Totems: your keystone makes each one past the first deal ' + totemLess + '% less (x' + countFactor.toFixed(3) + ' on average over ' + count + ').');
       }
-      res.notes.push(sk.Name + ': ' + count + ' totem' + (count > 1 ? 's' : '') + ', each firing every ' + every.toFixed(2) + ' s (attack speed only places them faster); assumes every totem shoots this enemy.');
+      res.notes.push(sk.Name + ': ' + count + ' totem' + (count > 1 ? 's' : '') + ', each firing every ' + every.toFixed(2) + ' s (' + (heroK !== 1 ? 'x' + heroK.toFixed(2) + ' from your attack speed, patch 104, our reading of the notes' : 'attack speed only places them faster') + '); assumes every totem shoots this enemy.');
     } else if (sk.Delivery === 'Rain' && sk.Rain && sk.Rain.Waves > 0) {
       if (!(coc && coc.attack && coc.counted)) res.notes.push(sk.Name + ': every use rains ' + sk.Rain.Waves + ' waves on the area; an enemy that stays in it is struck by each.');
     } else if (sk.Delivery === 'CorpseBurst') {
@@ -25262,7 +25315,12 @@ window.BOCharacter = function (ctx) {
         ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * dur };
         if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons last ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s; ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + 'Rares and Guardians hold up to ' + virulence.Cap + ' stacks.' + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
       }
-      const igChanceRaw = pyreNoIgnite ? 0 : (hit.Fire ? A.IgniteChance : 0) + sumMod('IgniteChance', 'Flat');
+
+
+
+
+      const ownIg = /(\d+(?:\.\d+)?)% chance to Ignite(?: \(stacks up to (\d+)\))?/i.exec(sk.Description || '');
+      const igChanceRaw = pyreNoIgnite ? 0 : (hit.Fire ? A.IgniteChance + (ownIg ? +ownIg[1] : 0) : 0) + sumMod('IgniteChance', 'Flat');
       const igChance = clamp(igChanceRaw, 0, 100);
       if (hit.Fire && igChance > 0) {
         const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + dotInc() + iSpill, iMore = sumMod('IgniteDamage', 'More');
@@ -25295,6 +25353,7 @@ window.BOCharacter = function (ctx) {
         let stacks = 1;
         for (const m of pickMods(mods, 'IgniteStacks', 'Flat')) { stacks += m.v; use(m, 'ignite stacks'); }
         stacks = Math.max(1, Math.round(stacks));
+        if (ownIg && ownIg[2] && +ownIg[2] > stacks) { res.notes.push(sk.Name + ': its own ignites stack up to ' + ownIg[2] + ' (skill text, patch 104; not checked in game).'); stacks = +ownIg[2]; }
 
 
 
@@ -34136,7 +34195,9 @@ window.BOStartApp = function () {
 
 
 
-  const QUARTZ = 29;
+
+
+  const QUARTZ = 42;
   const pointsPer = () => (GD.scaling.Hero || {}).PassivePointsPerLevel || 1;
   const pointsCap = () => Math.round((100 - 1) * pointsPer() + QUARTZ);
   const pointsIn = list => (list || []).filter(x => !/^(start_|om103_)/.test(x)).length; // Oath seats cost no point (patch notes 17 Nov 2026)

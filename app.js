@@ -21334,6 +21334,15 @@ window.BOCharacter = function (ctx) {
 
 
       if (t === 'melee') return false;
+
+
+
+
+
+
+
+
+      if (t === 'shield') return false;
       if (ctx.isAttack && ctx.gear.has(t)) continue; // weapon-kind lines (Bow, Staff, TwoHand ...) on attacks
       return false;
     }
@@ -26755,7 +26764,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        else if (t.shape === 'Nova' && t.when === 'Hit' && (/Long Night/i.test(String(m.src || '')) || apiBuildAtLeast(GD, 104, '2026-12-05T21')) && hitsPerSec > 0) {
+
+
+
+
+
+        else if (t.shape === 'Nova' && t.when === 'Hit' && !t.state.length && (/Long Night/i.test(String(m.src || '')) || apiBuildAtLeast(GD, 104, '2026-12-05T21')) && hitsPerSec > 0) {
           let pe = hitsPerSec * share / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
           trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count;
         }
@@ -27352,12 +27366,18 @@ window.BOCharacter = function (ctx) {
 
 
 
+    let judgeK = 1; // the panel's Inevitable Judgement factor (shown DPS only)
     if (ascFlag('Asc71_InevitableJudgement') && critFactor > 0 && apiBuildAtLeast(GD, 92, '2026-11-26T13')) {
       const ownGround = ((GD.skills[lc(skillId)] || {}).Ground || {}).HallowedTakenPct > 0;
       const ijBase = hallowedCritBonus ? 100 + (multi - 100) * ijBonus : multi, moonK = effectiveMulti / (ijBase || 1);
       const pMulti = (ownGround ? 100 + (multi - 100) * ijBonus : multi) * moonK;
       const pFactor = (1 - critChance / 100) * ijNonCrit + critChance / 100 * pMulti / 100;
-      res.sheetHitDps *= pFactor / critFactor;
+
+
+
+
+
+      judgeK = pFactor / critFactor;
       res.judgeTip = { ownGround, factor: pFactor / critFactor };
     }
 
@@ -27453,7 +27473,7 @@ window.BOCharacter = function (ctx) {
 
 
     const maimPanel = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0 : maimPct;
-    const panelHitDps = res.sheetHitDps * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPanel / 100);
+    const panelHitDps = res.sheetHitDps * judgeK * (1 + (hit.Physical ? hit.Physical.avg / (hitAvg || 1) : 0) * maimPanel / 100);
     if (res.tollDread) panelAil /= res.tollDread.more; // Toll of Dread's Dread more is the enemy's (its Woes), like the sheet's hit: not on the panel
 
 
@@ -28118,7 +28138,12 @@ window.BOCharacter = function (ctx) {
       && !res.supports.some(s => s.ok && lc(s.id) === 'cast_on_crit') && res.speed && res.speed.useTime > 0 && isFinite(res.speed.useTime)) {
       const isCocSup = x => lc(String(x).replace('@granted', '')) === 'cast_on_crit';
       const bar = new Set(((ch.hotbar || []).filter(Boolean).length ? ch.hotbar.filter(Boolean) : ch.sockets.map(s => s.skill).filter(Boolean)).map(lc));
-      const users = [...new Set(ch.sockets.filter(s => s.skill && bar.has(lc(s.skill)) && (s.supports || []).some(isCocSup)).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
+
+
+
+
+
+      const users = [...new Set(ch.sockets.filter(s => s.skill && bar.has(lc(s.skill)) && (s.supports || []).some(isCocSup) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
       if (users.length && !users.includes(lc(skillId))) {
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;

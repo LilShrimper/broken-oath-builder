@@ -700,6 +700,29 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
+
+
+    let dropSources = null; const sigGone = [];
+    try { dropSources = J('Items/drop_sources.json'); } catch (e) { /* not kept here (older checkout, --from-game): the snapshot's lists stand */ }
+    if (dropSources && dropSources.sig) {
+      dropSources = Object.assign({}, dropSources); delete dropSources._doc;
+      for (const [id, g] of Object.entries(guardians)) {
+        const now = dropSources.sig[id]; if (!now) continue;
+        const keep = new Set(now.map(x => String(x).toLowerCase()));
+        for (const x of g.sig) if (!keep.has(String(x).toLowerCase()) && !Object.values(dropSources.sig).some(l => l.some(y => String(y).toLowerCase() === String(x).toLowerCase()))) sigGone.push(x);
+        g.sig = g.sig.filter(x => keep.has(String(x).toLowerCase()));
+        const gc = (dropSources.gchase || {})[id];
+        if (g.chase && (!gc || String(gc.unique).toLowerCase() !== String(g.chase).toLowerCase())) { g.chase = ''; g.chaseChance = 0; }
+        else if (g.chase && gc.chance !== g.chaseChance) g.chaseChance = 0;
+      }
+    }
+
+
+
     {
       const mons = (J('Gameplay/monsters.json').monsters || []), monArr = Array.isArray(mons) ? mons : Object.values(mons);
       for (const [id, g] of Object.entries(guardians)) {
@@ -892,7 +915,7 @@ window.PAGE_LANGS = {
 
     return Object.assign({ builtAt: new Date().toISOString(), dataDir: '', schema: SCHEMA }, meta || {}, { loot },
       { skills, classes, supports, nodes, masteries, oaths, moved: tree.Moved || {}, treeVersion: tree.Version, // treeVersion: a save holding an older TreeVersion gets its passives refunded on login (log, 6 Nov 2026: "passive tree v14 - 104 allocations returned")
-        affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, gemPoison, guides, rules: gameRules,
+        affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, dropSources, sigGone: [...new Set(sigGone)], sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, gemPoison, guides, rules: gameRules,
 
         unit: (() => { try { const u = (J('Gameplay/stacking.json') || {}).Unit; return u && +u.SizeStep > 0 ? { SizeStep: +u.SizeStep, HeroDamage: +u.HeroDamage, Hero: +u.Hero } : undefined; } catch (e) { return undefined; } })() });
   }
@@ -10606,28 +10629,73 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     'u200_seal_of_the_plague_lord', 'u200_heart_of_the_earthbreaker', 'u200_seal_of_the_skyhunter']);
   const MARKET_SEEN_LINE = 'Sold on the Wagon Market (where it drops is not in the public data)';
 
+
+
+  function guardianDrops(g, id) {
+    const x = ((g || {}).guardians || {})[id] || {}, D = (g || {}).dropSources;
+    if (!D || !D.sig || !D.sig[id]) return { sig: x.sig || [], chase: x.chase || '', chaseChance: x.chaseChance || 0 };
+    const c = (D.gchase || {})[id];
+    return { sig: D.sig[id], chase: c ? c.unique : '', chaseChance: c ? c.chance || 0 : 0 };
+  }
+
+
+
+  const oneIn = n => '1 in ' + Number(n).toLocaleString('en-US') + ' a kill';
+  function gameLines(g, u) {
+    const D = (g || {}).dropSources, out = []; if (!D) return out;
+    const id = lc(u.Id), find = o => { for (const k of Object.keys(o || {})) if (lc(k) === id) return o[k]; };
+    const pin = b => ((D.pinnacle || []).find(p => p.id === b) || {}).title || nice(b);
+    const land = l => 'the ' + nice(l === 'firelands' ? 'Firelands' : l);
+    const c = find(D.chase);
+    if (c) {
+      const floor = (c.minRL ? ', from Rupture Level ' + c.minRL : '') + (c.minTier ? ', from Riven Tier ' + c.minTier : '');
+      const who = c.src === 'Pinnacle' ? (c.boss ? 'Pinnacle: ' + pin(c.boss) : 'Any Pinnacle boss')
+        : c.src === 'Core' ? "The Core's Guardian" + (c.siege ? ' (The Siege)' : '')
+        : c.src === 'RivenLord' ? (c.land ? 'The Riven Lord of ' + land(c.land) : 'Riven Lords')
+        : c.src === 'RivenGuardian' ? 'Guardians of Riven Tier maps' + (c.land ? ' in ' + land(c.land) : '') : nice(c.src);
+      out.push(who + ' (chase' + (c.oneIn ? ', ' + oneIn(c.oneIn) : '') + floor + ')'); // the site's copy has no odds (build.js)
+    }
+    for (const p of D.pinnacle || []) {
+      if (lc(p.own) === id) out.push('Pinnacle: ' + p.title + ' (its own red' + (D.pinnacleOwnChance ? ', ' + Math.round(D.pinnacleOwnChance * 100) + '% of kills' : '') + ')');
+      else if ((p.uniques || []).map(lc).includes(id)) out.push('Pinnacle: ' + p.title + ' (one of its sure reds)');
+    }
+    const s = find(D.shards);
+    if (s) {
+      const from = s.kind === 'Land' ? 'Guardians in ' + land(s.source) : s.kind === 'Guardian' ? (((g.guardians || {})[s.source] || {}).name || nice(s.source))
+        : s.kind === 'RivenLord' ? 'the Riven Lord of ' + land(s.source) : s.kind === 'Pinnacle' ? pin(s.source) : s.kind === 'SiegeCore' ? "the Core's Guardian (The Siege)" : nice(s.source);
+      out.push('Red Shards: ' + s.n + ' bind it, from ' + from + (s.minRL ? ' at Rupture Level ' + s.minRL + '+' : ''));
+    }
+    return out;
+  }
+
   function sourceLines(g, u) {
-    const out = [], gs = Object.values((g || {}).guardians || {});
+    const out = [], G = (g || {}).guardians || {}, gs = Object.keys(G).map(id => Object.assign({ name: G[id].name }, guardianDrops(g, id)));
 
 
 
     const redK = +g.apiBuild >= 79 ? 0.5 : 1;
-    for (const x of gs) if (lc(x.chase) === lc(u.Id)) out.push(x.name + ' (chase, ' + fmtChance(x.chaseChance >= 1 ? x.chaseChance : x.chaseChance * redK) + ' a kill)');
+    for (const x of gs) if (lc(x.chase) === lc(u.Id)) out.push(x.name + (x.chaseChance ? ' (chase, ' + fmtChance(x.chaseChance >= 1 ? x.chaseChance : x.chaseChance * redK) + ' a kill)' : ' (chase)'));
     const sig = gs.filter(x => (x.sig || []).map(lc).includes(lc(u.Id))).map(x => x.name);
     if (sig.length) out.push('Signature drop: ' + sig.join(', '));
+    const game = gameLines(g, u); for (const l of game) out.push(l);
 
 
     if (u.Primal) { const P = (g.loot || {}).primal || {}; out.push('Any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + " (very rare), the Core's jackpot, Riven Lords"); }
     else if (u.DwarvenSockets) out.push("The Core's jackpot (Deep-forged)");
+    else if (u.Core === 'pinnacle91' && game.length) { /* the game's own line names the boss */ }
     else if (u.Core) out.push(CORE_SOURCE[u.Core] || 'The Core' + (typeof u.Core === 'string' ? ' (' + nice(u.Core) + ')' : ''));
     const slot = ((g.bases || {})[lc(u.BaseId)] || {}).Slot;
     if (!out.length && slot === 'DwarvenRune' && u.DropWeight === 0) out.push("The Core's jackpot (red Dwarven Rune)");
     if (!out.length && /^community_/.test(u.Id)) out.push("The Core's jackpot (community red)");
     if (!out.length && /^idol_/.test(u.Id) && u.DropWeight === 0) out.push("The Core's jackpot (unique idol)");
     if (!out.length && REPORTED_SOURCE[u.Id]) out.push(REPORTED_SOURCE[u.Id]);
-    if (!out.length && u.DropWeight === 0 && DROPS_AGAIN.has(lc(u.Id))) out.push(DROPS_AGAIN_LINE);
+
+
+
+    if (!out.length && u.DropWeight === 0 && (DROPS_AGAIN.has(lc(u.Id)) || (g.sigGone || []).map(lc).includes(lc(u.Id)))) out.push(DROPS_AGAIN_LINE);
     if (!out.length && u.DropWeight === 0 && MARKET_SEEN.has(lc(u.Id))) out.push(MARKET_SEEN_LINE);
-    if (!out.length && u.DropWeight > 0) out.push('Drops anywhere from item level ' + (u.Level || 1));
+
+    if (u.DropWeight > 0 && out.every(l => game.includes(l))) out.unshift('Drops anywhere from item level ' + (u.Level || 1));
     if (!out.length) out.push(flagged(u) ? 'Source not in the game files' : NO_SOURCE);
     return out;
   }
@@ -10653,7 +10721,8 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   function dropsKnown(g, u) {
     if (!u || !g) return false;
     if (u.DropWeight > 0 || u.Signature) return true;
-    const l = sourceLines(g, u)[0];
+
+    const l = sourceLines(g.dropSources ? Object.assign({}, g, { dropSources: null }) : g, u)[0];
     return l !== NO_SOURCE && l !== 'Source not in the game files' && !/jackpot/i.test(l);
   }
 
@@ -10905,6 +10974,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   }
 
   BOGrail.sourceLines = sourceLines;
+  BOGrail.guardianDrops = guardianDrops;
   BOGrail.noKnownSource = noKnownSource;
   BOGrail.dropsKnown = dropsKnown;
   BOGrail.NO_SOURCE = NO_SOURCE;
@@ -10912,7 +10982,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, noKnownSource, dropsKnown, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, dropsKnown, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -11000,6 +11070,7 @@ window.BOBosses = function (ctx) {
   function matches(GD, g) {
     if (!query) return true;
     const q = lc(query), U = GD.uniques || {}, R = GD.runes || {};
+    g = Object.assign({}, g, dropsOf(GD, g));
     const names = [g.name, g.chase && (U[lc(g.chase)] || {}).Name, g.sigRune && (R[lc(g.sigRune)] || {}).Name].concat((g.sig || []).map(id => (U[lc(id)] || {}).Name));
     return names.some(n => n && lc(n).includes(q));
   }
@@ -11067,7 +11138,10 @@ window.BOBosses = function (ctx) {
     return h;
   }
 
-  function loot(GD, g) {
+
+  const dropsOf = (GD, g) => { const id = g.id || Object.keys(GD.guardians || {}).find(k => GD.guardians[k] === g), B = typeof window !== "undefined" ? window.BOGrail : null; return B && B.guardianDrops && id ? B.guardianDrops(GD, id) : g; };
+  function loot(GD, g0) {
+    const g = Object.assign({}, g0, dropsOf(GD, g0));
     const U = GD.uniques || {}, R = GD.runes || {};
     const pool = Object.values(U).reduce((a, u) => a + (u.DropWeight > 0 ? u.DropWeight : 0), 0);
     const redK = +GD.apiBuild >= 79 ? 0.5 : 1; // patch 79: chase reds halved (grail.js sourceLines)
@@ -11075,7 +11149,7 @@ window.BOBosses = function (ctx) {
     const weight = u => u.DropWeight > 0 ? 'Weight ' + u.DropWeight + (pool ? ' · ' + fmtChance(u.DropWeight / pool) + ' of random unique drops' : '') : 'Weight 0: not in the random unique pool';
     let h = '';
     const chase = g.chase && U[lc(g.chase)];
-    if (chase) h += tile(chase, '<span class="bs-tag gold">Chase</span> ' + fmtChance(g.chaseChance >= 1 ? g.chaseChance : g.chaseChance * redK) + ' a kill · ' + weight(chase));
+    if (chase) h += tile(chase, '<span class="bs-tag gold">Chase</span> ' + (g.chaseChance ? fmtChance(g.chaseChance >= 1 ? g.chaseChance : g.chaseChance * redK) + ' a kill · ' : '') + weight(chase));
     for (const id of g.sig || []) { const u = U[lc(id)]; if (u) h += tile(u, '<span class="bs-tag gold">Signature</span> ' + weight(u)); }
     const rune = g.sigRune && R[lc(g.sigRune)], RR = GD.sigRuneRule || {};
     if (rune) h += '<div class="gr-tile bs-loot">' + (ctx.runeIcon ? ctx.runeIcon(rune) : '') + '<div class="gr-body"><b>' + esc(rune.Name) + ' rune</b><small><span class="bs-tag gold">Signature rune</span> ' +
@@ -23889,12 +23963,38 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const heroK = is104(GD) ? clamp((1 + speedInc / 100) * speedMore, H.ActionRateMin || 0, H.ActionRateMax || 99) : 1;
-      const baseEvery = every, spellEvery = baseEvery / Math.max(0.1, 1 + tsInc / 100 + (heroK - 1));
+
+
+
+
+
+
+      const heroK = is104(GD) ? Math.max((1 + speedInc / 100) * speedMore, H.ActionRateMin || 0) : 1;
+      const baseEvery = every, sheetEvery = baseEvery / Math.max(0.1, 1 + tsInc / 100 + (heroK - 1));
+
+
+
+
+
+
+
+
+      const TOTEM_CHAIN_FLOOR = 0.25;
+      const fightFloor = is104(GD) && !isAttack && sk.Delivery === 'Chain' && sheetEvery < TOTEM_CHAIN_FLOOR && !o._sheetPass && !auditOff('totemChainFloor');
+      const spellEvery = fightFloor ? TOTEM_CHAIN_FLOOR : sheetEvery;
+      if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push('Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
       const tLife = /\(\d+ at a time, (?:lasts )?([\d.]+) s(?:econds)?\)/i.exec((GD.supports[shape] || {}).Description || '');
-      res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery }; dropOver();
-      res.notes.push('Totem: ' + tcount + ' totem' + (tcount > 1 ? 's' : '') + ', each ' + (isAttack ? 'firing' : 'casting') + ' it every ' + spellEvery.toFixed(2) + ' s' + (tsInc || heroK !== 1 ? ' (' + baseEvery + ' s' + (tsInc ? ' with ' + Math.round(tsInc) + '% increased totem speed' : '') + (heroK !== 1 ? (tsInc ? ' plus ' : ' with ') + Math.round((heroK - 1) * 100) + '% from your ' + (isAttack ? 'attack' : 'cast') + ' speed, added together' : '') + ')' : '') + (is104(GD) ? '; patch 104: your ' + (isAttack ? 'attack' : 'cast') + ' speed adds to totem speed (Arrow Totem tooltips, 5 Dec 2026' + (isAttack ? '' : '; Spell Totem not checked') + ')' : '; your ' + (isAttack ? 'attack' : 'cast') + ' speed only places totems faster') + '; assumes every totem ' + (isAttack ? 'shoots' : 'casts at') + ' this enemy.');
+      res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery };
+
+
+
+
+
+
+      if (!(is104(GD) && !isAttack)) dropOver();
+      else if (speedOverK !== 1 && speedCapNote >= 0) res.notes[speedCapNote] += ' A Spell Totem keeps this (hover tooltip and game log, 7 Dec 2026).';
+      res.notes.push('Totem: ' + tcount + ' totem' + (tcount > 1 ? 's' : '') + ', each ' + (isAttack ? 'firing' : 'casting') + ' it every ' + spellEvery.toFixed(2) + ' s' + (tsInc || heroK !== 1 ? ' (' + baseEvery + ' s' + (tsInc ? ' with ' + Math.round(tsInc) + '% increased totem speed' : '') + (heroK !== 1 ? (tsInc ? ' plus ' : ' with ') + Math.round((heroK - 1) * 100) + '% from your ' + (isAttack ? 'attack' : 'cast') + ' speed, added together' : '') + ')' : '') + (is104(GD) ? '; patch 104: your ' + (isAttack ? 'attack' : 'cast') + ' speed adds to totem speed (Arrow Totem tooltips, 5 Dec 2026' + (isAttack ? '' : '; Spell Totem tooltips, 7 Dec 2026') + ')' : '; your ' + (isAttack ? 'attack' : 'cast') + ' speed only places totems faster') + '; assumes every totem ' + (isAttack ? 'shoots' : 'casts at') + ' this enemy.');
 
       if (is0565(GD) && tcount > 1) {
         const tt = /each past the first adds (\d+)% of one's damage/i.exec((GD.supports.multiple_totems || {}).Description || '');
@@ -28212,6 +28312,7 @@ window.BOCharacter = function (ctx) {
 
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
+    if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
     if ([...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
 
@@ -30984,9 +31085,22 @@ window.BOChat = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
   const LIVE_ID = /^[A-Za-z0-9]{10}$/;
+
+
+  const FOLLOW_LADDER = false;
   function BOLive(ctx) {
     const { $, esc } = ctx;
     let dlg = null, links = [], busy = false, note = '';
@@ -31055,6 +31169,99 @@ window.BOChat = function (ctx) {
     }
     async function viewOf(ch) { const v = view(ch); if (v) { const lg = await league(ch); if (lg && lg.n) v.league = lg; } return v; }
 
+
+
+
+    const sameItem = (a, b) => {
+      if (lc(a.base) !== lc(b.base) || lc(a.unique || 'none') !== lc(b.unique || 'none')) return false;
+      const A = a.affixes || [], B = b.affixes || [], ra = (a.runes || []).map(lc).join(), rb = (b.runes || []).map(lc).join();
+      if (A.length !== B.length || ra !== rb) return false;
+      const left = B.slice();
+      for (const x of A) { const i = left.findIndex(y => lc(y.id) === lc(x.id) && Math.abs((+y.v || 0) - (+x.v || 0)) <= 1); if (i < 0) return false; left.splice(i, 1); }
+      return true;
+    };
+
+    function alike(ch, api) {
+      const mine = (ch.items || []).slice(), theirs = api.items || []; let n = 0;
+      for (const it of theirs) { const i = mine.findIndex(m => sameItem(m, it)); if (i >= 0) { n++; mine.splice(i, 1); } }
+      return n / Math.max(1, theirs.length, (ch.items || []).length);
+    }
+
+
+
+    const MATCH_MIN = 0.6, MATCH_LEAD = 0.15, MATCH_FILES = 12;
+    async function match(ch) {
+      if (!ch.league || !ch.classId || !(ch.items || []).length) return '';
+      const list = await ctx.apiJson('builds/' + lc(ch.league) + '/' + ch.classId + '.json');
+      if (!list || list.schema !== 1 || !Array.isArray(list.heroes)) return '';
+      const at = Date.parse(ch.savedAt || '') || Date.now();
+      const cand = list.heroes.filter(h => h && h.build && /^[a-f0-9]{16}$/.test(h.hero || '') && Math.abs((+h.level || 0) - (+ch.level || 0)) <= 1)
+        .sort((a, b) => Math.abs(Date.parse(a.updated_at) - at) - Math.abs(Date.parse(b.updated_at) - at)).slice(0, MATCH_FILES);
+      const scores = [];
+      for (const h of cand) {
+        const f = await ctx.apiJson(h.build); if (!f || f.schema !== 1 || !f.build || f.kept_build) continue;
+        scores.push({ hero: h.hero, n: alike(ch, ctx.charFromApi(f)) });
+        if (scores[scores.length - 1].n >= 0.85) break; // this one: no need to read the rest
+      }
+      scores.sort((a, b) => b.n - a.n);
+      const best = scores[0];
+      return best && best.n >= MATCH_MIN && (!scores[1] || best.n - scores[1].n >= MATCH_LEAD) ? lc(ch.league) + '/' + ch.classId + '/' + best.hero : '';
+    }
+
+
+
+    function withLadder(p, lad) {
+      const a = ctx.charFromApi({ hero: '', class: lad.class || p.classId, level: lad.level, league: lad.league, rupture_level: lad.rupture_level, updated_at: lad.updated_at, build: lad.build });
+      const old = (p.items || []).slice();
+      const items = a.items.map(it => { const i = old.findIndex(o => o.slot === it.slot && sameItem(o, it)), j = i >= 0 ? i : old.findIndex(o => it.slot === 'Idol' && o.slot === 'Idol' && sameItem(o, it));
+        return j >= 0 ? old.splice(j, 1)[0] : it; });
+      const out = Object.assign({}, p, { level: a.level, items, passives: a.passives, bonusPoints: a.bonusPoints, gems: a.gems, gemLevels: a.gemLevels, sockets: a.sockets,
+        hotbar: a.hotbar, rupture: a.rupture, dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league });
+      return out;
+    }
+
+
+
+    let syncing = false;
+    async function sync() {
+      if (!FOLLOW_LADDER || syncing || busy || !ctx.signedIn()) return 0;
+      syncing = true; let n = 0;
+      try {
+        const r = await ctx.call('GET', '/me/live'); if (r.s !== 200 || !r.j) return 0;
+        for (const l of r.j.links || []) {
+          if (!l.hero) continue;
+          const j = await read(l.id); if (!j.ladder) continue;
+          const p = withLadder(await ctx.fromCode(j.code), j.ladder); p.name = j.name || p.name;
+          const u = await ctx.call('PUT', '/me/live/' + l.id, { name: p.name, code: await ctx.code(p), view: await viewOf(p) });
+          if (u.s === 200) n++;
+        }
+      } catch (e) { /* next time */ } finally { syncing = false; }
+      return n;
+    }
+    let lastChars = null; // the saves folder as last picked in this tab, so Follow the ladder need not ask again
+    async function follow(id) {
+      const l = links.find(x => x.id === id); if (!l || !FOLLOW_LADDER) return;
+      busy = true; say(lastChars ? 'Looking for ' + l.name + ' on the ladder…' : 'Pick your SaveGames folder…');
+      try {
+        const chars = lastChars || await pick(); if (!chars) { say(''); return; }
+        const ch = chars.find(c => c.id === l.char_id);
+        if (!ch) { lastChars = null; say(l.name + ' is not in that folder.'); return; }
+        if (!ch.league) { say(l.name + ' is an offline character: only league characters are on the ladder.'); return; }
+        say('Looking for ' + l.name + ' on the ladder…');
+        let hero = ''; try { hero = await match(ch); } catch (e) { say('Could not read the ladder. Try again in a moment.'); return; }
+        if (!hero) { say(l.name + ' was not found among the published ladder builds. The game publishes the top 200 of each class about once an hour, so after a gear change try again in an hour.'); return; }
+        const r = await ctx.call('PUT', '/me/live/' + id + '/hero', { hero });
+        if (r.s !== 200) { say((r.j && r.j.error) || 'Could not set it (' + (r.s || 'offline') + ').'); return; }
+        l.hero = hero;
+        say(l.name + ' now follows the ladder: the link shows the build the game publishes (about once an hour) whenever it is newer than your last update. Base Grade, Rivenhold sockets and potions come from your last Update from saves.');
+      } finally { busy = false; fill(); }
+    }
+    async function unfollow(id) {
+      const l = links.find(x => x.id === id); if (!l) return;
+      const r = await ctx.call('PUT', '/me/live/' + id + '/hero', { hero: '' });
+      if (r.s === 200) { l.hero = ''; say(l.name + ' no longer follows the ladder. The link shows the build you last sent.'); } else say('Could not change it (' + (r.s || 'offline') + ').');
+    }
+
     async function load() {
       const r = await ctx.call('GET', '/me/live');
       if (r.s !== 200 || !r.j) { note = r.s === 401 ? 'Sign in again to manage your live links.' : 'Could not reach your account (' + (r.s || 'offline') + ').'; links = []; return false; }
@@ -31065,7 +31272,8 @@ window.BOChat = function (ctx) {
       const box = dlg.querySelector('.live-body');
       box.innerHTML = (links.length
         ? '<ul class="live-list">' + links.map(l => '<li><div class="live-row"><b class="notranslate">' + esc(l.name) + '</b><small>updated ' + esc(ago(l.updated_at)) + '</small></div>' +
-            '<div class="live-row"><code class="notranslate">' + esc(linkOf(l.id)) + '</code><span class="live-btns"><button class="btn ghost" type="button" data-c="copy" data-id="' + l.id + '">Copy link</button><button class="btn ghost" type="button" data-c="del" data-id="' + l.id + '">Delete</button></span></div></li>').join('') + '</ul>'
+            '<div class="live-row"><code class="notranslate">' + esc(linkOf(l.id)) + '</code><span class="live-btns"><button class="btn ghost" type="button" data-c="copy" data-id="' + l.id + '">Copy link</button><button class="btn ghost" type="button" data-c="del" data-id="' + l.id + '">Delete</button></span></div>' +
+            (!FOLLOW_LADDER ? '' : '<div class="live-row"><small>' + (l.hero ? 'Follows the ladder: updates on its own, about once an hour.' : 'Updates only when you press Update from saves.') + '</small><span class="live-btns"><button class="btn ghost" type="button" data-c="' + (l.hero ? 'unfollow' : 'follow') + '" data-id="' + l.id + '">' + (l.hero ? 'Stop following' : 'Follow the ladder') + '</button></span></div>') + '</li>').join('') + '</ul>'
         : '<p class="hint">No live links yet. Make one for a character, put the link where your viewers find it, and press Update after you play.</p>') +
         '<p class="live-note" aria-live="polite">' + esc(note) + '</p>';
       dlg.querySelectorAll('[data-c="update"]').forEach(b => { b.disabled = busy || !links.length; });
@@ -31078,11 +31286,13 @@ window.BOChat = function (ctx) {
       const chars = await ctx.pickSaves();
       if (!chars) return null;
       if (!chars.length) { say('No character saves in that folder. Pick ' + ctx.savePath + '.'); return null; }
+      lastChars = chars;
       return chars;
     }
     async function update() {
       busy = true; say('Pick your SaveGames folder…');
       try {
+        lastChars = null; // the newest saves, read again
         const chars = await pick(); if (!chars) { say(''); return; }
         const done = [], missing = [];
         for (const l of links) {
@@ -31103,7 +31313,7 @@ window.BOChat = function (ctx) {
         if (!ch) { say(''); return; }
         const r = await ctx.call('POST', '/me/live', { char_id: ch.id, name: ch.name, code: await ctx.code(ch), view: await viewOf(ch) });
         if (r.s !== 200 || !r.j || !r.j.id) { say((r.j && r.j.error) || 'Could not make the link (' + (r.s || 'offline') + ').'); return; }
-        links.push({ id: r.j.id, char_id: ch.id, name: ch.name, updated_at: r.j.updated_at });
+        links.push({ id: r.j.id, char_id: ch.id, name: ch.name, updated_at: r.j.updated_at, hero: '' });
         await copy(r.j.id, 'Live link for ' + ch.name + ' made and copied.');
       } finally { busy = false; fill(); }
     }
@@ -31138,6 +31348,7 @@ window.BOChat = function (ctx) {
         dlg.setAttribute('aria-label', 'Live character links');
         dlg.innerHTML = '<form method="dialog"><h2>Live character links</h2>' +
           '<p>A live link always opens your character\'s newest build. After you play, press <b>Update from saves</b> and pick your SaveGames folder: every linked character in it is sent again. The link itself never changes. The game saves a gear or tree change a few seconds after you make it, so wait a moment before you update.</p>' +
+          (!FOLLOW_LADDER ? '' : '<p>A character in the top 200 of its class on a public ladder can also <b>follow the ladder</b>: the link then takes the build the game publishes, about once an hour, with no update from you. The published build has no Base Grade, Rivenhold sockets or potions, so those stay as in your last update. Data: Broken Oath public API.</p>') +
           '<div class="live-body"></div>' +
           '<div class="confirm-actions live-actions"><button class="btn ghost" type="button" data-c="new">New live link</button><button class="btn" type="button" data-c="update">Update from saves</button><button class="btn ghost" type="submit" value="close">Close</button></div></form>';
         document.body.appendChild(dlg);
@@ -31147,6 +31358,8 @@ window.BOChat = function (ctx) {
           else if (b.dataset.c === 'new') make();
           else if (b.dataset.c === 'copy') copy(b.dataset.id);
           else if (b.dataset.c === 'del') del(b.dataset.id);
+          else if (b.dataset.c === 'follow') follow(b.dataset.id);
+          else if (b.dataset.c === 'unfollow') unfollow(b.dataset.id);
         });
       }
       note = 'Loading…'; fill();
@@ -31166,7 +31379,7 @@ window.BOChat = function (ctx) {
       if (!j || typeof j.code !== 'string') throw new Error('This live link holds no build.');
       return j;
     }
-    return { open, read, idFromPath, view, viewOf, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
+    return { open, read, withLadder, match, sync, idFromPath, view, viewOf, menuItem: () => ctx.signedIn() ? { label: 'Live character links…', run: open } : null };
   }
   root.BOLive = BOLive;
 })(window);
@@ -32123,7 +32336,7 @@ window.BOStartApp = function () {
 
   function enemyHints() {
     const ch = st.ch; if (!ch) return;
-    const own = rarityNow() === 'boss' && !st.enemyLevel && +ch.rupture > 0 ? +ch.rupture : 0;
+    const own = rarityNow() === 'boss' && !st.enemyLevel ? ownRL(ch) : 0;
     $('#enemyRL').placeholder = own ? own : 'auto';
     $('#enemyLevel').placeholder = enemyLevelNow();
     const P = postNow();
@@ -32171,10 +32384,15 @@ window.BOStartApp = function () {
 
 
   const rlMonsterLevel = rl => { const D = GD.deep || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || []; return rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]; };
+
+
+
+
+  const ownRL = ch => +ch.enemyRL > 0 ? +ch.enemyRL : +ch.rupture > 0 ? +ch.rupture : 0;
   function enemyRL() {
     if (rarityNow() !== 'boss') return null;
     if (+st.enemyRL > 0) return +st.enemyRL;
-    return !st.enemyLevel && st.ch && +st.ch.rupture > 0 ? +st.ch.rupture : null;
+    return !st.enemyLevel && st.ch ? ownRL(st.ch) || null : null;
   }
   const enemyLevelNow = () => { const rl = enemyRL(); return +st.enemyLevel || (rl ? rlMonsterLevel(rl) : (st.ch ? st.ch.level : 1)); };
 
@@ -35078,6 +35296,7 @@ window.BOStartApp = function () {
 
   function liveCopy() {
     const ch = JSON.parse(JSON.stringify(st.ch));
+    if (+st.enemyRL > 0) ch.enemyRL = +st.enemyRL; // the Rupture Level typed in Configure Enemy rides in the share link (ownRL)
     if (st.skill) {
       ch.mainSkill = st.skill;
       if (st.gemLevel) ch.gemLevels[st.skill] = st.gemLevel;
@@ -35214,17 +35433,20 @@ window.BOStartApp = function () {
       const had = CHARS.find(c => c.liveId === id);
       if (back) { if (had && !await pick(had)) return; return show(); }
       const j = await live.read(id);
-      if (had && had.liveAt === j.updated_at && !had.plan) { if (!await pick(had)) return; }
+
+      const at = j.ladder ? j.ladder.updated_at : j.updated_at;
+      if (had && had.liveAt === at && !had.plan) { if (!await pick(had)) return; }
       else {
-        const p = keepSharedTabs(await planner.fromCode(j.code));
-        p.plan = false; p.liveId = id; p.liveAt = j.updated_at; if (j.name) p.name = j.name; // read only (viewOnly), kept like a loaded save
+        let p = keepSharedTabs(await planner.fromCode(j.code));
+        if (j.ladder) p = live.withLadder(p, j.ladder);
+        p.plan = false; p.liveId = id; p.liveAt = at; if (j.name) p.name = j.name; // read only (viewOnly), kept like a loaded save
         if (had) p.id = had.id; // the same entry, newer build
         if (!await leaveOk(p.id)) return;
         addChars([p], 'live', p.id);
       }
       show();
-      const m = Math.round((Date.now() - Date.parse(j.updated_at)) / 60000);
-      saveTip('Live link: ' + (j.name || 'this character') + ' as its owner last updated it (' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago') + '). Open the link again later for a newer copy.');
+      const m = Math.round((Date.now() - Date.parse(at)) / 60000);
+      saveTip('Live link: ' + (j.name || 'this character') + (j.ladder ? ' as the game last published it on the ladder (' : ' as its owner last updated it (') + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago') + '). Open the link again later for a newer copy.');
     } catch (err) { alert('Could not open that live link:\n' + err.message); }
     finally { liveBusy--; liveAddress(); }
   }
@@ -39299,7 +39521,9 @@ window.BOStartApp = function () {
   const live = window.BOLive({ $, esc, api: () => cloud ? cloud.api : SHARE_API, // the account's worker (local under ?cloudapi=local)
     tip: saveTip, savePath: SAVE_PATH, gd: () => GD, planner, // gd, planner: the gear view sent with each build (livelink.js view)
     leagues: () => fetch(SHARE_API + '/api/leagues.json').then(r => r.ok ? r.json() : null), // the running leagues, for the view's ladder line (the worker's copy of the public API)
-    call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(),
+    call: (m, p, b) => cloud.call(m, p, b), signedIn: () => !!cloud && cloud.signedIn(),
+
+    apiJson: p => fetch(SHARE_API + '/api/' + p).then(r => r.ok ? r.json() : null), charFromApi: h => window.BOLadderChar(h), fromCode: c => planner.fromCode(c),
     confirm: (msg, action) => confirmInPage('Live link', msg, action, true),
     siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
 
@@ -39317,6 +39541,8 @@ window.BOStartApp = function () {
       inp.click();
     }),
   });
+
+  setTimeout(() => { live.sync(); setInterval(() => live.sync(), 15 * 60000); }, 20000);
 
 
   if (window.SITE_VERSION && window.SITE_VERSION.local) window.BO_LIVE_VIEW = () => { const v = live.view(st.ch);

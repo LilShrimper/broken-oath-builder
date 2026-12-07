@@ -30828,6 +30828,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
 (function (root) {
   'use strict';
   const isNode = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof importScripts === 'undefined';
@@ -30854,7 +30858,7 @@ window.BOCharacter = function (ctx) {
       if (m.init) {
         if (isNode) { S = require(m.init.sim); GD = JSON.parse(require('fs').readFileSync(m.init.gd, 'utf8')); }
         else { S = root.BOSim; GD = m.init.GD; }
-        post({ ready: true }); return;
+        post({ ready: true, stamp: root.BO_SIM_STAMP || '' }); return;
       }
       if (m.ctx) { ctxs.set(m.ctx.id, m.ctx.v); if (ctxs.size > 4) ctxs.delete(ctxs.keys().next().value); return; }
       if (m.jobs) {
@@ -30889,7 +30893,7 @@ window.BOCharacter = function (ctx) {
     const mk = () => {
       const w = { sent: new Set(), known: new Set(), ready: null, post: null, end: null };
       let ok; w.ready = new Promise(r => { ok = r; });
-      const onMsg = m => { if (m && m.ready) return ok(true); const c = m && calls.get(m.id); if (c) { calls.delete(m.id); c(m.out); } };
+      const onMsg = m => { if (m && m.ready) { if (o.stamp && m.stamp !== o.stamp) { ok(false); return fail(); } return ok(true); } const c = m && calls.get(m.id); if (c) { calls.delete(m.id); c(m.out); } };
       if (isNode) {
         const { Worker } = require('worker_threads');
         const t = new Worker(__filename, { workerData: { boSimPool: true } });
@@ -30897,8 +30901,8 @@ window.BOCharacter = function (ctx) {
         w.post = x => t.postMessage(x); w.end = () => t.terminate();
         w.post({ init: { sim: o.sim || require('path').join(__dirname, 'sim.js'), gd: o.gd } });
       } else {
-        url = url || URL.createObjectURL(new Blob([o.source, '\n;BOSimPool.serve();'], { type: 'text/javascript' }));
-        const t = new Worker(url);
+        if (!o.url) url = url || URL.createObjectURL(new Blob([o.source, '\n;BOSimPool.serve();'], { type: 'text/javascript' }));
+        const t = new Worker(o.url || url);
         t.onmessage = e => onMsg(e.data); t.onerror = () => { ok(false); fail(); };
         w.post = x => t.postMessage(x); w.end = () => t.terminate();
         w.post({ init: { GD: o.GD } });
@@ -30948,7 +30952,10 @@ window.BOCharacter = function (ctx) {
     }
   }
 
-  const api = { create, drive, serve, evalTree, defaultThreads };
+
+
+  const home = typeof document !== 'undefined' && document.currentScript && document.currentScript.src || '';
+  const api = { create, drive, serve, evalTree, defaultThreads, home };
   root.BOSimPool = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (isNode) { try { const wt = require('worker_threads'); if (!wt.isMainThread && wt.workerData && wt.workerData.boSimPool) serve(); } catch (e) { /* no worker_threads */ } }
@@ -37407,7 +37414,6 @@ window.BOStartApp = function () {
 
 
 
-
   const poolWait = (pool, r, step) => {
     const v = !r.done && r.value; if (!v || !v.need) return false;
     const go = g => { v.got = g; step(); };
@@ -37424,9 +37430,21 @@ window.BOStartApp = function () {
       TREE_POOL = null;
       const src = mark => { for (const s of document.scripts) if (!s.src && s.textContent.indexOf(mark) >= 0 && s.textContent.indexOf('treePool()') < 0) return s.textContent; return null; };
       const sim = src('root.BOSim = api'), poolSrc = src('root.BOSimPool = api'), gearSrc = src('root.BOGearOpt = api');
-      if (!sim || !poolSrc || !gearSrc) return null;
       const nl = String.fromCharCode(10, 59, 10);
-      const pool = BOSimPool.create({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : 0, GD, source: sim + nl + gearSrc + nl + poolSrc });
+
+
+
+
+
+      const cores = navigator.hardwareConcurrency || 4, lowMem = navigator.deviceMemory > 0 && navigator.deviceMemory <= 4;
+      let from = null;
+      if (sim && poolSrc && gearSrc) from = { source: sim + nl + gearSrc + nl + poolSrc };
+      else {
+        const app = BOSimPool.home || ''; // app.js's address as it loaded (a script element's src read now would follow the tab's address)
+        if (!/(^|\/)app\.js(\?|$)/.test(app) || !window.BO_SIM_STAMP || cores < 4) return null;
+        from = { url: app.replace(/app\.js(?=\?|$)/, 'simworker.js'), stamp: window.BO_SIM_STAMP };
+      }
+      const pool = BOSimPool.create(Object.assign({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : from.url && lowMem ? 2 : 0, GD }, from));
       if (pool.dead) return null;
       TREE_POOL = { GD, pool };
       return pool;
@@ -40235,3 +40253,5 @@ window.BOStartApp = function () {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); }, true);
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
+
+;window.BO_SIM_STAMP = '98bb0475081c';

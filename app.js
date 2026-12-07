@@ -410,7 +410,13 @@ window.PAGE_LANGS = {
 
 
 
-          if (seats.every(x => d(s) <= d(x)) && d(s) <= SEAT_REACH ** 2) nb.add(nid);
+
+
+
+
+
+
+          if ((seats.every(x => d(s) <= d(x)) || y.Group === s.Group) && d(s) <= SEAT_REACH ** 2) nb.add(nid);
         }
         masteries[id] = { Id: id, Name: s.Name, X: s.X, Y: s.Y, Notables: [s.Id, ...nb], Class: base.Class || '', Oaths: base.Oaths.slice(), Seat: s.Id };
       }
@@ -6563,7 +6569,7 @@ window.BOCreator = function (ctx) {
 
 
   const BIG_SLOTS = { MainHand: 1, OffHand: 1, Chest: 1 };
-  const ART_SCALE = { OneHandSword: .8, OneHandAxe: .8, OneHandMace: .8, Dagger: .65, Wand: .65, Claw: .65, Fist: .65, Shield: .8, Quiver: .75, Tome: .6 };
+  const ART_SCALE = { OneHandSword: .95, OneHandAxe: .95, OneHandMace: .95, Dagger: .85, Wand: .85, Claw: .85, Fist: .85, Shield: .95, Quiver: .9, Tome: .8 };
   const artImg = (f, big, kind) => { if (!f) return '';
     const lg = big && ((GD.itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f), false, '', kind);
     return '<span class="is-ico art"><img src="' + (lg ? window.BO_ART(esc(f), true, '', kind) : small) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="' + (lg ? 'if(!this.dataset.s){this.dataset.s=1;this.src=&quot;' + small + '&quot;;return}' : '') + 'var b=this.closest(&quot;.has-art&quot;);if(b)b.classList.remove(&quot;has-art&quot;);this.parentNode.remove()"></span>'; };
@@ -9807,6 +9813,22 @@ window.BOItemSearch = function (ctx) {
 
 
   let mkData = null, mkAsked = 0;
+
+
+  const seenOf = (k, id) => { const S = mkData && mkData.seen; return S && S.schema === 1 && S.leagues && S.leagues.length ? { S, hit: (S[k] || {})[lc(id)] } : null; };
+  const seenDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()]; };
+  const leagueOf = (S, lid) => { const l = S.leagues.find(x => x.id === lid); return l ? l.name + (l.hardcore ? ' Hardcore' : '') : lid; };
+  const watched = S => S.leagues.map(x => x.since).sort()[0];
+  function seenText(k, id) {
+    const o = seenOf(k, id); if (!o) return '';
+    return o.hit ? ' · last seen ' + esc(seenDay(o.hit[0])) : ' · not seen since ' + esc(seenDay(watched(o.S)));
+  }
+  function seenTitle(k, id) {
+    const o = seenOf(k, id); if (!o) return '';
+    const t = o.hit ? 'Last listed on the Wagon Market ' + new Date(o.hit[0]).toLocaleString() + ' (' + leagueOf(o.S, o.hit[1]) + ').'
+      : 'No listing seen on this league\'s Wagon Market since ' + new Date(watched(o.S)).toLocaleString() + ', when this site began keeping track.';
+    return ' title="' + esc(t + ' The market is checked every 15 minutes, so a listing that sold faster can be missed.') + '"';
+  }
   function marketBadge(k, id) {
     const M = ctx.market && ctx.market(); if (!M || !M.counts || !id) return '';
     if (!mkData && Date.now() - mkAsked > 60000) {
@@ -9815,7 +9837,7 @@ window.BOItemSearch = function (ctx) {
     }
     if (!mkData) return '';
     const c = mkData[k][lc(id)] || 0;
-    if (!c) return '<span class="is-badge muted">None on current market</span>';
+    if (!c) return '<span class="is-badge muted"' + seenTitle(k, id) + '>None on current market' + seenText(k, id) + '</span>';
     return '<button type="button" class="is-badge is-mk" data-mk="' + k + ':' + esc(lc(id)) + '">' + c.toLocaleString('en-US') + ' listed on current market</button>';
   }
   function entries() {
@@ -12737,6 +12759,9 @@ window.BOBosses = function (ctx) {
             if (!out.top[key] || c > out.top[key][1]) out.top[key] = [x.league, +c]; // the league a click opens: the one with most
           }
         }
+
+
+        out.seen = await get('mseen.json').catch(() => null);
         return out;
       })().catch(e => { countsP = null; throw e; });
       return countsP;
@@ -17100,7 +17125,8 @@ window.BOCharacter = function (ctx) {
   const BIG_SLOTS = { MainHand: 1, OffHand: 1, Chest: 1 };
 
 
-  const ART_SCALE = { OneHandSword: .8, OneHandAxe: .8, OneHandMace: .8, Dagger: .65, Wand: .65, Claw: .65, Fist: .65, Shield: .8, Quiver: .75, Tome: .6 };
+
+  const ART_SCALE = { OneHandSword: .95, OneHandAxe: .95, OneHandMace: .95, Dagger: .85, Wand: .85, Claw: .85, Fist: .85, Shield: .95, Quiver: .9, Tome: .8 };
   const artScale = (it, slot) => { const b = BIG_SLOTS[slot] && ctx.gd().bases[lc(it.base)], k = b && ART_SCALE[b.Class]; return k ? ' style="--art:' + k + '"' : ''; };
   const artImg = (f, big, kind) => { if (!f) return '';
     const lg = big && ((ctx.gd().itemIcons || {}).lg || []).includes(f), small = window.BO_ART(esc(f), false, '', kind);
@@ -18983,6 +19009,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     'FortifyMax', 'FortifyEffect', 'CryFury', 'PotionSpendFury', 'CryLinger', 'BannerStartValour', 'BannerKeepValour', 'VowReserveLess',
     'AuraDrainLess', 'PoisonSpreadOnKill', 'HeraldKillRadius',
 
@@ -19418,6 +19447,10 @@ window.BOCharacter = function (ctx) {
 
 
   const guardianIsGate = rl => rl % 10 === 0 && rl <= 160 && !GUARDIAN_MODEL[rl] || rl === 129 || rl === 180; // 180: a Gate in the build 88 log ("model at RL 180 (Gate)")
+
+
+
+
   const guardianLifeAt = (GD, rl, kind) => {
     rl = Math.max(1, Math.round(+rl || 1));
     const gate = kind === 'gate' || (kind !== 'guardian' && guardianIsGate(rl));
@@ -20308,6 +20341,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const KEEP_OWNED_ROLL = { community_wild_trogs_thunderchord: { 4: 180 } };
+
+
 
 
   const UNIQUE_LINE_SCALE = {
@@ -20705,7 +20741,12 @@ window.BOCharacter = function (ctx) {
 
 
           const flag = !um || (um.Mod || {}).Mode === 'Flag' || (um.Min === 0 && um.Max === 0); // flags and keystones (range 0-0) keep their value
-          const fit = (x, lo, hi) => flag || typeof x !== 'number' || lo == null || hi == null || !(+GD.apiBuild >= 83) ? x : clamp(x, Math.min(lo, hi), Math.max(lo, hi));
+
+
+
+
+          const keepTop = +GD.apiBuild >= 105 ? (KEEP_OWNED_ROLL[lc(it.unique)] || {})[ui] : null;
+          const fit = (x, lo, hi) => flag || typeof x !== 'number' || lo == null || hi == null || !(+GD.apiBuild >= 83) ? x : clamp(x, Math.min(lo, hi), Math.max(lo, hi, keepTop || -Infinity));
           const rk = um && !flag && relOn(um.Mod) ? relK : 1; // Gloomsilver Reliquary's rune (see relicRune)
           const rkv = x => rk !== 1 && typeof x === 'number' ? x * rk : x;
           if (um) add(um.Mod, rkv(uniqueLineValue(it.unique, ui, fit(a.v, um.Min, um.Max), GD)), rkv(uniqueLineValue(it.unique, ui, fit(a.v2, um.Min2, um.Max2), GD)), label + (rk !== 1 ? ' (rune effect x' + rk + ')' : ''), key, { text: um.Text, uline: lc(it.unique) + ':' + ui }); else notes.push('Unknown unique line ' + a.id + ' on ' + label);
@@ -21994,6 +22035,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     {
       const cdb = modsOf(mods, 'CryDamageBuff').filter(m => m.stat === 'CryDamageBuff' && m.v > 0);
       const cry = cdb.length ? [skillId].concat(ch.hotbar || []).map(id => GD.skills[lc(id)]).find(k => k && (k.Delivery === 'Cry' || (k.Tags || []).includes('Cry'))) : null;
@@ -22057,6 +22101,10 @@ window.BOCharacter = function (ctx) {
         } else if (!o._gfHeld) res.notes.push(spend.src + ': no Fury held to spend (set Fury under Vows, Heralds & charges, or link Gather Fury / Defiant Roar), so Fury Unleashed adds nothing.');
       }
     }
+
+
+
+
 
 
 
@@ -23540,6 +23588,10 @@ window.BOCharacter = function (ctx) {
 
 
       if (lc(skillId) === 'thousand_cuts' && apiBuildAtLeast(GD, 104, '2026-12-05T21')) {
+
+
+
+
 
 
 
@@ -26599,6 +26651,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
       {
         const R2 = (GD.dragon || {}).rules || {};
         const AB = [
@@ -27873,6 +27933,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     const bloodMagic = isBloodMagic(mods);
     if (bloodMagic) {
       const lifeMax = heroMaxLife(GD, ch, mods, attr);
@@ -28760,7 +28824,12 @@ window.BOCharacter = function (ctx) {
 
 
       if (apiBuildAtLeast(GD, 103, '2026-12-05T12')) for (const m of pickMods(mods, 'MinionCap', 'Flat')) if (!fit(m) && (m.tags || []).length && (m.tags || []).every(t => lc(t) === lc(mi.MonsterId || ''))) { alive += m.v; use(m, 'golem cap (patch 103)'); }
-      for (const m of pickMods(mods, 'MinionCap', 'Flat')) if (fit(m)) { extra += m.v; use(m, 'minion, 30% more for the one golem'); }
+
+
+
+
+      const golemCount105 = apiBuildAtLeast(GD, 105, '2026-12-07');
+      for (const m of pickMods(mods, 'MinionCap', 'Flat')) if (fit(m)) { if (golemCount105) { alive += m.v; use(m, 'golem cap (patch 105)'); } else { extra += m.v; use(m, 'minion, 30% more for the one golem'); } }
 
 
 
@@ -29652,7 +29721,7 @@ window.BOCharacter = function (ctx) {
 
     if (baseRes.minion) {
       const sk = GD.skills[lc(skillId)] || {};
-      const oneOnly = !!(sk.Minion && sk.Minion.GolemAuras);
+      const oneOnly = !!(sk.Minion && sk.Minion.GolemAuras) && !apiBuildAtLeast(GD, 105, '2026-12-07'); // patch 105: an each-kind +1 adds a golem (minionSheet)
       const tests = [
         ['+1 to level of this gem', { Stat: 'SkillLevel', Mode: 'Flat', Tags: [], Value: 1 }],
         ['+20% increased Minion Damage', { Stat: 'MinionDamage', Mode: 'Inc', Tags: [], Value: 20 }],

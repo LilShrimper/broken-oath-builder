@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '98bb0475081c';
+self.BO_SIM_STAMP = 'eacc665ca64e';
 
 
 
@@ -331,6 +331,13 @@ self.BO_SIM_STAMP = '98bb0475081c';
 
   const swornResonance = (GD, ch, c, o) => {
     if (!apiBuildAtLeast(GD, 92, '2026-11-26T13') || !woeAuraOn(GD, ch, c, o)) return 1;
+
+
+
+
+
+
+    if (o && o.off && o.off.has('vow:woebringer_unsworn')) return 1;
     const el = (GD.skills[lc(c.Skill)] || {}).DamageType; if (!el) return 1;
     const off = (o && o.off) || new Set(), tryH = (o && o.tryHeralds) || {};
     let n = 0;
@@ -4546,7 +4553,14 @@ self.BO_SIM_STAMP = '98bb0475081c';
 
 
 
-    const ailMulti = apiBuildAtLeast(GD, 92, '2026-11-26T13') ? multi : effectiveMulti;
+
+
+
+
+
+
+
+    const ailMulti = effectiveMulti;
     const ailCrit = kind => !ailPreCrit(GD, kind) ? critFactor : 1 + ailKeep(kind) * critChance / 100 * Math.max(0, ailMulti / 100 - 1); // patch 90: ailments from the hit before crit (AilPreCrit114); patch 93: the Keep lines give a share back
     if (hallowedCritBonus) res.notes.push('Inevitable Judgement: on this enemy your critical strikes keep ' + ijBonus + 'x their critical bonus (' + multi + '% becomes ' + +effectiveMulti.toFixed(1) + '% critical damage) and your non-critical hits deal ' + Math.round((1 - ijNonCrit) * 100) + '% less.');
 
@@ -4950,10 +4964,11 @@ self.BO_SIM_STAMP = '98bb0475081c';
 
 
 
+      let trapPoolK = 1;
       if (apiBuildAtLeast(GD, 102, '2026-12-04T12') && !o._noSparkPool) {
         const trapLinked = id => (ch.sockets || []).some(s => lc(s.skill || '') === lc(id) && (s.supports || []).some(x => lc(x) === 'trap_support') && !(s.supports || []).some(x => TRAP_HOSTS.includes(lc(x))));
         const k = o.trapSkills > 0 ? Math.floor(o.trapSkills) : new Set((ch.hotbar || []).filter(id => id && trapLinked(id)).map(lc).concat(lc(skillId))).size;
-        if (k > 1) { res.notes.push('Traps (patch 102): your ' + k + ' trap skills share one trap limit, so this one holds ' + +(traps / k).toFixed(2) + ' of its ' + traps + ' on average (our reading of the patch notes, like the Spark pool; not checked in game).'); traps = traps / k; }
+        if (k > 1) { res.notes.push('Traps (patch 102): your ' + k + ' trap skills share one trap limit, so this one holds ' + +(traps / k).toFixed(2) + ' of its ' + traps + ' on average (our reading of the patch notes, like the Spark pool; not checked in game).'); traps = traps / k; trapPoolK = k; }
       }
 
 
@@ -5029,6 +5044,39 @@ self.BO_SIM_STAMP = '98bb0475081c';
         const ambushK = 1 + ambush / 100 / strikes;
         countFactor *= ambushK; res.trapSheet.ambush = ambush; res.trapSheet.ambushK = ambushK;
         res.notes.push('Trap first strike: each thrown trap\'s first strike deals ' + ambush + '% more (patch 96); over a ' + life + ' s trap life of ' + strikes.toFixed(1) + ' strikes that is x' + ambushK.toFixed(3) + ' (assumes each trap is thrown again when it runs out).');
+      }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      const skyTrap = sk.Delivery === 'Skyfall' && !isAttack && acceptsSup(GD.supports.trap_support, sk);
+      if (apiBuildAtLeast(GD, 105, '2026-12-07') && !skyTrap && trapPoolK <= 1 && handCycle > 0 && traps >= 1 && !(o.hitsPerSecOverride > 0)) {
+        const beat = rearm + trapLock, land = 0.2, ambK = res.trapSheet.ambushK || 1;
+        const wait = Math.min(beat, Math.max(beat - Math.max(0, handCycle - land), beat * (traps - 1) / traps));
+        const rate = traps / beat + (wait - land) / (beat * handCycle);
+        const thrown = rate + ambush / 100 / handCycle; // each throw's landing strike is a first strike
+        if (wait > land && thrown > traps / beat * ambK) {
+          usesPerSec = rate; useTime = 1 / rate;
+          countFactor *= thrown / rate / ambK;
+          res.trapSheet.own = thrown; res.trapThrow = { strikesPerSec: rate, throws: 1 / handCycle, standing: traps / beat };
+          res.notes.push('Traps while you keep throwing (game build 105): a throw past the limit replaces the trap furthest from striking, which is the one you threw last, so each throw (every ' + handCycle.toFixed(2) + ' s) lands a strike with the first strike\'s ' + ambush + '% more and your other traps keep striking: ' + rate.toFixed(2) + ' strikes a second, against ' + (traps / beat).toFixed(2) + ' from ' + traps + ' traps laid and left (game log, 7 Dec 2026). It takes the mana to keep throwing.');
+        }
       }
 
 
@@ -8605,7 +8653,7 @@ self.BO_SIM_STAMP = '98bb0475081c';
       else if (T && T.cycle > 0 && T.beat > 0 && bSwitch(GD, 'r91.METAPOSTS.bTrapSheet91', false)) {
         const arm = 0.5; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line; no switch gives it
         const perThrow = 1 + T.ambush / 100 + Math.max(0, (T.traps * T.cycle - arm) / T.beat - 0.5);
-        const game = perThrow / T.cycle, own = T.traps / T.beat * T.ambushK;
+        const game = perThrow / T.cycle, own = T.own || T.traps / T.beat * T.ambushK; // T.own: the fight's pace while throwing (Trap block)
         k *= game / own;
         res.trapSheet.strikesPerSec = game; res.trapSheet.perThrow = perThrow;
       }
@@ -8672,7 +8720,14 @@ self.BO_SIM_STAMP = '98bb0475081c';
 
 
 
-    const igPanelCrit = ail.ignite ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 1 : critFactor) / ailCrit('Ignite') : 1;
+
+
+
+
+
+
+    const igPanelKeep = ailPreCrit(GD, 'Ignite') ? 1 + ailKeep('Ignite') * critChance / 100 * Math.max(0, multi / 100 - 1) : 1;
+    const igPanelCrit = ail.ignite ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? igPanelKeep : critFactor) / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
 
@@ -8792,7 +8847,16 @@ self.BO_SIM_STAMP = '98bb0475081c';
 
           const pd = (pen[d] || 0) / 100;
           const k = (1 + woe / 100) * (1 + sen / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
-          sum += hit[d].avg * k; tot += hit[d].avg;
+
+
+
+
+
+
+
+
+          const w = hit[d].avg * (dreadSheet ? 1 + pd : 1);
+          sum += w * k; tot += w;
         }
         if (tot > 0) panelPool *= sum / tot;
       }
@@ -8947,6 +9011,11 @@ self.BO_SIM_STAMP = '98bb0475081c';
 
 
 
+
+
+
+
+
     const hasFrostbreak = !!res.freeze && res.supports.some(x => x.ok && lc(x.id) === 'frostbreak' && !(o.off && o.off.has(x.key)));
     if (res.freeze && !o._barProbe && is079(GD) && (hasFrostbreak || (isBoss && !o._noBrittle && res.freeze.coldPerSec > 0))) { // _noBrittle: nested sheets (Cast on Crit, Conduit) skip it, which would otherwise call each other for ever
       const META = (GD.scaling && GD.scaling.Meta) || {};
@@ -9032,7 +9101,7 @@ self.BO_SIM_STAMP = '98bb0475081c';
       }
     }
     const noHero = modsOf(mods, 'Keystone').find(m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('NoHeroDamage'));
-    if (noHero && !res.totem && !res.conduit) {
+    if (noHero && !res.totem && !res.conduit && !(shape === 'trap_support' && !totemAttack && sk.Delivery !== 'Brand')) {
       use(noHero, 'no damage yourself');
       for (const d of Object.keys(byType)) byType[d] = 0;
       hitDpsVs = 0; poisonDps = 0; igniteDps = 0; bleedDps = 0; if (res.entropy) res.entropy.dps = 0;
@@ -9228,7 +9297,7 @@ self.BO_SIM_STAMP = '98bb0475081c';
       const p = echoSheet || calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.echoFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool']) if (p[k] !== undefined) res[k] = p[k];
       }
     }
 
@@ -9270,7 +9339,7 @@ self.BO_SIM_STAMP = '98bb0475081c';
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false, _noSparkPool: true }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool']) if (p[k] !== undefined) res[k] = p[k];
       }
     }
     if (fightStates.length && !o._sheetPass) res.notes.push('Counted in the vs-enemy DPS only: ' + fightStates.join(', ') + '. The hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 29 Nov 2026).');
@@ -9284,7 +9353,7 @@ self.BO_SIM_STAMP = '98bb0475081c';
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noStill: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.stillFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool']) if (p[k] !== undefined) res[k] = p[k];
         res.notes.push('Standing still lines are counted in the vs-enemy DPS only (you fight standing); the hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 27 Nov 2026).');
       }
     }

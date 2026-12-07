@@ -18063,11 +18063,20 @@ window.BOCharacter = function (ctx) {
     clearTimeout(contribTimer);
     contribTimer = setTimeout(() => {
       const el = $('#characterPane'); if (!el || el.hidden || !ctx.skillContribs) return;
-      let map = null; try { map = ctx.skillContribs(!!LS.get('ch:allSkills', false)); } catch (e) { map = null; }
-      for (const box of el.querySelectorAll('.ch-skill-dps[data-contrib]')) {
-        const x = map && map[box.dataset.contrib];
-        box.innerHTML = contribHtml(x); box.hidden = !box.innerHTML;
-      }
+      const put = (box, x) => { box.innerHTML = contribHtml(x); box.hidden = !box.innerHTML; };
+      const all = map => { for (const box of el.querySelectorAll('.ch-skill-dps[data-contrib]')) put(box, map && map[box.dataset.contrib]); };
+      const off = !!LS.get('ch:allSkills', false);
+      if (!ctx.skillContribSteps) { let map = null; try { map = ctx.skillContribs(off); } catch (e) { map = null; } return all(map); }
+
+
+      let gen; try { gen = ctx.skillContribSteps(off); } catch (e) { return all(null); }
+      const step = () => {
+        let r; try { r = gen.next(); } catch (e) { return all(null); }
+        if (r.done) return all(r.value);
+        if (r.value) for (const box of el.querySelectorAll('.ch-skill-dps[data-contrib]')) if (box.dataset.contrib === r.value[0]) put(box, r.value[1]);
+        contribTimer = setTimeout(step, 0);
+      };
+      step();
     }, 60);
   }
 
@@ -30653,6 +30662,7 @@ window.BOCharacter = function (ctx) {
 
 
   const inertCache = new WeakMap();
+  let soloCache = { key: null };
   function supportChoices(GD, ch, skillId, o) {
     const sk = GD.skills[lc(skillId)]; if (!sk) return [];
     const mods0 = collectMods(GD, ch, o || {}).mods;
@@ -30672,12 +30682,21 @@ window.BOCharacter = function (ctx) {
       const ck = [lc(skillId), cur.join(','), o.gemLevel || '', o.conduit ? JSON.stringify(o.conduit) : '', [...(o.off || [])].join(',')].join('|');
       const cache = inertCache.get(ch) || (inertCache.set(ch, new Map()), inertCache.get(ch));
       if (cache.has(ck)) { const m = cache.get(ck); for (const c of list) c.inert = !c.packOnly && m.has(c.id); return list; }
-      const run = sup => { try { const r = calcSkill(GD, ch, skillId, Object.assign({}, base, { supportsOverride: sup })); return [r.totalDps, r.panelDps, r.mana && !r.mana.skip ? r.mana.spend : 0]; } catch (e) { return null; } };
+      const run = (sup, on) => { try { const r = calcSkill(GD, on || ch, skillId, Object.assign({}, base, { supportsOverride: sup })); return [r.totalDps, r.panelDps, r.mana && !r.mana.skip ? r.mana.spend : 0]; } catch (e) { return null; } };
       const same = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1e-9 * Math.max(1, Math.abs(v)));
-      const r0 = run([]), r1 = run(cur);
+
+
+
+
+
+      const chE = Object.assign({}, ch, { sockets: (ch.sockets || []).map(s => lc(s.skill) === lc(skillId) ? Object.assign({}, s, { supports: [] }) : s) });
+      const sk0 = ck.replace('|' + cur.join(',') + '|', '||') + '|' + JSON.stringify(chE);
+      if (soloCache.key !== sk0) soloCache = { key: sk0, ch: chE, r0: run([], chE), m: new Map() };
+      const solo = soloCache, alone = id => { if (!solo.m.has(id)) solo.m.set(id, run([id], solo.ch)); return solo.m.get(id); };
+      let r1;
       for (const c of list) {
         if (c.packOnly || c.own || cur.includes(c.id)) continue;
-        c.inert = same(r0, run([c.id])) && (!cur.length || same(r1, run(cur.concat(c.id))));
+        c.inert = same(solo.r0, alone(c.id)) && (!cur.length || same(r1 || (r1 = run(cur)), run(cur.concat(c.id))));
       }
       cache.set(ck, new Set(list.filter(c => c.inert).map(c => c.id)));
     }
@@ -32244,6 +32263,43 @@ window.BOStartApp = function () {
   if (CI) document.documentElement.style.setProperty('--class-sheet', 'url("' + CI.src + '")');
   const classIcon = c => { const i = CI ? CI.order.indexOf(c) : -1; return i < 0 ? '' : '<i class="cls-ico" style="background-position:' + (CI.order.length > 1 ? i / (CI.order.length - 1) * 100 : 0) + '% 0;background-size:' + CI.order.length * 100 + '% 100%" aria-hidden="true"></i>'; };
   const $ = s => document.querySelector(s);
+
+
+
+
+
+
+
+
+  function setHtml(el, html) {
+    if (!el) return;
+    const t = document.createElement('template'); t.innerHTML = html;
+    morphKids(el, t.content);
+  }
+  function morphKids(a, b) {
+    let x = a.firstChild, y = b.firstChild;
+    while (y) {
+      const yn = y.nextSibling;
+      if (!x) a.appendChild(y);
+      else if (x.nodeType === y.nodeType && (x.nodeType !== 1 || (x.nodeName === y.nodeName && x.namespaceURI === y.namespaceURI && x.id === y.id))) { morphNode(x, y); x = x.nextSibling; }
+      else { a.replaceChild(y, x); x = y.nextSibling; }
+      y = yn;
+    }
+    while (x) { const n = x.nextSibling; a.removeChild(x); x = n; }
+  }
+  function morphNode(x, y) {
+    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
+    for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    for (const at of y.attributes) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+    const tag = x.nodeName;
+    if (tag === 'TEXTAREA') { if (x.value !== y.value) x.value = y.value; return; }
+    morphKids(x, y);
+    if (tag === 'INPUT') {
+      const on = y.hasAttribute('checked'); if (x.checked !== on) x.checked = on;
+      const v = y.getAttribute('value'); if (v != null && x.type !== 'checkbox' && x.type !== 'radio' && x.type !== 'file' && x.value !== v) x.value = v;
+    } else if (tag === 'OPTION') { const on = y.hasAttribute('selected'); if (x.selected !== on) x.selected = on; }
+    else if (tag === 'SELECT' && !x.multiple) { let i = -1; for (let k = 0; k < x.options.length; k++) if (x.options[k].hasAttribute('selected')) i = k; const want = i >= 0 ? i : (x.options.length ? 0 : -1); if (x.selectedIndex !== want) x.selectedIndex = want; }
+  }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = (x, d) => {
     if (!isFinite(x)) return '–';
@@ -32896,6 +32952,22 @@ window.BOStartApp = function () {
   }
 
 
+
+
+
+
+
+
+  const SHEETS = { gd: null, m: new Map() };
+  const sheetRep = (k, v) => v instanceof Set ? [...v] : v;
+  function sheet(id, o) {
+    if (SHEETS.gd !== GD) { SHEETS.gd = GD; SHEETS.m.clear(); }
+    let key = null; try { key = id + '|' + JSON.stringify(o, sheetRep) + '|' + JSON.stringify(st.ch); } catch (e) { key = null; }
+    if (key && SHEETS.m.has(key)) { const r = SHEETS.m.get(key); SHEETS.m.delete(key); SHEETS.m.set(key, r); return r; }
+    const r = S.calcSkill(GD, st.ch, id, o);
+    if (key) { SHEETS.m.set(key, r); if (SHEETS.m.size > 12) SHEETS.m.delete(SHEETS.m.keys().next().value); }
+    return r;
+  }
   function comboOpts(extra) {
     const o = opts(extra);
     for (const k of ['supportsOverride', 'gemLevel', 'projOnTarget', 'totemCount', 'hitsPerSecOverride', 'castsPerSecOverride', 'conduit', 'coc', 'cocSource']) delete o[k];
@@ -32994,7 +33066,7 @@ window.BOStartApp = function () {
   });
   const comboIds = () => optExtra().map(g => g.id);
   function comboRuns(extra) {
-    return comboIds().map(id => ({ id, r: S.calcSkill(GD, st.ch, id, comboOpts(extra)) })).filter(x => !x.r.error && !x.r.unsupported && isFinite(x.r.totalDps));
+    return comboIds().map(id => ({ id, r: sheet(id, comboOpts(extra)) })).filter(x => !x.r.error && !x.r.unsupported && isFinite(x.r.totalDps));
   }
 
 
@@ -33010,7 +33082,12 @@ window.BOStartApp = function () {
 
 
 
-  function skillContribs(ch, withOff) {
+
+
+
+
+  function skillContribs(ch, withOff) { const g = contribSteps(ch, withOff); let r; do r = g.next(); while (!r.done); return r.value; }
+  function* contribSteps(ch, withOff) {
     if (!ch || !st.skill) return null;
     let key; try { key = contribKey(ch, withOff); } catch (e) { key = ''; }
     if (key && CONTRIB.key === key) return CONTRIB.map;
@@ -33030,6 +33107,7 @@ window.BOStartApp = function () {
       return c;
     };
     const base = total(ch, null), map = {}, test = planner.testOf(ch);
+    yield null;
     let mainDps = null;
     const asMain = (c, id) => {
       if (mainDps == null) mainDps = dpsOf(S.calcSkill(GD, ch, st.skill, opts()));
@@ -33048,11 +33126,13 @@ window.BOStartApp = function () {
         if (id === test) Object.assign(info, asMain(ch, id), { test: true });
       } catch (e) { info = null; }
       map[id] = info;
+      yield [id, info];
     }
     if (withOff) for (const r of planner.rows(ch).filter(r => lc(r.skill) !== lc(st.skill) && !(ch.hotbar || []).some(h => lc(h) === lc(r.skill)))) {
       let info = null;
       try { info = asMain(Object.assign({}, ch, { hotbar: (ch.hotbar || []).concat([r.skill]) }), r.skill); info.offBar = true; } catch (e) { info = null; }
       map[r.skill] = info;
+      yield [r.skill, info];
     }
     CONTRIB.key = key; CONTRIB.map = map;
     return map;
@@ -33089,7 +33169,7 @@ window.BOStartApp = function () {
 
   function renderCombo() {
     $('#comboField').hidden = !st.ch || !optMultiList().length;
-    $('#comboList').innerHTML = optMultiRows('Skill');
+    setHtml($('#comboList'), optMultiRows('Skill'));
   }
   function comboCard(r, runs) {
     if (!runs.length) return '';
@@ -33246,9 +33326,9 @@ window.BOStartApp = function () {
 
     const src = r.sources || S.collectMods(GD, ch, opts()).sources;
     const vows = src.filter(s => s.group === 'Vows & Heralds' || s.group === 'Potions');
-    $('#vowList').innerHTML = vows.length ? vows.map(s => '<li><label><input type="checkbox" data-src="' + esc(s.key) + '"' + (st.off.has(s.key) ? '' : ' checked') + '><span class="name">' + esc(s.label) + '</span></label>' +
+    setHtml($('#vowList'), vows.length ? vows.map(s => '<li><label><input type="checkbox" data-src="' + esc(s.key) + '"' + (st.off.has(s.key) ? '' : ' checked') + '><span class="name">' + esc(s.label) + '</span></label>' +
       (s.vowbreak ? '<label title="' + esc(s.vowbreakTip || 'Vowbreak: the Herald\'s extra damage x2.5 for 4 s') + '"><input type="checkbox" data-vowbreak="' + esc(s.vowId) + '"' + (st.vowbreak.has(s.vowId) ? ' checked' : '') + '><span class="meta">Vowbreak</span></label>' : '') + '</li>').join('')
-      : '<li class="hint">No Vows or Heralds on your hotbar, and ' + (st.potionsOn ? 'no potions set in the Brewery.' : 'potions are off (Configure Enemy).') + '</li>';
+      : '<li class="hint">No Vows or Heralds on your hotbar, and ' + (st.potionsOn ? 'no potions set in the Brewery.' : 'potions are off (Configure Enemy).') + '</li>');
 
 
 
@@ -33267,20 +33347,20 @@ window.BOStartApp = function () {
       (pick && pick !== 'none' && !bsh.some(b => String(b.id).toLowerCase() === pick) ? '<option value="' + esc(pick) + '">' + esc(sName(pick)) + ' (the skill shown: its own shock only)</option>' : '') +
       bnone.map(b => '<option disabled>' + esc(b.name) + ' (lays no shock in the sim: no lightning hit)</option>').join('');
     $('#barShockPick').value = pick;
-    $('#barShockList').innerHTML = bsh.map(b => '<li><label><input type="checkbox" data-src="' + esc(b.key) + '"' + (b.on ? ' checked' : '') + (pick ? ' disabled' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
-      '<span class="meta">' + (b.on ? '' : 'not counted · ') + num(b.size, 1) + '% shock' + (b.stacks > 1 ? ' (up to ' + b.stacks + ' stacked)' : '') + ', up ' + Math.round(b.uptime * 100) + '% of the time' + (b.coc ? ' (Cast on Crit)' : '') + '</span></span></label></li>').join('');   // figures under the name: beside it, the 2-column pop-up squeezed the name to a letter a line (19 Nov 2026)
+    setHtml($('#barShockList'), bsh.map(b => '<li><label><input type="checkbox" data-src="' + esc(b.key) + '"' + (b.on ? ' checked' : '') + (pick ? ' disabled' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
+      '<span class="meta">' + (b.on ? '' : 'not counted · ') + num(b.size, 1) + '% shock' + (b.stacks > 1 ? ' (up to ' + b.stacks + ' stacked)' : '') + ', up ' + Math.round(b.uptime * 100) + '% of the time' + (b.coc ? ' (Cast on Crit)' : '') + '</span></span></label></li>').join(''));   // figures under the name: beside it, the 2-column pop-up squeezed the name to a letter a line (19 Nov 2026)
 
 
     const bfr = (r.freeze && r.freeze.helpers) || [];
     $('#barFreezeBox').hidden = !bfr.length;
-    $('#barFreezeList').innerHTML = bfr.map(b => '<li><label><input type="checkbox" data-src="' + esc(b.key) + '"' + (b.on ? ' checked' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
-      '<span class="meta">' + num(b.coldPerSec, 0) + ' cold a second on the bar</span></span></label></li>').join('');
+    setHtml($('#barFreezeList'), bfr.map(b => '<li><label><input type="checkbox" data-src="' + esc(b.key) + '"' + (b.on ? ' checked' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
+      '<span class="meta">' + num(b.coldPerSec, 0) + ' cold a second on the bar</span></span></label></li>').join(''));
 
-    $('#heraldTryList').innerHTML = Object.values(GD.blessings).filter(b => /herald/i.test(b.Id) && b.Kind === 'Vow' && b.Skill && !ch.hotbar.includes(b.Skill)).map(b => {
+    setHtml($('#heraldTryList'), Object.values(GD.blessings).filter(b => /herald/i.test(b.Id) && b.Kind === 'Vow' && b.Skill && !ch.hotbar.includes(b.Skill)).map(b => {
       const lv = st.tryHeralds[b.Id] || 0;
       return '<li><label><input type="checkbox" data-tryherald="' + esc(b.Id) + '"' + (lv ? ' checked' : '') + '><span class="name">' + esc(b.Name) + '</span></label>' +
         (lv ? '<input class="mini" type="number" min="1" max="30" value="' + lv + '" title="Gem level of ' + esc(b.Name) + '" data-tryherald-lvl="' + esc(b.Id) + '">' : '') + '</li>';
-    }).join('') || '<li class="hint">Every Herald is already on your bar.</li>';
+    }).join('') || '<li class="hint">Every Herald is already on your bar.</li>');
 
     const dragonFlags = new Set(); try { S.collectMods(GD, ch, opts()).mods.forEach(m => { if (m.stat === 'Dragonling') (m.tags || []).forEach(t => dragonFlags.add(t)); }); } catch (e) { /* keep them hidden */ }
     $('#rowFlashfire').hidden = !(dragonFlags.has('Asc71_Flashfire') || st.flashfire);
@@ -33313,7 +33393,7 @@ window.BOStartApp = function () {
     if (who.options.length < 2) Object.entries(GD.guardians || {}).filter(([, g]) => g.identity).sort((a, b) => String(a[1].name).localeCompare(b[1].name))
       .forEach(([id, g]) => who.add(new Option(g.name || id, id)));
     who.value = st.gWho || ''; $('#guardianStrong').value = st.gStrong || ''; $('#guardianWeak').value = st.gWeak || '';
-    $('#curseList').innerHTML = Object.values(GD.curses).filter(c => c.Kind !== 'Ailment').map(c => {
+    setHtml($('#curseList'), Object.values(GD.curses).filter(c => c.Kind !== 'Ailment').map(c => {
       const cs = st.curses[c.Id] || { on: false, dread: 0 };
       const row = (r.enemy && r.enemy.curses || []).find(x => x.id === c.Id);
       const onBar = curseOnBar(ch, c);
@@ -33369,7 +33449,7 @@ window.BOStartApp = function () {
 
           return '<input class="mini" type="number" min="0"' + (c.Kind === 'Mark' ? '' : ' max="' + max + '"') + ' value="' + val + '"' + (c.Kind === 'Mark' ? ' placeholder="' + max + '"' : c.Kind === 'Banner' ? ' placeholder="' + (isBoss ? 0 : max) + '"' : grows ? ' placeholder="' + autoN + '"' : '') + ' title="' + esc(tip) + '" data-dread="' + esc(c.Id) + '">';
         })() : '') + '</li>';
-    }).join('') + hallowedItem(r, ch);
+    }).join('') + hallowedItem(r, ch));
   }
 
 
@@ -33440,7 +33520,7 @@ window.BOStartApp = function () {
     const skillSelect = $('#supportSkillSelect');
     if (skillSelect) {
       const skills = st.ch ? S.listSkills(GD, st.ch, true) : [];
-      skillSelect.innerHTML = skills.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name + (s.where.startsWith('Other skills') ? ' (not owned)' : '')) + '</option>').join('');
+      setHtml(skillSelect, skills.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name + (s.where.startsWith('Other skills') ? ' (not owned)' : '')) + '</option>').join(''));
       skillSelect.disabled = !skills.length;
       if (st.skill) skillSelect.value = st.skill;
     }
@@ -33581,7 +33661,21 @@ window.BOStartApp = function () {
 
 
   let soonRaf = 0; const soonPre = new Set();
-  function soonFlush() { if (soonRaf) { cancelAnimationFrame(soonRaf); soonRaf = 0; } if (!soonPre.size) return; const p = [...soonPre]; soonPre.clear(); for (const g of p) g(); }
+  function soonFlush() { if (soonRaf) { cancelAnimationFrame(soonRaf); soonRaf = 0; } laterDrop(); if (!soonPre.size) return; const p = [...soonPre]; soonPre.clear(); for (const g of p) g(); }
+
+
+
+
+
+  let laterOn = 0, laterRaf = 0, laterTimer = 0;
+  function laterDrop() { laterOn++; if (laterRaf) { cancelAnimationFrame(laterRaf); laterRaf = 0; } if (laterTimer) { clearTimeout(laterTimer); laterTimer = 0; } }
+  function renderLater(skipTree) {
+    laterDrop(); const mine = laterOn;
+    const run = () => { if (mine !== laterOn) return; treeSkip = !!skipTree; try { render(); } finally { treeSkip = false; } };
+    laterRaf = requestAnimationFrame(() => { laterRaf = 0; soon(run); });
+    laterTimer = setTimeout(run, 150);
+  }
+  let treeSkip = false;
   function renderSoon(pre) {
     if (pre) soonPre.add(pre);
     if (!soonRaf) soonRaf = requestAnimationFrame(() => { soonRaf = 0; render(); });
@@ -33590,7 +33684,7 @@ window.BOStartApp = function () {
     soonFlush();
     if (viewOnly() && st.ch !== st.chOrig) { st.ch = st.chOrig; buildCopy = null; liveLock(); }
     liveBar();
-    keepFight(); if (advancedTab && !$('#advancedPane').hidden) advancedTab.render(); renderSupportSkillSelect(); renderMain(); renderSupportSearchResults(); treeAfterRender(); renderCompare(); renderBuildStats(); syncUnsaved(); if (!$('#characterPane').hidden) fillOptimizerSlot(); }
+    keepFight(); if (advancedTab && !$('#advancedPane').hidden) advancedTab.render(); renderSupportSkillSelect(); renderMain(); renderSupportSearchResults(); if (!treeSkip) treeAfterRender(); renderCompare(); renderBuildStats(); syncUnsaved(); if (!$('#characterPane').hidden) fillOptimizerSlot(); }
 
 
 
@@ -33790,7 +33884,7 @@ window.BOStartApp = function () {
     const saveO = $('#saveOpenBtn'); if (saveO && slot && saveO.parentNode !== slot) slot.appendChild(saveO); // plain Save (owner, 1 Dec 2026)
     const saveB = $('#saveBuildBtn'); if (saveB && slot && saveB.parentNode !== slot) slot.appendChild(saveB); // split with Save as new build (owner, 14 Nov 2026)
     let r = null;
-    if (st.ch && st.skill) { try { r = S.calcSkill(GD, st.ch, st.skill, opts()); } catch (e) { r = null; } }
+    if (st.ch && st.skill) { try { r = sheet(st.skill, opts()); } catch (e) { r = null; } }
     const ok = r && !r.error && !r.unsupported;
     { const b = $('#bsClass'), can = !!(st.chOrig && st.chOrig.plan), any = !!st.ch; // a save's name opens a pop-up (nameOfSave)
       b.textContent = st.ch ? st.ch.name : '–';
@@ -33829,11 +33923,11 @@ window.BOStartApp = function () {
     const el = $('#buildStats'); if (!el) return;
     const on = document.body.classList.contains('build-page') || document.body.classList.contains('tree-page');
     let r = null;
-    if (on && st.ch && st.skill) { try { r = S.calcSkill(GD, st.ch, st.skill, opts()); } catch (e) { r = null; } }
+    if (on && st.ch && st.skill) { try { r = sheet(st.skill, opts()); } catch (e) { r = null; } }
     if (!r || r.error || r.unsupported) { el.hidden = true; el.innerHTML = ''; return; }
     const name = esc(r.skill ? r.skill.Name : st.skill);
 
-    const co = comboOpts(), more = optExtra().map(g => ({ id: g.id, r: S.calcSkill(GD, st.ch, g.id, co) })).filter(x => x.r && !x.r.error && !x.r.unsupported && isFinite(x.r.totalDps));
+    const co = comboOpts(), more = optExtra().map(g => ({ id: g.id, r: sheet(g.id, co) })).filter(x => x.r && !x.r.error && !x.r.unsupported && isFinite(x.r.totalDps));
 
     const lost = S.oneKindLost([r].concat(more.map(x => x.r))), anyLost = lost.some(Boolean);
     const total = (lost[0] ? 0 : r.totalDps) + more.reduce((a, x, i) => a + (lost[i + 1] ? 0 : x.r.totalDps), 0);
@@ -33864,7 +33958,7 @@ window.BOStartApp = function () {
     el.hidden = !on;
     clearTimeout(SP.timer);
     if (!on) return;
-    if (!SP.open) { el.innerHTML = '<button type="button" class="sp-fold" id="spFold" aria-expanded="false" title="Show the character stats">' + '<span>Stats</span></button>'; return; }
+    if (!SP.open) { setHtml(el, '<button type="button" class="sp-fold" id="spFold" aria-expanded="false" title="Show the character stats">' + '<span>Stats</span></button>'); return; }
     SP.timer = setTimeout(drawStatsPanel, 40);
   }
   const spLineText = m => m.text ? m.text.replace(/\{(0|v)\}/g, m.v).replace(/\{1\}/g, m.v2) : S.modText(GD, m);
@@ -33930,7 +34024,7 @@ window.BOStartApp = function () {
   function drawStatsPanel() {
     const el = $('#statsPanel'); if (!el || !spOn() || !SP.open) return;
     let r = null, D = null, ds = null;
-    if (st.skill) { try { r = S.calcSkill(GD, st.ch, st.skill, opts()); } catch (e) { r = null; } }
+    if (st.skill) { try { r = sheet(st.skill, opts()); } catch (e) { r = null; } }
     const ok = r && !r.error && !r.unsupported;
     try { D = gsDefence(st.ch, opts()); } catch (e) { D = null; }
     try { ds = defenceStats(ok ? r : null); } catch (e) { ds = null; }
@@ -34052,7 +34146,7 @@ window.BOStartApp = function () {
     }
     html += sections.join('');
     html += '<p class="hint sp-note">From the sim, with the Damage tab\'s settings. Hover a row for its lines.</p>';
-    el.innerHTML = html;
+    setHtml(el, html);
     const sel = $('#spSkill'); if (sel && st.skill) sel.value = st.skill;
   }
   { const sp = $('#statsPanel');
@@ -34073,7 +34167,7 @@ window.BOStartApp = function () {
     $('#logCheckBanner').innerHTML = '';
     if (st.ch && !st.skill) { $('#results').innerHTML = '<div class="empty">This plan has no skills yet. Add one on the <b>Build</b> tab, or pick any skill in the Skill box on the left.</div>'; return; }
     if (!st.ch || !st.skill) { $('#results').innerHTML = '<div class="empty">No character loaded. Click <b>Copy save path</b>, then <b>Load saves folder</b>: paste the path into the picker\'s address bar, press Enter and choose <b>Select Folder</b>. Every character in it is loaded.<br><small>You can also drop the SaveGames folder or a BO_Char_*.sav file on this page, or paste a build code above. Your browser may ask to "upload" the files: that only lets this page read them; nothing leaves your computer.</small></div>'; return; }
-    const r = S.calcSkill(GD, st.ch, st.skill, opts());
+    const r = sheet(st.skill, opts());
     renderControls(r);
     renderCombo();
     const fightCheck = $('#logCheckBanner');
@@ -36172,7 +36266,9 @@ window.BOStartApp = function () {
     else st.ch = Object.assign({}, st.ch, lv, { passives: list }); // keeps Dragonling edits made on this tab
     st.pinned = null; stopSearch(); st.opt = null;
     T.scores = new Map();
-    render();
+
+
+    if (T.visible && T.built) { treeAfterRender(); renderLater(true); } else render();
   }
 
 
@@ -36183,7 +36279,9 @@ window.BOStartApp = function () {
     else st.ch = Object.assign({}, st.ch, fields);
     st.pinned = null; stopSearch(); st.opt = null;
     T.scores = new Map();
-    render();
+
+
+    if (T.visible && T.built) { treeAfterRender(); renderLater(true); } else render();
   }
 
 
@@ -37344,8 +37442,8 @@ window.BOStartApp = function () {
       pt++;
       if (['Notable', 'Keystone', 'Choice', 'Capstone'].includes(n.Kind)) rows.push('<li><span class="hn">' + (rows.length + 1) + '</span><span>' + esc(n.Name) + ' <span class="c">' + esc(n.Kind) + (n.Region ? ' · ' + esc(regionName(n.Region)) : '') + '</span></span><span class="g">point ' + pt + '</span></li>');
     }
-    el.innerHTML = '<h2>Notable history <span class="hint">in the order taken</span></h2>' + (rows.length ? '<ol class="best-list hist-list">' + rows.join('') + '</ol>' : '<p class="hint">No notables taken yet.</p>') +
-      '<p class="hint">Follows the click order on this tree' + (st.chOrig && st.chOrig.plan ? '' : ' (a loaded save shows the order its file lists)') + '. "New tree" copies it, so each leveling tree keeps its own.</p>';
+    setHtml(el, '<h2>Notable history <span class="hint">in the order taken</span></h2>' + (rows.length ? '<ol class="best-list hist-list">' + rows.join('') + '</ol>' : '<p class="hint">No notables taken yet.</p>') +
+      '<p class="hint">Follows the click order on this tree' + (st.chOrig && st.chOrig.plan ? '' : ' (a loaded save shows the order its file lists)') + '. "New tree" copies it, so each leveling tree keeps its own.</p>');
   }
 
 
@@ -39884,7 +39982,7 @@ window.BOStartApp = function () {
 
     countable: id => onBarNow(id) && (st.pickable || []).some(s => s.id === id), autoCounted: id => cocAuto(id), optWeights: () => st.optW || {}, setOptWeight: (id, w) => { setOptWeight(id, w); if (planner && !$('#buildPane').hidden) planner.render(); }, execState: sk => execState(st.ch, sk), setExecOn: (id, on) => { setExecOn(id, on); if (planner && !$('#buildPane').hidden) planner.render(); },
 
-    skillContribs: withOff => skillContribs(st.ch, withOff),
+    skillContribs: withOff => skillContribs(st.ch, withOff), skillContribSteps: withOff => contribSteps(st.ch, withOff),
     skillSheet: id => { if (!st.ch) return null; const o = comboOpts(); o.gemLevel = st.ch.gemLevels[id] || undefined; return S.calcSkill(GD, st.ch, id, o); },
     patches: () => patches, showTab: t => showTab(t),
 
@@ -40323,4 +40421,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'eacc665ca64e';
+;window.BO_SIM_STAMP = 'e3269e28b6fd';

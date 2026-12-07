@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'eacc665ca64e';
+self.BO_SIM_STAMP = 'e3269e28b6fd';
 
 
 
@@ -11358,6 +11358,7 @@ self.BO_SIM_STAMP = 'eacc665ca64e';
 
 
   const inertCache = new WeakMap();
+  let soloCache = { key: null };
   function supportChoices(GD, ch, skillId, o) {
     const sk = GD.skills[lc(skillId)]; if (!sk) return [];
     const mods0 = collectMods(GD, ch, o || {}).mods;
@@ -11377,12 +11378,21 @@ self.BO_SIM_STAMP = 'eacc665ca64e';
       const ck = [lc(skillId), cur.join(','), o.gemLevel || '', o.conduit ? JSON.stringify(o.conduit) : '', [...(o.off || [])].join(',')].join('|');
       const cache = inertCache.get(ch) || (inertCache.set(ch, new Map()), inertCache.get(ch));
       if (cache.has(ck)) { const m = cache.get(ck); for (const c of list) c.inert = !c.packOnly && m.has(c.id); return list; }
-      const run = sup => { try { const r = calcSkill(GD, ch, skillId, Object.assign({}, base, { supportsOverride: sup })); return [r.totalDps, r.panelDps, r.mana && !r.mana.skip ? r.mana.spend : 0]; } catch (e) { return null; } };
+      const run = (sup, on) => { try { const r = calcSkill(GD, on || ch, skillId, Object.assign({}, base, { supportsOverride: sup })); return [r.totalDps, r.panelDps, r.mana && !r.mana.skip ? r.mana.spend : 0]; } catch (e) { return null; } };
       const same = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1e-9 * Math.max(1, Math.abs(v)));
-      const r0 = run([]), r1 = run(cur);
+
+
+
+
+
+      const chE = Object.assign({}, ch, { sockets: (ch.sockets || []).map(s => lc(s.skill) === lc(skillId) ? Object.assign({}, s, { supports: [] }) : s) });
+      const sk0 = ck.replace('|' + cur.join(',') + '|', '||') + '|' + JSON.stringify(chE);
+      if (soloCache.key !== sk0) soloCache = { key: sk0, ch: chE, r0: run([], chE), m: new Map() };
+      const solo = soloCache, alone = id => { if (!solo.m.has(id)) solo.m.set(id, run([id], solo.ch)); return solo.m.get(id); };
+      let r1;
       for (const c of list) {
         if (c.packOnly || c.own || cur.includes(c.id)) continue;
-        c.inert = same(r0, run([c.id])) && (!cur.length || same(r1, run(cur.concat(c.id))));
+        c.inert = same(solo.r0, alone(c.id)) && (!cur.length || same(r1 || (r1 = run(cur)), run(cur.concat(c.id))));
       }
       cache.set(ck, new Set(list.filter(c => c.inert).map(c => c.id)));
     }

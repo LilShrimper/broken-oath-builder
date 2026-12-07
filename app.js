@@ -1770,6 +1770,34 @@ window.PAGE_LANGS = {
       }
       return v;
     };
+
+
+
+
+
+    const pooled = !!cfg.pool && !scored && goals.length > 0;
+    const WAVE = pooled ? Math.max(2, Math.min(16, (cfg.pool.threads | 0) || 4)) : 0;
+    const poolCtx = pooled ? { ch, goals: goals.map(g => ({ id: g.id, opt: g.opt })), conduitMargin: +cfg.conduitMargin || 0 } : null;
+    function* want(sets) {
+      if (!pooled) return;
+      const jobs = [], seen = new Set();
+      for (const s of sets) {
+        if (!s) continue;
+        const list = [...s].sort(), key = list.map(sigOf).sort().join(',') + oKey + dK;
+        if (cache.has(key) || seen.has(key)) continue;
+        seen.add(key); jobs.push({ key, list });
+      }
+      if (jobs.length < 2) return;
+      const req = { need: jobs.map(j => ({ passives: simList(j.list) })), oaths: oathMap, dragon: dOn ? { nodes: dList, aspect: dA } : null, ctx: poolCtx, got: null };
+      yield req;
+      if (!Array.isArray(req.got)) return;
+      jobs.forEach((j, i) => {
+        const a = req.got[i]; if (!a || !Array.isArray(a.d)) return;
+        calcs++; stats.pool = (stats.pool || 0) + 1;
+        cache.set(j.key, goals.length === 1 && !multi ? a.d[0] : mixOf(a.d, a.lost || []));
+      });
+    }
+    const dropOne = (set, id) => { const s = new Set(set); s.delete(id); return s; };
     if (!goals.length) return { error: multi && skill.length > 1 ? 'None of these skills has DPS to optimize.' : 'This skill has no DPS to optimize.' };
     const base = V(have);
     if (!(base > 0)) return { error: 'This skill has no DPS to optimize.' };
@@ -1824,19 +1852,38 @@ window.PAGE_LANGS = {
 
 
 
-    const walkOk = new Set(Object.keys(nodes).filter(walkable));
+
+
+
+    const ids = Object.keys(nodes); if (!nodes[s0]) ids.push(s0);
+    const ix = new Map(ids.map((id, i) => [id, i])), NN = ids.length;
+    const adjI = ids.map(id => Int32Array.from((adj[id] || []).map(v => ix.get(v))));
+    const walkI = Uint8Array.from(ids.map(id => walkable(id) ? 1 : 0));
+
+
+    const distS = new Int32Array(NN).fill(-1), prevS = new Int32Array(NN).fill(-1), qS = new Int32Array(2 * NN + 2); let lastS = 0;
     const bfs = (set, avoid, maxD, first) => {
-      const dist = new Map(), prev = new Map(), q = [s0, ...set];
-      for (const x of q) dist.set(x, 0);
-      for (let i = 0; i < q.length; i++) {
-        const u = q[i], d = dist.get(u);
+      const own = !first || set.size > NN;
+      const distA = own ? new Int32Array(NN).fill(-1) : distS, prevA = own ? new Int32Array(NN).fill(-1) : prevS, q = own ? new Int32Array(NN + set.size + 1) : qS;
+      if (!own) { for (let i = 0; i < lastS; i++) { distS[qS[i]] = -1; prevS[qS[i]] = -1; } }
+      let qn = 0, hit;
+      q[qn++] = ix.get(s0); for (const x of set) { const i = ix.get(x); if (i !== undefined) q[qn++] = i; }
+      for (let i = 0; i < qn; i++) distA[q[i]] = 0;
+      walk: for (let i = 0; i < qn; i++) {
+        const u = q[i], d = distA[u];
         if (maxD !== undefined && d >= maxD) break; // nodes come out nearest first: everything after is as far or further
-        for (const v of adj[u] || []) if (!dist.has(v) && walkOk.has(v) && !(avoid && avoid(v))) {
-          dist.set(v, d + 1); prev.set(v, u); q.push(v);
-          if (first && first.has(v)) return { dist, prev, hit: v };
+        const nb = adjI[u];
+        for (let j = 0; j < nb.length; j++) {
+          const v = nb[j];
+          if (distA[v] >= 0 || !walkI[v] || (avoid && avoid(ids[v]))) continue;
+          distA[v] = d + 1; prevA[v] = u; q[qn++] = v;
+          if (first && first.has(ids[v])) { hit = ids[v]; break walk; }
         }
       }
-      return { dist, prev };
+      if (!own) lastS = qn;
+      const dist = { get: id => { const i = ix.get(id); if (i === undefined) return undefined; const d = distA[i]; return d < 0 ? undefined : d; }, has: id => { const i = ix.get(id); return i !== undefined && distA[i] >= 0; } };
+      const prev = { get: id => { const i = ix.get(id); if (i === undefined) return undefined; const p = prevA[i]; return p < 0 ? undefined : ids[p]; } };
+      return hit === undefined ? { dist, prev } : { dist, prev, hit };
     };
     const pathOf = (b, set, target) => { const p = []; let x = target; while (x && !set.has(x) && x !== s0) { p.push(x); x = b.prev.get(x); } return p.reverse(); };
     const dependents = (set, id) => { const s = new Set(set); s.delete(id); const keep = connected(s); return [...set].filter(x => !keep.has(x)); };
@@ -1940,6 +1987,7 @@ window.PAGE_LANGS = {
 
     const qVal = cfg.addOnly ? 0.4 : 0.3, qPlan = cfg.addOnly ? ((cfg.extraPoints | 0) >= 6 ? 0.8 : 1) : 0.6;
     let reached = 0, refined = false;
+    yield* want([...have].map(id => dropOne(have, id)));
     for (const id of have) {
       const s = new Set(have); s.delete(id);
       own[id] = 1 - V(s) / baseW;
@@ -2003,6 +2051,11 @@ window.PAGE_LANGS = {
       });
       return v;
     };
+
+    function* wantSolo(list) {
+      if (!pooled) return;
+      yield* want(list.filter(id => pSolo.get(sigOf(id)) === undefined).map(id => { const s = new Set(pBase); if (s.has(id)) s.delete(id); else s.add(id); return s; }));
+    }
     const upOf = path => { let u = 1; for (const x of path) { const v = soloOf(x); if (v > 0) u *= 1 + v; } return u - 1; };
 
     let yAt = 0; const tick = () => calcs - yAt >= 3 ? ((yAt = calcs), true) : false;
@@ -2023,6 +2076,16 @@ window.PAGE_LANGS = {
     function* picksFrom(tree, points, only) {
       const stay = only ? v => !only.has(v) || !!otherAtAltar(tree, v) : avoidAltar(tree);
       const b = bfs(tree, stay, points), out = [];
+
+
+      if (pooled) {
+        const ask = only ? [] : pool.filter(id => { if (tree.has(id) || otherAtAltar(tree, id)) return false; const d = b.dist.get(id); return d !== undefined && d <= points; });
+        if (cfg.clusters !== false) for (const ids of clusters.values()) {
+          const rem = ids.filter(id => !tree.has(id) && (!only || only.has(id)));
+          if (rem.length >= 2 && rem.some(id => { const d = b.dist.get(id); return d !== undefined && d <= points; })) for (const id of rem) ask.push(id);
+        }
+        yield* wantSolo(ask);
+      }
       for (const id of pool) {
         if (tree.has(id) || (only && !only.has(id))) continue;
         const other = otherAtAltar(tree, id);
@@ -2058,7 +2121,7 @@ window.PAGE_LANGS = {
     }
 
 
-    const simPick = (tree, cur, c, points) => {
+    const pickList = (tree, c, points) => {
       let list = c.list, cost = c.cost;
       if (c.other) {
         const s = new Set(tree); s.delete(c.other); s.add(c.id); const cn = connected(s);
@@ -2066,6 +2129,16 @@ window.PAGE_LANGS = {
         list = cn; cost = cn.size - tree.size;
       } else if (!list) { list = new Set(tree); for (const x of c.path) list.add(x); }
       if (cost > points) return null;
+      return { list, cost };
+    };
+
+    function* wantPicks(tree, cands, i, points, best) {
+      if (!pooled || i % WAVE) return;
+      yield* want(cands.slice(i, i + WAVE).filter(c => !(best && c.ub <= best.per)).map(c => (pickList(tree, c, points) || {}).list));
+    }
+    const simPick = (tree, cur, c, points) => {
+      const pl = pickList(tree, c, points); if (!pl) return null;
+      const list = pl.list, cost = pl.cost;
       const g = as('pick', () => V(list)) / cur - 1;
       if (!c.other && !c.bundle && g > c.u + 1e-9) { const v = soloOf(c.id); pSolo.set(sigOf(c.id), (1 + g) * (1 + Math.max(0, v)) / (1 + c.u) - 1); }
       return { list, cost, g, per: g / Math.max(cost, 0.5), path: c.path || [c.id], swapped: c.other || null };
@@ -2080,9 +2153,10 @@ window.PAGE_LANGS = {
       while (points > 0) {
         if (!pinned && drift(tree) >= REPROBE) { setProbe(tree); fresh = true; }
         const cands = yield* picksFrom(tree, points, only);
-        let best = null;
+        let best = null, ci = 0;
         for (const c of cands) {
           if (best && c.ub <= best.per) break; // nothing below can beat it, even at its ceiling
+          yield* wantPicks(tree, cands, ci++, points, best);
           const r = simPick(tree, cur, c, points);
           if (r && r.g > 1e-6 && (!best || r.per > best.per)) best = r;
           if (tick()) yield null;
@@ -2098,8 +2172,10 @@ window.PAGE_LANGS = {
             if (!pinned) { setProbe(tree, true); fresh = true; continue; }
 
             const keep = [pBase, pV, pSolo]; setProbe(tree, true);
-            for (const c of yield* picksFrom(tree, points, only)) {
+            const again = yield* picksFrom(tree, points, only); let ai = 0;
+            for (const c of again) {
               if (best && c.ub <= best.per) break;
+              yield* wantPicks(tree, again, ai++, points, best);
               const r = simPick(tree, cur, c, points);
               if (r && r.g > 1e-6 && (!best || r.per > best.per)) best = r;
               if (tick()) yield null;
@@ -2116,6 +2192,12 @@ window.PAGE_LANGS = {
         else yield null;
       }
       return tree;
+    }
+
+    function* wantLeaves(s, no, keepsOf) {
+      if (!pooled) return;
+      const sets = []; for (const id of s) if (!no(id) && !keepsOf.has(id) && dependents(s, id).length === 1) sets.push(dropOne(s, id));
+      yield* want(sets);
     }
     const drain = function* (g) { let r; while (!(r = g.next()).done) yield r.value; return r.value; };
 
@@ -2163,6 +2245,17 @@ window.PAGE_LANGS = {
           yield { phase: 'Trying swaps', p: iter / ITER, q: qa + (qb - qa) * iter / ITER };
           if (drift(best) >= REPROBE) setProbe(best);
           const cur = bestV, seen = new Set(), branches = [];
+          if (pooled) { // the same branches as the loop below, simmed together
+            const sk = new Set(), sets = [];
+            for (const id of best) {
+              if (lock.has(id)) continue;
+              const rem = dependents(best, id);
+              if (rem.some(x => lock.has(x))) continue;
+              const key = rem.slice().sort().join(','); if (sk.has(key)) continue; sk.add(key);
+              const s = new Set(best); for (const x of rem) s.delete(x); sets.push(s);
+            }
+            yield* want(sets);
+          }
           for (const id of best) {
             if (lock.has(id)) continue;
             const rem = dependents(best, id);
@@ -2193,6 +2286,7 @@ window.PAGE_LANGS = {
         const free = budget - best.size;
         const far = (yield* picksFrom(best, Math.min(span + free, 14), null)).filter(c => !c.other && c.cost > free).slice(0, REACH_TRY);
         const sims = [];
+        yield* want(far.map(c => (pickList(best, c, Infinity) || {}).list));
         for (const c of far) { const r = simPick(best, bestV, c, Infinity); if (r && r.g > MIN_GAIN) sims.push(r); if (tick()) yield null; }
         sims.sort((a, b) => b.per - a.per);
         let found = null, fv = bestV * (1 + MIN_GAIN);
@@ -2201,6 +2295,7 @@ window.PAGE_LANGS = {
           while (s.size > budget) {
 
             let low = null, lk = -1;
+            yield* wantLeaves(s, id => lock.has(id) || path.has(id), keepsOf);
             for (const id of s) {
               if (lock.has(id) || path.has(id) || dependents(s, id).length !== 1) continue;
               let k = keepsOf.get(id);
@@ -2296,6 +2391,7 @@ window.PAGE_LANGS = {
         const keepsOf = new Map(); let ok = true, sv = V(s);
         while (s.size > budget) {
           let low = null, lk = -1;
+          yield* wantLeaves(s, x => kept.has(x) || path.has(x), keepsOf);
           for (const x of s) {
             if (kept.has(x) || path.has(x) || dependents(s, x).length !== 1) continue;
             let k = keepsOf.get(x);
@@ -2347,6 +2443,7 @@ window.PAGE_LANGS = {
         return res;
       };
       let found = null, fv = bestV * (1 + MIN_GAIN); const firsts = [];
+      yield* want(pool.filter(id => !best.has(id) && isConv(nodes[id]) && b.dist.has(id)).map(id => { const s = new Set(best); s.add(id); return s; }));
       for (const id of pool) {
         if (best.has(id) || !isConv(nodes[id]) || !b.dist.has(id) || late()) continue;
         { const t = new Set(best); t.add(id); if (as('probe', () => V(t)) > bestV * (1 + 1e-6)) continue; } // gains alone: already a pick
@@ -2354,6 +2451,7 @@ window.PAGE_LANGS = {
         const keepsOf = new Map(); let ok = true, sv = V(s);
         while (s.size > budget) {
           let low = null, lk = -1;
+          yield* wantLeaves(s, x => kept.has(x) || path.has(x), keepsOf);
           for (const x of s) {
             if (kept.has(x) || path.has(x) || dependents(s, x).length !== 1) continue;
             let k = keepsOf.get(x);
@@ -2370,6 +2468,7 @@ window.PAGE_LANGS = {
 
 
         { const b2 = bfs(s, avoidAltar(s), CONV_REACH); let up = 1;
+          yield* wantSolo(pool.filter(x => !s.has(x) && b2.dist.has(x) && res.some(re => re.test(wakeSig.get(sigOf(x)) || ''))));
           for (const x of pool) { if (s.has(x) || !b2.dist.has(x) || !res.some(re => re.test(wakeSig.get(sigOf(x)) || ''))) continue; const v = soloOf(x); if (v > 0) up *= 1 + v; if (tick()) yield null; }
           if (sv * (1 + (up - 1) * SLACK) <= fv) continue; }
         const lock = new Set(kept); lock.add(id);
@@ -2395,6 +2494,7 @@ window.PAGE_LANGS = {
       let s = new Set(best), sv = bestV;
       for (let again = true; again;) {
         again = false;
+        yield* want([...s].filter(id => !have.has(id) && !kept.has(id) && dependents(s, id).length === 1).map(id => dropOne(s, id)));
         for (const id of [...s]) {
           if (have.has(id) || kept.has(id) || dependents(s, id).length !== 1) continue;
           const t = new Set(s); t.delete(id); const tv = as('leaf', () => V(t));
@@ -25457,21 +25557,72 @@ window.BOCharacter = function (ctx) {
     const strongestTaken = rule === true;
 
 
+    let barIds = null; const barSheets = new Map();
+    const barOthers = () => {
+      if (barIds) return barIds;
+      barIds = new Map();
+      for (const id of ch.hotbar || []) if (id) barIds.set(lc(id), id);
+      for (const s of ch.sockets || []) if (s.conduit && barIds.has(lc(s.skill)) && !barIds.has(lc(s.conduit))) barIds.set(lc(s.conduit), s.conduit);
+      barIds.delete(lc(skillId));
+      for (const lid of [...barIds.keys()]) { const k = GD.skills[lid]; if (!k || isSummon(k) || !((k.Tags || []).includes('Attack') || k.SpellMin > 0)) barIds.delete(lid); }
+      return barIds;
+    };
+
+    const barEarly = new Map();
+    const barSheet = (lid, id, early) => {
+      if (barSheets.has(lid)) return barSheets.get(lid);
+      if (early && barEarly.has(lid)) return barEarly.get(lid);
+      const ho = Object.assign({}, o, { _barProbe: true, _panelPass: true, _risen: true, _col: col, _gfHeld: gfHeld });
+      if (early) ho._early = true;
+      for (const k of ['supportsOverride', 'gemLevel', 'projOnTarget', 'totemCount', 'hitsPerSecOverride', 'castsPerSecOverride', 'conduit', 'coc', 'cocSource']) delete ho[k];
+
+
+      const memo = o._searchMemo, mk = memo && memo.col === col ? 'bar|' + id + '|' + JSON.stringify(Object.keys(ho).sort().filter(k => k !== '_col' && k !== '_searchMemo').map(k => [k, ho[k] instanceof Set ? [...ho[k]].sort() : ho[k]])) : null;
+      if (mk && memo.map.has(mk)) { const r = memo.map.get(mk); (early ? barEarly : barSheets).set(lid, r); return r; }
+      const r = calcSkill(GD, ch, id, ho); (early ? barEarly : barSheets).set(lid, r); if (mk) memo.map.set(mk, r); return r;
+    };
 
 
 
 
 
-    const unravel = {};
+
+
+
+
+
+
+
+
+
+
+
+
+    const unravel = {}, unravelFrom = {};
     if (isSpell && !o.noUnravel && pickMods(mods, 'UnravelOnHit', 'Flat').some(m => applies(ctx, m) && (use(m), true)) && hitsPerSec >= 0.25) {
       for (const d of ['Fire', 'Cold', 'Lightning']) {
         const c = (GD.curses || {})['unravel_' + d.toLowerCase()]; if (!c || !hit[d] || !(hit[d].avg > 0)) continue;
         unravel[d] = ((c.ElementTakenPct || {})[d] || 0) * ((c.Dread || {}).Cap || 0);
       }
+    }
+    if (!o.noUnravel && !o._barProbe && o.barShock !== false && !isSummon(sk) && ['Fire', 'Cold', 'Lightning'].some(d => !unravel[d] && hit[d] && hit[d].avg > 0)) {
+
+      const anyWide = (col.mods || []).some(m => m.stat === 'UnravelOnHit');
+      for (const [lid, id] of barOthers()) {
+        const k = GD.skills[lid]; if (!k || (k.Tags || []).includes('Attack') || !(k.SpellMin > 0)) continue;
+        const sock = (ch.sockets || []).find(s => lc(s.skill) === lid);
+        if (!anyWide && !(sock && (sock.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'unravel_support'))) continue;
+        const r = barSheet(lid, id, true);
+        if (!r || r.error || r.unsupported || !r.unravel) continue;
+        for (const d of Object.keys(r.unravel)) if (!unravel[d] && hit[d] && hit[d].avg > 0) { unravel[d] = r.unravel[d]; unravelFrom[d] = k.Name || id; }
+      }
+    }
+    {
       const ks = Object.keys(unravel);
-      if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase()).join(', ') + ' damage at full stacks (counted for this spell\'s hits, added with your other "takes more damage" effects; ailments left out).');
+      if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase() + (unravelFrom[d] ? ' (stacks laid by ' + unravelFrom[d] + ' on your bar)' : '')).join(', ') + ' damage at full stacks (counted for this skill\'s hits, added with your other "takes more damage" effects; ailments left out).');
     }
     res.unravel = Object.keys(unravel).length ? unravel : null;
+    res.unravelFrom = Object.keys(unravelFrom).length ? unravelFrom : null;
     const golemTakenAll = golemTaken, markPctAll = markPct;
 
 
@@ -26003,32 +26154,6 @@ window.BOCharacter = function (ctx) {
 
     if (stopEarly && !(o._kindle === undefined && !o.armyProbe && res.supports.some(s => s.ok && !s.hostOnly && lc(s.id) === 'kindling_support' && !(o.off && o.off.has(s.key))))) return res;
     res.barShock = [];
-
-
-    let barIds = null; const barSheets = new Map();
-    const barOthers = () => {
-      if (barIds) return barIds;
-      barIds = new Map();
-      for (const id of ch.hotbar || []) if (id) barIds.set(lc(id), id);
-      for (const s of ch.sockets || []) if (s.conduit && barIds.has(lc(s.skill)) && !barIds.has(lc(s.conduit))) barIds.set(lc(s.conduit), s.conduit);
-      barIds.delete(lc(skillId));
-      for (const lid of [...barIds.keys()]) { const k = GD.skills[lid]; if (!k || isSummon(k) || !((k.Tags || []).includes('Attack') || k.SpellMin > 0)) barIds.delete(lid); }
-      return barIds;
-    };
-
-    const barEarly = new Map();
-    const barSheet = (lid, id, early) => {
-      if (barSheets.has(lid)) return barSheets.get(lid);
-      if (early && barEarly.has(lid)) return barEarly.get(lid);
-      const ho = Object.assign({}, o, { _barProbe: true, _panelPass: true, _risen: true, _col: col, _gfHeld: gfHeld });
-      if (early) ho._early = true;
-      for (const k of ['supportsOverride', 'gemLevel', 'projOnTarget', 'totemCount', 'hitsPerSecOverride', 'castsPerSecOverride', 'conduit', 'coc', 'cocSource']) delete ho[k];
-
-
-      const memo = o._searchMemo, mk = memo && memo.col === col ? 'bar|' + id + '|' + JSON.stringify(Object.keys(ho).sort().filter(k => k !== '_col' && k !== '_searchMemo').map(k => [k, ho[k] instanceof Set ? [...ho[k]].sort() : ho[k]])) : null;
-      if (mk && memo.map.has(mk)) { const r = memo.map.get(mk); (early ? barEarly : barSheets).set(lid, r); return r; }
-      const r = calcSkill(GD, ch, id, ho); (early ? barEarly : barSheets).set(lid, r); if (mk) memo.map.set(mk, r); return r;
-    };
 
 
 
@@ -30567,6 +30692,138 @@ window.BOCharacter = function (ctx) {
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
   if (typeof module !== 'undefined') module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (root) {
+  'use strict';
+  const isNode = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof importScripts === 'undefined';
+
+
+  function evalTree(S, GD, ctx, passives, oaths, dragon) {
+    const rs = [];
+    const d = ctx.goals.map(g => {
+      const r = S.calcSkill(GD, Object.assign({}, ctx.ch, { passives, oaths }, dragon ? { dragonNodes: dragon.nodes, dragonAspect: dragon.aspect } : null), g.id, g.opt);
+      rs.push(r);
+      let v = r && r.totalDps > 0 ? r.totalDps : 0;
+      const c = r && r.conduit;
+      if (c && ctx.conduitMargin > 0 && c.ticks === 1 && c.tick < c.interval * (1 + ctx.conduitMargin)) v *= 0.5;
+      return v;
+    });
+    return { d, lost: S.oneKindLost ? S.oneKindLost(rs) : [] };
+  }
+
+
+  function serve() {
+    let S, GD, post, ctxs = new Map();
+    const on = m => {
+      if (m.init) {
+        if (isNode) { S = require(m.init.sim); GD = JSON.parse(require('fs').readFileSync(m.init.gd, 'utf8')); }
+        else { S = root.BOSim; GD = m.init.GD; }
+        post({ ready: true }); return;
+      }
+      if (m.ctx) { ctxs.set(m.ctx.id, m.ctx.v); if (ctxs.size > 4) ctxs.delete(ctxs.keys().next().value); return; }
+      if (m.jobs) {
+        const ctx = ctxs.get(m.cid), out = [];
+        for (const p of m.jobs) { let a = null; try { a = evalTree(S, GD, ctx, p, m.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
+        post({ id: m.id, out });
+      }
+    };
+    if (isNode) { const { parentPort } = require('worker_threads'); post = x => parentPort.postMessage(x); parentPort.on('message', on); }
+    else { post = x => root.postMessage(x); root.onmessage = e => on(e.data); }
+  }
+
+
+  function defaultThreads() {
+    let n = 4;
+    try { n = isNode ? require('os').cpus().length : (root.navigator && root.navigator.hardwareConcurrency) || 4; } catch (e) { /* keep 4 */ }
+    return Math.max(1, Math.min(6, n - 2)); // two cores stay free for the page and the rest of the machine
+  }
+  function create(o) {
+    o = o || {};
+    const threads = Math.max(1, Math.min(16, (o.threads | 0) || defaultThreads()));
+    const workers = [], calls = new Map(); let nextId = 1, nextCtx = 1, dead = false, url = null;
+    const ctxIds = new WeakMap();
+    const fail = () => { dead = true; for (const c of calls.values()) c(null); calls.clear(); };
+    const mk = () => {
+      const w = { sent: new Set(), ready: null, post: null, end: null };
+      let ok; w.ready = new Promise(r => { ok = r; });
+      const onMsg = m => { if (m && m.ready) return ok(true); const c = m && calls.get(m.id); if (c) { calls.delete(m.id); c(m.out); } };
+      if (isNode) {
+        const { Worker } = require('worker_threads');
+        const t = new Worker(__filename, { workerData: { boSimPool: true } });
+        t.on('message', onMsg); t.on('error', () => { ok(false); fail(); });
+        w.post = x => t.postMessage(x); w.end = () => t.terminate();
+        w.post({ init: { sim: o.sim || require('path').join(__dirname, 'sim.js'), gd: o.gd } });
+      } else {
+        url = url || URL.createObjectURL(new Blob([o.source, '\n;BOSimPool.serve();'], { type: 'text/javascript' }));
+        const t = new Worker(url);
+        t.onmessage = e => onMsg(e.data); t.onerror = () => { ok(false); fail(); };
+        w.post = x => t.postMessage(x); w.end = () => t.terminate();
+        w.post({ init: { GD: o.GD } });
+      }
+      return w;
+    };
+    try { for (let i = 0; i < threads; i++) workers.push(mk()); } catch (e) { dead = true; }
+    const stats = { batches: 0, jobs: 0, ms: 0 };
+
+    async function run(req) {
+      if (dead || !req || !req.need || !req.need.length) return null;
+      const t0 = Date.now();
+      let cid = ctxIds.get(req.ctx); const fresh = !cid; if (fresh) ctxIds.set(req.ctx, cid = nextCtx++);
+      const n = req.need.length, got = new Array(n); let at = 0;
+
+      const share = Math.max(1, Math.min(8, Math.ceil(n / (workers.length * 3))));
+      const one = async w => {
+        if (!(await w.ready)) return;
+        if (!w.sent.has(cid)) { try { w.post({ ctx: { id: cid, v: req.ctx } }); } catch (e) { fail(); return; } w.sent.add(cid); }
+        while (at < n && !dead) {
+          const from = at, to = at = Math.min(n, at + share), id = nextId++;
+          const out = await new Promise(res => { calls.set(id, res); try { w.post({ id, cid, jobs: req.need.slice(from, to).map(j => j.passives), oaths: req.oaths, dragon: req.dragon }); } catch (e) { calls.delete(id); fail(); res(null); } });
+          if (!out) return;
+          for (let i = 0; i < out.length; i++) got[from + i] = out[i];
+        }
+      };
+      await Promise.all(workers.map(one));
+      stats.batches++; stats.jobs += n; stats.ms += Date.now() - t0;
+      return dead ? null : got;
+    }
+    const close = () => { dead = true; for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
+    return { threads, run, close, stats, get dead() { return dead; } };
+  }
+
+
+
+  async function drive(gen, pool, onStep, sliceMs) {
+    const pause = () => new Promise(r => setTimeout(r, 0));
+    let t = Date.now();
+    for (;;) {
+      const r = gen.next();
+      if (r.done) return r.value;
+      const v = r.value;
+      if (v && v.need) { v.got = pool ? await pool.run(v) : null; t = Date.now(); continue; }
+      if (v && onStep && onStep(v) === false) return undefined;
+      if (sliceMs && Date.now() - t >= sliceMs) { await pause(); t = Date.now(); }
+    }
+  }
+
+  const api = { create, drive, serve, evalTree, defaultThreads };
+  root.BOSimPool = api;
+  if (typeof module !== 'undefined') module.exports = api;
+  if (isNode) { try { const wt = require('worker_threads'); if (!wt.isMainThread && wt.workerData && wt.workerData.boSimPool) serve(); } catch (e) { /* no worker_threads */ } }
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -36986,7 +37243,8 @@ window.BOStartApp = function () {
     $('#treePlan').disabled = true; $('#treePlanAll').disabled = true; $('#treeOptimize').disabled = true;
     card.hidden = false; card.innerHTML = '<p class="hint">' + (plan ? 'Planning your next ' + extra + ' point' + (extra > 1 ? 's' : '') : 'Optimizing the tree') + ' for ' + esc(skillName) + '…</p>';
 
-    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), maxMs: OPT_MAX_MS,
+    const pool = treePool();
+    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), maxMs: OPT_MAX_MS,
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
 
     let phase = 'Starting', q = 0;
@@ -36997,9 +37255,11 @@ window.BOStartApp = function () {
       if (job !== T.optJob) { busy(false); return; }
       const t0 = performance.now(), slice = document.hidden ? 250 : 30; let r; // hidden: nothing on screen to keep smooth
       try {
-        do { r = gen.next(); if (r.value && r.value.phase) { phase = r.value.phase; if (r.value.q > q) q = Math.min(1, r.value.q); } }
+        do { r = gen.next(); if (r.value && r.value.need) break; if (r.value && r.value.phase) { phase = r.value.phase; if (r.value.q > q) q = Math.min(1, r.value.q); } }
         while (!r.done && performance.now() - t0 < slice);
       } catch (err) { busy(false); clearOpt(); card.hidden = false; card.innerHTML = '<p class="hint">The optimizer failed: ' + esc(err.message) + '</p>'; return; }
+
+      if (!r.done && r.value && r.value.need) { const v = r.value, go = g => { v.got = g; step(); }; showProgress(); (pool ? pool.run(v) : Promise.resolve(null)).then(go, () => go(null)); return; }
       if (!r.done) { showProgress(); soon(step); return; }
       busy(false); btn.title = '';
       $('#treePlan').disabled = false; $('#treePlanAll').disabled = false; $('#treeOptimize').disabled = false; btn.textContent = label;
@@ -37012,6 +37272,26 @@ window.BOStartApp = function () {
       T.opt = res; showOpt(); paintTree(); paintDragonOpt();
     };
     step();
+  }
+
+
+
+
+  let TREE_POOL = null;
+  function treePool() {
+    try {
+      if (window.BO_POOL === false || typeof BOSimPool === 'undefined' || typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+      if (TREE_POOL && TREE_POOL.GD === GD && !TREE_POOL.pool.dead) return TREE_POOL.pool;
+      if (TREE_POOL) TREE_POOL.pool.close();
+      TREE_POOL = null;
+      const src = mark => { for (const s of document.scripts) if (!s.src && s.textContent.indexOf(mark) >= 0 && s.textContent.indexOf('treePool()') < 0) return s.textContent; return null; };
+      const sim = src('root.BOSim = api'), poolSrc = src('root.BOSimPool = api');
+      if (!sim || !poolSrc) return null;
+      const pool = BOSimPool.create({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : 0, GD, source: sim + String.fromCharCode(10, 59, 10) + poolSrc });
+      if (pool.dead) return null;
+      TREE_POOL = { GD, pool };
+      return pool;
+    } catch (e) { return null; }
   }
 
 

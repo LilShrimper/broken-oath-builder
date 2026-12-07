@@ -2836,6 +2836,21 @@ window.PAGE_LANGS = {
 
   const sourceKey = it => 'item:' + it.slot;
   function wearShort(GD, ch, mods, it) { return itemNeeds(GD, it) ? attrShort(GD, it, attrsWithout(GD, ch, mods, sourceKey(it))) : null; }
+
+
+
+
+  function evalSet(S, GD, ctx, items, chk) {
+    const rs = [];
+    const d = ctx.goals.map((g, i) => {
+      if (ctx.one ? i > 0 : !g.on) { rs.push(null); return 0; }
+      const r = S.calcSkill(GD, Object.assign({}, ctx.ch, { items }), g.id, g.opt);
+      rs.push(r);
+      return r && !r.error && !r.unsupported && isFinite(r.totalDps) && r.totalDps > 0 ? r.totalDps : 0;
+    });
+    const rr = ctx.one ? rs[0] : rs.find(r => r);
+    return { d, lost: ctx.one ? null : S.oneKindLost ? S.oneKindLost(rs) : [], short: !!(ctx.req && rr && rr.mods && (chk || []).some(i => wearShort(GD, ctx.ch, rr.mods, items[i]))) };
+  }
   const LIMIT = 3;      // prefixes and suffixes on a rare
   const VOW_MAX = 11;   // Vows on one red item (planner.js VOW_MAX: 11 from 23 Nov 2026, was 6)
   const VOW_EMPTY = 3;  // Vows tried when no limit is set (owner, 23 Nov 2026: "empty box be 3")
@@ -2948,7 +2963,9 @@ window.PAGE_LANGS = {
     const others0 = cfg.onlySlot || cfg.onlyItem ? new Set(ch.items || []) : null;
     const reqOk = (items, r) => !checkReq || !r || !r.mods || items.every(it => missed0.has(it) || (others0 && others0.has(it)) || !wearShort(GD, ch, r.mods, it));
 
+    let pre; // a set's DPS value a pool worker gave (see want below), handed to the next dpsV call
     const dpsV = items => {
+      if (pre !== undefined) { const d = pre; pre = undefined; return d; }
       if (!multi || goals.length === 1) { const d = dpsOf(goals[0], items); return d > 0 && reqOk(items, goals[0].r) ? d : 0; }
 
       const d = goals.map(gl => gl.base > 0 ? dpsOf(gl, items) : 0), lost = S.oneKindLost ? S.oneKindLost(goals.map(gl => gl.base > 0 ? gl.r : null)) : [];
@@ -2982,7 +2999,67 @@ window.PAGE_LANGS = {
       h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
       return 4294967296 * (2097151 & h2) + (h1 >>> 0);
     };
-    const V = items => { const k = setKey(items); let v = valueOf.get(k); if (v === undefined) { v = Vnow(items); valueOf.set(k, v); } return v; };
+    const V = items => {
+      const k = setKey(items); let v = valueOf.get(k);
+      if (v === undefined) { pre = preGot.get(k); if (pre !== undefined) preGot.delete(k); v = Vnow(items); pre = undefined; valueOf.set(k, v); }
+      return v;
+    };
+
+
+
+
+
+
+
+
+    const preGot = new Map(), one = !multi || goals.length === 1;
+    const poolOn = !!cfg.pool && goals.length > 0;
+    const poolCtx = poolOn ? { kind: 'gear', ch, goals: goals.map(g => ({ id: g.id, opt: g.opt, on: g.base > 0 })), one, req: checkReq } : null;
+    const simsPer = one ? 1 : goals.filter(g => g.base > 0).length;
+    let pooled = 0;
+    const fromPool = (items, a) => {
+      const ok = !a.short;
+      if (one) return a.d[0] > 0 && ok ? a.d[0] : 0;
+      return ok ? mixOf(a.d, a.lost || []) : 0;
+    };
+    function* want(sets) {
+      if (!poolOn) return;
+      const need = [], keys = [], seen = new Set();
+      for (const its of sets) { const k = setKey(its); if (valueOf.has(k) || preGot.has(k) || seen.has(k)) continue; seen.add(k); need.push({ items: its, chk: checkReq ? its.map((it, i) => missed0.has(it) || (others0 && others0.has(it)) ? -1 : i).filter(i => i >= 0) : null }); keys.push(k); }
+      if (need.length < 2) return;
+      const req = { need, ctx: poolCtx, got: null };
+      yield req;
+      if (!Array.isArray(req.got)) return;
+      req.got.forEach((a, i) => { if (a && Array.isArray(a.d)) { preGot.set(keys[i], fromPool(need[i].items, a)); pooled++; calcs += simsPer; } });
+    }
+
+
+
+
+    function* together(gens) {
+      const out = new Array(gens.length);
+      if (!poolOn) { for (let i = 0; i < gens.length; i++) out[i] = yield* gens[i]; return out; }
+      let act = gens.map((g, i) => ({ g, i, req: null }));
+      while (act.length) {
+        const waiting = [];
+        for (const a of act) for (;;) {
+          const r = a.g.next();
+          if (r.done) { out[a.i] = r.value; break; }
+          if (r.value && r.value.need) { a.req = r.value; waiting.push(a); break; }
+          yield r.value;
+        }
+        if (waiting.length === 1) yield waiting[0].req;
+        else if (waiting.length) {
+          const all = { need: [].concat(...waiting.map(a => a.req.need)), ctx: poolCtx, got: null };
+          yield all;
+          if (Array.isArray(all.got)) { let k = 0; for (const a of waiting) { a.req.got = all.got.slice(k, k + a.req.need.length); k += a.req.need.length; } }
+        }
+        act = waiting;
+      }
+      return out;
+    }
+
+    const peek = items => { const k = setKey(items); return valueOf.has(k) ? valueOf.get(k) : preGot.has(k) ? V(items) : undefined; };
 
     const put = (items, key, it) => {
       const s = realSlot(key), n = nthOf(key); let c = -1, placed = false; const out = [];
@@ -3110,6 +3187,13 @@ window.PAGE_LANGS = {
       for (let step = 0; step < (vow ? vowMax : L.total) && !late(); step++) {
         const u = used(), wearable = v > 0;
         let best = null, bv = v, flat = null;
+        if (poolOn) { // the top-tier lines first; then the lower tiers the loop below will not skip as flat
+          const ok = (listed || pool).filter(c => !u.has(c.g) && room(c)), setOf = c => put(items, slot, { ...cur, affixes: cur.affixes.concat([c.a]) });
+          yield* want(ok.filter((c, i) => c.top || !(i && ok[i - 1].top && ok[i - 1].af === c.af)).map(setOf));
+          const low = []; let fl = null;
+          for (const c of ok) { if (!c.top && fl === c.af) continue; const s = setOf(c), x = peek(s); if (x === undefined) low.push(s); fl = c.top && x === v ? c.af : null; }
+          yield* want(low);
+        }
         for (const c of listed || pool) {
           if (u.has(c.g) || !room(c)) continue;
 
@@ -3135,6 +3219,7 @@ window.PAGE_LANGS = {
         const a = cur.affixes[i]; if (a.id.startsWith('unique:') || a.oath || a.scar) continue;
         const rest = cur.affixes.filter((_, j) => j !== i), u = new Set(rest.map(x => (GD.affixes[lc(x.id)] || {}).Group));
         let bestA = null;
+        yield* want(listed.filter(c => !(u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest)) && (vow || c.type === (GD.affixes[lc(a.id)] || {}).Type)).map(c => put(items, slot, { ...cur, affixes: rest.concat([c.a]) })));
         for (const c of listed) {
           if (u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest)) continue;
           if (!vow && c.type !== (GD.affixes[lc(a.id)] || {}).Type) continue;
@@ -3163,6 +3248,7 @@ window.PAGE_LANGS = {
         for (const a of last ? [vows[vows.length - 1]] : vows.slice()) {
           const from = vows.indexOf(a);
           let bestL = null;
+          if (poolOn) yield* want(vows.map((_, to) => { if (to === from) return null; const list = vows.slice(); list.splice(from, 1); list.splice(to, 0, a); return put(items, slot, { ...cur, affixes: fixed.concat(list) }); }).filter(Boolean));
           for (let to = 0; to < vows.length; to++) {
             if (to === from) continue;
             const list = vows.slice(); list.splice(from, 1); list.splice(to, 0, a);
@@ -3184,6 +3270,7 @@ window.PAGE_LANGS = {
       let cur = { ...it, runes: [] };
       for (let i = 0; i < n; i++) {
         let best = null, bv = v;
+        yield* want(runeList.map(r => put(items, slot, { ...cur, runes: cur.runes.concat([r.Id]) })));
         for (const r of runeList) {
           const x = V(put(items, slot, { ...cur, runes: cur.runes.concat([r.Id]) }));
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = r.Id; }
@@ -3205,6 +3292,10 @@ window.PAGE_LANGS = {
       const used = new Set(it.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       if (it.affixes.some(a => a.oath)) return { item: it, v };
       let best = null, bv = v;
+      if (poolOn) yield* want(affixesFor(baseOf(it)).filter(af => !(af.Kind || used.has(af.Group)) && tierFor(af) >= 0).map(af => {
+        const ti = tierFor(af), t = af.Tiers[ti];
+        return put(items, slot, { ...it, affixes: it.affixes.concat([{ id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0, oath: true }]) });
+      }));
       for (const af of affixesFor(baseOf(it))) {
         if (af.Kind || used.has(af.Group)) continue;
         const ti = tierFor(af); if (ti < 0) continue;
@@ -3309,6 +3400,10 @@ window.PAGE_LANGS = {
       });
       curPhase = phaseName(slot) + ': uniques';
       const scored = [];
+      if (poolOn) { // every red on its own base and on the first Marked base of each group
+        const uOn = (u, b) => { const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name }); rollUnique(it, uRoll); return trial(it); };
+        yield* want(uniq.flatMap(u => { const own = GD.bases[lc(u.BaseId)]; return [uOn(u, own)].concat(markOk ? markGroups(own, slot, okBase).map(g => uOn(u, g[0])) : []); }));
+      }
       for (const u of uniq) {
         if (late()) break;
 
@@ -3334,14 +3429,15 @@ window.PAGE_LANGS = {
       }
       if (useVows) {
         scored.sort((a, b) => b.v - a.v);
-        for (const s of scored.slice(0, Math.max(1, K - 1))) {
-          if (late()) break;
-          const f = yield* fillAffixes(items, slot, s.it, true);
-          offer(f.item, V(trial(f.item)), 'unique');
-        }
+        const filled = yield* together(scored.slice(0, Math.max(1, K - 1)).map(s => (function* () {
+          if (late()) return null;
+          return (yield* fillAffixes(items, slot, s.it, true)).item;
+        })()));
+        for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
       }
 
       curPhase = phaseName(slot) + ': Oathwords';
+      if (poolOn) yield* want((GD.runewords || []).filter(w => wordOk(w) && w.Runes.every(r => runeTier(r) <= runeTierMax)).flatMap(w => distinct(oathBases(slot, w).filter(okBase)).map(b => trial(mk(b, { rarity: 'Normal', runes: w.Runes.slice() })))));
       for (const w of (GD.runewords || []).filter(w => wordOk(w) && w.Runes.every(r => runeTier(r) <= runeTierMax))) {
         if (late()) break;
         for (const b of distinct(oathBases(slot, w).filter(okBase))) {
@@ -3357,16 +3453,18 @@ window.PAGE_LANGS = {
       if (realSlot(slot) !== 'DwarvenRune') {
         curPhase = phaseName(slot) + ': rares';
         const rs = [];
+        if (poolOn) yield* want(distinct(bases.filter(b => !isAshen(b))).map(b => trial(mk(b))));
         for (const b of distinct(bases.filter(b => !isAshen(b)))) { const it = mk(b); rs.push({ it, v: V(trial(it)) }); if (due()) yield prog(); }
         rs.sort((a, b) => b.v - a.v);
-        for (const s of rs.slice(0, K)) {
-          if (late()) break;
+        const filled = yield* together(rs.slice(0, K).map(s => (function* () {
+          if (late()) return null;
           const f = yield* fillAffixes(items, slot, s.it, false);
           let item = f.item, v = f.v;
           if (useRunes && rareSockets(baseOf(item)) && !late()) { const r = yield* fillRunes(trial(item).filter(i => i.slot !== slot), slot, item, v); item = r.item; v = r.v; }
           if (useOath && !late()) { const o = yield* fillOath(trial(item).filter(i => i.slot !== slot), slot, item, v); item = o.item; }
-          offer(item, V(trial(item)), 'rare');
-        }
+          return item;
+        })()));
+        for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
       }
       return { item: best.item, v: best.v, kept: best.item === keepIt };
     }
@@ -3427,6 +3525,7 @@ window.PAGE_LANGS = {
       for (let iter = 0; iter < GRID_CELLS.length && !late(); iter++) {
         const fit = cand.filter(c => !blocked(mine, c) && firstLayout(sizesOf(mine).concat([[c.w, c.h]])));
         let pick = null;
+        if (poolOn && iter === 0 && !late()) yield* together(fit.map(c => fill(mine, c))); // every shape is filled in the first round: the workers' answers wait for the loop below
         while (fit.length && !late()) {
           fit.sort((a, b) => b.eff - a.eff);
           const top = fit[0];
@@ -3441,11 +3540,9 @@ window.PAGE_LANGS = {
       const addMore = function* (list, lv) {
         for (let again = 0; again < GRID_CELLS.length && !late(); again++) {
           let best = null;
-          for (const c of cand) {
-            if (blocked(list, c) || !firstLayout(sizesOf(list).concat([[c.w, c.h]]))) continue;
-            const f = yield* fill(list, c);
-            if (f.v > (best ? best.f.v : lv) * (1 + MIN_GAIN)) best = { c, f };
-          }
+          const ok = cand.filter(c => !(blocked(list, c) || !firstLayout(sizesOf(list).concat([[c.w, c.h]]))));
+          const fs = yield* together(ok.map(c => fill(list, c)));
+          ok.forEach((c, i) => { const f = fs[i]; if (f.v > (best ? best.f.v : lv) * (1 + MIN_GAIN)) best = { c, f }; });
           if (!best) break;
           list.push({ key: best.c.key, b: best.c.b, u: best.c.u, w: best.c.w, h: best.c.h, it: best.f.item }); lv = V(build(list));
         }
@@ -3500,6 +3597,17 @@ window.PAGE_LANGS = {
           const reps = [], seen = new Map();
           mine.forEach((m, i) => { const sg = sigOf(m), n = seen.get(sg) || 0; if (n < 2) reps.push(i); seen.set(sg, n + 1); });
           let quick = [];
+          if (poolOn) {
+            const sets = [];
+            for (let x = 0; x < reps.length; x++) for (let y = x + 1; y < reps.length; y++) {
+              const i = reps[x], j = reps[y], A = mine[i].w * mine[i].h, B = mine[j].w * mine[j].h, others = mine.filter((_, q) => q !== i && q !== j);
+              for (const c of cand) {
+                const ca = c.w * c.h, guess = c.own || c.it;
+                if (guess && !(ca <= Math.max(A, B) || ca > A + B || blocked(others, c) || !firstLayout(sizesOf(others).concat([[c.w, c.h]])))) sets.push(build(others.concat([{ ...c, it: guess }])));
+              }
+            }
+            yield* want(sets);
+          }
           for (let x = 0; x < reps.length && !late(); x++) for (let y = x + 1; y < reps.length && !late(); y++) {
             const i = reps[x], j = reps[y], A = mine[i].w * mine[i].h, B = mine[j].w * mine[j].h;
             const others = mine.filter((_, q) => q !== i && q !== j);
@@ -3514,14 +3622,14 @@ window.PAGE_LANGS = {
           }
           quick = quick.sort((a, b) => b.q - a.q).slice(0, 3);
           let best = null;
-          for (const t of quick) {
-            if (late()) break;
+          const tried = yield* together(quick.map(t => (function* () {
+            if (late()) return null;
             const others = mine.filter((_, q) => q !== t.i && q !== t.j);
             const f = yield* fill(others, t.c);
             const list = others.concat([{ key: t.c.key, b: t.c.b, u: t.c.u, w: t.c.w, h: t.c.h, it: f.item }]);
-            const vt = yield* addMore(list, V(build(list)));
-            if (vt > (best ? best.v : v) * (1 + MIN_GAIN)) best = { list, v: vt };
-          }
+            return { list, vt: yield* addMore(list, V(build(list))) };
+          })()));
+          for (const x of tried) if (x && x.vt > (best ? best.v : v) * (1 + MIN_GAIN)) best = { list: x.list, v: x.vt };
           if (best) { mine.splice(0, mine.length, ...best.list); v = best.v; }
           if (!(v > v0 * (1 + MIN_GAIN))) break;
         }
@@ -3584,21 +3692,25 @@ window.PAGE_LANGS = {
       const two = rowsOf(collect.filter(c => twoHanded(baseOf(c.item)))).map(c => Object.assign(c, { off: null, hands: 2 }));
 
       const bows = two.filter(c => baseOf(c.item).Class === 'Bow').slice(0, PAIRS);
-      for (let i = 0; i < bows.length && !late(); i++) {
+
+      const side = locks.OffHand ? function* (gens) { const o = []; for (const g of gens) o.push(yield* g); return o; } : together;
+      collect = null;
+      (yield* side(bows.map((b, i) => (function* () {
+        if (late()) return null;
         curPhase = 'Quivers for bows'; curP = 0.3 + 0.1 * i / bows.length; yield prog();
-        const o = yield* offFor(bows[i].item); if (o.item && o.v > bows[i].v) Object.assign(bows[i], { off: o.item, v: o.v });
-      }
+        return yield* offFor(b.item);
+      })()))).forEach((o, i) => { if (o && o.item && o.v > bows[i].v) Object.assign(bows[i], { off: o.item, v: o.v }); });
 
       collect = []; curPhase = 'One-handers'; curP = 0.4; yield prog();
       const offKeep = off0 && !twoHanded(baseOf(main0)) && (baseOf(off0) || {}).Class !== 'Quiver' ? off0 : null;
       if (!late()) yield* bestFor('MainHand', put(items, 'OffHand', offKeep), b => !twoHanded(b), K);
       const ones = rowsOf(collect.filter(c => !twoHanded(baseOf(c.item)))).slice(0, PAIRS);
       collect = null;
-      for (let i = 0; i < ones.length && !late(); i++) {
+      (yield* side(ones.map((c, i) => (function* () {
+        if (late()) return null;
         curPhase = 'Off hands for one-handers (' + (i + 1) + ' of ' + ones.length + ')'; curP = 0.5 + 0.45 * i / ones.length; yield prog();
-        const o = yield* offFor(ones[i].item);
-        Object.assign(ones[i], { off: o.item || null, v: o.v > 0 ? o.v : ones[i].v, hands: 1 });
-      }
+        return yield* offFor(c.item);
+      })()))).forEach((o, i) => { if (o) Object.assign(ones[i], { off: o.item || null, v: o.v > 0 ? o.v : ones[i].v, hands: 1 }); });
       for (const c of ones) if (!c.hands) Object.assign(c, { off: offKeep && offOk(baseOf(c.item), baseOf(offKeep)) ? offKeep : null, hands: 1 });
       const rows = two.concat(ones).sort((a, b) => b.v - a.v).slice(0, Math.max(1, +cfg.slotRows || 40));
       for (const row of rows) {
@@ -3609,7 +3721,7 @@ window.PAGE_LANGS = {
         const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
-      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0 };
+      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0 };
     }
     if (cfg.onlySlot) {
       const slot = cfg.onlySlot, K = Math.max(1, Math.round(+cfg.slotK || 8));
@@ -3636,7 +3748,7 @@ window.PAGE_LANGS = {
         const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
-      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept };
+      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept };
     }
 
 
@@ -3707,6 +3819,7 @@ window.PAGE_LANGS = {
 
         const v0 = V(put(items, key, it0)), n0 = (it0.affixes || []).length, r0 = (it0.runes || []).length;
         const sc = [];
+        yield* want(list.map(b => put(items, key, moved(b))));
         for (const b of list) { if (late()) break; const it = moved(b); sc.push({ it, b, v: V(put(items, key, it)), all: it.affixes.length === n0 && (it.runes || []).length === r0 }); if (due()) yield prog(); }
         sc.sort((p, q) => q.v - p.v);
         const took = [];
@@ -3719,12 +3832,12 @@ window.PAGE_LANGS = {
         }
       }
       let item = it0, bestV = -1;
-      for (const src of cands) {
-        if (src !== it0 && late()) break;
+      const fulls = yield* together(cands.map(src => (function* () {
+        if (src !== it0 && late()) return null;
         curPhase = src === it0 ? 'Choosing lines' : 'Trying ' + (baseOf(src) || {}).Name;
-        const f = yield* fullFor(src);
-        if (f.v > bestV * (1 + MIN_GAIN)) { item = f.item; bestV = f.v; }
-      }
+        return yield* fullFor(src);
+      })()));
+      for (const f of fulls) if (f && f.v > bestV * (1 + MIN_GAIN)) { item = f.item; bestV = f.v; }
 
 
       if (isU && !late()) {
@@ -3734,7 +3847,7 @@ window.PAGE_LANGS = {
       const withIt = put(items, key, item), v = Vnow(withIt); // afresh: its sheet's lines are read just below
       const rm = checkReq && goals[0].r && goals[0].r.mods;
       const short = rm ? withIt.filter(i => i !== item && !missed0.has(i)).map(i => { const s = wearShort(GD, ch, rm, i); return s && Object.assign({ item: i }, s); }).filter(Boolean) : [];
-      return { onlyItem: key, item, v, v0: base0, gain: v / base0 - 1, better: v > base0 * (1 + MIN_GAIN), dps0: goals[0].base, dps: dpsOf(goals[0], withIt), short, calcs, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, scored, defWeight: defW, multi: multi && goals.length > 1 };
+      return { onlyItem: key, item, v, v0: base0, gain: v / base0 - 1, better: v > base0 * (1 + MIN_GAIN), dps0: goals[0].base, dps: dpsOf(goals[0], withIt), short, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, scored, defWeight: defW, multi: multi && goals.length > 1 };
     }
     const SLOTS = SINGLE.concat(items.filter(i => i.slot === 'DwarvenRune').length > 1 ? ['DwarvenRune2'] : []);
     const total = 1 + SLOTS.length + (idolN ? 1 : 0);
@@ -3817,6 +3930,10 @@ window.PAGE_LANGS = {
     const dpsEnd = scored ? dpsV(items) : 0;
     const dpsGainOf = alt => { if (!scored || !(dpsEnd > 0)) return null; const d = dpsV(alt); return d > 0 ? dpsEnd / d - 1 : null; };
     const out = [];
+    if (poolOn && !cfg.onlyIdols) yield* want(['MainHand', 'OffHand', ...SLOTS].flatMap(slot => {
+      const it = at(items, slot), was = at(ch.items || [], slot);
+      return !it && !was ? [] : (it ? [put(items, slot, null)] : []).concat(JSON.stringify(it) !== JSON.stringify(was) ? [put(items, slot, was)] : []);
+    }));
     for (const slot of cfg.onlyIdols ? [] : ['MainHand', 'OffHand', ...SLOTS]) {
       const it = at(items, slot), was = at(ch.items || [], slot);
       if (!it && !was) continue;
@@ -3859,11 +3976,11 @@ window.PAGE_LANGS = {
       const sh = attrShort(GD, o.item, attrsWithout(GD, ch, mods0, sourceKey(o.item)));
       if (sh) o.needs = Object.assign(sh, { withSet: attrsWithout(GD, ch, modsEnd, sourceKey(o.item))[sh.attr] });
     }
-    return { base: base0, value, gain: value / base0 - 1, items, slots: out, calcs, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: (goals[0].r || {}).attr || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
+    return { base: base0, value, gain: value / base0 - 1, items, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: (goals[0].r || {}).attr || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
-  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort };
+  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet };
   root.BOGearOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -30708,6 +30825,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
 (function (root) {
   'use strict';
   const isNode = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof importScripts === 'undefined';
@@ -30728,7 +30848,8 @@ window.BOCharacter = function (ctx) {
 
 
   function serve() {
-    let S, GD, post, ctxs = new Map();
+    let S, GD, GEAR, post, ctxs = new Map(), store = new Map();
+    const gear = () => GEAR || (GEAR = isNode ? require('./gearopt.js') : root.BOGearOpt);
     const on = m => {
       if (m.init) {
         if (isNode) { S = require(m.init.sim); GD = JSON.parse(require('fs').readFileSync(m.init.gd, 'utf8')); }
@@ -30738,7 +30859,9 @@ window.BOCharacter = function (ctx) {
       if (m.ctx) { ctxs.set(m.ctx.id, m.ctx.v); if (ctxs.size > 4) ctxs.delete(ctxs.keys().next().value); return; }
       if (m.jobs) {
         const ctx = ctxs.get(m.cid), out = [];
-        for (const p of m.jobs) { let a = null; try { a = evalTree(S, GD, ctx, p, m.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
+        if (m.wipe) store.clear();
+        const items = p => p.map(e => { if (typeof e === 'number') return store.get(e); store.set(e[0], e[1]); return e[1]; });
+        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk) : evalTree(S, GD, ctx, p, m.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
         post({ id: m.id, out });
       }
     };
@@ -30756,10 +30879,15 @@ window.BOCharacter = function (ctx) {
     o = o || {};
     const threads = Math.max(1, Math.min(16, (o.threads | 0) || defaultThreads()));
     const workers = [], calls = new Map(); let nextId = 1, nextCtx = 1, dead = false, url = null;
-    const ctxIds = new WeakMap();
+    const ctxIds = new WeakMap(), itemIds = new WeakMap(); let nextItem = 1;
+
+    const pack = (w, j, msg) => {
+      if (w.known.size > 20000) { w.known.clear(); msg.wipe = true; }
+      return { chk: j.chk, items: j.items.map(it => { let id = itemIds.get(it); if (!id) itemIds.set(it, id = nextItem++); if (w.known.has(id)) return id; w.known.add(id); return [id, it]; }) };
+    };
     const fail = () => { dead = true; for (const c of calls.values()) c(null); calls.clear(); };
     const mk = () => {
-      const w = { sent: new Set(), ready: null, post: null, end: null };
+      const w = { sent: new Set(), known: new Set(), ready: null, post: null, end: null };
       let ok; w.ready = new Promise(r => { ok = r; });
       const onMsg = m => { if (m && m.ready) return ok(true); const c = m && calls.get(m.id); if (c) { calls.delete(m.id); c(m.out); } };
       if (isNode) {
@@ -30792,7 +30920,7 @@ window.BOCharacter = function (ctx) {
         if (!w.sent.has(cid)) { try { w.post({ ctx: { id: cid, v: req.ctx } }); } catch (e) { fail(); return; } w.sent.add(cid); }
         while (at < n && !dead) {
           const from = at, to = at = Math.min(n, at + share), id = nextId++;
-          const out = await new Promise(res => { calls.set(id, res); try { w.post({ id, cid, jobs: req.need.slice(from, to).map(j => j.passives), oaths: req.oaths, dragon: req.dragon }); } catch (e) { calls.delete(id); fail(); res(null); } });
+          const out = await new Promise(res => { calls.set(id, res); try { const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j, msg) : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
           if (!out) return;
           for (let i = 0; i < out.length; i++) got[from + i] = out[i];
         }
@@ -37277,6 +37405,16 @@ window.BOStartApp = function () {
 
 
 
+
+
+
+  const poolWait = (pool, r, step) => {
+    const v = !r.done && r.value; if (!v || !v.need) return false;
+    const go = g => { v.got = g; step(); };
+    (pool ? pool.run(v) : Promise.resolve(null)).then(go, () => go(null));
+    return true;
+  };
+  const gearPool = () => { const p = treePool(); return p ? { threads: p.threads } : null; };
   let TREE_POOL = null;
   function treePool() {
     try {
@@ -37285,9 +37423,10 @@ window.BOStartApp = function () {
       if (TREE_POOL) TREE_POOL.pool.close();
       TREE_POOL = null;
       const src = mark => { for (const s of document.scripts) if (!s.src && s.textContent.indexOf(mark) >= 0 && s.textContent.indexOf('treePool()') < 0) return s.textContent; return null; };
-      const sim = src('root.BOSim = api'), poolSrc = src('root.BOSimPool = api');
-      if (!sim || !poolSrc) return null;
-      const pool = BOSimPool.create({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : 0, GD, source: sim + String.fromCharCode(10, 59, 10) + poolSrc });
+      const sim = src('root.BOSim = api'), poolSrc = src('root.BOSimPool = api'), gearSrc = src('root.BOGearOpt = api');
+      if (!sim || !poolSrc || !gearSrc) return null;
+      const nl = String.fromCharCode(10, 59, 10);
+      const pool = BOSimPool.create({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : 0, GD, source: sim + nl + gearSrc + nl + poolSrc });
       if (pool.dead) return null;
       TREE_POOL = { GD, pool };
       return pool;
@@ -38099,13 +38238,14 @@ window.BOStartApp = function () {
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
 
 
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: (more.length ? 80 + 40 * Math.min(3, more.length) : 80) + (GS.set.prio > 0 || GS.set.maxRes ? 40 : 0) + (GS.set.idolAffixes ? 60 : 0) }, GS.set, { vowLines: planner.gear.vowAffixes, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), locks: gsLocks() }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: (more.length ? 80 + 40 * Math.min(3, more.length) : 80) + (GS.set.prio > 0 || GS.set.maxRes ? 40 : 0) + (GS.set.idolAffixes ? 60 : 0) }, GS.set, { vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), locks: gsLocks() }));
     renderCompare();
     const step = () => {
       if (job !== GS.job) return;
       const t = performance.now(); let r;
-      try { do { r = gen.next(); if (r.value && r.value.phase) { GS.phase = r.value.phase; GS.p = r.value.p || 0; } } while (!r.done && performance.now() - t < 30); }
+      try { do { r = gen.next(); if (r.value && r.value.phase) { GS.phase = r.value.phase; GS.p = r.value.p || 0; } } while (!r.done && !r.value.need && performance.now() - t < 30); }
       catch (err) { GS.running = false; GS.msg = 'The search failed: ' + err.message; return renderCompare(); }
+      if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return gsProgress();
       if (!r.done) { gsProgress(); soon(step); return; }
       GS.running = false;
       if (r.value.error) GS.msg = r.value.error; else GS.res = Object.assign(r.value, { key, skill: st.skill, tier: GS.set.tier, tierEdited: GS.set.tierEdited });
@@ -38256,13 +38396,14 @@ window.BOStartApp = function () {
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
     const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 60 + (more.length ? 30 : 0) }, GS.set, { idolAffixes: '', maxRes: false, vowLines: planner.gear.vowAffixes, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), onlySlot: slot, slotK: 8, slotRows: 40 }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 60 + (more.length ? 30 : 0) }, GS.set, { idolAffixes: '', maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), onlySlot: slot, slotK: 8, slotRows: 40 }));
     renderCompare();
     const step = () => {
       if (job !== SBS.job) return;
       const t = performance.now(); let r;
-      try { do { r = gen.next(); if (r.value && r.value.phase) { SBS.phase = r.value.phase; SBS.p = Math.min(0.95, (performance.now() - SBS.t0) / 15000); } } while (!r.done && performance.now() - t < 30); }
+      try { do { r = gen.next(); if (r.value && r.value.phase) { SBS.phase = r.value.phase; SBS.p = Math.min(0.95, (performance.now() - SBS.t0) / 15000); } } while (!r.done && !r.value.need && performance.now() - t < 30); }
       catch (err) { SBS.running = false; SBS.msg = 'The search failed: ' + err.message; return renderCompare(); }
+      if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return gsProgress(SBS, 'sbs');
       if (!r.done) { gsProgress(SBS, 'sbs'); soon(step); return; }
       SBS.running = false;
       if (r.value.error) SBS.msg = r.value.error; else SBS.res = Object.assign(r.value, { key, skill: st.skill, tier: GS.set.tier, tierEdited: GS.set.tierEdited });
@@ -38573,13 +38714,14 @@ window.BOStartApp = function () {
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
     const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 100 + (more.length ? 40 : 0) + (GS.set.prio > 0 ? 20 : 0) }, GS.set, { onlyIdols: true, idolAffixes: IDO.set.n, maxRes: false, vowLines: planner.gear.vowAffixes, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget() }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 100 + (more.length ? 40 : 0) + (GS.set.prio > 0 ? 20 : 0) }, GS.set, { onlyIdols: true, idolAffixes: IDO.set.n, maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget() }));
     renderCompare();
     const step = () => {
       if (job !== IDO.job) return;
       const t = performance.now(); let r;
-      try { do { r = gen.next(); if (r.value && r.value.phase) { IDO.phase = 'Making idols'; IDO.p = Math.min(0.95, (performance.now() - IDO.t0) / 100000); } } while (!r.done && performance.now() - t < 30); }
+      try { do { r = gen.next(); if (r.value && r.value.phase) { IDO.phase = 'Making idols'; IDO.p = Math.min(0.95, (performance.now() - IDO.t0) / 100000); } } while (!r.done && !r.value.need && performance.now() - t < 30); }
       catch (err) { IDO.running = false; IDO.msg = 'The search failed: ' + err.message; return renderCompare(); }
+      if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return gsProgress(IDO, 'ido');
       if (!r.done) { gsProgress(IDO, 'ido'); soon(step); return; }
       IDO.running = false;
       if (r.value.error) IDO.msg = r.value.error;
@@ -39682,7 +39824,7 @@ window.BOStartApp = function () {
         const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
         const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
         const LIMIT = 40; // seconds; the bar is the share of it used (3 Dec 2026: it read elapsed / 100 ms and sat at 95% from 9.5 s on)
-        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { idolAffixes: '', maxRes: false, defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
+        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { idolAffixes: '', maxRes: false, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
           onlyItem: { key }, maxVows: vows, vows: true, ilvl: vows ? +GS.set.ilvl || 84 : ilvl || ch.level || 84, maxRiven: more0 && more0.riven ? '' : 0, lineRoll: 1, topLines: '', rareLines: '', vowLines: planner.gear.vowAffixes,
 
           runes: true, itemRunes: !!(more0 && more0.runes), oathsworn: !!(more0 && more0.oath), itemOath: !!(more0 && more0.oath),
@@ -39692,8 +39834,9 @@ window.BOStartApp = function () {
         const step = () => {
           if (stop) return resolve(null);
           const t = performance.now(); let r;
-          try { do { r = gen.next(); } while (!r.done && performance.now() - t < 30); }
+          try { do { r = gen.next(); } while (!r.done && !r.value.need && performance.now() - t < 30); }
           catch (err) { return resolve({ error: 'The search failed: ' + err.message }); }
+          if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return;
           if (!r.done) { if (onP) onP(Math.min(99, Math.round((performance.now() - t0) / (LIMIT * 10))), (r.value && r.value.phase) || ''); return soon(step); }
           resolve(Object.assign(r.value, { skill: st.skill, prio: GS.set.prio }));
         };

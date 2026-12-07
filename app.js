@@ -2132,8 +2132,8 @@ window.PAGE_LANGS = {
 
 
 
-    function* improve(best, bestV, lock, qa, qb) {
-      const ITER = 14; let iter = 0, round = 0;
+    function* improve(best, bestV, lock, qa, qb, maxIter) {
+      const ITER = maxIter || 14; let iter = 0, round = maxIter ? 3 : 0; // maxIter (the conversion move): a few swaps, no reach rounds
       const span = Math.max(0, [...best].filter(id => !lock.has(id)).length);
       for (;;) {
         for (; iter < ITER && !late(); iter++) {
@@ -2298,6 +2298,70 @@ window.PAGE_LANGS = {
         if (tv > fv) { found = t; fv = tv; }
       }
       if (found) { best = found; bestV = fv; const r = yield* improve(best, bestV, kept, qPlan, 1); best = r.best; bestV = r.bestV; }
+    }
+
+
+
+
+
+
+
+
+    if (!cfg.addOnly && cfg.convMove !== false && !late()) {
+      const CONV_REACH = 10, CONV_SWAPS = 4, CONV_TOP = 2;
+      const isConv = n => n.Kind !== 'Keystone' && (n.Mods || []).some(m => m.Stat === 'Convert');
+      const b = bfs(best, avoidAltar(best), Math.min(budget, CONV_REACH));
+      const keepProbe = [pBase, pV, pSolo];
+
+
+      const WAKE = { Fire: /Fire|Elemental|Ignite|Burn/, Cold: /Cold|Elemental|Chill|Freez|Crack|Brittle/, Lightning: /Lightning|Elemental|Shock/, Poison: /Poison/, Holy: /Holy|Hallow/ };
+      const wakeSig = new Map(); // node kind (sigOf) -> its lines as text
+      for (const x of pool) { const k = sigOf(x); if (!wakeSig.has(k)) wakeSig.set(k, JSON.stringify(nodes[x].Mods || [])); }
+      const convProbe = (set, id) => {
+        const res = (nodes[id].Mods || []).filter(m => m.Stat === 'Convert').map(m => (m.Tags || []).map(t => WAKE[t]).filter(Boolean)).reduce((a, b) => a.concat(b), []);
+        const old = pSolo; pBase = new Set(set); pV = V(pBase); pSolo = new Map(); probes++;
+        for (const [k, v] of old) if (!(v < 1e-9 && res.some(re => re.test(wakeSig.get(k) || '')))) pSolo.set(k, v);
+        return res;
+      };
+      let found = null, fv = bestV * (1 + MIN_GAIN); const firsts = [];
+      for (const id of pool) {
+        if (best.has(id) || !isConv(nodes[id]) || !b.dist.has(id) || late()) continue;
+        { const t = new Set(best); t.add(id); if (as('probe', () => V(t)) > bestV * (1 + 1e-6)) continue; } // gains alone: already a pick
+        const path = new Set(pathOf(b, best, id)), s = new Set(best); for (const x of path) s.add(x);
+        const keepsOf = new Map(); let ok = true, sv = V(s);
+        while (s.size > budget) {
+          let low = null, lk = -1;
+          for (const x of s) {
+            if (kept.has(x) || path.has(x) || dependents(s, x).length !== 1) continue;
+            let k = keepsOf.get(x);
+            if (k === undefined) { const t = new Set(s); t.delete(x); k = as('leaf', () => V(t)) / sv; keepsOf.set(x, k); if (tick()) yield null; }
+            if (k > lk) { lk = k; low = x; }
+          }
+          if (!low) { ok = false; break; }
+          s.delete(low); keepsOf.delete(low); sv = V(s);
+          for (const x of [...keepsOf.keys()]) if (dependents(s, x).length !== 1) keepsOf.delete(x);
+          if (late()) { ok = false; break; }
+        }
+        if (!ok || !(sv > 0)) continue;
+        [pBase, pV, pSolo] = keepProbe; const res = convProbe(s, id); // the new element's nodes are worth something only on this tree
+
+
+        { const b2 = bfs(s, avoidAltar(s), CONV_REACH); let up = 1;
+          for (const x of pool) { if (s.has(x) || !b2.dist.has(x) || !res.some(re => re.test(wakeSig.get(sigOf(x)) || ''))) continue; const v = soloOf(x); if (v > 0) up *= 1 + v; if (tick()) yield null; }
+          if (sv * (1 + (up - 1) * SLACK) <= fv) continue; }
+        const lock = new Set(kept); lock.add(id);
+        const r = yield* improve(s, sv, lock, qPlan, 1, 1);
+        firsts.push({ id, lock, best: r.best, bestV: r.bestV });
+      }
+      firsts.sort((x, y) => y.bestV - x.bestV);
+      for (const f of firsts.slice(0, CONV_TOP)) {
+        if (late()) break;
+        [pBase, pV, pSolo] = keepProbe; convProbe(f.best, f.id);
+        const r = yield* improve(f.best, f.bestV, f.lock, qPlan, 1, CONV_SWAPS);
+        if (r.bestV > fv) { found = r.best; fv = r.bestV; }
+      }
+      [pBase, pV, pSolo] = keepProbe;
+      if (found) { best = found; bestV = fv; setProbe(best, true); const r = yield* improve(best, bestV, kept, qPlan, 1); best = r.best; bestV = r.bestV; }
     }
 
 
@@ -22715,7 +22779,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const w = from === 9 ? linkRamp(L) : clamp((L - from) / Math.max(1, 20 - from), 0, 1);
+
+
+
+
+
+
+
+      const w = from === 9 ? linkRamp(own) : clamp((own - from) / Math.max(1, 20 - from), 0, 1);
       const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => L >= l).length);
 
 
@@ -22747,7 +22818,7 @@ window.BOCharacter = function (ctx) {
       res.links = { links, open, empty, ramp: w, factor: f };
       if (f < 1) {
         mods.push({ stat: isSummon(sk) ? 'MinionDamage' : 'Damage', mode: 'More', tags: [], v: (f - 1) * 100, v2: 0, local: false, src: 'Links (patch 79): ' + links + ' of ' + open + ' sockets filled', key: 'links' });
-        res.notes.push('Links (patch 79): ' + links + ' of ' + open + ' open sockets hold a working support, so ' + sk.Name + ' deals x' + f.toFixed(2) + ' (each empty socket costs 1/' + (1 + open) + (w < 1 ? ', ' + Math.round(w * 100) + '% of that at gem level ' + L + ': the rule ramps in from gem ' + from + ' to 20' : '') + '). The game log prints the same number.');
+        res.notes.push('Links (patch 79): ' + links + ' of ' + open + ' open sockets hold a working support, so ' + sk.Name + ' deals x' + f.toFixed(2) + ' (each empty socket costs 1/' + (1 + open) + (w < 1 ? ', ' + Math.round(w * 100) + '% of that at own gem level ' + own + ': the rule ramps in from gem ' + from + ' to 20' : '') + '). The game log prints the same number.');
       }
     }
     if (isSummon(sk)) {
@@ -26646,6 +26717,16 @@ window.BOCharacter = function (ctx) {
         Asc71_DragonStrike: { need: 'Attack', nth: 6, pct: 50, element: 'Physical' },
         Asc71_DragonSigil: { need: 'Crit', nth: 4, pct: 32, element: 'Main' },
       };
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -34805,10 +34805,63 @@ window.BOStartApp = function () {
       '</div></section>';
   }
 
+
+  const defSet = () => { try { return [GS.set.prio, gsDefStats()]; } catch (e) { return null; } };
   function optimizerKey() {
-    return JSON.stringify([optKey(), st.ch.items, st.ch.gems, st.ch.hotbar, st.supports, st.skill, st.gemLevel],
+
+    const links = (st.ch.sockets || []).filter(s => s.skill !== st.skill).map(s => [s.skill, s.supports]);
+    return JSON.stringify([optKey(), st.ch.items, st.ch.gems, st.ch.hotbar, st.supports, st.skill, st.gemLevel, links, defSet()],
       (key, value) => value instanceof Set ? [...value].sort() : value);
   }
+
+
+
+
+  function barSupportCandidates(ch) {
+    const out = [], main = String(st.skill || '').toLowerCase();
+    for (const id of new Set((ch.hotbar || []).filter(Boolean).map(x => String(x).toLowerCase()))) {
+      const sk = GD.skills[id]; if (!sk || id === main || !(sk.Tags || []).includes('Vow')) continue;
+      const sock = (ch.sockets || []).find(s => String(s.skill).toLowerCase() === id), cur = sock ? sock.supports.map(x => String(x).toLowerCase()) : [];
+      let room, choices;
+      try { room = S.socketsFor(GD, ch, id); choices = S.supportChoices(GD, ch, id, {}); } catch (e) { continue; }
+
+
+      const own = c => ((GD.supports[c.id] || {}).RequiresAnyTag || []).some(t => t === 'Vow' || t === 'Herald');
+      for (const c of choices.filter(c => !c.notInGame && own(c) && !cur.includes(c.id))) {
+        if (cur.length < room) out.push({ skill: id, supports: cur.concat(c.id), add: c.id, drop: null });
+        else for (const d of cur) out.push({ skill: id, supports: cur.map(x => x === d ? c.id : x), add: c.id, drop: d });
+      }
+    }
+    return out;
+  }
+  function withLinks(ch, skill, supports) {
+    const sockets = (ch.sockets || []).map(s => String(s.skill).toLowerCase() === skill ? Object.assign({}, s, { supports }) : s);
+    if (!sockets.some(s => String(s.skill).toLowerCase() === skill)) sockets.push({ skill, supports, conduit: '' });
+    return Object.assign({}, ch, { sockets });
+  }
+
+
+
+  function optSwaps(remove, add) {
+    const BIG = ['Notable', 'Keystone'], key = m => m.Stat + '|' + m.Mode + '|' + (m.Tags || []).join(',');
+    const big = list => (list || []).map(x => GD.nodes[x.id]).filter(n => n && BIG.includes(n.Kind));
+    const taken = big(add), used = new Set(), out = [];
+    for (const r of big(remove)) {
+      const lines = (r.Mods || []).filter(m => m.Mode !== 'Trigger');
+      const to = taken.find(n => !used.has(n.Id) && (n.Mods || []).some(m => lines.some(l => key(l) === key(m))));
+      if (!to) continue;
+      used.add(to.Id);
+      out.push({ from: r, to, line: lines.find(l => (to.Mods || []).some(m => key(m) === key(l))) });
+    }
+    return out;
+  }
+
+  function treeScoreNote(o) {
+    if (!o.scored || !o.def) return '';
+    const sa = o.skills.reduce((a, x) => a + x.base, 0), sb = o.skills.reduce((a, x) => a + x.value, 0), A = o.def.before, B = o.def.after;
+    return ' Score with defence weighed (' + gsPrioText(Math.round(o.defWeight * 100)) + '): DPS ' + pct(sa ? sb / sa - 1 : 0) + ', EHP ' + pct(A.ehp ? B.ehp / A.ehp - 1 : 0) + '.';
+  }
+  const overReserved = r =>!!(r && r.mana && !r.mana.skip && r.mana.reserved > r.mana.max);
   function gearUpgradeCandidates(ch) {
     const limits = { Magic: 1, Rare: 3 }, candidates = [], affixes = Object.values(GD.affixes);
     ch.items.forEach((item, itemIndex) => {
@@ -34851,7 +34904,7 @@ window.BOStartApp = function () {
   function optimizerCard() {
     const O = upgradeOptimizer, stale = O.key && O.key !== optimizerKey();
     const rows = O.results.slice(0, 4).map((x, i) => {
-      const action = x.kind === 'support'
+      const action = x.kind === 'support' || x.kind === 'barsupport'
         ? '<button class="btn small" data-optimizer-action="' + i + '"' + (stale || O.status === 'running' ? ' disabled' : '') + '>Use</button>'
         : x.kind === 'tree'
           ? '<button class="btn small" data-optimizer-action="' + i + '"' + (stale || O.status === 'running' ? ' disabled' : '') + '>Apply</button>'
@@ -34877,9 +34930,10 @@ window.BOStartApp = function () {
       return;
     }
     const free = S.freePoints(GD, st.chOrig || st.ch) || 0;
-    let gearCandidates, supportJob, treeJob;
+    let gearCandidates, supportJob, treeJob, barCandidates;
     try {
       gearCandidates = gearUpgradeCandidates(st.ch);
+      barCandidates = barSupportCandidates(st.ch);
       supportJob = S.supportSearch(GD, st.ch, st.skill, opts(), { pool: 'all', target: 'enemy', keep: 40, manaOk: true, pinned: pinsIn(st.skill, st.supports), blocked: [...st.blockSup] });
       treeJob = BOTreeOpt.optimize(GD, S, st.ch, st.skill, opts(), {
         keepDefence: $('#optKeepDef').checked,
@@ -34888,7 +34942,10 @@ window.BOStartApp = function () {
         extraPoints: free,
         ban: [...(st.ban || [])],
         keep: [...(st.keep || [])], // the tree's "keep" marks hold here too (25 Nov 2026)
-        maxMs: 45000 // one part of a quick overview: the best tree found by then
+        maxMs: 45000, // one part of a quick overview: the best tree found by then
+
+
+        defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: list => gsDefence(Object.assign({}, st.ch, { passives: list }))
       });
     }
     catch (error) {
@@ -34899,7 +34956,7 @@ window.BOStartApp = function () {
     const currentSupports = [...(st.supports || [])].map(id => id.toLowerCase()).sort();
     upgradeOptimizer = {
       status: 'running', results: [], key, run, progress: 'Scoring stat, support, and passive-tree upgrades…',
-      gearCandidates, gearIndex: 0, gearResults: [], supportJob, treeJob, treeDone: false,
+      gearCandidates, gearIndex: 0, gearResults: [], barCandidates, barIndex: 0, barResults: [], baseOver: overReserved(r), supportJob, treeJob, treeDone: false,
       treeProgress: 'Starting passive-tree optimization', treeResult: null, base,
       currentSupports, minion: !!r.minion
     };
@@ -34910,8 +34967,21 @@ window.BOStartApp = function () {
       if (optimizerKey() !== key) { O.status = 'stale'; O.progress = ''; render(); return; }
       try {
       const start = performance.now();
-      while (performance.now() - start < 25 && (!O.supportJob.done || !O.treeDone || O.gearIndex < O.gearCandidates.length)) {
+      while (performance.now() - start < 25 && (!O.supportJob.done || !O.treeDone || O.gearIndex < O.gearCandidates.length || O.barIndex < O.barCandidates.length)) {
         if (!O.supportJob.done) O.supportJob.step(1);
+        if (O.barIndex < O.barCandidates.length) {
+          const c = O.barCandidates[O.barIndex++], result = S.calcSkill(GD, withLinks(st.ch, c.skill, c.supports), st.skill, opts());
+          const gain = result.totalDps / base - 1;
+          if (isFinite(gain) && gain > 0.0005 && (O.baseOver || !overReserved(result))) {
+            const skName = (GD.skills[c.skill] || {}).Name || c.skill, notOwned = !S.ownedSupports(st.ch).has(c.add);
+            O.barResults.push({
+              kind: 'barsupport', skill: c.skill, supports: c.supports, gain,
+              title: c.drop ? skName + ': swap ' + supName(c.drop) + ' for ' + supName(c.add) : skName + ': link ' + supName(c.add),
+              detail: (c.drop ? '' : 'Into a free socket. ') + 'Simulated on ' + ((GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill) + ' with this ' +
+                (((GD.skills[c.skill] || {}).Tags || []).includes('Herald') ? 'Herald' : 'Vow') + ' on the bar.' + (notOwned ? ' Not-owned support.' : '')
+            });
+          }
+        }
         if (O.gearIndex < O.gearCandidates.length) {
           const candidate = O.gearCandidates[O.gearIndex++], items = st.ch.items.map(item => Object.assign({}, item, { affixes: item.affixes.slice() }));
           items[candidate.itemIndex].affixes.push(candidate.roll);
@@ -34934,14 +35004,16 @@ window.BOStartApp = function () {
             O.treeDone = true;
             const result = step.value;
             if (!result.error && result.gain > 0.001) {
-              const added = result.add.filter(x => ['Notable', 'Keystone', 'Choice', 'Socket'].includes((GD.nodes[x.id] || {}).Kind)).slice(0, 3).map(x => GD.nodes[x.id].Name);
-              const removed = result.remove.filter(x => ['Notable', 'Keystone', 'Choice', 'Socket'].includes((GD.nodes[x.id] || {}).Kind)).slice(0, 3).map(x => GD.nodes[x.id].Name);
+              const swaps = optSwaps(result.remove, result.add), paired = new Set(swaps.flatMap(x => [x.from.Id, x.to.Id]));
+              const added = result.add.filter(x => !paired.has(x.id) && ['Notable', 'Keystone', 'Choice', 'Socket'].includes((GD.nodes[x.id] || {}).Kind)).slice(0, 3).map(x => GD.nodes[x.id].Name);
+              const removed = result.remove.filter(x => !paired.has(x.id) && ['Notable', 'Keystone', 'Choice', 'Socket'].includes((GD.nodes[x.id] || {}).Kind)).slice(0, 3).map(x => GD.nodes[x.id].Name);
               O.treeResult = {
                 kind: 'tree',
                 title: 'Re-optimize passive tree',
                 detail: result.add.length + ' node' + (result.add.length === 1 ? '' : 's') + ' added, ' + result.remove.length + ' refunded.' +
+                  (swaps.length ? ' Swaps: ' + swaps.slice(0, 3).map(x => x.from.Name + ' → ' + x.to.Name).join(', ') + '.' : '') +
                   (added.length ? ' Adds: ' + added.join(', ') + '.' : '') +
-                  (removed.length ? ' Removes: ' + removed.join(', ') + '.' : ''),
+                  (removed.length ? ' Removes: ' + removed.join(', ') + '.' : '') + treeScoreNote(result),
                 gain: result.gain,
                 passives: optOrder(result, st.ch.passives),
                 proposal: result
@@ -34966,21 +35038,22 @@ window.BOStartApp = function () {
             gain: x.v / base - 1, supports: x.sup
           };
         });
-      const candidates = [...O.gearResults, ...(O.treeResult ? [O.treeResult] : []), ...supports]
+      const candidates = [...O.gearResults, ...(O.treeResult ? [O.treeResult] : []), ...supports, ...O.barResults]
         .filter(x => x.gain > 0 && isFinite(x.gain))
         .sort((a, b) => b.gain - a.gain);
       const selected = [];
-      ['tree', 'gear', 'support'].forEach(kind => {
+      ['tree', 'gear', 'support', 'barsupport'].forEach(kind => {
         const best = candidates.find(x => x.kind === kind);
         if (best) selected.push(best);
       });
       for (const candidate of candidates) {
         if (selected.length >= 4) break;
         if (candidate.kind === 'support' && selected.some(x => x.kind === 'support')) continue;
+        if (candidate.kind === 'barsupport' && selected.some(x => x.kind === 'barsupport' && x.skill === candidate.skill)) continue; // one row a Vow
         if (!selected.includes(candidate)) selected.push(candidate);
       }
-      O.results = selected.sort((a, b) => b.gain - a.gain);
-      if (O.supportJob.done && O.treeDone && O.gearIndex >= O.gearCandidates.length) {
+      O.results = selected.sort((a, b) => b.gain - a.gain).slice(0, 4);
+      if (O.supportJob.done && O.treeDone && O.gearIndex >= O.gearCandidates.length && O.barIndex >= O.barCandidates.length) {
         O.status = 'done';
         O.progress = '';
         render();
@@ -34988,12 +35061,13 @@ window.BOStartApp = function () {
       }
       const supportProgress = O.supportJob.total ? Math.round(O.supportJob.tried / O.supportJob.total * 100) : 100;
       O.progress = 'Running full build optimization (may take a few seconds): supports ' + supportProgress +
-        '% · passive tree ' + O.treeProgress + ' · gear affixes ' + O.gearIndex + '/' + O.gearCandidates.length + '.';
+        '% · passive tree ' + O.treeProgress + ' · gear affixes ' + O.gearIndex + '/' + O.gearCandidates.length +
+        (O.barCandidates.length ? ' · Vow and Herald links ' + O.barIndex + '/' + O.barCandidates.length : '') + '.';
       const list = document.querySelector('#chOptimizerSlot .optimizer-status');
       if (list) list.textContent = O.progress;
       const results = document.querySelector('#chOptimizerSlot .optimizer-results');
       if (results) results.innerHTML = O.results.length ? '<ol class="optimizer-list">' + O.results.map((x, i) => {
-        const action = x.kind === 'support' ? '<button class="btn small" data-optimizer-action="' + i + '" disabled>Use</button>' :
+        const action = x.kind === 'support' || x.kind === 'barsupport' ? '<button class="btn small" data-optimizer-action="' + i + '" disabled>Use</button>' :
           x.kind === 'tree' ? '<button class="btn small" data-optimizer-action="' + i + '" disabled>Apply</button>' :
             x.kind === 'gear' ? '<button class="btn small" data-optimizer-action="' + i + '" disabled>Add</button>' : '<span class="optimizer-kind">Estimate</span>';
         return '<li class="optimizer-row"><span class="optimizer-rank">' + (i + 1) + '</span><span class="optimizer-copy">' + optimizerTitleHtml(x, i, true) + '<small>' + esc(x.detail) + '</small></span><strong class="optimizer-gain">' + pct(x.gain) + '</strong>' + action + '</li>';
@@ -35013,6 +35087,18 @@ window.BOStartApp = function () {
     if (result.kind === 'support') applySupportSetup(result.supports);
     else if (result.kind === 'tree') setPassives(result.passives);
     else if (result.kind === 'gear') applyGearAffix(result);
+    else if (result.kind === 'barsupport') applyBarSupport(result);
+  }
+
+  function applyBarSupport(result) {
+    if (viewOnly()) { liveLock(); return; }
+    planSync();
+    const ch = st.chOrig && st.chOrig.plan ? st.chOrig : buildEditable();
+    let s = ch.sockets.find(x => String(x.skill).toLowerCase() === result.skill);
+    if (!s) { s = { skill: result.skill, supports: [], conduit: '' }; ch.sockets.push(s); }
+    s.supports = result.supports.slice();
+    if (ch.plan) planChanged(ch, {}); else buildEdited(ch, {});
+    if (planner) planner.render();
   }
   function openPassiveProposal(index) {
     const O = upgradeOptimizer, result = O.results[index];
@@ -38165,7 +38251,7 @@ window.BOStartApp = function () {
       const at = Object.entries(o.attrs).filter(([, v]) => v).map(([k, v]) => k + ' ' + (v > 0 ? '+' : '−') + Math.abs(v));
       card.innerHTML = '<h2>Optimized for ' + esc(o.skillName) + ': <span class="g">' + pct(o.gain) + ' ' + (o.scored ? 'score' : o.multi ? 'weighted DPS' : 'DPS') + '</span> <span class="hint">same ' + o.points + ' points' + (o.multi || o.scored ? '' : ' · ' + num(o.base) + ' → ' + num(o.value)) + '</span></h2>' + optScoredRows(o) + optSkillRows(o) +
         '<div class="opt-cols"><div><h3 class="rem">Refund (red on the tree)</h3><ul>' + optRows(o.remove, -1) + '</ul></div>' +
-        '<div><h3 class="add">Take (green on the tree)</h3><ul>' + optRows(o.add, 1) + '</ul></div>' + optOathCol(o) + '</div>' + optOathNote(o) + optDragonHtml(o) +
+        '<div><h3 class="add">Take (green on the tree)</h3><ul>' + optRows(o.add, 1) + '</ul></div>' + optOathCol(o) + '</div>' + optSwapsHtml(o) + optOathNote(o) + optDragonHtml(o) +
         (at.length ? '<p class="hint">Attributes from the tree: ' + esc(at.join(', ')) + '. Check your gear and gem requirements still fit.</p>' : '') + kept +
         '<p class="hint">Each value is that node\'s share of the ' + (o.scored ? 'score (DPS and defence, weighed as set)' : 'DPS') + '. The sim cannot weigh lines it does not count (see a node\'s tooltip), so check the picks fit how you play. Click a row to find it on the tree.</p>' +
         '<div class="opt-actions"><button class="btn small" type="button" id="optApply">Apply to my tree</button><button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
@@ -38173,6 +38259,11 @@ window.BOStartApp = function () {
     }
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
+  }
+
+  function optSwapsHtml(o) {
+    const sw = optSwaps(o.remove, o.add);
+    return sw.length ? '<p class="hint">Swapped for a node with the same line: ' + sw.map(x => esc(x.from.Name) + ' → ' + esc(x.to.Name) + ' (' + esc(modLine(x.line)) + ')').join(', ') + '.</p>' : '';
   }
 
   function optScoredRows(o) {

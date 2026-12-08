@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3b4248dc51c7';
+self.BO_SIM_STAMP = 'e757a198a3af';
 
 
 
@@ -6550,6 +6550,8 @@ self.BO_SIM_STAMP = '3b4248dc51c7';
 
     const golemB = golemBlessing(GD, ch, sk, o, mods, attr);
     const golemTaken = golemB && golemB.taken > 0 ? 1 + golemB.taken / 100 : 1;
+
+    res.golemArmourPct = golemB && golemB.parts ? +golemB.parts.ArmourPct || 0 : 0;
     if (golemTaken !== 1) res.notes.push('Your ' + golemB.name + ' makes enemies near it take ' + +golemB.taken.toFixed(2) + '% more damage (counted as if it is always within 9 m of the enemy).');
 
 

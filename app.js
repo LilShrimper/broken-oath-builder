@@ -18086,10 +18086,19 @@ window.BOCharacter = function (ctx) {
 
 
 
-  let contribTimer = 0;
+
+
+  let contribTimer = 0, contribRun = 0;
+
+  const afterPaint = f => {
+    const run = contribRun; let ran = false;
+    const go = () => { if (ran || run !== contribRun) return; ran = true; f(); };
+    requestAnimationFrame(() => { contribTimer = setTimeout(go, 0); });
+    setTimeout(go, 1000);
+  };
   function fillContribs() {
-    clearTimeout(contribTimer);
-    contribTimer = setTimeout(() => {
+    clearTimeout(contribTimer); const run = ++contribRun;
+    afterPaint(() => {
       const el = $('#characterPane'); if (!el || el.hidden || !ctx.skillContribs) return;
       const put = (box, x) => { box.innerHTML = contribHtml(x); box.hidden = !box.innerHTML; };
       const all = map => { for (const box of el.querySelectorAll('.ch-skill-dps[data-contrib]')) put(box, map && map[box.dataset.contrib]); };
@@ -18099,13 +18108,14 @@ window.BOCharacter = function (ctx) {
 
       let gen; try { gen = ctx.skillContribSteps(off); } catch (e) { return all(null); }
       const step = () => {
+        if (run !== contribRun) return; // a newer edit started its own run
         let r; try { r = gen.next(); } catch (e) { return all(null); }
         if (r.done) return all(r.value);
         if (r.value) for (const box of el.querySelectorAll('.ch-skill-dps[data-contrib]')) if (box.dataset.contrib === r.value[0]) put(box, r.value[1]);
-        contribTimer = setTimeout(step, 0);
+        afterPaint(step);
       };
       step();
-    }, 60);
+    });
   }
 
   function asMainHtml(x) {
@@ -22286,16 +22296,83 @@ window.BOCharacter = function (ctx) {
 
 
 
-  let CALC_DEPTH = 0;
+
+
+
+
+
+
+
+
+
+  let CALC_DEPTH = 0, CALC_MEMO = null, MEMO_NEXT = 0;
+  const MEMO_IDS = new WeakMap();
+  const memoId = x => { let i = MEMO_IDS.get(x); if (i === undefined) MEMO_IDS.set(x, i = ++MEMO_NEXT); return i; };
+  const memoVal = v => {
+    if (v === undefined) return 'u';
+    if (v === null) return 'n';
+    if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v); // NaN and Infinity as themselves (JSON writes both as null)
+    if (typeof v !== 'object' && typeof v !== 'function') return typeof v === 'string' ? JSON.stringify(v) : typeof v + ':' + String(v);
+    if (typeof v === 'function') return '#' + memoId(v);
+    if (v instanceof Set) return 'S' + JSON.stringify([...v].map(memoVal));
+    if (Array.isArray(v)) return 'A' + JSON.stringify(v.map(memoVal));
+    if (Object.getPrototypeOf(v) !== Object.prototype) return '#' + memoId(v);
+    return 'O' + JSON.stringify(Object.keys(v).sort().map(k => [k, memoVal(v[k])]));
+  };
+
+  const MEMO_BY_ID = new Set(['_col', '_searchMemo']);
+  const memoKey = (ch, skillId, o) => {
+    let s = memoId(ch) + '|' + skillId;
+    if (o) for (const k of Object.keys(o).sort()) s += '|' + k + '=' + (MEMO_BY_ID.has(k) && o[k] && typeof o[k] === 'object' ? '#' + memoId(o[k]) : memoVal(o[k]));
+    return s;
+  };
+
+
+
+
+  function colMemo(GD, ch, o) {
+    if (!CALC_MEMO || !ch || typeof ch !== 'object') return collectMods(GD, ch, o);
+    let list = CALC_MEMO.get(ch); if (!list) CALC_MEMO.set(ch, list = []); // keyed by the character object itself (sheet keys are strings)
+    const valOf = k => (k in o ? '1' : '0') + memoVal(o[k]);
+
+    try { for (const e of list) if (e.keys.every((k, i) => valOf(k) === e.vals[i])) return e.col; } catch (e) { return collectMods(GD, ch, o); }
+    const seen = new Set(); let all = false;
+    const p = new Proxy(o, {
+      get(t, k) { if (typeof k === 'string') seen.add(k); return t[k]; },
+      has(t, k) { if (typeof k === 'string') seen.add(k); return k in t; },
+      getOwnPropertyDescriptor(t, k) { if (typeof k === 'string') seen.add(k); return Reflect.getOwnPropertyDescriptor(t, k); },
+      ownKeys(t) { all = true; return Reflect.ownKeys(t); },
+    });
+    const col = collectMods(GD, ch, p);
+    if (!all) { const keys = [...seen].sort(); try { list.push({ keys, vals: keys.map(valOf), col }); } catch (e) { /* not kept */ } }
+    return col;
+  }
   function calcSkill(GD, ch, skillId, o) {
     const k = CALC_DEPTH === 0 ? dmgUnit(GD) : 1;
     if (k !== 1 && o && +o.enemyLife > 0) o = Object.assign({}, o, { enemyLife: o.enemyLife / k });
+    let key = null;
+    if (CALC_DEPTH > 0 && CALC_MEMO && ch && typeof ch === 'object') {
+      try { key = memoKey(ch, skillId, o); } catch (e) { key = null; } // see colMemo: no key, no memo
+      if (key !== null && CALC_MEMO.has(key)) return CALC_MEMO.get(key);
+    }
+    const top = CALC_DEPTH === 0; if (top) CALC_MEMO = new Map();
     CALC_DEPTH++;
     let r;
-    try { r = calcSkillRaw(GD, ch, skillId, o); } finally { CALC_DEPTH--; }
+    try { r = calcSkillRaw(GD, ch, skillId, o); } finally { CALC_DEPTH--; if (top) CALC_MEMO = null; }
+    if (key !== null && CALC_MEMO) CALC_MEMO.set(key, r);
     if (k !== 1 && r && typeof r === 'object') { unitScale(r, UNIT_FIELDS, k); r.dmgUnit = k; }
     return r;
   }
+
+
+
+  function skillNoSheet(sk) {
+    if (lc(sk.Id) === 'grave_call') return 'Grave Call deals no damage itself: your minions deal ' + ((sk.Minion || {}).RallyBuff || 30) + '% more damage and attack 20% faster for ' + ((sk.Minion || {}).RallySeconds || 4) + ' s after each cast. Pick a summon to see it: it is counted in their vs-enemy DPS while Grave Call is on your bar.';
+    if (isSummon(sk) && !(sk.Minion && sk.Minion.MonsterId && sk.SpellMin)) return 'This summon has no damage of its own to count.';
+    if (!sk.SpellMin && !(sk.Tags || []).includes('Attack')) return 'This skill has no hit of its own (a buff, curse, Vow or movement skill). Its effects show up on your damage skills.';
+    return null;
+  }
+  function skillSimmable(GD, skillId) { const sk = GD.skills[lc(skillId)]; return !!sk && !skillNoSheet(sk); }
   function calcSkillRaw(GD, ch, skillId, o) {
     o = o || {};
     ch = socketedRunes(GD, ch); // worn Dwarven runes without a socket give nothing (see socketedRunes)
@@ -22306,10 +22383,8 @@ window.BOCharacter = function (ctx) {
 
     const stopEarly = !!o._early; if (stopEarly) { o = Object.assign({}, o); delete o._early; }
     res.skill = sk;
-    if (lc(sk.Id) === 'grave_call') return Object.assign(res, { unsupported: 'Grave Call deals no damage itself: your minions deal ' + ((sk.Minion || {}).RallyBuff || 30) + '% more damage and attack 20% faster for ' + ((sk.Minion || {}).RallySeconds || 4) + ' s after each cast. Pick a summon to see it: it is counted in their vs-enemy DPS while Grave Call is on your bar.' });
-    if (isSummon(sk) && !(sk.Minion && sk.Minion.MonsterId && sk.SpellMin)) return Object.assign(res, { unsupported: 'This summon has no damage of its own to count.' });
+    const noSheet = skillNoSheet(sk); if (noSheet) return Object.assign(res, { unsupported: noSheet });
     const isAttack = (sk.Tags || []).includes('Attack');
-    if (!sk.SpellMin && !isAttack) return Object.assign(res, { unsupported: 'This skill has no hit of its own (a buff, curse, Vow or movement skill). Its effects show up on your damage skills.' });
 
     const mainItem = ch.items.find(i => i.slot === 'MainHand');
     const offItem = ch.items.find(i => i.slot === 'OffHand');
@@ -22342,7 +22417,7 @@ window.BOCharacter = function (ctx) {
     }
 
 
-    const col = o._col || collectMods(GD, ch, o); // _col: reuse when only supports change (search)
+    const col = o._col || colMemo(GD, ch, o); // _col: reuse when only supports change (search)
     res.notes.push(...col.notes);
     res.sources = col.sources;
     let mods = col.mods.slice();
@@ -23975,6 +24050,8 @@ window.BOCharacter = function (ctx) {
 
 
     let crit29 = null;
+
+    let critSpellMore = 1;
     if (bSwitch(GD, 'mo29.META.bCrit29', false)) {
       const base29 = ruleNum(GD, 'mo29.META.fCritBase29', 175);
       let W = 0, Wc = 0;
@@ -23993,7 +24070,7 @@ window.BOCharacter = function (ctx) {
 
       for (const x of critPool) { W += x.w * Math.max(0, 1 + x.inc / 100); Wc += x.w * Math.max(0, 1 + x.inc / 100 + 2.5 * multiLines / 100); }
       const poolK = W > 0 ? Wc / W : 1;
-      let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; use(m, 'crit'); }
+      let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; if ((m.tags || []).includes('Spell')) critSpellMore *= 1 + m.v / 100; use(m, 'crit'); }
       let noBonus = overload; for (const m of pickMods(mods, 'NoCritBonus29', 'Flat')) if (applies(ctx, m) && m.v > 0) { noBonus = true; use(m, 'crit'); }
       multi = noBonus ? 100 : Math.max(100, base29 * poolK * cMore);
       crit29 = { base: base29, lines: multiLines, poolK, more: cMore, noBonus };
@@ -24005,7 +24082,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; use(m, 'crit'); }
+      let cMore = 1; for (const m of pickMods(mods, 'CritMore29', 'More')) if (applies(ctx, m)) { cMore *= 1 + m.v / 100; if ((m.tags || []).includes('Spell')) critSpellMore *= 1 + m.v / 100; use(m, 'crit'); }
       let noBonus = overload; for (const m of pickMods(mods, 'NoCritBonus29', 'Flat')) if (applies(ctx, m) && m.v > 0) { noBonus = true; use(m, 'crit'); }
       multi = noBonus ? 100 : Math.max(100, multi * cMore);
     }
@@ -27507,7 +27584,7 @@ window.BOCharacter = function (ctx) {
 
         let events, size;
         if (t.when === 'Hit') { events = hitsPerSec * share / t.nth; size = avgHit * t.pct / 100 * t.count; }
-        else if (t.when === 'Crit') { events = hitsPerSec * share * critChance / 100 / t.nth; size = avgHit / (critFactor || 1) * effectiveMulti / 100 * t.pct / 100 * t.count; }
+        else if (t.when === 'Crit') { events = hitsPerSec * share * critChance / 100 / t.nth; size = avgHit / (critFactor || 1) * effectiveMulti / 100 * t.pct / 100 * t.count; if (t.shape === 'DawnPillar') size /= critSpellMore || 1; } // a crit pillar takes no Spell-only crit price (keystone hover, 8 Dec 2026; see "Dawn Pillar on crits" below)
         else { events = usesPerSec * share / t.nth; size = avgHit * t.pct / 100 * t.count; }
 
 
@@ -27551,6 +27628,19 @@ window.BOCharacter = function (ctx) {
 
 
         if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) trigSheetAdd += events / hitsPerSec * t.pct / 100 * t.count;
+
+
+
+
+
+
+
+
+
+        else if (t.shape === 'DawnPillar' && t.when === 'Crit' && hitsPerSec > 0) {
+          let pe = hitsPerSec * share * critChance / 100 / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
+          trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count * (effectiveMulti / (critSpellMore || 1) / 100) / (critFactor || 1);
+        }
 
 
 
@@ -31170,7 +31260,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -32949,8 +33039,12 @@ window.BOStartApp = function () {
 
 
 
+
     const pickable = skills.filter(s => {
-      if (!simmable.has(s.id)) { const r = S.calcSkill(GD, ch, s.id, {}); simmable.set(s.id, !r.unsupported && !r.error); }
+      if (!simmable.has(s.id)) {
+        if (S.skillSimmable) simmable.set(s.id, S.skillSimmable(GD, s.id));
+        else { const r = S.calcSkill(GD, ch, s.id, {}); simmable.set(s.id, !r.unsupported && !r.error); }
+      }
       return simmable.get(s.id);
     });
     st.pickable = pickable;
@@ -40865,4 +40959,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '0e33330188df';
+;window.BO_SIM_STAMP = 'e0f074d01b12';

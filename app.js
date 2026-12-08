@@ -17572,7 +17572,7 @@ window.BOSiteSearch = function (ctx) {
   }
   function draw() {
     const q = input.value.trim(); opened = []; sel = -1;
-    if (q.length < 2) { list.innerHTML = '<p class="ss-empty">Type a name or a word (two letters or more): a red, a node, a gem, a stat like <b>Bloodlust</b> or a topic like <b>Sigils</b>.</p>'; return; }
+    if (q.length < 2) { list.innerHTML = ''; return; } // the field's placeholder says what to type (owner, 8 Dec 2026)
     if (!ctx.gd()) { list.innerHTML = '<p class="ss-empty">The game data is still loading.</p>'; return; }
     const words = lc(q).split(/\s+/).filter(Boolean), hits = find(q);
     if (!hits.length) { list.innerHTML = '<p class="ss-empty">Nothing found for <b>' + esc(q) + '</b>.</p>'; return; }
@@ -17606,15 +17606,33 @@ window.BOSiteSearch = function (ctx) {
     else if (t.dragon) ctx.openDragon(t.dragon);
     else if (t.db) ctx.openDb(t.db, t.q || q);
   }
+
+
+
+
+  function place() {
+    const b = $('#siteSearchBtn'), s = panel.style, r = b && b.getBoundingClientRect();
+    if (!r || !r.width || innerWidth <= 640 || r.top < 0 || r.bottom > innerHeight - 200) { panel.classList.remove('ss-anchored'); s.top = s.left = s.right = s.transform = s.maxHeight = ''; return; }
+    panel.classList.add('ss-anchored'); // first: it sets the top row's height measured next
+    const head = panel.querySelector('.ss-head').offsetHeight + 2, top = Math.max(4, Math.round(r.top + r.height / 2 - head / 2));
+    s.top = top + 'px'; s.left = 'auto'; s.transform = 'none';
+    s.right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + 'px'; // clientWidth: without the scroll bar
+    s.maxHeight = 'min(720px, ' + (innerHeight - top - 12) + 'px)';
+    s.setProperty('--ss-from', Math.max(0, panel.offsetWidth - r.width) + 'px');
+  }
   function open(q) {
-    if (!panel) make();
-    panel.hidden = false; const b = $('#siteSearchBtn'); if (b) b.setAttribute('aria-expanded', 'true');
+    if (!panel) { make(); addEventListener('resize', () => { if (!panel.hidden) place(); }); }
+    panel.hidden = false; place(); const b = $('#siteSearchBtn'); if (b) b.setAttribute('aria-expanded', 'true');
     if (q != null) input.value = q;
     draw(); input.focus(); input.select();
   }
   function close() { if (!panel || panel.hidden) return; panel.hidden = true; const b = $('#siteSearchBtn'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); } }
   function wire() {
     const b = $('#siteSearchBtn'); if (b) b.onclick = () => (panel && !panel.hidden ? close() : open());
+
+
+    const ta = b && b.closest('.top-actions'), wrap = ta && ta.parentElement;
+    if (ta && wrap && window.ResizeObserver) new ResizeObserver(() => wrap.style.setProperty('--ta-w', Math.ceil(ta.offsetWidth) + 'px')).observe(ta);
     document.addEventListener('keydown', e => {
       const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); open(); }

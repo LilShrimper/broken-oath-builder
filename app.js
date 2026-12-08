@@ -40323,8 +40323,19 @@ window.BOStartApp = function () {
 
 
     const url = tab === 'character' && viewOnly() ? liveUrl(st.chOrig.liveId) : siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + route + '/';
-    if (location.pathname !== url) history.pushState(null, '', url + location.search);
+    if (location.pathname !== url) { history.pushState(null, '', url + location.search); countView(key, route); }
     aboutFollow();
+  }
+
+
+
+
+  function countView(key, route) {
+    try {
+      const gc = window.goatcounter; if (!gc || typeof gc.count !== 'function') return;
+      const lang = window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '';
+      gc.count({ path: siteRoot() + lang + route + '/', title: titleOf(key) + ' · Broken Oath Builder' });
+    } catch (e) { /* the counter never breaks a tab switch */ }
   }
 
   const ABOUT_PATH = location.pathname;

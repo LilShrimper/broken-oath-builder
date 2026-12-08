@@ -71,7 +71,8 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 /* Language switch (src/i18n.js): a text button the size of the icon buttons. Chinese: CJK fonts after the Latin ones, and the
    page stays hidden until its dictionary is in (at most 2.5 s). */
 .lang-btn { font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0; }
-/* The language button sits at the top right of the Tools bar; the tab row keeps that corner free (padding-right). */
+/* The Search button sits at the top right of the Tools bar (the language button moved to the sidebar foot, 8 Dec 2026); the tab
+   row keeps that corner free (padding-right). */
 .main-tabs-wrap { position: relative; }
 .view-bar .main-tabs-wrap > .main-tabs { padding-right: 128px; }
 /* The account button (src/cloud.js) sits left of it; both in .top-actions. */
@@ -81,6 +82,7 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 .lang-pick:hover, .lang-pick[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
 .lang-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lang-pick svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.lang-pick.nav-lang { height: 34px; font-size: 12.5px; background: var(--panel); }
 .lang-pick .lang-code { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--dashboard-gold, var(--accent)) 16%, transparent); color: var(--dashboard-gold, var(--accent)); font-size: 11.5px; letter-spacing: .04em; }
 @media (max-width: 760px) {
   .view-bar { position: relative; }
@@ -1160,10 +1162,11 @@ body.landing-view .toolbar, body.landing-view #dataOld, body.landing-view .setup
   .nav .tab { justify-content: center; flex: 1; width: auto; min-height: 36px; gap: 6px; padding: 6px 5px; font-size: 12px; }
   .nav .tab svg { width: 15px; height: 15px; }
   .nav .tab.active { box-shadow: inset 0 -2px 0 var(--dashboard-gold); }
-  .nav-end { flex-direction: row-reverse; align-items: center; gap: 8px; margin: 0 0 0 auto; padding: 0; border: 0; }
+  .nav-end { flex-direction: row-reverse; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 0 auto; padding: 0; border: 0; }
   .nav-end .sub { display: none; }
   .nav-reset { width: 34px; height: 34px; justify-content: center; padding: 0; }
   .nav-reset span { display: none; }
+  .lang-pick.nav-lang { padding: 0 7px; } .lang-pick.nav-lang .lang-word { display: none; } /* code only: the phone row has no room */
   .nav-support { align-self: center; flex-direction: row; gap: 6px; margin: 0; padding: 0; border: 0; }
   .nav-support .kofi-btn { width: auto; flex: none; height: 34px; padding: 0 8px; font-size: 13px; }
   .nav-support .kofi-btn .bmc-btn-text { display: none; } /* icon only on a phone: the bar has no room for two labels */

@@ -53,7 +53,7 @@
   var b = new URL("../../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/es.json'), langCode: 'es' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../../style.css?v=745">
+<link rel="stylesheet" href="../../../style.css?v=746">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -120,6 +120,10 @@
         <button class="icon-btn" id="reportBtn" type="button" title="Report a problem (no account needed)" aria-label="Report a problem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM12 8v3.5M12 13.6v.1"/></svg>
         </button>
+        <!-- Language menu (src/i18n.js, owner 13 Nov 2026); moved here from the Tools bar beside the theme switch (owner, 8 Dec 2026: the Search button crowded it). -->
+        <button class="lang-pick nav-lang notranslate" id="langBtn" type="button">
+          <span class="lang-code">EN</span><span class="lang-word">Language</span>
+        </button>
       </div>
     </div>
   </div>
@@ -178,9 +182,6 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21"/></svg><span class="lang-word">Search</span><kbd>/</kbd>
     </button>
     <button class="lang-pick cloud-pick" id="cloudBtn" type="button" hidden></button>
-    <button class="lang-pick notranslate" id="langBtn" type="button">
-      <span class="lang-code">EN</span><span class="lang-word">Language</span>
-    </button>
     </div>
     </div>
     <div class="live-bar" id="liveBar" hidden><span id="liveBarText"></span><button class="btn ghost" type="button" id="liveBarRefresh">Check for a newer build</button><button class="btn" type="button" id="liveBarCopy">Copy to planner</button></div>
@@ -711,7 +712,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":745,"at":"2026-12-08T20:45:39.420Z"};
+window.SITE_VERSION = {"v":746,"at":"2026-12-08T23:12:43.220Z"};
 window.SITE_LANG = 'es';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -731,6 +732,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../../app.js?v=745"></script>
+<script src="../../../app.js?v=746"></script>
 </body>
 </html>

@@ -15405,14 +15405,15 @@ window.BOAdvanced = function (ctx) {
       (D.manaFirst ? row('Taken from mana before life', num(D.manaFirst, 0) + '%') : '') +
       (less.length ? '<div class="adv-block"><span class="adv-k">Less damage taken</span><span>' + less.map(esc).join('<br>') + '</span></div>' : ''), 'taken');
   }
-  function maxHitCard(D) {
-    const M = ctx.maxHits(D, 5000);
+
+  function maxHitCard(F) {
+    const D = F.rest && !F.fight ? F.rest : F, M = ctx.maxHits(D, 5000);
     let h = row('Hit pool (life + energy shield)', num(Math.floor(M.pool)), { strong: true }) +
       '<table class="adv-table"><tr><th>Damage type</th><th>Max hit</th></tr>' +
       M.rows.map(([t, mh]) => '<tr><td style="color:' + ctx.typeColor(t) + '">' + t + '</td><td>' + num(Math.floor(mh)) + '</td></tr>').join('') + '</table>';
     if (M.guardian) h += row(M.guardian.el + ' Guardian\'s crushing blow', num(Math.floor(M.guardian.max)), { tip: textTip('Crushing blow', 'A Guardian\'s crushing blow and Charge land two thirds physical and one third as the fight\'s element (game log). Armour takes the physical part, your ' + M.guardian.el + ' resistance the rest.') });
     if (M.glancePhys) h += row('Physical attack you cannot evade', num(Math.floor(M.glancePhys)), { tip: textTip('Glancing blows', 'An attack you cannot evade glances off your evasion for ' + Math.round(D.glance * 100) + '% less.') });
-    return card('Max hit taken', h + note('The biggest single hit that lands (not evaded, not blocked), after armour or that resistance and your less damage taken. EHP ' + num(D.ehp) + ' (estimate).'), 'maxhit');
+    return card('Max hit taken', h + note('The biggest single hit that lands (not evaded, not blocked), after armour or that resistance and your less damage taken. EHP ' + num(D.ehp) + (D !== F ? ', the game\'s Toughness: at rest, no potion drunk, no Fortified stacks, every defence counted. In a fight as set on this page: ' + num(F.ehp) + '.' : ' (estimate).')), 'maxhit');
   }
 
 
@@ -34188,8 +34189,8 @@ window.BOStartApp = function () {
 
     const ehpCell = $('#bsEhpCell');
     if (ehpCell) {
-      let D = null; if (st.ch) { try { D = gsDefence(st.ch, opts()); } catch (e) { D = null; } }
-      $('#bsEhp').textContent = D ? num(D.ehp) : '–';
+      let D = null; if (st.ch) { try { D = gsShown(st.ch, opts()); } catch (e) { D = null; } }
+      $('#bsEhp').textContent = D ? num(ehpShown(D).ehp) : '–';
       if (D) ehpCell.dataset.tiphtml = ehpTipHtml(D); else delete ehpCell.dataset.tiphtml;
     }
     stripPoolTips(ok ? r : null);
@@ -34304,7 +34305,7 @@ window.BOStartApp = function () {
     let r = null, D = null, ds = null;
     if (st.skill) { try { r = sheet(st.skill, opts()); } catch (e) { r = null; } }
     const ok = r && !r.error && !r.unsupported;
-    try { D = gsDefence(st.ch, opts()); } catch (e) { D = null; }
+    try { D = gsShown(st.ch, opts()); } catch (e) { D = null; }
     try { ds = defenceStats(ok ? r : null); } catch (e) { ds = null; }
     const sections = [];
     let dmods = [];
@@ -34410,7 +34411,7 @@ window.BOStartApp = function () {
       }).join('');
       const less = ehpLessList(D);
       if (less.length) d += spRow('Less damage taken', less.length + ' part' + (less.length > 1 ? 's' : ''), spTip('Less damage taken', 'Each one multiplies', less.map(x => { const i = x.indexOf(': '); return i > 0 ? [x.slice(0, i), x.slice(i + 2)] : [x, '']; }), pick(dmods, ['DamageTaken'], ['Inc'])));
-      d += spRow('EHP (est.)', num(D.ehp), ehpTipHtml(D), 'sp-main');
+      d += spRow('EHP (est.)', num(ehpShown(D).ehp), ehpTipHtml(D), 'sp-main');
       sections.push(spSec('def', 'Defence', d));
     }
 
@@ -38491,6 +38492,8 @@ window.BOStartApp = function () {
   const gsResCap = () => (GD.scaling.Hero || {}).ResistCap || 75;
   const gsResTarget = () => GS.set.resTarget > 0 ? GS.set.resTarget : gsResCap();
   function gsDefence(items, o) {
+
+    const rest = !!(o && o.rest); if (rest) o = Object.assign({}, o, { potions: [], off: new Set([...((o && o.off) || []), 'fortify']) });
     const d = heroDefence(Array.isArray(items) ? Object.assign({}, st.ch, { items }) : items, o), cap = gsResCap(), target = gsResTarget();
     const res = {}; for (const [k, v] of d.resParts) res[k] = v;
 
@@ -38510,7 +38513,7 @@ window.BOStartApp = function () {
 
     const hitF = fortF, less = {}; for (const k of ['Physical', 'Fire', 'Cold', 'Lightning', 'Poison']) less[k] = ((d.less || {})[k] != null ? d.less[k] : 1) * hitF;
     let miss = 0; for (const k of ['Fire', 'Cold', 'Lightning'].concat(GS.set.resPoison ? ['Poison'] : [])) miss += Math.max(0, target - (res[k] || 0));
-    const H = GD.scaling.Hero || {}, L = GS.set.layers, R = GD.rules || {}, rn = (k, d) => R[k] != null && isFinite(+R[k]) ? +R[k] : d;
+    const H = GD.scaling.Hero || {}, L = rest ? { life: true, es: true, armour: true, evasion: true, block: true } : GS.set.layers, R = GD.rules || {}, rn = (k, d) => R[k] != null && isFinite(+R[k]) ? +R[k] : d;
 
 
 
@@ -38573,7 +38576,7 @@ window.BOStartApp = function () {
 
 
 
-    const fightEl = rarityNow() === 'boss' && !postNow() && ['Fire', 'Cold', 'Lightning', 'Poison'].includes(st.gElem) ? st.gElem : null;
+    const fightEl = !rest && rarityNow() === 'boss' && !postNow() && ['Fire', 'Cold', 'Lightning', 'Poison'].includes(st.gElem) ? st.gElem : null;
     const fightShare = 1 / 3, ev = L.evasion ? evade : 0;
     const mix = fightEl ? ((1 - fightShare) * physTaken + fightShare * elTaken(fightEl)) * (1 - 0.5 * ev)
       : 0.35 * physTaken * (1 - ev) + 0.5 / 3 * (elTaken('Fire') + elTaken('Cold') + elTaken('Lightning')) + 0.15 * elTaken('Poison');
@@ -38582,8 +38585,17 @@ window.BOStartApp = function () {
     const s = (d.manaFirst || 0) / 100, lifeUse = Math.max(1, Math.floor(d.life * (1 - (d.lifeReservedPct || 0) / 100) + 0.5) - (d.lifeReserved || 0)), lifePool = s > 0 ? Math.min(s < 1 ? lifeUse / (1 - s) : Infinity, lifeUse + (d.mana || 0)) : lifeUse;
     const resCapped = {}; for (const [k, v] of d.resParts) resCapped[k] = Math.min(capOf(k), v - pen);
     const gl = R['r80.BIGHIT.fEvasionGlance'], glance = L.evasion ? Math.min(0.95, evade * (gl != null && isFinite(+gl) ? +gl : 1)) : 0;
-    return { life: d.life, lifeUse, lifeReservedPct: d.lifeReservedPct || 0, lifeReserved: d.lifeReserved || 0, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armHit, armour: d.armour, esArmour: esPart, blessArmour: blessArm, armDR, eleDR, ironResolve: !!d.ironResolve, thru, evasion: d.evasion, evade, glance, block, manaFirst: d.manaFirst || 0, less, physAsEle: d.physAsEle || 0, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fortify: fortOn ? d.fortify : null, falter, fight: fightEl ? { el: fightEl, share: fightShare } : null, ehp:Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
+    return { rest, life: d.life, lifeUse, lifeReservedPct: d.lifeReservedPct || 0, lifeReserved: d.lifeReserved || 0, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armHit, armour: d.armour, esArmour: esPart, blessArmour: blessArm, armDR, eleDR, ironResolve: !!d.ironResolve, thru, evasion: d.evasion, evade, glance, block, manaFirst: d.manaFirst || 0, less, physAsEle: d.physAsEle || 0, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fortify: fortOn ? d.fortify : null, falter, fight: fightEl ? { el: fightEl, share: fightShare } : null, ehp:Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
   }
+
+
+
+
+
+
+
+  function gsShown(ch, o) { const D = gsDefence(ch, o); try { D.rest = gsDefence(ch, Object.assign({}, o, { rest: true })); } catch (e) { D.rest = null; } return D; }
+  const ehpShown = D => D && D.rest && !D.fight ? D.rest : D;
 
 
 
@@ -38632,10 +38644,12 @@ window.BOStartApp = function () {
     return out;
   }
 
-  function ehpTipHtml(D) {
-    const probe = 5000, M = maxHits(D, probe);
-    return '<b>EHP (est.) ' + num(D.ehp) + '</b><span class="pl-tip-sub">' + (D.fight ? 'An estimate, not a number from the game' : 'The game\'s Toughness, worked out from your gear') + '</span>' +
-      '<span class="pl-tip-desc">' + (D.fight ? 'Life + energy shield against a ' + D.fight.el + ' Guardian\'s crushing blow: two thirds physical, one third ' + D.fight.el + ', half of the blows attacks' : 'Life + energy shield against a typical rare\'s hit: 35% physical, 50% fire, cold and lightning, 15% poison (pick a Guardian element in Configure Enemy to use its blow instead)') + '. Counted: ' + esc(gsLayerNames().join(', ')) + '.</span>' +
+  function ehpTipHtml(F) {
+    const D = ehpShown(F), own = D !== F, probe = 5000, M = maxHits(D, probe), MF = own ? maxHits(F, probe) : null, fl = own ? ehpLessList(F) : [];
+    const counted = own ? 'life, energy shield, resistances, armour, evasion, block' : gsLayerNames().join(', ');
+    return '<b>EHP (est.) ' + num(D.ehp) + '</b><span class="pl-tip-sub">' + (D.fight ? 'An estimate, not a number from the game' : 'The game\'s Toughness, worked out from your gear, at rest: no potion drunk, no Fortified stacks') + '</span>' +
+      '<span class="pl-tip-desc">' + (D.fight ? 'Life + energy shield against a ' + D.fight.el + ' Guardian\'s crushing blow: two thirds physical, one third ' + D.fight.el + ', half of the blows attacks' : 'Life + energy shield against a typical rare\'s hit: 35% physical, 50% fire, cold and lightning, 15% poison (pick a Guardian element in Configure Enemy to use its blow instead)') + '. Counted: ' + esc(counted) + '.</span>' +
+      (own && Math.abs(F.ehp / D.ehp - 1) > 0.005 ? '<span class="pl-tip-desc">In a fight as set on this page: <b>' + num(F.ehp) + '</b>, physical max hit ' + num(Math.floor(MF.rows[0][1])) + '. Counted there: ' + esc(gsLayerNames().join(', ')) + ' (the defences ticked for the searches), your potions as drunk' + (fl.length ? ', ' + esc(fl.join(' · ')) : '') + '.</span>' : '') +
       (D.eleDR > 0 ? '<span class="pl-tip-desc">' + (D.ironResolve ? 'Iron Resolve: half your armour' : 'Your energy shield wards elemental hits at half strength') + ': ' + Math.round(D.eleDR * 100) + '% less fire, cold and lightning after your resistances, at most 90% together.</span>' : '') +
       (ehpLessList(D).length ? '<span class="pl-tip-head">Less damage taken</span><span class="pl-tip-desc">' + ehpLessList(D).map(esc).join(' · ') + '. Each one multiplies.</span>' : '') +
       (D.falter ? '<span class="pl-tip-desc">Woe of Faltering on the enemy: its hits deal ' + +D.falter.toFixed(1) + '% less (not in the number, as in the game).</span>' : '') +
@@ -40364,7 +40378,7 @@ window.BOStartApp = function () {
 
   advancedTab = window.BOAdvanced({ $, esc, num, typeColor, gd: () => GD, current: () => st.ch, skillOptions: () => $('#skillSelect').innerHTML, selectSkill,
     info: () => ({ skill: st.skill, enemy: enemyLabel(), enemyLevel: enemyLevelNow(), off: opts().off }),
-    calc: () => S.calcSkill(GD, st.ch, st.skill, opts()), defence: () => gsDefence(st.ch, opts()), heroDefence: attr => { const o = opts(), mods = defenceMods(st.ch, S.collectMods(GD, st.ch, o).mods); if (!attr) return heroDefence(st.ch, o); const tot = k => { try { return S.defenceTotal(GD, st.ch, mods, attr, k) || 0; } catch (e) { return 0; } }; return Object.assign(defenceCore(st.ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion') }); },
+    calc: () => S.calcSkill(GD, st.ch, st.skill, opts()), defence: () => gsShown(st.ch, opts()), heroDefence: attr => { const o = opts(), mods = defenceMods(st.ch, S.collectMods(GD, st.ch, o).mods); if (!attr) return heroDefence(st.ch, o); const tot = k => { try { return S.defenceTotal(GD, st.ch, mods, attr, k) || 0; } catch (e) { return 0; } }; return Object.assign(defenceCore(st.ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion') }); },
     defenceMods: () => defenceMods(st.ch, S.collectMods(GD, st.ch, opts()).mods), esRecharge: (es, dm) => esRecharge(es, dm, S.collectMods(GD, st.ch, opts()).mods), maxHits, ehpLessList, enemyBtn: () => enemyBtn(),
 
     topCards: r => damageMixCard(r) + upgradeCard(S.statWeights(GD, st.ch, st.skill, opts(), r)),

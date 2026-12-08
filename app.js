@@ -26878,7 +26878,11 @@ window.BOCharacter = function (ctx) {
         const maimDur = pdm > 0 ? (1 + (ailDur + pdm) / 100) / Math.max(0.01, 1 + ailDur / 100) : 1;
         if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
-        const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? virulence.Cap : poisonCap(GD);
+
+
+
+
+        const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? Math.max(virulence.Cap || 0, poisonCap(GD)) : poisonCap(GD);
 
 
 
@@ -26900,6 +26904,9 @@ window.BOCharacter = function (ctx) {
         let poisonRateK = 1;
         if (apiBuildAtLeast(GD, 100, '2026-12-01T03')) { const pr = sumMod('PoisonRate', 'Inc'); if (pr) poisonRateK = Math.max(0, 1 + pr / 100); }
         const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMulti / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+
+
+
 
 
 
@@ -26943,7 +26950,7 @@ window.BOCharacter = function (ctx) {
         ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
         if (virK !== 1) ail.poison.fightStack = perStack * virK;
         if (poisonRateK !== 1) res.notes.push('Your Poisons tick ' + Math.round((poisonRateK - 1) * 100) + '% faster: ' + Math.round((poisonRateK - 1) * 100) + '% more Poison damage a second for the same time (game log, 6 Dec 2026).');
-        if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons deal their damage in ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s (the same total, faster; game log, 6 Dec 2026); ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + 'Rares and Guardians hold up to ' + virulence.Cap + ' stacks.' + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
+        if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons deal their damage in ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s (the same total, faster; game log, 6 Dec 2026); ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + (cap < 1e5 ? 'Rares and Guardians hold up to ' + cap + ' stacks.' : 'No stack cap (patch 102), so its 60-stack raise adds nothing.') + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
       }
 
 
@@ -40858,4 +40865,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'e757a198a3af';
+;window.BO_SIM_STAMP = '0e33330188df';

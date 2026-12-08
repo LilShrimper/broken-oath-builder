@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd5bf07ad585c';
+self.BO_SIM_STAMP = '3b4248dc51c7';
 
 
 
@@ -12779,6 +12779,13 @@ self.BO_SIM_STAMP = 'd5bf07ad585c';
 
 
 
+
+
+
+
+    const addGoals = multi ? goals.filter((g, i) => i > 0 && g.withMain && g.base > 0) : [];
+    const addDps = its => addGoals.reduce((a, g) => a + dpsOf(g, its), 0);
+    const slotInfo = { add: addGoals.map(g => ({ id: g.id, base: g.base })), weighted: multi && goals.some((g, i) => i > 0 && !g.withMain && g.base > 0) };
     if (cfg.onlySlot === 'Weapons') {
       const K = Math.max(1, Math.round(+cfg.slotK || 8)), PAIRS = Math.max(1, Math.round(+cfg.slotPairs || 6));
       const main0 = at(items, 'MainHand'), off0 = at(items, 'OffHand');
@@ -12834,13 +12841,13 @@ self.BO_SIM_STAMP = 'd5bf07ad585c';
       const rows = two.concat(ones).sort((a, b) => b.v - a.v).slice(0, Math.max(1, +cfg.slotRows || 40));
       for (const row of rows) {
         const its = pairOf(row.item, row.off);
-        row.gain = row.v / base0 - 1; row.dps = dpsOf(goals[0], its); row.dropsOff = false;
+        row.gain = row.v / base0 - 1; row.dpsAdd = addDps(its); row.dps = dpsOf(goals[0], its); row.dropsOff = false;
 
 
         const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
-      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0 };
+      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
     }
     if (cfg.onlySlot) {
       const slot = cfg.onlySlot, K = Math.max(1, Math.round(+cfg.slotK || 8));
@@ -12863,11 +12870,11 @@ self.BO_SIM_STAMP = 'd5bf07ad585c';
         return !seen.has(k) && seen.add(k);
       }).slice(0, Math.max(1, +cfg.slotRows || 40));
       const trialOf = it => { let its = put(items, slot, it); if (slot === 'MainHand' && !offOk(baseOf(it), baseOf(at(its, 'OffHand')))) its = put(its, 'OffHand', null); return its; };
-      for (const row of rows) { row.gain = row.v / base0 - 1; row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
+      for (const row of rows) { row.gain = row.v / base0 - 1; row.dpsAdd = addDps(trialOf(row.item)); row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
         const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
-      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept };
+      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
     }
 
 

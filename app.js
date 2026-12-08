@@ -3670,6 +3670,13 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
+    const addGoals = multi ? goals.filter((g, i) => i > 0 && g.withMain && g.base > 0) : [];
+    const addDps = its => addGoals.reduce((a, g) => a + dpsOf(g, its), 0);
+    const slotInfo = { add: addGoals.map(g => ({ id: g.id, base: g.base })), weighted: multi && goals.some((g, i) => i > 0 && !g.withMain && g.base > 0) };
     if (cfg.onlySlot === 'Weapons') {
       const K = Math.max(1, Math.round(+cfg.slotK || 8)), PAIRS = Math.max(1, Math.round(+cfg.slotPairs || 6));
       const main0 = at(items, 'MainHand'), off0 = at(items, 'OffHand');
@@ -3725,13 +3732,13 @@ window.PAGE_LANGS = {
       const rows = two.concat(ones).sort((a, b) => b.v - a.v).slice(0, Math.max(1, +cfg.slotRows || 40));
       for (const row of rows) {
         const its = pairOf(row.item, row.off);
-        row.gain = row.v / base0 - 1; row.dps = dpsOf(goals[0], its); row.dropsOff = false;
+        row.gain = row.v / base0 - 1; row.dpsAdd = addDps(its); row.dps = dpsOf(goals[0], its); row.dropsOff = false;
 
 
         const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
-      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0 };
+      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
     }
     if (cfg.onlySlot) {
       const slot = cfg.onlySlot, K = Math.max(1, Math.round(+cfg.slotK || 8));
@@ -3754,11 +3761,11 @@ window.PAGE_LANGS = {
         return !seen.has(k) && seen.add(k);
       }).slice(0, Math.max(1, +cfg.slotRows || 40));
       const trialOf = it => { let its = put(items, slot, it); if (slot === 'MainHand' && !offOk(baseOf(it), baseOf(at(its, 'OffHand')))) its = put(its, 'OffHand', null); return its; };
-      for (const row of rows) { row.gain = row.v / base0 - 1; row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
+      for (const row of rows) { row.gain = row.v / base0 - 1; row.dpsAdd = addDps(trialOf(row.item)); row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
         const rm = checkReq && goals[0].r && goals[0].r.mods;
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
-      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept };
+      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
     }
 
 
@@ -38952,19 +38959,31 @@ window.BOStartApp = function () {
     CMP.mode = 'item'; renderCompare();
   }
   function sbsResultHtml(r) {
-    const skillName = (GD.skills[lc(r.skill)] || {}).Name || r.skill, both = r.onlySlot === 'Weapons', slotName = both ? 'Weapon' : gsSlotName(r.onlySlot), score = r.scored || r.multi;
+    const skillName = (GD.skills[lc(r.skill)] || {}).Name || r.skill, both = r.onlySlot === 'Weapons', slotName = both ? 'Weapon' : gsSlotName(r.onlySlot);
+
+
+    const add = r.add || [], addSum = add.reduce((a, g) => a + g.base, 0), score = r.scored || (r.multi && (r.weighted ?? true));
+    const dpsLabel = esc([skillName].concat(add.map(g => sName(g.id))).join(' + ')) + (add.length ? ', total DPS added up' : ', total DPS');
+    const dpsOfRow = x => (x.dps || 0) + (add.length ? x.dpsAdd || 0 : 0), dps0 = (r.dps0 || 0) + addSum;
     const kind = { unique: 'Unique', oathword: 'Oathword', rare: 'Rare' };
     const kindOf = it => it.rarity === 'Unique' ? 'unique' : planner.oathwordForItem(it, it.slot) ? 'oathword' : 'rare';
     const offCell = (x, i) => !both ? '' : x.off ? '<div class="gs-hov sbs-off" data-sbs-tip="' + i + ':off"><span class="hint">Off hand: </span>' + gsItemLabel(x.off, true) + '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.off, 'OffHand') + '</div></details></div>' : '<div class="hint">' + (x.hands === 2 ? 'Two-handed: no off hand' : 'No off hand') + '</div>';
     let h = '<div class="card cmp-result"><h2>' + (both ? 'Weapon pairs' : esc(slotName) + ' items') + ' <span class="hint">' + (GEAR_TIERS[r.tier] && r.tier !== 'custom' ? GEAR_TIERS[r.tier].name + ' · ' : '') + esc(skillName) + ', vs the configured enemy</span></h2>';
     if (!r.rows.length) return h + '<p class="hint">Nothing fits this slot' + (r.onlySlot === 'OffHand' ? ' with your weapon (a two-hander leaves no off hand; a bow takes only a quiver)' : '') + '.</p></div>';
     const top = r.rows[0];
-    h += '<div class="headline small">' + stat(both ? 'Your weapons' : 'Your ' + slotName.toLowerCase(), num(r.dps0), '', '', esc(skillName) + ', total DPS' + (both ? ' with the weapon and off hand you wear' : r.worn ? ' with the item you wear' : ' with the slot empty')) +
-      stat('Best found', num(top.dps), '<div class="delta ' + (top.gain >= 0 ? 'up' : 'down') + '">' + pct(top.gain) + (score ? ' score' : '') + '</div>', 'main', 'found in ' + (r.ms / 1000).toFixed(1) + ' s' + (r.timedOut ? ' (stopped at the time limit)' : '')) +
+
+
+
+    const dpsCh = x => dps0 > 0 && dpsOfRow(x) > 0 ? dpsOfRow(x) / dps0 - 1 : null;
+    const multiW = r.multi && (r.weighted ?? true);
+    const why = r.scored && multiW ? 'defence and the skills under Also count' : r.scored ? 'defence (Prioritize slider at ' + Math.round((r.defWeight || 0) * 100) + '% Defence)' : 'the skills under Also count, each by its weight';
+    const topD = dpsCh(top);
+    h += '<div class="headline small">' + stat(both ? 'Your weapons' : 'Your ' + slotName.toLowerCase(), num(dps0), '', '', dpsLabel + (both ? ' with the weapon and off hand you wear' : r.worn ? ' with the item you wear' : ' with the slot empty')) +
+      stat('Best found', num(dpsOfRow(top)), score ? (topD != null ? '<div class="delta ' + (topD >= 0 ? 'up' : 'down') + '">' + pct(topD) + ' DPS</div>' : '') + '<div class="delta ' + (top.gain >= 0 ? 'up' : 'down') + '">' + pct(top.gain) + ' score</div>' : '<div class="delta ' + (top.gain >= 0 ? 'up' : 'down') + '">' + pct(top.gain) + '</div>', 'main', (score ? 'ranked by a score that also counts ' + why + '; ' : '') + 'found in ' + (r.ms / 1000).toFixed(1) + ' s' + (r.timedOut ? ' (stopped at the time limit)' : '')) +
       stat(both ? 'Hands worth now' : 'Slot worth now', (r.worn || r.wornOff) && r.base > 0 ? num((1 - r.empty / r.base) * 100, 1) + '%' : '–', '', '', (score ? 'score' : 'DPS') + ' lost if ' + (both ? 'both hands were' : 'the slot were') + ' left empty') + '</div>';
-    h += '<div class="table-wrap"><table class="tbl gs-table sbs-table"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>DPS</th><th title="' + (score ? 'Score (DPS and defence as the slider weighs them' + (r.multi ? ', over the skills under Also count' : '') + ')' : 'DPS') + ' against ' + (both ? 'the weapons' : 'the item') + ' you wear now">Change</th><th></th></tr></thead><tbody>' +
+    h += '<div class="table-wrap"><table class="tbl gs-table sbs-table"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>DPS</th>' + (score ? '<th title="' + dpsLabel + ', against ' + (both ? 'the weapons' : 'the item') + ' you wear now. The list is ranked by the score in Change, which also counts ' + why + '">DPS change</th>' : '') + '<th title="' + (score ? 'Score (DPS and defence as the slider weighs them' + (r.multi ? ', over the skills under Also count' : '') + ')' : 'DPS') + ' against ' + (both ? 'the weapons' : 'the item') + ' you wear now">Change</th><th></th></tr></thead><tbody>' +
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
-        '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(x.dps) + '</td><td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
+        '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
         '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + '</td></tr>').join('') + '</tbody></table></div>';
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Vows' : 'the best few uniques get Vows' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
@@ -40768,4 +40787,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd5bf07ad585c';
+;window.BO_SIM_STAMP = '3b4248dc51c7';

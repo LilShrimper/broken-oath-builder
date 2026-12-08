@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '7549b4903eb9';
+self.BO_SIM_STAMP = '0c5a1bef54d9';
 
 
 
@@ -271,6 +271,7 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
 
+
   const shockExtraShare = GD => apiBuildAtLeast(GD, 106, '2026-12-08T00') ? 0.25 : 1;
 
 
@@ -416,6 +417,14 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
 
+
+
+
+
+
+
+
+  const unravelStacks = (c, cfg) => { const cap = c && c.Kind === 'Unravel' && c.Dread ? c.Dread.Cap || 0 : 0; return cap ? Math.min(+(cfg || {}).dread > 0 ? +cfg.dread : cap, cap) : 0; };
   function stackRow(c, dread, dreadCap, mods, isBoss, start) {
     if (c.Kind === 'Mark') {
       const n = dread > 0 ? dread : dreadCap;
@@ -491,10 +500,6 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
 
-
-
-
-
   const GUARDIAN_MODEL = { 22: 214416, 24: 302440, 26: 420057, 28: 587200, 32: 1092477, 34: 1315489, 36: 1540130, 38: 1690316, 42: 2888470, 44: 3355432,
     47: 3543929, 49: 3656576, 52: 5311964, 54: 7262434, 56: 9636988, 58: 12480737, 62: 19810684, 64: 24360456, 66: 29166418, 68: 34120516,
     72: 45430412, 74: 51580824, 77: 57152340, 79: 58777900, 83: 37584772, 86: 33444772, 89: 29760722, 93: 25472062, 96: 22666272, 99: 20169564,
@@ -532,9 +537,104 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const GUARDIAN_DPS = [
+    330, 450, 540, 645, 960, 1425, 2160, 3210, 4275, 6735, 7590, 8430, 9135, 9870,
+    10605, 11564, 12389, 13032, 13475, 13720, 12038.43, 13718.28, 15329.71, 16868.93, 18336.1, 19706.83, 20980.61, 22205.12,
+    23887.59, 26754.79, 36940.86, 48661.65, 61781.55, 68210.42, 74232.6, 82655.31, 90669.26, 95206.24, 104111.2, 131887.9, 168952.4, 210224.7,
+    255327.7, 303404.1, 343492.6, 353352.3, 363427.6, 373721.4, 384236.4, 394981.8, 481185.2, 560698.1, 645778.1, 736659.8, 833288.5, 937810.7,
+    1047847, 1138106, 1226720, 1312578, 1400347, 1481885, 1555658, 1698389, 1846557, 1978444, 2113026, 2250117, 2389445, 2593223,
+    2812594, 3039597, 3274180, 3516329, 3765975, 3895859, 4012518, 4115142, 4203027, 3052743, 2010389, 1885878, 1766734, 1652677,
+    1543439, 1467719, 1391712, 1315539, 1239266, 1162917, 1126651, 1090735, 1055231, 1020204, 985696.5, 936589.5, 889723.3, 845001,
+    802327.6, 807304.1, 814253, 818846.4, 821273.2, 821715.1, 799227.9, 774574.9, 750324.4, 726502.1, 703114.4, 680179.1, 653248.8, 627221.9,
+    602084.8, 577812.5, 554375.1, 536213.6, 518539.3, 501339.7, 484607.9, 479642.3, 477620, 475576.5, 473511.8, 471426.1, 469319.3, 459484.2,
+    449650.3, 439815.5, 429977.6, 214038.5, 374749.4, 367517.7, 359997.4, 352195, 344124.1, 333237.5, 322004.9, 310414.8, 299971.7, 288554.7,
+    274076.2, 258907.8, 243467.9, 227953, 212311.5, 207234, 202227.8, 197287.9, 192417.1, 186051.6, 178992.9, 172144.5, 165496.4, 159046.8,
+    152791.9, 149922.3, 148135.4, 146273.5, 144339.7, 142338.8, 140103.1, 137813.9, 137062.9, 136268.7, 130222.5, 124814.7, 119359.5, 113865.7,
+    108342.6, 102809.5, 102516.6, 102182.2, 101803.3, 101388.4, 100940, 96690.23, 92446.95, 88201.63, 83948.33, 66745.22, 75512.86, 71288.97,
+    66988.65, 62589.63, 58062.62, 58399.67, 58715.57, 59008.62, 59283.82, 59537.93, 57767.8, 56032.79, 54332.52, 52670.53, 51044.21, 48232.41,
+    45556.86, 43011.8, 40591.6, 39732.52];
+  const GUARDIAN_DPS_106_FROM = 94;
+  const GUARDIAN_DPS_106 = [
+    1632326, 2037106, 2372693, 2669170, 3098337, 3476753, 4036521, 4396966, 4749309, 5091894, 5423320, 5594596, 5460753, 5327303,
+    5194490, 5062424, 4931298, 4768717, 4610081, 4455427, 4304703, 4157813, 4021602, 3889045, 3760048, 3634559, 3597317, 3582150,
+    3566824, 3551339, 3535695, 3519895, 3377209, 3237482, 3100699, 2966845, 1444760, 2473346, 2370489, 2267983, 2165999, 2064744,
+    1952772, 1841868, 1732115, 1631846, 1529340, 1414233, 1299717, 1188123, 1080497, 976632.9, 940842.2, 905980.5, 872012.4, 838938.7,
+    800021.8, 758929.9, 719563.9, 681845.3, 645729.9, 611167.6, 611683, 616243.4, 620199.5, 623547.7, 626290.5, 627662, 628431.2, 635971.9,
+    643188.1, 625068, 594118.1, 563376.9, 532891.4, 502709.5, 472923.8, 467475.8, 461863.6, 456078.9, 450164.4, 444136, 421569.4, 399370.8,
+    377503, 355940.9, 280329.9, 314133.5, 293710.5, 273313.7, 252862.1, 232250.5, 234766.7, 237210.9, 239575, 241878, 244105.5, 238003.3,
+    231975.8, 226023.3, 220162.8, 214385.7, 204505.4, 194983.4, 185811, 176979.4, 174823.1];
+  const GUARDIAN_SEC = [
+    [1,27.5], [2,27.5], [3,27.5], [4,27.5], [5,27.5], [6,27.5], [7,27.5], [8,27.5], [9,27.5], [10,27.5], [11,27.5], [12,27.5],
+    [13,27.5], [14,27.5], [15,27.5], [16,27.5], [17,27.5], [18,27.5], [19,27.5], [20,27.5], [21,108.06], [22,106.41], [23,107.15], [24,109.54],
+    [25,112.73], [26,116.07], [27,121.74], [28,127.68], [29,131.55], [30,130.33], [31,124.8], [32,116.88], [33,109.15], [34,101.59], [35,94.19], [38,71.66],
+    [40,77.62], [41,98.28], [45,87.7], [79,87.51], [80,86.64], [81,124.52], [82,124.5], [83,124.5], [84,124.48], [85,124.47], [86,124.47], [87,124.47],
+    [88,124.45], [89,124.45], [90,124.44], [91,124.43], [92,124.43], [93,124.43], [94,124.41], [95,124.41], [96,124.4], [97,124.4], [98,124.38], [99,124.38],
+    [100,119.8], [101,115.58], [102,111.73], [103,108.18], [104,104.91], [105,103.62], [106,102.36], [107,101.15], [108,99.96], [109,98.82], [110,97.71], [111,97.06],
+    [112,96.41], [113,95.79], [114,95.17], [115,94.56], [116,93.96], [117,93.36], [118,92.79], [119,92.21], [120,90.25], [121,88.23], [122,86.26], [123,84.34],
+    [124,82.46], [125,80.63], [129,78.88], [130,79.46], [131,44.45], [132,46.6], [133,48.86], [134,51.22], [135,53.69], [136,56.27], [137,58.97], [138,61.81],
+    [139,64.77], [140,74.68], [141,77.29], [142,79.65], [143,81.66], [144,83.32], [145,84.64], [146,85.68], [147,86.42], [148,86.94], [149,87.24], [150,88.01],
+    [151,85.82], [152,83.67], [153,81.63], [154,79.64], [155,77.68], [156,75.81], [157,73.45], [158,71.17], [159,68.99], [160,66.86], [161,64.45], [162,62.12],
+    [163,59.23], [164,56.44], [165,55.84], [166,55.35], [167,54.97], [168,54.59], [169,54.22], [170,53.8], [171,50.64], [172,47.65], [173,44.77], [174,42.07],
+    [175,39.46], [176,36.87], [177,34.44], [178,33.6], [179,32.98], [180,32.36], [181,31.82], [182,31.27], [183,30.7], [184,30.09], [185,29.48], [186,28.84],
+    [187,28.16], [188,27.48], [189,26.77], [190,24.66], [191,25], [192,25.33], [193,25.68], [194,26.02], [195,26.37], [196,26.73], [197,27.09], [198,27.45],
+    [199,27.82], [200,28.2], [225,28.2], [250,28.2], [275,28.2], [300,28.2]];
+  const GUARDIAN_GATE_SEC = [
+    [10,51.6], [20,45], [30,172], [40,102.4], [50,115.8], [60,115.6], [70,115.6], [79,75], [80,147.55], [81,58.32], [90,164.2], [100,158.1],
+    [110,129], [120,119.1], [129,58.32], [130,90], [131,58.32], [140,179.2], [150,116.2], [160,88.3], [170,71], [179,58.32], [180,150.3], [181,58.32],
+    [229,58.32], [230,45], [231,58.32], [279,58.32], [280,45], [281,58.32], [329,58.32], [330,45], [331,58.32], [379,58.32], [380,45], [381,58.32],
+    [429,58.32], [430,45], [431,58.32], [479,58.32], [480,45], [481,58.32], [529,58.32], [530,45], [531,58.32]];
+
+
+
+
+
+  const DEEP_ZONE_104 = { 80: [1, 1], 81: [1.88, 1.32], 82: [1.97, 1.39], 83: [2.07, 1.46], 103: [5.07, 2.51], 104: [5.32, 2.55], 105: [5.59, 2.6],
+    106: [5.87, 2.65], 107: [6.16, 2.7], 108: [6.47, 2.75], 109: [6.79, 2.8], 110: [7.61, 2.86], 112: [8.39, 2.97], 114: [9.25, 3.08],
+    115: [9.71, 3.14], 116: [10.19, 3.2], 118: [11.24, 3.32], 120: [12.15, 3.45], 122: [13.4, 3.58], 124: [14.77, 3.72], 125: [15.51, 3.79],
+    127: [17.1, 3.94], 128: [17.95, 4.01], 129: [18.85, 4.09], 130: [19.59, 4.16], 131: [42.31, 5.25], 132: [45.69, 5.29], 134: [53.29, 5.37],
+    135: [57.56, 5.42] };
+  const ZONE_LIFE_PTS_104 = tablePts(DEEP_ZONE_104, v => v[0]), ZONE_DMG_PTS_104 = tablePts(DEEP_ZONE_104, v => v[1]);
+  const guardianTables = GD => apiBuildAtLeast(GD, 104, '2026-12-06T00');
+  const deepZoneOld = deepZoneAt;
+  const deepZoneNew = rl => rl <= 80 ? [1, 1] : DEEP_ZONE_104[rl] ? DEEP_ZONE_104[rl].slice() : rl > 135 ? (z => [z[0] * 0.854, z[1] * 1.3])(deepZoneOld(rl))
+    : [logLine(ZONE_LIFE_PTS_104, rl), logLine(ZONE_DMG_PTS_104, rl)];
+
+  const flatLine = (pts, x) => {
+    if (x <= pts[0][0]) return pts[0][1];
+    for (let k = 1; k < pts.length; k++) if (x <= pts[k][0]) { const p = pts[k - 1], q = pts[k]; return p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]); }
+    return pts[pts.length - 1][1];
+  };
+
+  const guardianModelAt = (GD, rl, gate) => {
+    const r = Math.min(rl, GUARDIAN_DPS.length);
+    const dps = r >= GUARDIAN_DPS_106_FROM && apiBuildAtLeast(GD, 106, '2026-12-08T00') ? GUARDIAN_DPS_106[r - GUARDIAN_DPS_106_FROM] : GUARDIAN_DPS[r - 1];
+    return flatLine(gate ? GUARDIAN_GATE_SEC : GUARDIAN_SEC, rl) * dps;
+  };
   const guardianLifeAt = (GD, rl, kind) => {
     rl = Math.max(1, Math.round(+rl || 1));
     const gate = kind === 'gate' || (kind !== 'guardian' && guardianIsGate(rl));
+    if (guardianTables(GD)) return guardianModelAt(GD, rl, gate) * deepZoneNew(rl)[0];
     const model = gate ? (GUARDIAN_GATE[rl] || logLine(rl <= 30 ? GATE_PTS : GATE_PTS.slice(2), rl)) : (GUARDIAN_MODEL[rl] || logLine(MODEL_PTS, rl));
     return model * deepZoneAt(rl)[0];
   };
@@ -6258,6 +6358,7 @@ self.BO_SIM_STAMP = '7549b4903eb9';
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
       const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
+      const unr = unravelStacks(c, cfg);
 
 
 
@@ -6272,12 +6373,12 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
       const echoCurse = woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1;
-      const eff = (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1);
+      const eff = unr ? 1 : (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1);
 
 
 
 
-      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 };
+      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 };
 
 
 
@@ -6285,8 +6386,8 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
 
-      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
-      for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
+      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
+      for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff * (unr || 1);
 
       if (c.ChaosTakenPct) row.elem.Chaos = c.ChaosTakenPct * eff;
 
@@ -6506,8 +6607,12 @@ self.BO_SIM_STAMP = '7549b4903eb9';
         for (const d of Object.keys(r.unravel)) if (!unravel[d] && hit[d] && hit[d].avg > 0) { unravel[d] = r.unravel[d]; unravelFrom[d] = k.Name || id; }
       }
     }
+
+
+    const unrTyped = new Set(); for (const r of activeCurses) if (r.kind === 'Unravel') for (const d of Object.keys(r.elem)) unrTyped.add(d);
+    const unrOf = d => unrTyped.has(d) ? 0 : unravel[d] || 0;
     {
-      const ks = Object.keys(unravel);
+      const ks = Object.keys(unravel).filter(d => !unrTyped.has(d));
       if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase() + (unravelFrom[d] ? ' (stacks laid by ' + unravelFrom[d] + ' on your bar)' : '')).join(', ') + ' damage at full stacks (counted for this skill\'s hits, added with your other "takes more damage" effects; ailments left out).');
     }
     res.unravel = Object.keys(unravel).length ? unravel : null;
@@ -6520,7 +6625,8 @@ self.BO_SIM_STAMP = '7549b4903eb9';
     const takenOf = (d, phys, dot, nohit, skipKind, igRoll) => {
 
       const onHit = !dot && !nohit;
-      const rowsIn = skipKind ? activeCurses.filter(r => r.kind !== skipKind) : activeCurses;
+
+      const rowsIn = activeCurses.filter(r => r.kind !== skipKind && (onHit || r.kind !== 'Unravel'));
       const golemTaken = igRoll ? 1 : golemTakenAll, markPct = igRoll ? 0 : markPctAll;
 
 
@@ -6531,7 +6637,7 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
       const markV = dot ? 0 : markPct;
       const extras = [o.extraTakenPct || 0, markV]; if (phys) extras.push(maimPct);
-      if (onHit && unravel[d]) extras.push(unravel[d]);
+      if (onHit && unrOf(d)) extras.push(unrOf(d));
       if (onHit && exposePct) extras.push(exposePct); // Shade Wyrm's Expose: hits only
 
 
@@ -6549,7 +6655,7 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
         const golemOnNohit = apiBuildAtLeast(GD, 96, '2026-11-28');
         const vuln = [o.extraTakenPct || 0].concat(phys ? [maimPct] : [], golemTaken - 1 && (!nohit || golemOnNohit) ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : [], onHit && exposePct ? [exposePct] : []);
-        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit && unravel[d] ? unravel[d] : 0 }].concat(vuln));
+        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit ? unrOf(d) : 0 }].concat(vuln));
       }
       if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
 
@@ -10253,13 +10359,14 @@ self.BO_SIM_STAMP = '7549b4903eb9';
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
       const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
+      const unr = unravelStacks(c, cfg);
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
       let curseMore = 0;
       for (const sid of woeSups) for (const m of ((GD.supports[lc(sid)] || {}).Mods || [])) if (m.Stat === 'CurseMore' && m.Mode === 'Flat') curseMore += m.Value;
-      const eff = stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1) * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1); // Resonance: see swornResonance
-      const why = stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 }; // for the page's line under the curse, as on the hero's sheet
-      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {} };
-      for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff;
+      const eff = unr ? 1 : stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1) * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1); // Resonance: see swornResonance
+      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 }; // for the page's line under the curse, as on the hero's sheet
+      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {} };
+      for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff * (unr || 1);
       curseRows.push(row);
     }
     let woeExtra = 0; for (const m of pickMods(mods, 'CurseLimit', 'Flat')) { woeExtra += m.v; use(m, 'minion, curses'); }
@@ -11616,7 +11723,7 @@ self.BO_SIM_STAMP = '7549b4903eb9';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt, guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

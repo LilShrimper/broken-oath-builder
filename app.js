@@ -10404,6 +10404,8 @@ window.BOItemSearch = function (ctx) {
       const og = ctx.owned && ctx.owned();
       const from = og && og.dropText ? og.dropText(u) : [];
       if (from.length) body += '<p class="is-into">Drops from: ' + esc(from.join(' · ')) + '</p>';
+      const turn = window.BOGrail && window.BOGrail.turnNote ? window.BOGrail.turnNote(GD, u) : ''; // chase reds (grail.js turnNote)
+      if (turn) body += '<p class="is-into">' + esc(turn) + '</p>';
 
 
       if (e.tiers[0] === 'Primal') nameTag = tagBadge(GD, 'Primal', 'tier primal');
@@ -10905,6 +10907,16 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     return out;
   }
 
+
+
+
+
+  const TURN_NOTE = "Red Turning can't make it: the game keeps chase reds out of its random red pools";
+  function turnNote(g, u) {
+    const C = ((g || {}).dropSources || {}).chase, id = lc((u || {}).Id || '');
+    return C && id && Object.keys(C).some(k => lc(k) === id) ? TURN_NOTE : '';
+  }
+
   function sourceLines(g, u) {
     const out = [], G = (g || {}).guardians || {}, gs = Object.keys(G).map(id => Object.assign({ name: G[id].name }, guardianDrops(g, id)));
 
@@ -11102,10 +11114,10 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     const icons = () => ctx.icons && ctx.icons();
     function tile(u, have) {
       const I = icons(), b = GD().bases[lc(u.BaseId)];
-      const where = dropText(u), noSrc = noKnownSource(GD(), u); // nothing in the data places it: say so in the tile
+      const where = dropText(u), noSrc = noKnownSource(GD(), u), turn = turnNote(GD(), u); // nothing in the data places it: say so in the tile
       const show = V.show === 'all' || (V.show === 'found') === have;
       if (!show || (V.q && !lc(u.Name + ' ' + (b ? b.Name : '') + ' ' + where.join(' ')).includes(lc(V.q)))) return '';
-      return '<div class="gr-tile' + (have ? ' have' : '') + '" title="' + esc(u.Name + (b ? ' · ' + b.Name : '') + '\n' + where.join('\n')) + '">' +
+      return '<div class="gr-tile' + (have ? ' have' : '') + '" title="' + esc(u.Name + (b ? ' · ' + b.Name : '') + '\n' + where.join('\n') + (turn ? '\n' + turn : '')) + '">' +
         (I ? I.uniqueIcon(u) : '') + '<div class="gr-body"><b>' + esc(u.Name) + '</b><small>' + esc(b ? b.Name : '') + ' · Lvl ' + (u.Level || 1) + '</small>' +
         '<small class="gr-where' + (noSrc ? ' nosrc' : '') + '">' + esc(where.join(' · ')) + '</small></div>' + (have ? '<span class="gr-check" aria-label="Found">✓</span>' : '') + '</div>';
     }
@@ -11213,13 +11225,14 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.sourceLines = sourceLines;
   BOGrail.guardianDrops = guardianDrops;
   BOGrail.noKnownSource = noKnownSource;
+  BOGrail.turnNote = turnNote;
   BOGrail.dropsKnown = dropsKnown;
   BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, dropsKnown, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;

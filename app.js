@@ -19635,6 +19635,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const kindleStack = GD => {
+    const ms = (((GD || {}).blessings || {}).kindling || {}).Mods || [];
+    const v = st => { const m = ms.find(x => x.Stat === st && x.PerStack && isFinite(+x.Value)); return m ? +m.Value : null; };
+    return { dmg: v('Damage') ?? KINDLE_DMG, speed: v('CastSpeed') ?? KINDLE_SPEED };
+  };
+
+
+
+
 
 
 
@@ -21623,7 +21632,12 @@ window.BOCharacter = function (ctx) {
 
       const capFit = m => m.stat === 'MinionCap' && m.mode === 'Flat' && (m.tags || []).every(t => tagsK.some(x => lc(x) === lc(t)) || lc(t) === lc((sk0.Minion || {}).MonsterId || ''));
       const capAdd = tagsK.includes('Companion') && sk0.Minion ? mods.filter(capFit).reduce((s, m) => s + (m.v || 0), 0) : 0;
-      const n = tagsK.includes('Companion') ? (sk0.Minion ? (sk0.Minion.Count || 2) + (sk0.Minion.PerLevels || []).filter(l => (ch.gemLevels[id] || 1) >= l).length + capAdd : 2) : 1;
+
+
+
+
+      const lvlC = blessingGemLevel(GD, ch, { Id: near.Id, Skill: id }, mods, o, 0);
+      const n = tagsK.includes('Companion') ? (sk0.Minion ? (sk0.Minion.Count || 2) + (sk0.Minion.PerLevels || []).filter(l => lvlC >= l).length + capAdd : 2) : 1;
       sources.push({ key, label: sk0.Name + (n > 1 ? ' x' + n : '') + ' (near you)', group: 'Vows & Heralds' });
       if (off.has(key)) continue;
       for (const m of near.Mods || []) add(m, (m.Value || 0) * (m.PerStack ? n : 1), m.Value2, sk0.Name + (n > 1 ? ' x' + n : '') + ' (patch 79, counted as near you)', key);
@@ -22492,8 +22506,9 @@ window.BOCharacter = function (ctx) {
       }
 
       if (lc(id) === 'kindling_support' && o._kindle > 0) {
-        mods.push({ stat: 'Damage', mode: 'Inc', tags: ['Spell'], v: KINDLE_DMG * o._kindle, v2: 0, local: false, src: 'Support · Kindling (' + o._kindle.toFixed(1) + ' stacks)', key });
-        mods.push({ stat: 'CastSpeed', mode: 'Inc', tags: [], v: KINDLE_SPEED * o._kindle, v2: 0, local: false, src: 'Support · Kindling (' + o._kindle.toFixed(1) + ' stacks)', key });
+        const ks = kindleStack(GD);
+        mods.push({ stat: 'Damage', mode: 'Inc', tags: ['Spell'], v: ks.dmg * o._kindle, v2: 0, local: false, src: 'Support · Kindling (' + o._kindle.toFixed(1) + ' stacks)', key });
+        mods.push({ stat: 'CastSpeed', mode: 'Inc', tags: [], v: ks.speed * o._kindle, v2: 0, local: false, src: 'Support · Kindling (' + o._kindle.toFixed(1) + ' stacks)', key });
       }
       if (engShare && !MINION_ENGINE_COUNTED.has(lc(id)) && lc(id) !== 'gather_fury') res.notes.push(sd.Name + ': works through ' + sk.Name + '\'s minions at ' + Math.round(engShare * 100) + '% strength (the developer\'s rule file), but what it does there is not counted yet (the sim has no minion ailments, Marks or charges).');
     }
@@ -24182,7 +24197,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    let speedOverK = speedOverTC, speedCapNote = -1; // speedOverTC: Thousand Cuts past its cap (above)
+    let speedOverK = speedOverTC, speedCapNote = -1, floorOver = null; // speedOverTC: Thousand Cuts past its cap (above); floorOver: the 0.12 s floor's overshoot (see the cooldown block)
 
 
 
@@ -24218,7 +24233,7 @@ window.BOCharacter = function (ctx) {
 
 
       const over = usesPerSec * floor, overK = Math.sqrt(over);
-      speedOverK = overK; res.speedOver = { over, damage: overK }; speedCapNote = res.notes.length - 1;
+      speedOverK = overK; res.speedOver = { over, damage: overK }; speedCapNote = res.notes.length - 1; floorOver = { k: overK, note: speedCapNote };
       res.notes[res.notes.length - 1] = res.notes[res.notes.length - 1].replace('so more attack speed adds nothing to this skill.', 'and the speed past the cap becomes damage: x' + overK.toFixed(3) + ' (the square root of the overshoot; game log, 12 Nov 2026).');
       usesPerSec = 1 / floor; useTime = floor; res.speedCapped = true;
     }
@@ -24303,19 +24318,37 @@ window.BOCharacter = function (ctx) {
 
       } else if (is0562(GD) && !(META.bRainCooldownBySpeed && isAttack && sk.Delivery === 'Rain') && !(!isAttack && sk.Delivery === 'Brand') && speedRate > 0) {
 
-        const cdRaw = cooldown / speedRate, cdFloor = Math.min(sk.MinCooldown || 0, cdBeforeSpeed);
+
+
+
+
+
+
+        const spellFloor = is084(GD) && !isAttack && !sk.MinCooldown && cdBeforeSpeed > 0.5 + 1e-9 ? 0.5 : 0;
+        const cdRaw = cooldown / speedRate, cdFloor = Math.min(sk.MinCooldown || spellFloor, cdBeforeSpeed);
         cooldown = Math.max(cdFloor, cdRaw);
         res.notes.push('Cooldown recovers with ' + (isAttack ? 'attack' : 'cast') + ' speed: ' + cooldown.toFixed(2) + ' s.');
 
 
 
 
-        if (is084(GD) && !isAttack && cdFloor > 0 && cdRaw < cdFloor && usesPerSec >= 1 / cooldown) {
+
+
+        if (is084(GD) && !isAttack && cdFloor > 0 && cdRaw < cdFloor && usesPerSec >= 1 / cooldown && !(spellFloor && (sk.Delivery === 'Orb' || sk.Delivery === 'Summon'))) {
           const k = Math.sqrt(cdFloor / cdRaw); speedOverK *= k;
-          res.notes.push('Cooldown floor: speed would take the cooldown to ' + cdRaw.toFixed(2) + ' s, under its ' + cdFloor.toFixed(2) + ' s floor, so the overshoot becomes damage x' + k.toFixed(3) + ' (patch 84: "CastOver110", the game log; exponent 0.5 assumed).');
+          res.notes.push('Cooldown floor: speed would take the cooldown to ' + cdRaw.toFixed(2) + ' s, under its ' + cdFloor.toFixed(2) + ' s floor, so the overshoot becomes damage x' + k.toFixed(3) + ' (patch 84: "CastOver110", the game log; exponent 0.5: Toll of Dread x1.200 -> x1.095 in the log, 7 Dec 2026).');
         }
       }
       usesPerSec = Math.min(usesPerSec, 1 / cooldown);
+
+
+
+
+      if (floorOver && cooldown > useTime + 1e-9) {
+        speedOverK /= floorOver.k; delete res.speedOver;
+        res.notes[floorOver.note] = 'Speed: ' + sk.Name + '\'s ' + cooldown.toFixed(2) + ' s cooldown is longer than its shortest use time, so the cooldown sets the pace and the speed past the cap adds no damage (Copy stats, 7 Dec 2026).';
+        speedCapNote = -1; floorOver = null;
+      }
     }
 
 
@@ -27458,13 +27491,28 @@ window.BOCharacter = function (ctx) {
 
 
         if (t.shape === 'DawnPillar' && t.when === 'Hit') size *= heroDamage(GD) / (critFactor || 1);
+
+
+
+
+
+
+
+
+
+        if (String(m.key || '') === 'support:rimewake' && t.when === 'SkillUse') size /= critFactor || 1;
         let capped = '';
+
+
+
+
+
 
 
 
         if (t.shape === 'StormWolf') {
           const q = t.params || {}, ltShare = rawPerSec > 0 ? (rawBy.Lightning || 0) / rawPerSec : 0;
-          if (ltShare < 0.25) { res.notes.push((m.src || '').replace(/^Support · /, '') + ': only ' + Math.round(ltShare * 100) + '% of the hit is Lightning (it needs a quarter), so no Storm Wolves.'); idle.add(m); continue; }
+          if (String(m.key || '') === 'support:stormhound_pact' && ltShare < 0.25) { res.notes.push((m.src || '').replace(/^Support · /, '') + ': only ' + Math.round(ltShare * 100) + '% of the hit is Lightning (it needs a quarter), so no Storm Wolves.'); idle.add(m); continue; }
           const spawn = Math.min(events, 1 / (t.cooldown > 0 ? t.cooldown : 1));
           const alive = Math.min(q.Max > 0 ? q.Max : 2, spawn * (q.Life > 0 ? q.Life : 4));
           events = alive / (q.Interval > 0 ? q.Interval : 0.8);
@@ -27526,7 +27574,7 @@ window.BOCharacter = function (ctx) {
           : t.when === 'Crit' ? (t.nth > 1 ? 'every ' + nth + ' crit' : 'every crit') : (t.nth > 1 ? 'every ' + nth + ' use' : 'every use');
 
 
-        res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
+        res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/^Rimewake/.test(name) ? ' The burst is the hit before crits and never crits (game log, 7 Dec 2026).' : /Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
       }
       if (trigSheetAdd > 0) res.sheetHitDps *= 1 + trigSheetAdd;
 
@@ -28990,7 +29038,7 @@ window.BOCharacter = function (ctx) {
         if (r && isFinite(r.totalDps)) {
           for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'fortified', 'panelHitPart', 'tipFort', 'tipTempest', 'tipDps', 'tipHitDps']) if (res[k] !== undefined) r[k] = res[k];
           r.kindling = { stacks, rl, lifePerKill: per, dpsWithout: res.totalDps };
-          r.notes.push('Kindling: ' + stacks.toFixed(1) + ' of ' + KINDLE_MAX + ' stacks on this Guardian (every ' + Math.round(per).toLocaleString('en-US') + (hitsOnly ? ' hit damage' : ' damage') + ', 4% of its life at Rupture ' + rl + ', counts as a kill' + (hitsOnly ? '; its ailments do not count, launch log of build 97' : '') + '; each stack lasts ' + KINDLE_SECONDS + ' s): +' + (KINDLE_DMG * stacks).toFixed(1) + '% increased spell damage and +' + (KINDLE_SPEED * stacks).toFixed(1) + '% increased cast speed in the fight. From the support\'s text, not yet checked in game.');
+          r.notes.push('Kindling: ' + stacks.toFixed(1) + ' of ' + KINDLE_MAX + ' stacks on this Guardian (every ' + Math.round(per).toLocaleString('en-US') + (hitsOnly ? ' hit damage' : ' damage') + ', 4% of its life at Rupture ' + rl + ', counts as a kill' + (hitsOnly ? '; its ailments do not count, launch log of build 97' : '') + '; each stack lasts ' + KINDLE_SECONDS + ' s): +' + (kindleStack(GD).dmg * stacks).toFixed(1) + '% increased spell damage and +' + (kindleStack(GD).speed * stacks).toFixed(1) + '% increased cast speed in the fight. From the support\'s text, not yet checked in game.');
           return r;
         }
       }
@@ -40720,4 +40768,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '141e91500233';
+;window.BO_SIM_STAMP = 'd5bf07ad585c';

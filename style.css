@@ -1080,6 +1080,37 @@ body.landing-view .toolbar, body.landing-view #dataOld, body.landing-view .setup
 .nav-divider { height: 1px; margin: -14px 10px -17px; background: linear-gradient(90deg, transparent, var(--line) 18%, var(--line) 82%, transparent); }
 .secondary-tabs .tab { color: var(--muted); }
 .secondary-tabs .tab.active { color: var(--dashboard-gold); background: color-mix(in srgb, var(--dashboard-gold) 12%, var(--panel)); box-shadow: inset 3px 0 0 var(--dashboard-gold); }
+/* Tab icons: each tab keeps its own colour, on a soft chip of the same hue (owner, 8 Dec 2026: the grey icons looked bland) */
+.tab[data-tab] { --tab-ic: var(--muted); }
+.tab[data-tab="plan"], .tab[data-tab="build"], .tab[data-tab="newplayers"] { --tab-ic: #d7b66d; }
+.tab[data-tab="compare"], .tab[data-tab="character"] { --tab-ic: #6cb6ff; }
+.tab[data-tab="items"], .tab[data-tab="advanced"] { --tab-ic: #4fd1c5; }
+.tab[data-tab="skillscaling"], .tab[data-tab="vows"] { --tab-ic: #f0a35e; }
+.tab[data-tab="ladder"], .tab[data-tab="atlas"] { --tab-ic: #a594ff; }
+.tab[data-tab="market"], .tab[data-tab="tree"] { --tab-ic: #48d08f; }
+.tab[data-tab="fossil"] { --tab-ic: #c98bf0; }
+.tab[data-tab="brewery"] { --tab-ic: #ee7fb0; }
+.tab[data-tab="lootfilter"] { --tab-ic: #5cc8f0; }
+.tab[data-tab="creator"] { --tab-ic: #93a9d6; }
+.tab[data-tab="patch"] { --tab-ic: #e6c35a; }
+.tab[data-tab="faq"] { --tab-ic: #79a8ff; }
+.tab[data-tab="help"] { --tab-ic: #f2707f; }
+.tab[data-tab] svg { box-sizing: content-box; padding: 4px; margin: -4px; border-radius: 7px; color: var(--tab-ic); background: color-mix(in srgb, var(--tab-ic) 14%, transparent); transition: background .15s; }
+.tab[data-tab]:hover svg, .tab[data-tab].active svg { background: color-mix(in srgb, var(--tab-ic) 24%, transparent); }
+:root[data-theme="light"] .tab[data-tab] svg { color: color-mix(in srgb, var(--tab-ic) 62%, #000); background: color-mix(in srgb, var(--tab-ic) 18%, transparent); }
+:root[data-theme="light"] .tab[data-tab].active svg { color: #fff; background: rgba(255,255,255,.2); }
+/* The same coloured chips on the sub-tab bars (Item Simulator tools, Database / Grail / Bosses, Skill / Minion Scaling / Gem Levels) */
+.cmp-mode[data-cmpmode="item"], #skillsNav .cmp-mode[data-v="gemlevels"] { --tab-ic: #6cb6ff; }
+.cmp-mode[data-cmpmode="gear"], #skillsNav .cmp-mode[data-v="minions"] { --tab-ic: #48d08f; }
+.cmp-mode[data-cmpmode="slot"], #skillsNav .cmp-mode[data-v="scaling"] { --tab-ic: #f0a35e; }
+.cmp-mode[data-cmpmode="riven"] { --tab-ic: #a594ff; }
+.cmp-mode[data-cmpmode="idol"] { --tab-ic: #c98bf0; }
+#dbNav .cmp-mode[data-v="items"] { --tab-ic: #4fd1c5; }
+#dbNav .cmp-mode[data-v="grail"] { --tab-ic: #e6c35a; }
+#dbNav .cmp-mode[data-v="bosses"] { --tab-ic: #f2707f; }
+.cmp-mode[data-cmpmode] svg, #skillsNav .cmp-mode svg, #dbNav .cmp-mode svg { box-sizing: content-box; padding: 4px; margin: -4px; border-radius: 7px; color: var(--tab-ic, currentColor); background: color-mix(in srgb, var(--tab-ic, currentColor) 14%, transparent); transition: background .15s; }
+.cmp-mode[data-cmpmode]:is(:hover, .on) svg, #skillsNav .cmp-mode:is(:hover, .on) svg, #dbNav .cmp-mode:is(:hover, .on) svg { background: color-mix(in srgb, var(--tab-ic, currentColor) 24%, transparent); }
+:root[data-theme="light"] :is(.cmp-mode[data-cmpmode], #skillsNav .cmp-mode, #dbNav .cmp-mode) svg { color: color-mix(in srgb, var(--tab-ic) 62%, #000); background: color-mix(in srgb, var(--tab-ic) 18%, transparent); }
 .nav-external { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-decoration: none; }
 .itemdb-credit { color: var(--muted); font-size: .68em; line-height: 1.35; }
 .code-pane { display: flex; flex-direction: column; gap: 16px; max-width: 860px; min-width: 0; margin: 0 auto; padding: 18px 0; }
@@ -3966,3 +3997,34 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .dl-tree .tkeep-flag { stroke-width: .6; }
 .dl-markbox { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
 .dl-markbox[hidden] { display: none; }
+
+/* Site search (src/sitesearch.js, 8 Dec 2026): the Search button beside the language menu and its panel. */
+.ss-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ss-btn kbd { font: inherit; font-size: 11px; line-height: 1; padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--faint); }
+.ss-panel { position: fixed; z-index: 900; top: 64px; left: 50%; transform: translateX(-50%); width: min(680px, calc(100vw - 16px)); max-height: min(72vh, 720px); display: flex; flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--dashboard-gold, var(--accent)) 45%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--panel) 97%, var(--bg)); box-shadow: var(--shadow, 0 0 0 #0000), 0 12px 40px #0008; }
+.ss-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ss-head svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.ss-head input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); color: var(--text); font: inherit; font-size: 15px; }
+.ss-head input:focus { outline: none; border-color: var(--accent); }
+.ss-close { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.ss-close:hover { background: var(--panel-2); color: var(--text); }
+.ss-list { overflow-y: auto; padding: 6px 8px 10px; }
+.ss-empty, .ss-count { margin: 10px 6px; color: var(--muted); font-size: 13px; }
+.ss-count { margin: 4px 6px 2px; color: var(--faint); font-size: 12px; }
+.ss-group { margin-top: 8px; }
+.ss-glabel { padding: 4px 6px; color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.ss-glabel span { margin-left: 4px; color: var(--muted); font-weight: 600; }
+.ss-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ss-row:hover, .ss-row.sel { border-color: var(--line); background: var(--panel-2); }
+.ss-row.sel { border-color: var(--accent); }
+.ss-name { font-size: 14px; font-weight: 600; }
+.ss-name small { margin-left: 6px; color: var(--faint); font-size: 12px; font-weight: 500; }
+.ss-snip { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.ss-row mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--dashboard-gold, var(--accent)) 35%, transparent); color: inherit; }
+.ss-more { margin: 2px 6px 0 6px; padding: 3px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
+.ss-more:hover { text-decoration: underline; }
+@keyframes ssFlash { 0%, 40% { box-shadow: 0 0 0 2px var(--dashboard-gold, var(--accent)); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.ss-flash { animation: ssFlash 2.2s ease-out; }
+@media (max-width: 640px) { .ss-btn kbd, .ss-btn .lang-word { display: none; } .ss-panel { top: 8px; max-height: calc(100vh - 16px); } }
+.ss-row.ss-info { cursor: default; }

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'e0f074d01b12';
+self.BO_SIM_STAMP = 'a3c29051318a';
 
 
 
@@ -3278,7 +3278,9 @@ self.BO_SIM_STAMP = 'e0f074d01b12';
       furyHeldN = have;
       if (fb && want > have && !o._sheetPass && !auditOff('gatherFury')) {
         const here = o._gfHeld || res.supports.some(s => isGF(s.id) && s.ok && !s.hostOnly && !(o.off && o.off.has(s.key)));
-        const other = here ? null : (ch.sockets || []).find(s => lc(s.skill) !== lc(skillId) && GD.skills[lc(s.skill)] && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isGF));
+
+
+        const other = here ? null : (ch.sockets || []).find(s => lc(s.skill) !== lc(skillId) && GD.skills[lc(s.skill)] && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isGF) && !noFit(GD.supports.gather_fury, GD.skills[lc(s.skill)]));
         if (here || other) {
           gfHeld = true; furyHeldN = want;
 
@@ -11499,12 +11501,20 @@ self.BO_SIM_STAMP = 'e0f074d01b12';
 
 
 
-  const NO_HIT_SKILL_MISS = new Set(['inspiration', 'hunters_mark_support', 'honed_edge']);
+
+
+
+
+
+
+
+  const NO_HIT_SKILL_MISS = new Set(['inspiration', 'hunters_mark_support', 'honed_edge', 'gather_fury']);
+  const cryFuryMiss = (sp, sk) => !!sp && lc(sp.Id) === 'gather_fury' && !!sk && (sk.Tags || []).includes('Cry');
 
 
 
   const dealsNoHits = sk => !!sk && (sk.Tags || []).some(t => t === 'Curse' || t === 'Vow' || t === 'Woe' || t === 'Sentence');
-  const noHitMiss = (sp, sk) => !!sp && (NO_HIT_SKILL_MISS.has(lc(sp.Id)) && (dealsNoHits(sk) || (sk && (sk.Tags || []).includes('Banner'))) || vowHitMiss(sp, sk) || bannerMiss(sp, sk));
+  const noHitMiss = (sp, sk) => !!sp && (NO_HIT_SKILL_MISS.has(lc(sp.Id)) && (dealsNoHits(sk) || (sk && (sk.Tags || []).includes('Banner'))) || cryFuryMiss(sp, sk) || vowHitMiss(sp, sk) || bannerMiss(sp, sk));
 
 
 

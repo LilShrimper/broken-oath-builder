@@ -10790,7 +10790,9 @@ window.BOItemSearch = function (ctx) {
     if (u.Flavour) h += '<span class="pl-tip-desc pl-tip-flavour">' + esc(u.Flavour) + '</span>';
     return h;
   }
-  return Object.assign({ render: () => { bind(); render(); }, uniqueTip, art, skillCards }, forGrail);
+
+  const find = (cat, q) => { F = Object.assign({}, BLANK, { sortBy: {}, cat: CATS.some(c => c[0] === cat) ? cat : 'all', q: String(q || '').slice(0, 80) }); shown = PAGE; };
+  return Object.assign({ render: () => { bind(); render(); }, uniqueTip, art, skillCards, find }, forGrail);
 };
 
 
@@ -15502,6 +15504,7 @@ window.BOFaq = function (ctx) {
   const { $, esc } = ctx;
 
   const GROUPS = [
+    ['Game guide', [['progress', 'Progression & Endgame'], ['skills', 'Skills, Gems & Supports'], ['reds', 'Reds & Special Items'], ['controls', 'Controls & Troubleshooting']]],
     ['Game mechanics', [['ailments', 'Ailments'], ['multipliers', 'Damage Multipliers'], ['defences', 'Enemy Defences'], ['monsters', 'Monster Level & Rarity'],
       ['affixes', 'Monster Affixes'], ['guardians', 'Guardian Fights'], ['curses', 'Curses & Marks'], ['xp', 'XP'], ['deep', 'Rupture & the Deep'], ['atlas', 'Riven Atlas'], ['tundra', 'Tundra Desert'], ['items', 'Item Quality, Riven & Mythic'], ['attrs', 'Attributes'], ['forge', 'Forge & Crafting'], ['cube', 'Cube, Vows & Runes'], ['drops', 'Drop Chances'], ['leagues', 'Custom Leagues']]],
     ['About this site', [['tips', 'Tips for the site'], ['dummy', 'Training Dummy vs the Sim'], ['sim', 'Sim vs the Game Panel'], ['data', 'Game Data & Patches'], ['history', 'Site Change History'], ['privacy', 'Privacy']]],
@@ -15541,6 +15544,8 @@ window.BOFaq = function (ctx) {
         ['<b>Increased ailment damage</b>', '"X% increased Poison damage over time", "increased Burning damage" (Ignite), "increased Bleeding damage". Each counts for its own ailment only.', ADD + '<span class="faq-note">with the other lines for the same ailment</span>', MUL + '<span class="faq-note">also multiplies the Damage over Time Multiplier below. "X% more Bleeding (Burning) damage" lines each multiply by themselves</span>', st('for Poison, game log, 11 Nov 2026 (exact on four cases). Ignite and Bleed are not checked in the game yet.')],
         ['<b>Damage over Time Multiplier</b>', '"+X% to Damage over Time Multiplier". One number for all three: Poison, Ignite and Bleed.', ADD, MUL + '<span class="faq-note">a group of its own: it multiplies the increased ailment damage above and the hit that started the ailment</span>', st('for Poison, game log, 11 Nov 2026. Ignite and Bleed are not checked in the game yet.')],
   ];
+
+  const armySize = GD => { const v = ((GD || {}).rules || {})['r81.MINIONS.Army']; const n = Number(v && typeof v === 'object' ? v.value : v); return n > 0 ? n : 40; };
   const needData = h => h + '<div class="card"><p class="hint">Load the game data first (this section needs a newer copy of it).</p></div>';
 
 
@@ -15549,7 +15554,7 @@ window.BOFaq = function (ctx) {
 
 
   const MINION_RULES = {
-    summon_skeletons: ['The army is shared with your other summons: 40 in all, the oldest go first (game log 6 Nov 2026, build 26474163).'],
+    summon_skeletons: ['The army is shared with your other summons: {ARMY} in all, the oldest go first (game log 6 Nov 2026; the number is the game\'s switch r81.MINIONS.Army, 36 since build 107).'],
     summon_skeletal_mage: ['Multistrike on the mage: each strike does {MS}% less damage and all 3 strikes land (the mage throws all 3 bolts since the 5 Nov patch; the developer, 5 Nov: real damage is 94% of the panel).', 'Follows Faster Casting (patch notes, 7 Nov 2026).', 'Choir of Bones grants Chain to the bolts at the gem\'s own price: 5% less damage (game log, 11 Nov 2026).'],
     grave_reap: ['Kills rise as Risen Thralls (Bone Warrior). The skill panel shows the risen minions only, not the sweep (tooltip: "DPS (all its minions)"); they stand in the same 40-minion army as your summons.', 'Minion damage multiplier 0.12 (skills.json; the sim works the minion hit out from the skill\'s base damage).'],
     marrow_lance: ['Kills rise as Risen Casters (Skeleton Wizard). The skill panel shows the risen minions only, not the lance.', 'Log, 9 Nov 2026 (Marrow Lance gem 11, 11 summons on the bar): 4 risen at gem 11 (3 + 1), shared with the other summons in one army; PetSheet68 "marrow_lance avg 107-108" at gem 11.'],
@@ -15605,7 +15610,7 @@ window.BOFaq = function (ctx) {
       if (mon) {
         body += monBlock(mon).replace('<details><summary>Monster attack list', (s.Delivery === 'Summon' ? '' : '<details><summary>How they rise</summary><p class="faq-note">' + esc(s.Description || '') + '</p></details>') + '<details><summary>Monster attack list') + '';
       }
-      const rules = (MINION_RULES[s.Id.toLowerCase()] || []).map(r => r.replace(/\{MS\}/g, msLess(GD)));
+      const rules = (MINION_RULES[s.Id.toLowerCase()] || []).map(r => r.replace(/\{MS\}/g, msLess(GD)).replace(/[{]ARMY[}]/g, armySize(GD)));
       if (rules.length) body += '<h3>Rules the sim applies</h3>' + list(rules);
       cards += card((ctx.skillIcon ? ctx.skillIcon(s.Id) : '') + esc(s.Name), body, esc(m.MonsterId));
     }
@@ -15641,7 +15646,7 @@ window.BOFaq = function (ctx) {
         ? 'Your own damage lines do not reach minions: only the summon gem\'s own supports, the lines for minions, half of the defence "more damage per 1,000" lines and the passive tree\'s and Dragonling\'s "physical as extra" element lines count (patch 78).'
         : 'Your own damage lines do not reach minions: only the summon gem\'s own supports, the lines for minions and the defence "more damage per 1,000" lines count.',
       'Harmony: more damage for each different kind of minion you command, up to 4 kinds.',
-      'One army across all your summon skills: 40 in all, and the oldest go first (game log, 6 Nov 2026).',
+      'One army across all your summon skills: ' + armySize(GD) + ' in all. With a full army, a new kind takes the place of your oldest minion, so it can look as if one kind removed another (game log, 6 Nov 2026; the game\'s Guide, build 107).',
       'Grave Call: 30% more damage and 20% faster for 4 s after each cast. The game\'s skill panel leaves it out.',
     ]));
     const tags = [...new Set(SK.flatMap(s => s.Tags || []))].sort();
@@ -16642,6 +16647,194 @@ window.BOFaq = function (ctx) {
   }
 
 
+
+
+
+
+
+
+
+  const GUIDE_NOTE = hint('From the game\'s own Guide (press F1 in the game), build 107, in short. The game\'s text wins where it says otherwise.');
+  function progress(GD) {
+    let h = intro('Progression & Endgame', 'The road from your first Rupture to the Riven Tiers: what opens when, and what each place is for.') + GUIDE_NOTE;
+    h += card('Early steps', list([
+      '<b>Link your main skill first.</b> Supports linked to it and a real weapon beat the Gate boss every 10 levels. The Skills screen says what each support adds for you.',
+      '<b>Your weapon</b> is most of an attack build\'s damage: hover a drop to see what it does to your skill and swap as soon as one is better.',
+      '<b>Jewels</b> go in item sockets (magic and rare drops can have one). Keep the ones that name your skill\'s element or your defence.',
+      '<b>Runes and Oathwords:</b> runes set in the right order in a white item with rune sockets form an Oathword, the biggest power step of the early game. The Oathwords screen shows the closest ones you can make (see <b>Reds &amp; Special Items</b>).',
+      '<b>The Oathstone Cube</b> remakes items you do not need. Its first craft: a white weapon and 1 jewel, and the weapon gains that jewel\'s line.',
+      '<b>Gate 30</b> is the first real check: linked supports, a good weapon and capped resistances.',
+    ]));
+    h += card('Sigils', list([
+      'A Sigil slotted on a map card adds one reward and one danger to that Rupture. Add one when the last map felt easy; the map card says what it does.',
+      'Sigils drop from Rupture Level 35. The first clear of each land in a band pays that land\'s own Sigil. A Sigilbearer monster drops Sigils, and sheds one if it gets away.',
+      'Each death shatters the newest Sigil on the map.',
+      '<b>Red Oath Sigils</b> carry a sure Promise, an Oath and a Burden, and fill 2 slots. A death shatters it first and its Promise is lost. The Cube makes one from a Unique Sigil and two red runes.',
+      'Tier III and IV Sigils can be bound in the Cube: they sit under the stone, click one to put it in.',
+    ]));
+    h += card('Resistances and defence', list([
+      'Monster packs hit harder and cut your resistances more each level, in full from <b>Rupture Level 55</b>. Keep fire, cold and lightning at 75%: the character sheet shows the lowest one. A second damage type helps against a Guardian\'s Ward (see <b>Guardian Fights</b>).',
+      'From about <b>Rupture Level 110</b> Guardians hit hard enough that resistances are not enough: add armour or evasion and life. A passive node\'s tooltip says how much harder to kill it makes you.',
+      'Amber rows on a Riven map card are modifiers your build has no answer to: fix them or reroll the map.',
+    ]));
+    h += card('Places to farm', table(['Place', 'How you get in', 'What it pays'], [
+      ['<b>The Catacombs</b>', 'The dwarven gate on a Rupture map. Each entry costs Dust and goes deeper', 'Rune rolls, Dust and XP: your crafting farm. Dust sets how deep you get. Catacomb bosses leave Gloomsilver caches; chase reds there grow each level (×1.5 at 150, ×2 at 200)'],
+      ['<b>The Core</b>', 'A Core Sigil in a map card\'s Core slot (the Gate 70 Guardian gives the first; from Rupture Level 80 any kill can drop one, Guardians most). Core Sigils wait in your Sigil Pouch', 'A Rupture 10 levels higher whose hoard holds Primals, Deep Forged items and signature reds; about 1 Core in 6 pays a bounty. Core Pressure adds 0 to 10 named dangers before you go in, each with its own reward and 10% more bounty chance; breaking the Core unlocks one step more'],
+      ['<b>The Gnome Realms</b>', 'A Robo Sigil (about 1 map in 100 drops one)', 'Clockwork Cogs: item quality past 20%, up to 30%'],
+      ['<b>The Tundra Desert</b>', 'Its node on the Atlas', 'A wave arena: rare items, Gloomsilver and Oathsteel (most past wave 50) and a red for each Guardian wave passed. Stand in the gold ring at a break to bank it. From Rupture Level 150, 2.5× gold (see <b>Tundra Desert</b>)'],
+      ['<b>The Pinnacle</b>', 'Its node above the Catacombs gate. 3 Pinnacle Fragments of one boss open that boss\'s fight', 'Four bosses, each with its own reds and title. Riven Guardians drop fragments (about 1 in 3), and your first clears of 160, 165 and 170 each drop one. The fragments are spent win or lose'],
+    ], 'faq-wrap'));
+    h += card('The seals and past them', list([
+      '<b>First seal (Rupture Level 80):</b> slay a Riven Lord to break it. Past it monsters have twice the life, then gain 5% life and 1.9% damage every level. Gear gets you through, not more kills: item level 84 drops from Rupture Level 180, and the Catacombs and the Core pay the best of it. Before 80, craft your weapon\'s best line at the Forge and spend your Core Sigils.',
+      '<b>Second seal:</b> the Lords return. Monsters have twice the life again, then gain 8% life a level (up from 5%). The answer is crafting: Dwarven Runes, T0 lines and Gnome quality on the gear you wear.',
+      '<b>Third seal:</b> monsters have 1.5 times the life, then gain 8% life and 1% damage a level. Chase the red or Core item that finishes your build.',
+      'Each land hides a Riven Lord: break Gates to open harder Ruptures, then hunt the Lords down. The numbers by level are in <b>Rupture &amp; the Deep</b>.',
+      '<b>Past Rupture Level 150</b> there are four jobs: Riven Tiers, the Pinnacle, Red Shards and the Catacombs. Hover <b>NEXT STEP</b> on the map to see which one you can do now.',
+      '<b>Riven Tier:</b> Rupture Level ends at 200. Past it every map has a Riven Tier: pick it on the map card and clear it to open the next. Monsters grow gently and rewards have no ceiling.',
+      '<b>Atlas points</b> come from Rupture Level 80 on; how they are earned and spent is in <b>Riven Atlas</b>.',
+      'In the endgame a Core run pays its prize more than 1 in 3. Run whatever pays your next piece.',
+    ]));
+    h += card('On the Rupture Map', list([
+      'Click a glowing node, then <b>OPEN RUPTURE</b>. A higher Rupture Level is tougher and pays better loot. In Hardcore a death is final.',
+      'A map marked <b>Deadly</b> is one most heroes of your level die on: get a few levels from nearby Ruptures first and it turns to Hard.',
+      'Rare monsters list their powers under their name. They hit harder and drop better loot.',
+      'Keep moving between attacks, melee too: a hero who stands still is easy to hit. Against a big pack, back off so it bunches up, then hit them all at once.',
+    ]));
+    return h;
+  }
+  function skills(GD) {
+    let h = intro('Skills, Gems & Supports', 'How gems level, how links work, what triggers and auras ask of you, and the rules minions follow.') + GUIDE_NOTE;
+    h += card('Links', list([
+      'A damage skill hits hardest with every support socket filled: each empty socket costs damage. At gem level 20, 5 of 6 linked deals 86% and none linked 14% (each empty socket of N open costs 1 / (N + 1)).',
+      'Gems up to level 9 lose nothing for an empty socket; the cost grows to full by gem level 20. The sim counts this too.',
+      'Gem level 21 is earned by use and plays only with all 6 supports linked.',
+      'Heralds, Vows, Auras, Woes, Curses, Sentences, Banners and Cries skip both rules.',
+      'Support sockets open as the <b>skill gem</b> levels, not your hero: see <b>Gem Levels</b> in the Skills tab.',
+    ]));
+    h += card('Gems', list([
+      'A gem plays at the highest level your attributes allow. Each level asks for more Strength, Dexterity or Intelligence; short on them, the gem stays lower and keeps its experience until you have them.',
+      'Supports come from the 1-of-3 cards, from drops and from the Gemwright. In the Settler Wagon\'s Gems tab, <b>COMMISSION: SUPPORTS</b> names one for twice his table price.',
+      'The Gemwright sells more gems as your Rupture Level rises; a grey gem shows the level he sells it from. Drops, trades and the Market give any gem at any level.',
+      'On the Skills screen, click a skill and then the <b>Fits</b> filter: only the supports that work with it stay.',
+      'Put your most used skill on the main key and hold it to keep casting. <b>Ctrl + a skill key</b> casts from the second bar: room for more Vows, Heralds and auras.',
+    ]));
+    h += card('Trigger supports', table(['Support', 'When it casts', 'Limits'], [
+      ['<b>Cast on Crit</b>', 'Linked spell: whenever this skill crits. Linked to nothing: a spell casts itself when another skill crits, and an attack strikes again', 'Your own hits fire it at most once per 0.15 s (a spell off another skill\'s crit once per 0.3 s, an attack once per 0.75 s at 44% less damage). A triggered spell\'s crits fire its own Cast on Crit, so one hit can chain several skills, each once. On a totem or Ballista: its linked spell only, once a second'],
+      ['<b>Cast when Hit</b>', 'Each time the damage you take adds up to 10% of your maximum life, at the attacker', 'Once per 0.5 s, half the mana cost; once a second on a totem or Ballista'],
+      ['<b>Cast on Minion Death</b>', 'When a minion from this skill dies, at the enemy nearest where it fell', 'Once a second, half the mana cost, one link per skill'],
+      ['<b>Channel Conduit</b>', 'Every 0.5 s while you channel, at the nearest enemy', 'Half the mana cost; 30% more channelling cost. Never a totem or trap, triggers nothing'],
+    ], 'faq-wrap') + list([
+      'A triggered skill must be on your skill bar. Triggers never spend your last 20% of mana; Cast on Crit pays full mana.',
+      'A trigger gem goes in a skill that holds a spell and needs no button of its own.',
+    ]));
+    h += card('Auras, Woes and mana held', list([
+      'Vows, Heralds, Woe auras and toggles keep part of your mana aside while they are on. If the total would pass your whole mana, the next one does not start. Reservation Efficiency makes each hold smaller.',
+      '<b>Woebringer</b> turns a linked Woe into an aura (24% of your mana) that lays it on every enemy near you. Each linked Woe is its own aura, up to the number of Woes an enemy can carry.',
+      'An enemy carries 2 different Woes, more with extra Woe nodes. A new cast Woe replaces the oldest; a Woebringer aura waits for room. The same Woe never stacks on itself.',
+      'Vow effect, Herald effect and curse effect are three separate stats: each strengthens only its own kind.',
+      'Hold a channelled skill\'s key to keep a beam or spin going; letting go ends it. Clicking to move steers Cyclone and Storm Whirl, but ends a beam like Drain Life.',
+    ]));
+    h += card('Damage basics', list([
+      '<b>Increased and more:</b> increased lines of a kind add into one bonus; supports, keystones, red uniques and your Oath each multiply on their own. 50% increased twice is ×2; two supports with 50% more are ×2.25. The full list is in <b>Damage Multipliers</b>.',
+      '<b>Critical strikes:</b> a crit deals your hit times the crit multiplier, 150% at base. Base chance is 5% for attacks and 6% for spells unless the weapon or skill says more. Chance and multiplier multiply, so raise both.',
+      '<b>Damage over time:</b> Poison, Ignite and Bleed tick on their own. Ticks are not hits, so on-hit lines and leech skip them, and crits do not raise them. Ailment and damage over time lines do (see <b>Ailments</b>).',
+      '<b>Bursts from slain enemies:</b> a Herald\'s burst, or any burst sized by a slain enemy\'s maximum life, uses all of that life against packs. Against a Guardian or boss it stops growing from Rupture Level 150 and leaves out the extra life Rupture packs get.',
+      '<b>Fortified:</b> each melee hit gives a stack, up to 20 to start. Each stack is 1.1% less damage taken from hits and 2% increased melee damage. All stacks fade 5 seconds after the last one; tree and gear lines add stacks and effect.',
+    ]));
+    h += card('Minions', list([
+      'You command <b>' + armySize(GD) + '</b> minions at most. With a full army, a kind you have none of takes the place of your oldest minion. Extra maximum minions past the limit make your minions hit harder.',
+      'Minions deal their own damage, not your weapon\'s, so swapping your weapon does not change them. Your lines reach them when they name Minions or only an element; each 10 Intelligence adds minion damage. The details are in <b>Minion Scaling</b> (Skills tab).',
+    ]) + '<h3>Golem rings</h3>' + list([
+      'Stand in your golem\'s ring for its blessing. Supports never change it.',
+      '<b>Grave:</b> regenerate 1% of your life a second; the golem takes 15% of each hit you take.',
+      '<b>Flame:</b> minions deal 12.5% more damage; enemies that die inside burst into fire.',
+      '<b>Ice:</b> 31% more armour against hits; enemies inside are chilled 15% and deal 8% less (half that on Guardians).',
+      '<b>Storm:</b> minions move and attack 15% faster; enemies hit inside are Shocked for 10%.',
+      '<b>Venom:</b> enemies take 7.5% more damage; your hits inside gain 20% Poison chance.',
+    ]));
+    return h;
+  }
+  function reds(GD) {
+    let h = intro('Reds & Special Items', 'Where reds come from, how they are made and grown, and the rarer kinds of items and crafts.') + GUIDE_NOTE;
+    h += card('Where reds drop', list([
+      'Any monster can drop a red; rares and Guardians far more often, and item rarity (Fortune Sigils) raises the chance. Drop chances are in <b>Drop Chances</b>.',
+      'The biggest reds each have one door: the Pinnacle bosses, the Riven Lords, Core bounties, the Catacombs or the Siege Cores. The red\'s hover names it, and the Database tab\'s Item Search and Grail show it.',
+      'The <b>Collection</b> tab (the last stash tab) lists every red, found or not. It holds no items: your reds stay in your bag or stash.',
+      'A red does not promote from a rare item.',
+    ]));
+    h += card('Red Shards and Edda\'s Forge', list([
+      'Guardians from Rupture Level 60 drop <b>Red Shards</b>, each of one red. A full set of one red\'s shards (4 to 12; its hover counts them) brings that red\'s plain base to your bag.',
+      'At Edda\'s Forge the base waits on the anvil: <b>Oathbind</b> (3 Oathsteel) makes it that red. <b>Riven Bind</b> rolls every line at its best.',
+      'To chase one red, farm its land\'s Guardians: the red\'s hover and your Rupture Map goal say where its shards drop. Your shards are in the Stash Collection.',
+      'After that a red grows with Vows in the Cube (see <b>Cube, Vows &amp; Runes</b>). A red and 1 red rune remove its newest Vow, and the next Vow then costs one step less.',
+    ]));
+    h += card('Special items', table(['Kind', 'What it is', 'Where'], [
+      ['<b>Primal</b>', 'The rarer, stronger twin of a red', 'In the endgame any red can come Primal (about 1 in 5,000); Core Lords and Riven Lords far more often. Unswearing a red has a 5% chance to Transfigure it into its Primal twin or another red of its slot'],
+      ['<b>Ashen base</b>', 'A socketed white item with 50% more base damage or defence and 15% lower attribute needs. The Forge never changes it: give it sockets, Oathwords, Unswearing or Regrading at the Cube', 'From Rupture Level 60 about 1 map in 20 gives one from its Guardian, twice as often in the Catacombs'],
+      ['<b>Core-touched</b>', 'A twin of an endgame base with one more implicit. Its name shows in coral on the ground, and the loot filter has its own rule for it. Base Ascension at the Cube keeps the extra implicit', 'Only inside the Core; Core Pressure makes them more common'],
+      ['<b>Chaos reds</b>', 'Reds built on Entropy: most lines name a keystone and do nothing until you take it on the passive tree', 'Each in one place only, named on its hover: the Core, the Ancient Catacombs, the Gnome Realms or the Tundra Desert. The Heart of Entropy (an amulet) only sometimes, from the Guardian of a Sigil of the Unmade'],
+      ['<b>Oathmark Shard</b>', 'Cuts one jewel socket past an item\'s normal limit at Edda\'s Forge; its mods stay', 'Riven Lords from Rupture Level 180, the Weekly Oath chest (2), Pinnacle bosses (1 in 20), Catacomb Depth Caches from Rupture Level 200 (1 in 10), the Core Guardian (about 1 in 17)'],
+    ], 'faq-wrap'));
+    h += card('Oathwords and sockets', list([
+      'An Oathword needs a white item with rune sockets. Carve them on any white base in the Runes tab; from Rupture Level 40 whites also drop with rune sockets cut.',
+      'There is no Make button: set the right runes in order into the white item, in the Rune Codex at the Forge. Example: Kaun then Fe in a weapon makes Kindling. The Oathwords screen lists the words you can spell.',
+      'Every weapon kind has an early Oathword from Tier I and II runes, so a made weapon often beats a found one.',
+      'Runes drop from monsters of their level or higher (Sol from 45, Gebo from 70); higher tiers are rarer. The Catacombs farm rune rolls.',
+      'Items with rune sockets take no crafted mods: they grow in the Runes tab. A white item has no mod lines to pick: make it magic first (Imbue).',
+      '<b>Jewel sockets</b>: the Forge cuts them in a magic or rare weapon, body armour, helmet or shield, up to a limit it names. For a white item, make it magic first and add sockets last: socketed items keep their rarity.',
+      '<b>Blank Slate</b> (Cube): a magic or rare weapon, body armour, helmet or shield with empty sockets and 2 runes of Tier II or higher becomes a plain white item again. Base, Mark, Quality, item level and sockets stay; every mod goes.',
+    ]));
+    h += card('Forge extras', list([
+      '<b>Rivenstone</b>: turns one chosen T1 line into its Riven 0, the best it can be. It shows on a T1 line that has a Riven 0. The first on an item costs 1 Rivenstone, the second 2, the third 3 and so on; Riven 0 lines that dropped do not count. Lines with a big lift (gem levels) cost more. The Item Simulator tab\'s <b>Best Rivenstone</b> ranks your lines.',
+      '<b>Overforge</b>: an item at 0 Forge Potential can still be crafted. Each craft past zero also takes Oathsteel: 4, then 6, 9, 14, 20 and up, counted on that item for good. A Forgeheart gives Potential back instead.',
+      '<b>The 7th line (Oathsworn)</b>: a rare can carry one extra line outside its prefix and suffix slots: the rare, a Tier V or higher rune and 3 Core Embers in the Cube. Rolling it again takes twice the Core Embers each time (6, 12 ...). Do it last: a reroll after it erases it.',
+      '<b>Where each craft is</b>: put the item on the anvil, click a line to Upgrade, Replace or Remove it, or an empty line to Add one. Add socket and Hone are their own actions. The Oathstone is the Cube, not the Forge.',
+      'Gloomsilver and Oathsteel can be bought with gold in the Forge store; Cube crafts take them from your pouch. More in <b>Forge &amp; Crafting</b>.',
+      '<b>Unswearing</b> (Oathcinder): one fate for a rare, red or Oathword. 1 in 20 destroys it, and the result cannot be changed after.',
+      '<b>Idols</b> in your idol grid (the Fossil) add lines to your build; generic lines count for less, lines for one skill type or element for more. A magic idol and 2 Cut or finer jewels awaken into a rare idol at the Cube; Idol Tempering rerolls every line. A +1 count line (one more Spark, totem or minion) is a rare chase that adds to every other source.',
+    ]));
+    h += card('Crafting goals the Guide suggests', table(['Project', 'From', 'How'], [
+      ['<b>A first made weapon</b>', 'Rupture Level 40', 'A white weapon with sockets and 2 or 3 runes that spell an Oathword. Add lines with Echoes, Temper them up, and from your first Core Ember lift up to 3 lines to T1 with Skyforged Anneal'],
+      ['<b>An amulet with six lines</b>', 'Rupture Level 150', 'Remove the weak line, Add two with Echoes, Temper and Anneal them to T1, then a Rivenstone turns the best into its Riven 0 (about 16 hours at Rupture Level 200, or the Market)'],
+      ['<b>An Overforged weapon</b>', 'Riven Tier 0', 'A weapon that dropped with 2 Riven 0 lines; two more cost 1 and 2 Rivenstones. Roll its Oathsworn line and keep crafting past 0 Potential. Quality past 20 takes Core Embers'],
+      ['<b>The perfect weapon</b>', 'Riven Tier 50', 'Six Riven 0 lines, its Oathsworn line, a socket from an Oathmark Shard and Quality 30. With 2 Riven 0 lines dropped, the other 4 cost 1 + 2 + 3 + 4 = 10 Rivenstones'],
+    ], 'faq-wrap'));
+    return h;
+  }
+  function controls() {
+    let h = intro('Controls & Troubleshooting', 'Game controls and settings that are easy to miss, the bag and the Market, and fixes for when the game will not start.') + GUIDE_NOTE;
+    h += card('Skill bar and movement', list([
+      'Click a key on the skill bar to choose its skill; the <b>Empty</b> choice takes it off. Drag a key onto another to swap them, or off the bar to remove it. A skill you take off stays off, your weapon\'s own skills too.',
+      '<b>Settings, Controls, Movement</b> switches between click to move and WASD. With WASD the keys walk you and the mouse aims; movement skills can aim by your keys or by the mouse.',
+      '<b>Settings, Controls, Letting go of a held walk:</b> Stop (the default) stops your hero when you let go; Walk on keeps walking to the last spot you pointed at.',
+      '<b>Settings, Graphics, Display, Interface size</b> scales every menu and the HUD from 70% to 130%.',
+      'The icons at the top left are everything on you now (Vows, Heralds, flasks, charges, Shrines, minions, timed buffs). Debuffs sit in a red-framed row below. A number is its stacks; hover any icon for what it does.',
+    ]));
+    h += card('Items and the bag', list([
+      'Hold <b>Alt</b> on an item for tiers, ranges, keyword rules and its Vows. Settings has four toggles to show these without Alt.',
+      'At the Settler Wagon, right-click a bag item to sell it for gold. Anywhere else, <b>Shift + right-click</b> salvages it into materials (click again to confirm). <b>SALVAGE ALL</b> keeps unique, socketed and locked items; middle-click unlocks an item.',
+      'With the chat line open, <b>Ctrl + click</b> or <b>Shift + click</b> an item to link it in your message; <b>Ctrl + Alt + click</b> also opens the chat line.',
+      'Where the lists are: Cube recipes in the book inside the Cube (<b>RECIPES</b> under Transmute; a click fills the Cube from your bag and stash, <b>START HERE</b> lists the steps in order), runes and Oathwords in the Rune Codex at the Forge, reds in the Collection tab.',
+      'The Settler Wagon starts with Grukk and your stash; Gems, Forge, crates, Trade and Cube join later, and a grey tab says when.',
+      'Idols: right-click an idol in your bag to place it in the Fossil; it takes the first spot that fits, and big ones need room.',
+    ]));
+    h += card('Market and loot filter searches', list([
+      '<b>Market mod search:</b> commas mean AND (Life, Fire Resistance). A number with + is a minimum (Life 60+). T1 or T2 after a mod keeps its best rolls; T1 alone finds any mod at tier 1. Sockets 4+, Potential 6+ and Grade 80+ read the item itself. Truesworn finds Base Grade 90 and up; Riven (or T0) finds a Riven line. Our <b>Market</b> tab\'s <b>Copy search</b> and <b>Copy mods</b> make text for these boxes.',
+      '<b>Market price check:</b> top tier is a T1 mod or a Riven line. Only listings of the same base and rarity that are at least as strong count.',
+      '<b>Loot filter:</b> the first matching rule decides. Top roll is a line\'s best roll, Good roll its two best (most Top rolls need item level 84). Uniques, runes, Dwarven Runes, idols and currency always show; gems show unless a Gems rule hides them. A T0 drop always shows unless a rule names T0 lines. Crafted and red lines never count. Build one in our <b>Loot Filter</b> tab.',
+      '<b>Item level</b> rises with the Rupture Level an item drops in and reaches 84 at Rupture Level 180. A higher item level lets higher mod tiers roll.',
+    ]));
+    h += card('When something goes wrong', list([
+      '<b>Error 11c7 at launch:</b> Windows Smart App Control blocked the game. It cannot allow a single game, so it has to be turned off in Windows Security (App &amp; browser control, Smart App Control settings); Windows may not let you turn it back on without a reset.',
+      '<b>Linux or Steam Deck, stuck at "Press any key" or hero select:</b> in Steam, Properties, Launch Options, type <code>-dx11</code>.',
+      '<b>Graphics crash (device hung or removed):</b> update your graphics driver from the NVIDIA, AMD or Intel site and restart the PC.',
+      '<b>Report a bug or crash:</b> press <b>F8</b> in the game, type one line and press Enter. Reports are private (use it for exploits too); a crash report is sent by itself on the next start. Both need <b>Share play data online</b> on in Settings.',
+      'Something wrong on this site instead? Use <b>Report a problem</b> at the bottom of the side menu.',
+    ]));
+    return h;
+  }
+
+
   const atlas = () => ctx.atlas ? ctx.atlas.faqHtml({ intro, card, list, table, hint }) : intro('Riven Atlas', 'Not loaded.');
 
 
@@ -16674,7 +16867,7 @@ window.BOFaq = function (ctx) {
     if (more) more.onclick = () => { histShown += 50; show(); };
   }
 
-  const RENDER = { minions, ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
+  const RENDER = { progress, skills, reds, controls, minions, ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
   function show() {
     const nav = $('#faqNav'), GD = ctx.gd() || {};
     nav.innerHTML = GROUPS.map(g => '<div class="faq-group"><span class="faq-group-label">' + g[0] + '</span><div class="sc-chips">' +
@@ -17226,6 +17419,211 @@ window.BONewPlayers = function (ctx) {
     };
   }
   return { render };
+};
+
+;
+
+
+
+
+
+
+
+window.BOSiteSearch = function (ctx) {
+  'use strict';
+  const { $, esc } = ctx;
+  const PER_GROUP = 6, MAX_SHOWN = 60;
+
+  const GROUPS = [
+    ['faq', 'FAQ'], ['unique', 'Reds (uniques)'], ['oathword', 'Oathwords'], ['tree', 'Passive tree'], ['oath', 'Oaths'], ['dragon', 'Dragonling'],
+    ['skill', 'Skill gems'], ['support', 'Support gems'], ['buff', 'Buffs, debuffs & Woes'], ['base', 'Item bases'], ['mod', 'Item mods'], ['rune', 'Runes & jewels'],
+  ];
+  const DB_CAT = { unique: 'unique', oathword: 'oathword', skill: 'skill', support: 'support', buff: 'skill', base: 'base', mod: 'mod', rune: 'rune' };
+  const unent = s => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, '\'').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&times;/g, '×');
+  const splitKey = k => String(k || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+  const lc = s => String(s || '').toLowerCase();
+
+  let idx = null, idxFor = null, faqIdx = null;
+
+  function build(GD) {
+    const S = window.BOSim || {}, out = [];
+    const ml = (m, v, v2) => { if (!m || !m.Stat || !S.modText) return ''; try { return S.modText(GD, { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: v != null ? v : m.Value || 0, v2: v2 != null ? v2 : m.Value2 || 0 }).replace(/\+-/g, '-'); } catch (e) { return ''; } };
+    const keysOf = mods => (mods || []).map(m => splitKey((m.Mod || m).Stat)).join(' ');
+    const add = (g, name, sub, lines, extra, go) => {
+      const L = lines.filter(Boolean).map(x => unent(String(x)).replace(/\{\d\}/g, '#'));
+      out.push({ g, name: String(name || ''), sub: sub || '', lines: L, hay: lc(name + ' ' + L.join(' ') + ' ' + (extra || '')), go });
+    };
+    const fill = (t, vals) => String(t || '').replace(/\{(\d)\}/g, (x, i) => vals[i] != null ? vals[i] : '#');
+    for (const u of Object.values(GD.uniques || {})) {
+      if (u.Hidden || /^community_/.test(u.Id)) continue;
+      const b = (GD.bases || {})[lc(u.BaseId)];
+      add('unique', u.Name, b ? b.Name : '', (u.Mods || []).map(m => m.Gone ? '' : m.Text || ml(m.Mod, m.Max, m.Max2)).concat([u.Flavour]), keysOf(u.Mods), { db: 'unique', q: u.Name });
+    }
+
+    for (const w of Object.values(GD.runewords || {})) add('oathword', w.Name, w.Secret ? 'Secret recipe' : (w.Runes || []).map(r => ((GD.runes || {})[r] || {}).Name || r).join(' › '), (w.Mods || []).map(m => m.Text || ml(m.Mod || m)), keysOf(w.Mods), { db: 'oathword', q: w.Name });
+    for (const b of Object.values(GD.bases || {})) add('base', b.Name, b.Slot ? splitKey(b.Slot) : '', (b.Implicits || []).map(m => m.Text || ml(m.Mod || m)).concat([b.FamilyLine && (b.FamilyLine.Text || ml(b.FamilyLine.Mod || b.FamilyLine))]), keysOf(b.Implicits), { db: 'base', q: b.Name });
+    const seen = new Set();
+    for (const a of Object.values(GD.affixes || {})) {
+      const t = (a.Tiers || [])[0]; if (!t || !a.Mod) continue;
+      const line = ml(a.Mod, t.Max, t.Max2); if (!line) continue;
+      const k = (t.Name || '') + '|' + line; if (seen.has(k)) continue; seen.add(k);
+      add('mod', t.Name || line, a.Kind && a.Kind !== 'Normal' ? a.Kind : (a.Type || ''), [line], splitKey(a.Mod.Stat), { db: 'mod' });
+    }
+    for (const r of Object.values(GD.runes || {})) add('rune', r.Name, r.Kind === 'jewel' ? 'Jewel' : 'Rune' + (r.Tier ? ' · Tier ' + r.Tier : ''), (r.Weapon || []).map(m => 'Weapon: ' + ml(m)).concat((r.Armour || []).map(m => 'Armour: ' + ml(m))), keysOf((r.Weapon || []).concat(r.Armour || [])), { db: 'rune', q: r.Name });
+    for (const s of Object.values(GD.skills || {})) if (s.Name) add('skill', s.Name, (s.Tags || []).join(', '), [s.Description], '', { db: 'skill', q: s.Name });
+    for (const s of Object.values(GD.supports || {})) if (s.Name) add('support', s.Name, '', [s.Description], keysOf(s.Mods), { db: 'support', q: s.Name });
+
+
+
+
+    const gemByName = {}; for (const sk of Object.values(GD.skills || {})) if (sk.Name) gemByName[lc(sk.Name)] = sk;
+    const buffGo = b => { const sk = (GD.skills || {})[b.Skill] || gemByName[lc(b.Name)]; return sk ? { db: 'skill', q: sk.Name } : b.Kind === 'Ailment' ? { faq: 'ailments', card: '' } : b.Kind === 'Mark' ? { faq: 'curses', card: '' } : { db: 'all', q: b.Name, check: true }; };
+    const buffSeen = new Set(), addBuff = (b, kind, lines, extra) => { const k = b.Name + '|' + kind + '|' + lines.join('|'); if (buffSeen.has(k)) return; buffSeen.add(k); add('buff', b.Name, kind, lines, extra, buffGo(b)); };
+    for (const c of Object.values(GD.curses || {})) addBuff(c, c.Kind || 'Woe', [fill(c.Text, [])], '');
+    for (const b of Object.values(GD.blessings || {})) addBuff(b, b.Kind || '', [fill(b.Text, (b.Mods || []).map(m => m.Value)), b.Vowbreak && b.Vowbreak.BurstText ? 'Vowbreak: ' + b.Vowbreak.BurstText : ''], keysOf(b.Mods));
+    for (const n of Object.values(GD.nodes || {})) {
+      if (!n.Name || n.Kind === 'Start') continue;
+      add('tree', n.Name, n.Kind || '', (n.Mods || []).map(m => ml(m)).concat([n.Text, n.Price ? 'Price: ' + n.Price : '']), keysOf(n.Mods), { tree: n.Name });
+    }
+    const seat = {}; for (const m of Object.values(GD.masteries || {})) for (const o of m.Oaths || []) seat[o] = m.Name;
+    for (const o of Object.values(GD.oaths || {})) add('oath', o.Name, seat[o.Id] || '', [o.Text, o.Vow], keysOf(o.Mods), { tree: seat[o.Id] || o.Name });
+    const dc = (GD.dragon || {}).classes || {}, dn = new Map();
+    for (const [cls, nodes] of Object.entries(dc)) for (const n of Object.values(nodes || {})) {
+      if (!n.Name || n.Kind === 'Core') continue;
+      const k = n.Name + '|' + (n.Text || '') + '|' + (n.Mods || []).map(m => ml(m)).join(';');
+      if (dn.has(k)) { dn.get(k).cls.push(cls); continue; }
+      dn.set(k, { n, cls: [cls] });
+    }
+    for (const { n, cls } of dn.values()) add('dragon', n.Name, (n.Kind || '') + (cls.length < Object.keys(dc).length ? ' · ' + cls.map(c => c[0].toUpperCase() + c.slice(1)).join(', ') : ''), (n.Mods || []).map(m => ml(m)).concat([n.Text]), keysOf(n.Mods), { dragon: n.Name });
+    const inDb = new Set(['unique', 'oathword', 'base', 'mod', 'rune', 'skill', 'support']);
+    for (const e of out) if (e.go && e.go.check) { const n = lc(e.name); if (!out.some(x => inDb.has(x.g) && x.hay.includes(n))) e.go = null; else delete e.go.check; }
+    return out;
+  }
+
+  function buildFaq() {
+    const out = [], doc = document.implementation.createHTMLDocument('');
+    for (const s of ctx.faqSections ? ctx.faqSections() : []) {
+      const box = doc.createElement('div'); box.innerHTML = s.html.replace(/<\/(li|p|td|th|h2|h3|div|summary)>/g, '$& '); // a space between list items and cells
+      const cards = box.querySelectorAll('.card, .cmp-intro');
+      cards.forEach(c => {
+        const h = c.querySelector('h2'), title = h ? h.textContent.trim() : '';
+        const text = c.textContent.replace(/\s+/g, ' ').trim(); if (!text) return;
+        const body = title && text.startsWith(title) ? text.slice(title.length).trim() : text;
+
+        const lines = body.split(/(?<=[.!?:])\s+(?=[A-Z"(])/).filter(Boolean);
+        out.push({ g: 'faq', name: c.classList.contains('cmp-intro') ? s.label : title || s.label, sub: s.label, lines, hay: lc(s.label + ' ' + title + ' ' + body), go: { faq: s.id, card: c.classList.contains('cmp-intro') ? '' : title } });
+      });
+    }
+    return out;
+  }
+  function ensure() {
+    const GD = ctx.gd(); if (!GD) return [];
+    if (idxFor !== GD) { idx = build(GD); idxFor = GD; faqIdx = null; }
+    if (!faqIdx) { try { faqIdx = buildFaq(); } catch (e) { faqIdx = []; } }
+    return faqIdx.concat(idx);
+  }
+
+
+  function find(q) {
+    const words = lc(q).split(/\s+/).filter(Boolean); if (!words.length) return [];
+    const phrase = words.join(' '), hits = [];
+    for (const e of ensure()) {
+      if (!words.every(w => e.hay.includes(w))) continue;
+      const n = lc(e.name);
+      let sc = n === phrase ? 100 : n.startsWith(phrase) ? 70 : n.includes(phrase) ? 50 : words.every(w => n.includes(w)) ? 40 : 0;
+      if (e.hay.includes(phrase)) sc += 10;
+      hits.push({ e, sc, snip: snippet(e, words, phrase) });
+    }
+    hits.sort((a, b) => b.sc - a.sc || a.e.name.localeCompare(b.e.name));
+    return hits;
+  }
+  function snippet(e, words, phrase) {
+    const L = e.lines;
+    let best = L.find(x => lc(x).includes(phrase)) || L.find(x => words.some(w => lc(x).includes(w)));
+    if (!best) return '';
+    if (best.length > 180) { const at = Math.max(0, lc(best).indexOf(words[0]) - 70); best = (at ? '…' : '') + best.slice(at, at + 170) + (at + 170 < best.length ? '…' : ''); }
+    return best;
+  }
+  const mark = (t, words) => { let h = esc(t); for (const w of [...words].sort((a, b) => b.length - a.length)) { if (w.length < 2) continue; const re = new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![^<]*>)', 'gi'); h = h.replace(re, '<mark>$1</mark>'); } return h; };
+
+
+  let panel = null, input = null, list = null, opened = [], sel = -1, more = {};
+  function make() {
+    panel = document.createElement('div'); panel.className = 'ss-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Search the site');
+    panel.innerHTML = '<div class="ss-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21"/></svg>' +
+      '<input type="search" id="ssInput" placeholder="Search items, tree, gems, FAQ… e.g. Bloodlust" autocomplete="off" enterkeyhint="search" aria-label="Search the site" aria-controls="ssList">' +
+      '<button type="button" class="ss-close" aria-label="Close">×</button></div><div class="ss-list" id="ssList" role="listbox"></div>';
+    document.body.appendChild(panel);
+    input = panel.querySelector('#ssInput'); list = panel.querySelector('#ssList');
+    let timer = 0;
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { more = {}; draw(); }, 90); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!opened.length) return; sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + opened.length) % opened.length; paintSel(); }
+      else if (e.key === 'Enter') { e.preventDefault(); const r = opened[sel < 0 ? 0 : sel]; if (r) go(r); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+    panel.querySelector('.ss-close').onclick = close;
+    list.addEventListener('click', e => {
+      const m = e.target.closest('[data-more]'); if (m) { more[m.dataset.more] = true; draw(); input.focus(); return; }
+      const d = e.target.closest('[data-db]'); if (d) { close(); ctx.openDb(d.dataset.db, input.value.trim()); return; }
+      const r = e.target.closest('[data-i]'); if (r) go(opened[+r.dataset.i]);
+    });
+    document.addEventListener('mousedown', e => { if (!panel.hidden && !panel.contains(e.target) && !e.target.closest('#siteSearchBtn')) close(); });
+  }
+  function draw() {
+    const q = input.value.trim(); opened = []; sel = -1;
+    if (q.length < 2) { list.innerHTML = '<p class="ss-empty">Type a name or a word (two letters or more): a red, a node, a gem, a stat like <b>Bloodlust</b> or a topic like <b>Sigils</b>.</p>'; return; }
+    if (!ctx.gd()) { list.innerHTML = '<p class="ss-empty">The game data is still loading.</p>'; return; }
+    const words = lc(q).split(/\s+/).filter(Boolean), hits = find(q);
+    if (!hits.length) { list.innerHTML = '<p class="ss-empty">Nothing found for <b>' + esc(q) + '</b>.</p>'; return; }
+    const by = {}; for (const h of hits) (by[h.e.g] = by[h.e.g] || []).push(h);
+    let html = '<p class="ss-count">' + hits.length + ' result' + (hits.length === 1 ? '' : 's') + '</p>';
+
+    const order = GROUPS.filter(x => by[x[0]]).sort((a, b) => (by[b[0]][0].sc >= 70 ? by[b[0]][0].sc : 0) - (by[a[0]][0].sc >= 70 ? by[a[0]][0].sc : 0));
+    for (const [g, label] of order) {
+      const rows = by[g];
+      const show = more[g] ? rows.slice(0, MAX_SHOWN) : rows.slice(0, PER_GROUP);
+      html += '<div class="ss-group"><div class="ss-glabel">' + label + ' <span>' + rows.length + '</span></div>';
+      for (const h of show) {
+        const i = opened.push(h) - 1;
+        html += '<button type="button" class="ss-row' + (h.e.go ? '' : ' ss-info') + '" role="option" data-i="' + i + '"' + (h.e.go ? '' : ' title="A buff icon in the game: nothing on this site carries its name"') + '><span class="ss-name">' + mark(h.e.name, words) + (h.e.sub ? ' <small>' + esc(h.e.sub) + '</small>' : '') + '</span>' +
+          (h.snip && lc(h.snip) !== lc(h.e.name) ? '<span class="ss-snip">' + mark(h.snip, words) + '</span>' : '') + '</button>';
+      }
+      if (rows.length > show.length) html += '<button type="button" class="ss-more" data-more="' + g + '">Show ' + (Math.min(rows.length, MAX_SHOWN) - show.length) + ' more</button>';
+      if (DB_CAT[g] && rows.length > 1) html += '<button type="button" class="ss-more" data-db="' + DB_CAT[g] + '">Search all in the Database</button>';
+      html += '</div>';
+    }
+    list.innerHTML = html;
+  }
+  function paintSel() {
+    list.querySelectorAll('.ss-row').forEach(b => b.classList.toggle('sel', +b.dataset.i === sel));
+    const b = list.querySelector('.ss-row.sel'); if (b) b.scrollIntoView({ block: 'nearest' });
+  }
+  function go(h) {
+    if (!h || !h.e.go) return; const t = h.e.go, q = input.value.trim(); close();
+    if (t.faq) ctx.openFaq(t.faq, t.card, q);
+    else if (t.tree) ctx.openTree(t.tree);
+    else if (t.dragon) ctx.openDragon(t.dragon);
+    else if (t.db) ctx.openDb(t.db, t.q || q);
+  }
+  function open(q) {
+    if (!panel) make();
+    panel.hidden = false; const b = $('#siteSearchBtn'); if (b) b.setAttribute('aria-expanded', 'true');
+    if (q != null) input.value = q;
+    draw(); input.focus(); input.select();
+  }
+  function close() { if (!panel || panel.hidden) return; panel.hidden = true; const b = $('#siteSearchBtn'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); } }
+  function wire() {
+    const b = $('#siteSearchBtn'); if (b) b.onclick = () => (panel && !panel.hidden ? close() : open());
+    document.addEventListener('keydown', e => {
+      const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); open(); }
+      else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); open(); }
+    });
+  }
+
+  const reset = () => { idxFor = null; faqIdx = null; };
+  return { wire, open, close, find, reset };
 };
 
 ;
@@ -22633,7 +23031,9 @@ window.BOCharacter = function (ctx) {
       furyHeldN = have;
       if (fb && want > have && !o._sheetPass && !auditOff('gatherFury')) {
         const here = o._gfHeld || res.supports.some(s => isGF(s.id) && s.ok && !s.hostOnly && !(o.off && o.off.has(s.key)));
-        const other = here ? null : (ch.sockets || []).find(s => lc(s.skill) !== lc(skillId) && GD.skills[lc(s.skill)] && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isGF));
+
+
+        const other = here ? null : (ch.sockets || []).find(s => lc(s.skill) !== lc(skillId) && GD.skills[lc(s.skill)] && (ch.hotbar || []).some(h => lc(h) === lc(s.skill)) && (s.supports || []).some(isGF) && !noFit(GD.supports.gather_fury, GD.skills[lc(s.skill)]));
         if (here || other) {
           gfHeld = true; furyHeldN = want;
 
@@ -30854,12 +31254,20 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const NO_HIT_SKILL_MISS = new Set(['inspiration', 'hunters_mark_support', 'honed_edge']);
+
+
+
+
+
+
+
+  const NO_HIT_SKILL_MISS = new Set(['inspiration', 'hunters_mark_support', 'honed_edge', 'gather_fury']);
+  const cryFuryMiss = (sp, sk) => !!sp && lc(sp.Id) === 'gather_fury' && !!sk && (sk.Tags || []).includes('Cry');
 
 
 
   const dealsNoHits = sk => !!sk && (sk.Tags || []).some(t => t === 'Curse' || t === 'Vow' || t === 'Woe' || t === 'Sentence');
-  const noHitMiss = (sp, sk) => !!sp && (NO_HIT_SKILL_MISS.has(lc(sp.Id)) && (dealsNoHits(sk) || (sk && (sk.Tags || []).includes('Banner'))) || vowHitMiss(sp, sk) || bannerMiss(sp, sk));
+  const noHitMiss = (sp, sk) => !!sp && (NO_HIT_SKILL_MISS.has(lc(sp.Id)) && (dealsNoHits(sk) || (sk && (sk.Tags || []).includes('Banner'))) || cryFuryMiss(sp, sk) || vowHitMiss(sp, sk) || bannerMiss(sp, sk));
 
 
 
@@ -32820,6 +33228,7 @@ window.BOStartApp = function () {
   let scaling = null; // the Skills tab (scaling.js)
   let faq = null; // the FAQ / Game Mechanics tab (faq.js)
   let newPlayers = null; // the New Players tab (newplayers.js)
+  let siteSearch = null; // the site search box (sitesearch.js)
   let helpTab = null; // the Want to Help? tab (help.js)
   let atlas = null; // the Riven Atlas tab (atlas.js), a Build Planner view
   let advancedTab = null; // the Advanced tab (advanced.js): every number behind the build, a Build Planner view
@@ -40603,6 +41012,18 @@ window.BOStartApp = function () {
     page: () => 'help tab, game data ' + (GD_BUILD || String(GD.filesAt || GD.builtAt).slice(0, 10)) + (/^(builder\.lilshrimper\.dev|lilshrimper\.github\.io)$/.test(location.hostname) ? '' : ', local copy'),
     openReport: () => openReport('problem') });
 
+
+  siteSearch = window.BOSiteSearch({ $, esc, gd: () => GD, faqSections: () => faq.sections(),
+    openDb: (cat, q) => { itemSearch.find(cat, q); showTab('items'); window.scrollTo(0, 0); },
+    openTree: q => { showTab('tree'); const f = $('#treeSearch'); if (f) { f.value = q; f.dispatchEvent(new Event('input', { bubbles: true })); f.scrollIntoView({ block: 'center' }); } },
+    openDragon: q => { showTab('tree'); dFind = q; if ($('#dragonPanel').hidden) $('#dragonBtn').click(); else renderDragon(); const p = $('#dragonPanel'); if (p) p.scrollIntoView({ block: 'nearest' }); },
+    openFaq: (id, title) => {
+      faq.open(id); showTab('faq'); window.scrollTo(0, 0); if (!title) return;
+      const c = [...document.querySelectorAll('#affixPane .card')].find(x => { const h = x.querySelector('h2'); return h && h.textContent.trim() === title; });
+      if (c) { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); c.classList.remove('ss-flash'); void c.offsetWidth; c.classList.add('ss-flash'); }
+    } });
+  siteSearch.wire();
+
   newPlayers = window.BONewPlayers({ $, esc, gd: () => GD, classIcon, skillIcon, showTab,
     openFaq: id => { faq.open(id); showTab('faq'); window.scrollTo(0, 0); },
     ladderFor: (cls, skill) => { ladder.filterTo(cls, skill); showTab('ladder'); },
@@ -41063,4 +41484,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'e0f074d01b12';
+;window.BO_SIM_STAMP = 'a3c29051318a';

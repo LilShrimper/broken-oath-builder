@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '0c5a1bef54d9';
+self.BO_SIM_STAMP = '141e91500233';
 
 
 
@@ -171,7 +171,7 @@ self.BO_SIM_STAMP = '0c5a1bef54d9';
 
     'Feed85_MinionCount', 'Feed85Crit_IgniteStacks', 'Feed85Exp_MarkStacks', 'WoeEffectPerMinion', 'CritAilSure', 'FurySpender59', 'FuryOnMoonfallHit113',
     'RepStackFull', 'StormMore', 'StormLonger', 'WheelBleedMore', 'RentMore', 'RendChop', 'FangStab', 'ShockFromChillPct113', 'PoisonDurVsMaimed113',
-    'WarBanner', 'ReliquaryEffect124', 'CoreSplinter124', 'AlwaysLowLife124', 'SelfLowLifeMore',
+    'WarBanner', 'ReliquaryEffect124', 'CoreSplinter124', 'AlwaysLowLife124', 'SelfLowLifeMore', 'MirrorRing112', // MirrorRing112: The Mirror Oath (collectMods)
 
 
 
@@ -1594,6 +1594,14 @@ self.BO_SIM_STAMP = '0c5a1bef54d9';
   const RARE_COUNT_STATS = new Set(['SkillLevel', 'Projectiles', 'Chains', 'TotemCount', 'MinionCap', 'CurseLimit', 'MaxResist']);
 
 
+  const MIRROR_COUNTS = new WeakMap();
+  const mirrorCountStats = (GD, extra) => {
+    let s = MIRROR_COUNTS.get(GD);
+    if (!s) { s = new Set([...extra, ...(GD.countStats || ['Repeats', 'Pierce', 'Fork', 'Afterimages', 'BrandCount', 'OrbitMax', 'SkyfallRepeat', 'ChannelRepeats'])]); MIRROR_COUNTS.set(GD, s); }
+    return s;
+  };
+
+
 
 
 
@@ -1991,7 +1999,7 @@ self.BO_SIM_STAMP = '0c5a1bef54d9';
           const have = new Set(it.affixes.filter(a => a.id.startsWith('unique:')).map(a => +a.id.slice(7)));
           const moved = u.Mods.some(m => m.Gone);
           u.Mods.forEach((um, ui) => {
-            if (have.has(ui) || um.Gone || !um.Mod || ['Flag', 'Trigger', 'Keystone'].includes(um.Mod.Mode) || um.Min == null) return;
+            if (have.has(ui) || um.Gone || um.Code || !um.Mod || ['Flag', 'Trigger', 'Keystone'].includes(um.Mod.Mode) || um.Min == null) return;
             const fixed = um.Min === um.Max && (um.Min2 == null || um.Min2 === um.Max2);
             if (!fixed && !moved) return;
             const mid = (a, b) => a == null ? undefined : (a + b) / 2;
@@ -2044,6 +2052,36 @@ self.BO_SIM_STAMP = '0c5a1bef54d9';
           const pm = wordPower2H(rw, twoHand, GD, mm.Mod), lk = mm.Mod.Stat === 'SkillLevel' ? 1 : lowK;
           add(mm.Mod, (mm.Mod.Value || 0) * pm * lk, (mm.Mod.Value2 || 0) * pm * lk, label + ' · runeword ' + rw.Name + ' (power' + (power.band ? ', item level ' + power.band + '+' : '') + (pm > 1 ? ' x' + pm + ' two-handed' : '') + (lk < 1 ? ', x' + lk.toFixed(2) + ': item level ' + it.level + ' under the word\'s ' + rw.Level : '') + ')', key);
         }
+      }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+    {
+      const shareOf = it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; const m = u && (u.Mods || []).find(x => x && x.Mod && x.Mod.Stat === 'MirrorRing112'); return m ? +(m.Max != null ? m.Max : m.Mod.Value) || 0 : 0; };
+      const rings = ch.items.filter(it => (it.slot === 'Ring1' || it.slot === 'Ring2') && !off.has('item:' + it.slot));
+      const mirror = rings.find(it => shareOf(it) > 0), other = mirror && rings.find(it => it !== mirror && !shareOf(it));
+      if (mirror && other) {
+        const k = shareOf(mirror) / 100, okey = 'item:' + other.slot, mlabel = itemLabel(GD, mirror), olabel = itemLabel(GD, other);
+        const countSet = mirrorCountStats(GD, RELIC_COUNT_STATS);
+        const theirs = mods.filter(m => m.key === okey);
+        let n = 0;
+        for (const m of theirs) {
+          if (m.stat === 'SkillLevel' || ['Flag', 'Trigger', 'Keystone'].includes(m.mode) || (m.mode === 'Flat' && countSet.has(m.stat))) continue;
+          mods.push(Object.assign({}, m, { v: (m.v || 0) * k, v2: (m.v2 || 0) * k, src: mlabel + ' · mirrors ' + Math.round(k * 100) + '% of ' + m.src, key: 'item:' + mirror.slot, mirrored: true }));
+          n++;
+        }
+        notes.push('The Mirror Oath: ' + n + ' of ' + theirs.length + ' lines of ' + olabel + ' mirrored at ' + Math.round(k * 100) + '% (not counts, skill levels or flags). Which lines count as "counts" is our reading; not checked in a fight.');
       }
     }
 
@@ -9424,6 +9462,22 @@ self.BO_SIM_STAMP = '0c5a1bef54d9';
 
 
 
+    {
+      const pat = [...res.used.keys()].find(m => m.key === 'dragon:Patience112' && m.stat === 'Damage' && m.mode === 'More');
+      const f = pat ? 1 + pat.v / 100 : 1;
+      if (f > 1 && res.hit) {
+        for (const t of Object.keys(res.hit)) for (const k of ['min', 'max', 'avg']) if (isFinite(res.hit[t][k])) res.hit[t][k] /= f;
+        if (isFinite(res.hitAvg)) res.hitAvg /= f;
+        if (isFinite(res.hitAvgCrit)) res.hitAvgCrit /= f;
+        for (const s of Object.values(res.scaleInfo || {})) if (s && isFinite(s.scaledAvg)) s.scaledAvg /= f;
+      }
+    }
+
+
+
+
+
+
 
 
 
@@ -9558,7 +9612,11 @@ self.BO_SIM_STAMP = '0c5a1bef54d9';
 
 
 
-          const cyc = GD.skills[id].Orbit ? 1 : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
+
+
+
+
+          const cyc = GD.skills[id].Orbit ? 1 : GD.skills[id].Delivery === 'Brand' && +GD.skills[id].Cooldown > 0 ? +GD.skills[id].Cooldown : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
           rows.push({ id, name: GD.skills[id].Name || id, dps: each * t.panelDps * cyc });
         }
         const add = rows.reduce((s, r) => s + r.dps, 0);

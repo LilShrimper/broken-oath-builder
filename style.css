@@ -449,9 +449,11 @@ summary .count { color: var(--faint); font-weight: 400; }
 .foot-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; margin-bottom: 12px; font-size: 13px; }
 .foot-legal a { padding: 5px 0; text-underline-offset: 3px; }
 /* Each site page's own short text (build.js, src/page-about.js; 7 Dec 2026, so search engines see distinct pages). */
-.page-about { max-width: 760px; margin: 0 auto 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; text-align: left; }
-.page-about h2 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.page-about p { margin: 0; }
+/* Same small faint type as the footer, title run in (owner, 7 Dec 2026: the first version was too big). */
+.page-about { max-width: 1100px; margin: 0 auto 8px; color: var(--faint); font-size: 12px; line-height: 1.45; }
+.page-about h2, .page-about p { display: inline; margin: 0; font-size: inherit; }
+.page-about h2 { font-weight: 600; color: var(--muted); }
+.page-about h2::after { content: ' · '; font-weight: 400; color: var(--faint); }
 .nav-support { align-self: stretch; display: flex; flex-direction: column; gap: 8px; justify-content: center; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
 /* Buy Me a Coffee: our own plain link in their colours (13 Nov 2026). Their button script loaded from cdnjs.buymeacoffee.com,
    which mainland China DNS-poisons (103.240.180.117), and as a blocking script it held up the whole page there. */

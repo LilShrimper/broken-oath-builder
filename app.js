@@ -526,17 +526,24 @@ window.PAGE_LANGS = {
 
 
 
-    const CODE_LINES = { // unique id -> [switch key, flag Stat, the line as the game prints it]
+
+
+
+
+    const CODE_LINES = { // unique id -> [switch key, Stat, the line as the game prints it, value (none: a flag)]
       oathborn_the_last_feast: ['r112.ITEMS.bFeast112', 'PotionNoEnd', "Your utility potions' effects never run out"],
+      oathborn_the_mirror_oath: ['r112.ITEMS.bMirror112', 'MirrorRing112', "Mirrors {0}% of your other ring's lines (not counts or skill levels)", 50],
     };
     try {
       const sw = {};
       for (const s of (J('Gameplay/switches.json') || {}).switches || []) sw[s.section + '.' + s.key] = String(s.value || '');
-      for (const [id, [key, stat, text]] of Object.entries(CODE_LINES)) {
+      for (const [id, [key, stat, text, v]] of Object.entries(CODE_LINES)) {
         const u = uniques[id];
         if (!u || !/^(true|1|on)$/i.test(sw[key] || '')) continue;
         if (u.Mods.some(m => m.Mod && m.Mod.Stat === stat)) continue;
-        u.Mods.push({ Mod: { Stat: stat, Mode: 'Flag', Tags: [], Value: 0 }, Text: text, Min: 1, Max: 1 });
+
+        u.Mods.push(v == null ? { Mod: { Stat: stat, Mode: 'Flag', Tags: [], Value: 0 }, Text: text, Min: 1, Max: 1, Code: 1 }
+          : { Mod: { Stat: stat, Mode: 'Flat', Tags: [], Value: v }, Text: text, Min: v, Max: v, Code: 1 });
       }
     } catch (e) { /* no switches file: the line stays off */ }
 
@@ -917,7 +924,10 @@ window.PAGE_LANGS = {
       { skills, classes, supports, nodes, masteries, oaths, moved: tree.Moved || {}, treeVersion: tree.Version, // treeVersion: a save holding an older TreeVersion gets its passives refunded on login (log, 6 Nov 2026: "passive tree v14 - 104 allocations returned")
         affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, dropSources, sigGone: [...new Set(sigGone)], sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, gemPoison, guides, rules: gameRules,
 
-        unit: (() => { try { const u = (J('Gameplay/stacking.json') || {}).Unit; return u && +u.SizeStep > 0 ? { SizeStep: +u.SizeStep, HeroDamage: +u.HeroDamage, Hero: +u.Hero } : undefined; } catch (e) { return undefined; } })() });
+        unit: (() => { try { const u = (J('Gameplay/stacking.json') || {}).Unit; return u && +u.SizeStep > 0 ? { SizeStep: +u.SizeStep, HeroDamage: +u.HeroDamage, Hero: +u.Hero } : undefined; } catch (e) { return undefined; } })(),
+
+
+        countStats: (() => { try { const s = new Set(); for (const e of (J('Gameplay/stacking.json') || {}).Lines || []) for (const l of e.Lines || []) if (l[3] === 'COUNT' && l[1] === 'Flat') s.add(l[0]); return s.size ? [...s].sort() : undefined; } catch (e) { return undefined; } })() });
   }
 
   const api = { buildGameData, NEEDED, PART_FILES, OPTIONAL, SCHEMA };
@@ -5454,7 +5464,7 @@ window.BOPlanner = function (ctx) {
       if (a.id.startsWith('unique:')) {
 
         const ui = +a.id.slice(7), um = u && u.Mods[ui], gv = S.uniqueLineValue(it.unique, ui, a.v), gv2 = S.uniqueLineValue(it.unique, ui, a.v2);
-        if (um && !um.Gone) uniq.push(roll('', um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2).replace(/\+-/g, '-') : modLine(um.Mod, gv, gv2), S.uniqueLineShown(it.unique, ui, um)));
+        if (um && !um.Gone) uniq.push(roll('', um.Text ? um.Text.replace(/\{(0|v)\}/g, gv != null ? gv : um.Max).replace(/\{1\}/g, gv2).replace(/\+-/g, '-') : modLine(um.Mod, gv, gv2), S.uniqueLineShown(it.unique, ui, um)));
       } else {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
@@ -5462,6 +5472,9 @@ window.BOPlanner = function (ctx) {
         (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? vowTag(vi++, a) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), modLine(af.Mod, gs.v, gs.v2) + (xt ? ' (' + xt + ')' : ''), gs.tier(af.Tiers[a.tier] || af.Tiers[0])).replace('</li>', (u ? vowLevelNote(a) : '') + (gs.grow || gs.grewOnly ? ' <span class="pl-range">· grew ' + (gs.grow ? 'x' + +gs.grow.toFixed(2) + ' ' : '') + 'in a Riven Tier map</span>' : '') + '</li>'));
       }
     }
+
+    if (u) { const have = new Set(it.affixes.filter(a => a.id.startsWith('unique:')).map(a => +a.id.slice(7)));
+      u.Mods.forEach((um, i) => { if (um && um.Code && !have.has(i)) uniq.push(roll('', String(um.Text || '').replace(/\{(0|v)\}/g, um.Max))); }); }
     if (!u && it.rarity !== 'Normal') {
       const lim = LIMIT[it.rarity] || 0;
       while (pre.length < lim) pre.push('<li class="pl-open">-Pre</li>');
@@ -19475,7 +19488,7 @@ window.BOCharacter = function (ctx) {
 
     'Feed85_MinionCount', 'Feed85Crit_IgniteStacks', 'Feed85Exp_MarkStacks', 'WoeEffectPerMinion', 'CritAilSure', 'FurySpender59', 'FuryOnMoonfallHit113',
     'RepStackFull', 'StormMore', 'StormLonger', 'WheelBleedMore', 'RentMore', 'RendChop', 'FangStab', 'ShockFromChillPct113', 'PoisonDurVsMaimed113',
-    'WarBanner', 'ReliquaryEffect124', 'CoreSplinter124', 'AlwaysLowLife124', 'SelfLowLifeMore',
+    'WarBanner', 'ReliquaryEffect124', 'CoreSplinter124', 'AlwaysLowLife124', 'SelfLowLifeMore', 'MirrorRing112', // MirrorRing112: The Mirror Oath (collectMods)
 
 
 
@@ -20898,6 +20911,14 @@ window.BOCharacter = function (ctx) {
   const RARE_COUNT_STATS = new Set(['SkillLevel', 'Projectiles', 'Chains', 'TotemCount', 'MinionCap', 'CurseLimit', 'MaxResist']);
 
 
+  const MIRROR_COUNTS = new WeakMap();
+  const mirrorCountStats = (GD, extra) => {
+    let s = MIRROR_COUNTS.get(GD);
+    if (!s) { s = new Set([...extra, ...(GD.countStats || ['Repeats', 'Pierce', 'Fork', 'Afterimages', 'BrandCount', 'OrbitMax', 'SkyfallRepeat', 'ChannelRepeats'])]); MIRROR_COUNTS.set(GD, s); }
+    return s;
+  };
+
+
 
 
 
@@ -21295,7 +21316,7 @@ window.BOCharacter = function (ctx) {
           const have = new Set(it.affixes.filter(a => a.id.startsWith('unique:')).map(a => +a.id.slice(7)));
           const moved = u.Mods.some(m => m.Gone);
           u.Mods.forEach((um, ui) => {
-            if (have.has(ui) || um.Gone || !um.Mod || ['Flag', 'Trigger', 'Keystone'].includes(um.Mod.Mode) || um.Min == null) return;
+            if (have.has(ui) || um.Gone || um.Code || !um.Mod || ['Flag', 'Trigger', 'Keystone'].includes(um.Mod.Mode) || um.Min == null) return;
             const fixed = um.Min === um.Max && (um.Min2 == null || um.Min2 === um.Max2);
             if (!fixed && !moved) return;
             const mid = (a, b) => a == null ? undefined : (a + b) / 2;
@@ -21348,6 +21369,36 @@ window.BOCharacter = function (ctx) {
           const pm = wordPower2H(rw, twoHand, GD, mm.Mod), lk = mm.Mod.Stat === 'SkillLevel' ? 1 : lowK;
           add(mm.Mod, (mm.Mod.Value || 0) * pm * lk, (mm.Mod.Value2 || 0) * pm * lk, label + ' · runeword ' + rw.Name + ' (power' + (power.band ? ', item level ' + power.band + '+' : '') + (pm > 1 ? ' x' + pm + ' two-handed' : '') + (lk < 1 ? ', x' + lk.toFixed(2) + ': item level ' + it.level + ' under the word\'s ' + rw.Level : '') + ')', key);
         }
+      }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+    {
+      const shareOf = it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; const m = u && (u.Mods || []).find(x => x && x.Mod && x.Mod.Stat === 'MirrorRing112'); return m ? +(m.Max != null ? m.Max : m.Mod.Value) || 0 : 0; };
+      const rings = ch.items.filter(it => (it.slot === 'Ring1' || it.slot === 'Ring2') && !off.has('item:' + it.slot));
+      const mirror = rings.find(it => shareOf(it) > 0), other = mirror && rings.find(it => it !== mirror && !shareOf(it));
+      if (mirror && other) {
+        const k = shareOf(mirror) / 100, okey = 'item:' + other.slot, mlabel = itemLabel(GD, mirror), olabel = itemLabel(GD, other);
+        const countSet = mirrorCountStats(GD, RELIC_COUNT_STATS);
+        const theirs = mods.filter(m => m.key === okey);
+        let n = 0;
+        for (const m of theirs) {
+          if (m.stat === 'SkillLevel' || ['Flag', 'Trigger', 'Keystone'].includes(m.mode) || (m.mode === 'Flat' && countSet.has(m.stat))) continue;
+          mods.push(Object.assign({}, m, { v: (m.v || 0) * k, v2: (m.v2 || 0) * k, src: mlabel + ' · mirrors ' + Math.round(k * 100) + '% of ' + m.src, key: 'item:' + mirror.slot, mirrored: true }));
+          n++;
+        }
+        notes.push('The Mirror Oath: ' + n + ' of ' + theirs.length + ' lines of ' + olabel + ' mirrored at ' + Math.round(k * 100) + '% (not counts, skill levels or flags). Which lines count as "counts" is our reading; not checked in a fight.');
       }
     }
 
@@ -28728,6 +28779,22 @@ window.BOCharacter = function (ctx) {
 
 
 
+    {
+      const pat = [...res.used.keys()].find(m => m.key === 'dragon:Patience112' && m.stat === 'Damage' && m.mode === 'More');
+      const f = pat ? 1 + pat.v / 100 : 1;
+      if (f > 1 && res.hit) {
+        for (const t of Object.keys(res.hit)) for (const k of ['min', 'max', 'avg']) if (isFinite(res.hit[t][k])) res.hit[t][k] /= f;
+        if (isFinite(res.hitAvg)) res.hitAvg /= f;
+        if (isFinite(res.hitAvgCrit)) res.hitAvgCrit /= f;
+        for (const s of Object.values(res.scaleInfo || {})) if (s && isFinite(s.scaledAvg)) s.scaledAvg /= f;
+      }
+    }
+
+
+
+
+
+
 
 
 
@@ -28862,7 +28929,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-          const cyc = GD.skills[id].Orbit ? 1 : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
+
+
+
+
+          const cyc = GD.skills[id].Orbit ? 1 : GD.skills[id].Delivery === 'Brand' && +GD.skills[id].Cooldown > 0 ? +GD.skills[id].Cooldown : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
           rows.push({ id, name: GD.skills[id].Name || id, dps: each * t.panelDps * cyc });
         }
         const add = rows.reduce((s, r) => s + r.dps, 0);
@@ -40649,4 +40720,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '0c5a1bef54d9';
+;window.BO_SIM_STAMP = '141e91500233';

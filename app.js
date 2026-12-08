@@ -19575,6 +19575,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const shockExtraShare = GD => apiBuildAtLeast(GD, 106, '2026-12-08T00') ? 0.25 : 1;
+
+
+
+
+
+
+
 
 
 
@@ -19765,6 +19773,12 @@ window.BOCharacter = function (ctx) {
     const deepLvl = mls.length ? mls[mls.length - 1] : 84;
     return +o.ruptureLevel > 0 ? +o.ruptureLevel : lvl > max ? max + Math.max(1, mls.indexOf(Math.min(lvl, deepLvl)) + 1) : lvl;
   };
+
+
+
+
+
+
 
 
 
@@ -21887,7 +21901,12 @@ window.BOCharacter = function (ctx) {
 
     const minionEff = Math.max(0.01, 1 + (resInc + inc('MinionReservation')) / 100);
     let minionHeld = 0;
-    if (ruleNum(GD, 'r95.META.bMinionReserve95', 1)) {
+
+
+
+
+    const noMinionReserve = apiBuildAtLeast(GD, 106, '2026-12-08T00');
+    if (ruleNum(GD, 'r95.META.bMinionReserve95', 1) && !noMinionReserve) {
 
 
 
@@ -26287,14 +26306,16 @@ window.BOCharacter = function (ctx) {
 
         const up = stacks === 1 && staticAvg > 0 ? mu / (1 + mu) : up1; // share of the time at least one shock is on it
         const avg = stacks > 1 ? many : up; // shocks on it on average
-        const pct = Math.min(allCap, size * avg + staticAvg * up);
+
+        const extraK = shockExtraShare(GD);
+        const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
         ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
         if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119): this hit x' + kShock.toFixed(3) + '.');
-        res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (isBoss ? (stackLines > 1 ? (stacks > 1 ? ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).' : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.') : ' Not checked against the game yet.'));
+        res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (stacks > 1 && extraK < 1 ? ' Patch 106: the strongest Shock counts in full, each other Shock adds ' + Math.round(extraK * 100) + '% of its size (patch notes, 7 Dec 2026; not checked in a fight).' : '') + (isBoss ? (stackLines > 1 ? (stacks > 1 ? (extraK < 1 ? '' : ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).') : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.' + (apiBuildAtLeast(GD, 106, '2026-12-08T00') && guardianRL(GD, o, lvl) >= 94 ? ' Patch 106 gave Guardians from Rupture Level 94 4 to 7 times the life (patch notes, 7 Dec 2026); this estimate is still the older, lower one.' : '')) : ' Not checked against the game yet.'));
       }
     }
 
@@ -26379,8 +26400,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-          let left = slots, grow = 0, T = 0;
-          for (const x of srcs) { const take = Math.min(x.count, left); pct += take * x.size; left -= take; miss *= 1 - x.up; grow += x.hps; T = Math.max(T, x.dur); }
+
+
+
+          let left = slots, grow = 0, T = 0, best = 0;
+          for (const x of srcs) { const take = Math.min(x.count, left); pct += take * x.size; best += x.size * x.up * miss; left -= take; miss *= 1 - x.up; grow += x.hps; T = Math.max(T, x.dur); }
+          const extraK = shockExtraShare(GD);
+          if (extraK < 1) pct = Math.min(pct, best) + extraK * Math.max(0, pct - best);
           const top = srcs[0], per = own && own.staticPer ? own.staticPer : (is079(GD) && (rarity === 'rare' || isBoss) ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0);
           pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
           pct = Math.min(Math.max(...srcs.filter(x => x.slots > 1).map(x => x.allCap || 75)), pct);
@@ -26394,7 +26420,7 @@ window.BOCharacter = function (ctx) {
         if (pct > ownPct) {
           const k = addShock(pct - shockRaw, byType);
           hitDpsVs *= k; res.hitDps = hitDpsVs;
-          res.notes.push('Shock from your other skills: ' + helpers.map(b => b.name + ' ' + b.size.toFixed(1) + '% up ' + Math.round(b.uptime * 100) + '% of the time').join(', ') + ' -> the enemy takes ' + pct.toFixed(1) + '% more' + (own ? ' (your own shock alone: ' + ownPct.toFixed(1) + '%)' : '') + ', ' + (slots > 1 ? 'up to ' + slots + ' shocks on it at once from all your skills, their sizes added, Static Build growing the strongest (game log 26 Nov 2026)' : 'the strongest shock counting (game logs 17 and 26 Nov 2026)') + '. Helpers are taken as kept up; pick which skill shocks the enemy in Configure Enemy (Vows, Heralds & charges).');
+          res.notes.push('Shock from your other skills: ' + helpers.map(b => b.name + ' ' + b.size.toFixed(1) + '% up ' + Math.round(b.uptime * 100) + '% of the time').join(', ') + ' -> the enemy takes ' + pct.toFixed(1) + '% more' + (own ? ' (your own shock alone: ' + ownPct.toFixed(1) + '%)' : '') + ', ' + (slots > 1 ? 'up to ' + slots + ' shocks on it at once from all your skills, ' + (shockExtraShare(GD) < 1 ? 'the strongest in full and each other at a quarter (patch 106 notes)' : 'their sizes added') + ', Static Build growing the strongest (game log 26 Nov 2026)' : 'the strongest shock counting (game logs 17 and 26 Nov 2026)') + '. Helpers are taken as kept up; pick which skill shocks the enemy in Configure Enemy (Vows, Heralds & charges).');
         }
       }
     }
@@ -27116,6 +27142,8 @@ window.BOCharacter = function (ctx) {
         Asc71_DragonStrike: { need: 'Attack', nth: 6, pct: 50, element: 'Physical' },
         Asc71_DragonSigil: { need: 'Crit', nth: 4, pct: 32, element: 'Main' },
       };
+
+
 
 
 
@@ -33249,7 +33277,7 @@ window.BOStartApp = function () {
     if (!st.chOrig || st.chOrig.plan) return;
     const skill = st.skill;
     st.ch = st.chOrig; buildCopy = null; st.pinned = null; stopSearch(); st.opt = null; T.scores = new Map();
-    if (TT && TT.id === st.chOrig.id) { TT.active = 0; keepTabs(); }
+    if (TT && TT.id === st.chOrig.id) { TT.active = 0; delete TT.sets[0].build; keepTabs(); } // the first set is the save again
     const { skills, pickable } = fillSkills(st.ch);
     selectSkill(skills.some(s => s.id === skill) ? skill : (pickable[0] || skills[0] || {}).id);
     if (planner) planner.render();
@@ -35863,7 +35891,7 @@ window.BOStartApp = function () {
     }
 
     const tt = treeTabs();
-    if (tt && tt.sets.length > 1) { syncTreeTab(); ch.trees = { active: tt.active, sets: tt.sets.map(t => ({ name: t.name, passives: t.passives.slice() })) }; }
+    if (tt && tt.sets.length > 1) { syncTreeTab(); ch.trees = { active: tt.active, sets: tt.sets.map((t, i) => setOut(t, i === tt.active)) }; }
 
     const belt = brewery && brewery.belt(st.ch.id); if (belt) ch.potions = belt;
 
@@ -35951,10 +35979,10 @@ window.BOStartApp = function () {
     delete p.optW;
     const t = p.trees; delete p.trees;
     if (t && Array.isArray(t.sets)) {
-      const sets = t.sets.filter(s => s && Array.isArray(s.passives)).map(s => ({ name: String(s.name || 'Tree').slice(0, 40), passives: s.passives.filter(x => typeof x === 'string') }));
+      const sets = t.sets.filter(s => s && Array.isArray(s.passives)).map(s => Object.assign({ name: String(s.name || 'Set').slice(0, 40), passives: s.passives.filter(x => typeof x === 'string') }, setClean(s.build) ? { build: setClean(s.build) } : null));
       if (sets.length > 1) {
         const active = Math.min(sets.length - 1, Math.max(0, t.active | 0));
-        if (sets[0].name === 'From save') sets[0].name = 'Tree 1'; // it is a plan now
+        if (sets[0].name === 'From save') sets[0].name = 'Set 1'; // it is a plan now
         store.set('trees:' + p.id, { active, sets });
         p.passives = sets[active].passives.slice();
       }
@@ -36065,7 +36093,7 @@ window.BOStartApp = function () {
 
 
 
-  const T = { visible: false, adj: null, built: false, vb: null, full: null, scores: new Map(), job: 0, timer: 0, undo: [], drag: null, heat: false };
+  const T = { visible: false, adj: null, built: false, vb: null, full: null, scores: new Map(), job: 0, timer: 0, undo: [], redo: [], drag: null, heat: false };
   const NS = 'http://www.w3.org/2000/svg';
 
 
@@ -36231,7 +36259,7 @@ window.BOStartApp = function () {
     return ordered(new Set(res.list), [...(prev || []), ...picks], new Set((prev || []).map(realId)));
   }
 
-  function treeReset() { clearOpt(); T.undo = []; T.scores = new Map(); T.job++; T.built = false; }
+  function treeReset() { clearOpt(); T.undo = []; T.redo = []; T.scores = new Map(); T.job++; T.built = false; }
 
 
 
@@ -36257,9 +36285,20 @@ window.BOStartApp = function () {
   }
 
 
+
+
+
+  const treeSnap = () => Object.assign(st.ch.passives.slice(), { oaths: Object.assign({}, st.ch.oaths || {}), dragonNodes: (st.ch.dragonNodes || []).slice(), dragonAspect: st.ch.dragonAspect || '' });
+  function treeStep(from, to) {
+    if (!from.length || !st.ch || viewOnly()) return;
+    const u = from.pop(); to.push(treeSnap()); clearOpt();
+    setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect);
+    $('#treeStatus').textContent = (to === T.redo ? 'Undone' : 'Redone') + ': ' + pointsIn(st.ch.passives) + ' points taken.' + (from.length ? ' ' + from.length + ' more step' + (from.length > 1 ? 's' : '') + ' to ' + (to === T.redo ? 'undo' : 'redo') + '.' : '');
+  }
   function setPassives(list, undo, oaths, dragonNodes, dragonAspect) {
     if (viewOnly()) { liveLock(); return render(); } // a live link's copy: read only
     const aspOn = dragonAspect != null && dragonAspect !== (st.ch.dragonAspect || '');
+    if (undo !== false) T.redo = [];
     if (undo !== false) { const u = st.ch.passives.slice(); if (oaths) u.oaths = Object.assign({}, st.ch.oaths || {}); if (dragonNodes) u.dragonNodes = (st.ch.dragonNodes || []).slice(); if (aspOn) u.dragonAspect = st.ch.dragonAspect || ''; T.undo.push(u); }
     const lv = Object.assign(levelFor(dragonNodes ? Object.assign({}, st.ch, { dragonNodes }) : st.ch, list), oaths ? { oaths: Object.assign({}, oaths) } : null, dragonNodes ? { dragonNodes: dragonNodes.slice() } : null, aspOn ? { dragonAspect } : null);
     if (st.chOrig && st.chOrig.plan) { Object.assign(st.chOrig, lv, { passives: list }); st.ch = st.chOrig; keepChars(); }
@@ -36286,14 +36325,25 @@ window.BOStartApp = function () {
 
 
 
-  let TT = null; // { id, active, sets: [{ name, passives }] }
+
+
+
+
+
+
+  const SET_ID = new Set(['id', 'name', 'classId', 'plan', 'file', 'from', 'fromCode', 'fromPlanner', 'codeWarnings', 'auto', 'preview', 'shareId', 'liveId', 'liveAt', 'savedAt', 'league', 'lastZone', 'passives', 'trees', 'potions', 'notes', 'optW']);
+  const setBuild = ch => { const o = {}; for (const k of Object.keys(ch)) if (!SET_ID.has(k)) o[k] = ch[k]; return JSON.parse(JSON.stringify(o)); };
+  const setClean = b => { if (!b || typeof b !== 'object' || Array.isArray(b)) return undefined; const o = {}; for (const k of Object.keys(b)) if (!SET_ID.has(k)) o[k] = b[k]; return o; }; // a build from storage or a code: never the identity fields
+  const setOut = (s, on) => Object.assign({ name: s.name, passives: s.passives.slice() }, !on && s.build ? { build: s.build } : null); // for a code: the open set's build is the plan itself
+  let TT = null; // { id, active, sets: [{ name, passives, build? }] }
+  let ttEdit = false, ttNaming = false, ttHtml = ''; // the bar's edit row is open; a name is being typed
   function treeTabs() {
     const ch = st.chOrig; if (!ch || !st.ch) return null;
     if (TT && TT.id === ch.id) return TT;
     const kept = store.get('trees:' + ch.id, null);
-    TT = { id: ch.id, active: 0, sets: [{ name: ch.plan ? 'Tree 1' : 'From save', passives: [] }] };
+    TT = { id: ch.id, active: 0, sets: [{ name: ch.plan ? 'Set 1' : 'From save', passives: [] }] };
     if (kept && Array.isArray(kept.sets)) {
-      const sets = kept.sets.filter(t => t && Array.isArray(t.passives)).map(t => ({ name: String(t.name || 'Tree').slice(0, 40), passives: t.passives.slice() }));
+      const sets = kept.sets.filter(t => t && Array.isArray(t.passives)).map(t => Object.assign({ name: String(t.name || 'Set').slice(0, 40), passives: t.passives.slice() }, setClean(t.build) ? { build: setClean(t.build) } : null));
 
       const back = !ch.plan && workTab && workTab.id === ch.id ? workTab.active : 0;
       if (sets.length) { TT.sets = sets; TT.active = Math.min(sets.length - 1, Math.max(0, (ch.plan ? kept.active : back) | 0)); }
@@ -36310,32 +36360,45 @@ window.BOStartApp = function () {
     if (cur.passives.length === live.length && cur.passives.every((x, i) => x === live[i])) return;
     cur.passives = live.slice(); keepTabs();
   }
+
+  function syncSet() { const t = treeTabs(); if (!t) return; syncTreeTab(); t.sets[t.active].build = setBuild(st.ch); keepTabs(); }
   const tabPoints = list => list.map(realId).filter(id => GD.nodes[id] && GD.nodes[id].Kind !== 'Start' && !/^om103_/.test(id)).length;
 
   function loadTreeTab(i) {
     const t = TT; t.active = i; keepTabs();
     const want = new Set(t.sets[i].passives.map(realId).filter(id => GD.nodes[id] && !blocked(id) && GD.nodes[id].Kind !== 'Start'));
     const keep = connected(want);
-    clearOpt(); T.undo = [];
-    setPassives(ordered(keep, t.sets[i].passives), false);
-    $('#treeStatus').textContent = 'Showing "' + t.sets[i].name + '" (' + keep.size + ' points). The Damage tab uses this tree.';
+    clearOpt(); T.undo = []; T.redo = [];
+    const list = ordered(keep, t.sets[i].passives), b = setClean(t.sets[i].build);
+    if (!b || viewOnly()) setPassives(list, false);
+    else {
+
+      const ch = st.chOrig && st.chOrig.plan ? st.chOrig : buildEditable();
+      for (const k of Object.keys(ch)) if (!SET_ID.has(k) && !(k in b)) delete ch[k];
+      Object.assign(ch, JSON.parse(JSON.stringify(b)), { passives: list });
+      if (ch.plan) planChanged(ch, { skills: true }); else buildEdited(ch, { skills: true });
+      if (planner) planner.render();
+      if (character && !$('#characterPane').hidden) character.render();
+    }
+    $('#treeStatus').textContent = 'Showing "' + t.sets[i].name + '" (' + keep.size + ' points). Every tab now shows this set.';
   }
   function switchTreeTab(i) {
     const t = treeTabs(); if (!t || i === t.active || !t.sets[i]) return;
-    syncTreeTab(); loadTreeTab(i);
+    syncSet(); loadTreeTab(i);
   }
+
   function addTreeTab(empty) {
     const t = treeTabs(); if (!t) return;
-    syncTreeTab();
-    const used = new Set(t.sets.map(x => x.name)); let n = t.sets.length + 1; while (used.has('Tree ' + n)) n++;
-    t.sets.push({ name: 'Tree ' + n, passives: empty ? [] : st.ch.passives.slice() });
+    syncSet();
+    const used = new Set(t.sets.map(x => x.name)); let n = t.sets.length + 1; while (used.has('Set ' + n)) n++;
+    t.sets.push(Object.assign({ name: 'Set ' + n, passives: empty ? [] : st.ch.passives.slice() }, empty ? { build: Object.assign(setBuild(st.ch), { items: [], oaths: {} }) } : null));
     loadTreeTab(t.sets.length - 1);
-    if (!empty) $('#treeStatus').textContent = 'New tree "' + t.sets[t.active].name + '", copied from the last one: take more points here for the next checkpoint.';
+    $('#treeStatus').textContent = empty ? 'New set "' + t.sets[t.active].name + '": no gear and no points yet.' : 'New set "' + t.sets[t.active].name + '", copied from the last one: change gear, skills and tree here for the next stage.';
   }
   async function deleteTreeTab() {
     const t = treeTabs(); if (!t || t.sets.length < 2) return;
     const gone = t.active, x = t.sets[gone];
-    if (!(await confirmInPage('Delete tree?', 'Delete "' + x.name + '" (' + tabPoints(st.ch.passives) + ' points)? The other trees stay.', 'Delete', true))) return;
+    if (!(await confirmInPage('Delete set?', 'Delete "' + x.name + '" (its gear, skills and ' + tabPoints(st.ch.passives) + ' points)? The other sets stay.', 'Delete', true))) return;
     t.sets.splice(gone, 1);
     loadTreeTab(Math.max(0, gone - 1));
   }
@@ -36410,30 +36473,36 @@ window.BOStartApp = function () {
     const t = treeTabs(); if (!t) return;
     const btn = $('#treeTabs').querySelector('.tree-tab.active'); if (!btn) return;
     const inp = document.createElement('input'); inp.type = 'text'; inp.className = 'tree-tab-name'; inp.value = t.sets[t.active].name; inp.maxLength = 40;
-    inp.setAttribute('aria-label', 'Tree name');
-    let done = false;
-    const commit = ok => { if (done) return; done = true; const v = inp.value.trim(); if (ok && v) { t.sets[t.active].name = v; keepTabs(); } renderTreeTabs(); };
+    inp.setAttribute('aria-label', 'Set name');
+    let done = false; ttNaming = true; ttHtml = '';
+    const commit = ok => { if (done) return; done = true; ttNaming = false; const v = inp.value.trim(); if (ok && v) { t.sets[t.active].name = v; keepTabs(); } renderTreeTabs(); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') commit(true); else if (e.key === 'Escape') commit(false); });
     inp.addEventListener('blur', () => commit(true));
     btn.replaceWith(inp); inp.focus(); inp.select();
   }
   function renderTreeTabs() {
     const box = $('#treeTabs'), t = treeTabs();
-    if (!t) { box.innerHTML = ''; return; }
-    box.innerHTML = t.sets.map((x, i) => '<button type="button" class="tree-tab' + (i === t.active ? ' active' : '') + '" role="tab" aria-selected="' + (i === t.active) + '" data-tt="' + i + '"' +
+    box.hidden = !t;
+    if (!t) { box.innerHTML = ''; ttHtml = ''; return; }
+    if (ttNaming) return; // a name is being typed: leave the box alone
+    const html = '<span class="sets-lab" title="Sets are whole builds side by side (early, middle, late ...): each keeps its own gear, skills, level and passive tree. Kept with the build in this browser and in its build code.">Sets</span>' +
+      t.sets.map((x, i) => '<button type="button" class="tree-tab' + (i === t.active ? ' active' : '') + '" role="tab" aria-selected="' + (i === t.active) + '" data-tt="' + i + '"' +
         (i === t.active ? ' title="Double-click to rename"' : '') + '>' + esc(x.name) + ' <span class="c">' + tabPoints(i === t.active ? st.ch.passives : x.passives) + '</span></button>').join('') +
       '<span class="sep"></span>' +
-      '<button type="button" class="tree-tab-act add" data-tta="copy" title="New tree starting from this one (the next leveling checkpoint)">+ New tree</button>' +
-      '<button type="button" class="tree-tab-act" data-tta="empty" title="New tree with no points">+ Empty</button>' +
-      '<button type="button" class="tree-tab-act" data-tta="rename" title="Rename this tree">Rename</button>' +
-      '<button type="button" class="tree-tab-act" data-tta="left" title="Move this tree left"' + (t.active === 0 ? ' disabled' : '') + '>◀</button>' +
-      '<button type="button" class="tree-tab-act" data-tta="right" title="Move this tree right"' + (t.active === t.sets.length - 1 ? ' disabled' : '') + '>▶</button>' +
-      '<button type="button" class="tree-tab-act" data-tta="delete" title="Delete this tree"' + (t.sets.length < 2 ? ' disabled' : '') + '>Delete</button>';
+      '<button type="button" class="tree-tab-act add" data-tta="copy" title="New set starting from this one (the next stage of the build)">+ New set</button>' +
+      '<button type="button" class="tree-tab-act sets-edit' + (ttEdit ? ' on' : '') + '" data-tta="edit" aria-expanded="' + ttEdit + '" aria-label="Edit sets" title="Rename, move or delete sets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button>' +
+      (ttEdit ? '<button type="button" class="tree-tab-act" data-tta="empty" title="New set with the same skills, no gear and no points">+ Empty</button>' +
+      '<button type="button" class="tree-tab-act" data-tta="rename" title="Rename this set">Rename</button>' +
+      '<button type="button" class="tree-tab-act" data-tta="left" title="Move this set left"' + (t.active === 0 ? ' disabled' : '') + '>◀</button>' +
+      '<button type="button" class="tree-tab-act" data-tta="right" title="Move this set right"' + (t.active === t.sets.length - 1 ? ' disabled' : '') + '>▶</button>' +
+      '<button type="button" class="tree-tab-act" data-tta="delete" title="Delete this set"' + (t.sets.length < 2 ? ' disabled' : '') + '>Delete</button>' : '');
+    if (ttHtml !== html || !box.firstChild) { ttHtml = html; box.innerHTML = html; }
   }
   $('#treeTabs').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !st.ch) return;
     if (b.dataset.tt != null) return switchTreeTab(+b.dataset.tt);
     const a = b.dataset.tta;
+    if (a === 'edit') { ttEdit = !ttEdit; return renderTreeTabs(); }
     if (a === 'copy') addTreeTab(false); else if (a === 'empty') addTreeTab(true); else if (a === 'rename') renameTreeTab();
     else if (a === 'left') moveTreeTab(-1); else if (a === 'right') moveTreeTab(1); else if (a === 'delete') deleteTreeTab();
   });
@@ -36944,6 +37013,7 @@ window.BOStartApp = function () {
       const txt = unsworn.size ? unsworn.size + ' Oath seat' + (unsworn.size === 1 ? '' : 's') + ' open' : '';
       sb.hidden = !unsworn.size; if (sb._t !== txt) { sb._t = txt; sb.textContent = txt; }
     }
+    swornList(sw);
     const ow = $('#treeOathWarn');
     if (ow) {
       ow.hidden = !unsworn.size;
@@ -37010,7 +37080,7 @@ window.BOStartApp = function () {
     if (over > 0) ov.textContent = 'You have ' + nHave + '/' + cap + ' passive points (' + cap + ' is the most at level 100, the ' + QUARTZ + ' bonus points from Gates and Rupture milestones included): refund ' + over + ' point' + (over > 1 ? 's' : '') + '.';
     $('#treePoints').innerHTML = '<span class="tp-n' + (over > 0 ? ' over' : '') + '">' + nHave + ' / ' + cap + '</span> points taken' + (nHave !== saved || st.ch !== st.chOrig ? ' (save: ' + saved + ')' : '') + ' · level ' + st.ch.level + (free ? ' · ' + free + ' free' : '') + (sw.size ? ' · ' + sw.size + ' Oath' + (sw.size > 1 ? 's' : '') + ' sworn' : '');
     const pp = $('#planPoints'), who = (st.chOrig || st.ch).id + '|' + (st.chOrig || st.ch).level;
-    pp.max = Math.max(1, cap - pointsIn([...have]));
+    pp.max = Math.max(1, cap - pointsIn([...have])); pp.placeholder = Math.max(0, cap - pointsIn([...have]));
     const os = $('#optSockets'), need = runeNeed().need;
     os.placeholder = need;
 
@@ -37018,12 +37088,12 @@ window.BOStartApp = function () {
     if (pp.dataset.for === who && os.dataset.need !== String(need)) os.value = need;
     os.dataset.need = need;
     if (pp.dataset.for !== who) {
-      pp.dataset.for = who; pp.value = free > 0 ? free : 5;
+      pp.dataset.for = who; pp.value = ''; // empty: Plan tree spends every point left (the placeholder)
       os.value = st.ch.plan && need ? need : ''; // a new character starts with "keep the sockets you have"; a plan's runes ask for theirs
 
       $('#optKeys').checked = (st.chOrig.passives || []).some(id => GD.nodes[id] && GD.nodes[id].Kind === 'Keystone');
     }
-    $('#treeUndo').disabled = !T.undo.length;
+    $('#treeUndo').disabled = !T.undo.length; $('#treeRedo').disabled = !T.redo.length;
     historyList();
     if (T.sel) showSheet(T.sel);
     else if (T.selM) showMastery(T.selM);
@@ -37151,6 +37221,26 @@ window.BOStartApp = function () {
     const vh = $('#treeView').clientHeight || 1, free = Math.max(0.25, 1 - $('#treeSheet').offsetHeight / vh);
     const w = Math.min(T.vb[2], 2600), h = T.vb[3] * w / T.vb[2];
     setVB([m.X - w / 2, m.Y - h * free / 2, w, h]);
+  }
+
+
+  function swornList(sw) {
+    const btn = $('#treeSwornBtn'), body = $('#treeSwornBody'); if (!btn || !body) return;
+    const lab = btn.querySelector('.ts-lab'), t = 'Sworn: ' + sw.size;
+    if (lab && lab.textContent !== t) lab.textContent = t;
+    let h = '';
+    const seatName = mid => (GD.masteries[mid] || {}).Name || '';
+    for (const [mid, o] of [...sw].sort((a, b) => seatName(a[0]).localeCompare(seatName(b[0])) || String(a[1] && a[1].Name).localeCompare(String(b[1] && b[1].Name)))) {
+      const m = GD.masteries[mid]; if (!m || !o) continue;
+      h += '<button type="button" class="ts-row" data-mid="' + esc(mid) + '"><span class="ts-seat">' + esc(m.Name) + '</span><span class="ts-oath">' + esc(o.Name) + '</span>' +
+        (o.Text ? '<span class="ts-text">' + esc(o.Text) + '</span>' : '') + (o.Vow ? '<span class="ts-vow">Price: ' + esc(o.Vow) + '</span>' : '') + '</button>';
+    }
+    if (!h) h = '<div class="ts-none">No Oath sworn yet. Take a notable next to a diamond, then click the diamond to pick one.</div>';
+    if (body._h !== h) { body._h = h; body.innerHTML = h; }
+  }
+  function swornOpen(on) {
+    const btn = $('#treeSwornBtn'); if (!btn) return;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false'); $('#treeSwornBody').hidden = !on; $('#treeSworn').classList.toggle('open', on);
   }
   function showMastery(mid) {
     if (!GD.masteries || !GD.masteries[mid]) return hideSheet();
@@ -37509,9 +37599,9 @@ window.BOStartApp = function () {
   function clearOpt() {
     T.optJob = (T.optJob || 0) + 1; T.opt = null; $('#treeOpt').hidden = true;
     const b = $('#treeOptimize'); b.disabled = false; b.textContent = 'Optimize tree';
-    const p = $('#treePlan'); p.disabled = false; p.textContent = 'Plan next points';
-    const pa = $('#treePlanAll'); pa.disabled = false; pa.textContent = 'Plan tree';
-    for (const x of [b, p, pa]) { x.classList.remove('opt-busy'); x.removeAttribute('aria-busy'); }
+    const p = $('#treePlan'); p.disabled = false; p.textContent = 'Plan tree';
+    for (const x of [b, p]) { x.classList.remove('opt-busy'); x.removeAttribute('aria-busy'); x.title = ''; }
+    $('#treeOptStop').hidden = true;
     paintDragonOpt();
   }
 
@@ -37524,25 +37614,23 @@ window.BOStartApp = function () {
   }
 
 
-  function runOptimize(plan, all) {
+
+  const planLeft = () => Math.max(0, pointsCap() - pointsIn(st.ch.passives));
+  function runOptimize(plan) {
     if (!st.ch) return;
 
 
-    if (!st.skill) { clearOpt(); const c = $('#treeOpt'); c.hidden = false; c.innerHTML = '<p class="hint">Optimize tree and Plan weigh each node by the damage of a skill, and this build has no damage skill yet. Add one on the Character tab (Skills), then press ' + (all ? 'Plan tree' : plan ? 'Plan next points' : 'Optimize tree') + ' again.</p>'; return; }
+    if (!st.skill) { clearOpt(); const c = $('#treeOpt'); c.hidden = false; c.innerHTML = '<p class="hint">Optimize tree and Plan weigh each node by the damage of a skill, and this build has no damage skill yet. Add one on the Character tab (Skills), then press ' + (plan ? 'Plan tree' : 'Optimize tree') + ' again.</p>'; return; }
     clearOpt();
 
-    let extra = plan ? Math.max(1, Math.min(Math.max(1, pointsCap() - pointsIn(st.ch.passives)), Math.round(+$('#planPoints').value || 1))) : 0;
-    if (all) {
-      const free = S.freePoints(GD, st.ch);
-      if (free == null) { const c = $('#treeOpt'); c.hidden = false; c.innerHTML = '<p class="hint">This tree has no known point total (a build code). Set the Points box and press Plan next points.</p>'; return; }
-      if (!free) { const c = $('#treeOpt'); c.hidden = false; c.innerHTML = '<p class="hint">No unspent passive points: every point for level ' + st.ch.level + ' is taken.</p>'; return; }
-      extra = free;
-    }
-    const label = all ? 'Plan tree' : plan ? 'Plan next points' : 'Optimize tree';
+    const typed = Math.round(+$('#planPoints').value) || 0;
+    if (plan && !planLeft()) { const c = $('#treeOpt'); c.hidden = false; c.innerHTML = '<p class="hint">No points left to plan: all ' + pointsCap() + ' are taken.</p>'; return; }
+    let extra = plan ? Math.max(1, Math.min(planLeft(), typed > 0 ? typed : planLeft())) : 0;
+    const label = plan ? 'Plan tree' : 'Optimize tree';
     const job = T.optJob, key = optKey();
     const skillName = optLabel();
-    const btn = $(all ? '#treePlanAll' : plan ? '#treePlan' : '#treeOptimize'), card = $('#treeOpt');
-    $('#treePlan').disabled = true; $('#treePlanAll').disabled = true; $('#treeOptimize').disabled = true;
+    const btn = $(plan ? '#treePlan' : '#treeOptimize'), card = $('#treeOpt');
+    $('#treePlan').disabled = true; $('#treeOptimize').disabled = true; $('#treeOptStop').hidden = false;
     card.hidden = false; card.innerHTML = '<p class="hint">' + (plan ? 'Planning your next ' + extra + ' point' + (extra > 1 ? 's' : '') : 'Optimizing the tree') + ' for ' + esc(skillName) + '…</p>';
 
     const pool = treePool();
@@ -37563,8 +37651,8 @@ window.BOStartApp = function () {
 
       if (!r.done && r.value && r.value.need) { const v = r.value, go = g => { v.got = g; step(); }; showProgress(); (pool ? pool.run(v) : Promise.resolve(null)).then(go, () => go(null)); return; }
       if (!r.done) { showProgress(); soon(step); return; }
-      busy(false); btn.title = '';
-      $('#treePlan').disabled = false; $('#treePlanAll').disabled = false; $('#treeOptimize').disabled = false; btn.textContent = label;
+      busy(false); btn.title = ''; $('#treeOptStop').hidden = true;
+      $('#treePlan').disabled = false; $('#treeOptimize').disabled = false; btn.textContent = label;
       const res = r.value;
       if (res.error) { card.innerHTML = '<p class="hint">' + esc(res.error) + '</p>'; return; }
       if (key !== optKey()) { card.innerHTML = '<p class="hint">The tree or a setting changed while optimizing: press ' + label + ' again.</p>'; return; }
@@ -37632,7 +37720,7 @@ window.BOStartApp = function () {
     const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, aspects: true }, dMarksArg()),
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
     let q = 0;
-    const busy = on => { const b = dOptBtn(); if (!b) return; b.disabled = on; b.textContent = on ? 'Optimizing · ' + Math.round(q * 100) + '%' : 'Optimize'; };
+    const busy = on => { $('#treeOptStop').hidden = !on; const b = dOptBtn(); if (!b) return; b.disabled = on; b.textContent = on ? 'Optimizing · ' + Math.round(q * 100) + '%' : 'Optimize'; };
     busy(true);
     const step = () => {
       if (job !== T.optJob) { busy(false); return; }
@@ -37771,6 +37859,13 @@ window.BOStartApp = function () {
     if (onTree < need) t += ' ' + (need - onTree) + ' of your runes count for nothing until the tree has ' + (need - onTree === 1 ? 'its socket' : 'their sockets') + '.';
     return '<p class="hint' + (onTree < need || (sk && onTree < sk.want) ? ' gain down' : '') + '">' + esc(t) + ' Sockets take a rune from Rupture Level 110.</p>';
   }
+
+
+  function planSteps(o) {
+    const steps = o.steps || [], had = new Set(st.ch.passives.map(realId)), out = [];
+    for (let i = 0; i < steps.length - 1; i++) { for (const id of steps[i].nodes) had.add(realId(id)); out.push(o.list.filter(id => had.has(realId(id)))); }
+    return out;
+  }
   function showPlan(o, card) {
     const tip = id => GD.nodes[id].Kind === 'Notable' || GD.nodes[id].Kind === 'Choice' || GD.nodes[id].Kind === 'Socket' ? '<b>' + esc(GD.nodes[id].Name) + '</b>' : esc(GD.nodes[id].Name);
     let n = 0;
@@ -37785,7 +37880,7 @@ window.BOStartApp = function () {
       (at.length ? '<p class="hint">Attributes from these picks: ' + esc(at.join(', ')) + '.</p>' : '') +
       '<p class="hint">Take them top to bottom: each row is worth most per point at that moment, its path included (gains are on top of the rows above). Keystones and skill-changing nodes are left out; Channel Conduit builds keep their channel 1% slower than the cast interval. Green on the tree. Click a row to find it.</p>' +
       '<div class="opt-actions">' + (rows || (o.oaths || []).length || optDragonMoves(o) ? '<button class="btn small" type="button" id="optApply">Add to my tree</button>' : '') + '<button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-    if (rows || (o.oaths || []).length || optDragonMoves(o)) $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling points spent.' : ''); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null); $('#treeStatus').textContent = 'Planned points added.' + msg + ' Copy build code gives the game a code to follow; Undo goes back.'; };
+    if (rows || (o.oaths || []).length || optDragonMoves(o)) $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling points spent.' : ''), mid = planSteps(o); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null); T.undo.push(...mid); paintTree(); $('#treeStatus').textContent = 'Planned points added.' + msg + ' Copy build code gives the game a code to follow; Undo goes back one pick at a time.'; };
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
   }
@@ -37800,7 +37895,9 @@ window.BOStartApp = function () {
   $('#optDragon').onchange = () => { if (T.opt) { clearOpt(); paintTree(); renderDragon(); } };
   $('#treeOptimize').onclick = () => runOptimize(false);
   $('#treePlan').onclick = () => runOptimize(true);
-  $('#treePlanAll').onclick = () => runOptimize(true, true);
+
+
+  $('#treeOptStop').onclick = () => { clearOpt(); paintTree(); const b = dOptBtn(); if (b) { b.disabled = false; b.textContent = 'Optimize'; } const c = $('#treeOpt'); c.hidden = false; c.innerHTML = '<p class="hint">Stopped. Nothing was changed.</p>'; };
   $('#optSkill').addEventListener('change', e => { if (e.target.value && e.target.value !== st.skill) selectSkill(e.target.value); });
 
   function clickNode(id) {
@@ -37817,8 +37914,8 @@ window.BOStartApp = function () {
   function treeAfterRender() {
     if (T.opt && T.opt.key !== (T.opt.dragonOnly ? dOptKey() : optKey())) clearOpt();
     if (st.ch) syncTreeTab();
+    renderTreeTabs(); // the sets bar shows on every Build Planner tab
     if (!T.visible || !st.ch) return;
-    renderTreeTabs();
     renderDragon();
     if (!T.built) buildTree();
     paintTree(); scoreSoon();
@@ -38318,7 +38415,8 @@ window.BOStartApp = function () {
       stat('Resistances', resLine(v.B), '<div class="delta">was ' + resLine(v.A) + '</div>', '', 'Fire / Cold / Lightning / Poison, not capped') + '</div>' +
       (gsLayerLine(v.A, v.B) ? '<p class="hint">' + gsLayerLine(v.A, v.B) + '</p>' : '') + '<p class="hint">' + gsDefNote() + '</p></div>';
   }
-  const syncOptPrio = () => { const p = $('#optPrio'), x = $('#optPrioText'), l = $('#optLayers'); if (p) p.value = GS.set.prio; if (x) x.textContent = gsPrioText(GS.set.prio); if (l) { l.innerHTML = gsLayersInner(false); l.classList.toggle('off', !(GS.set.prio > 0)); } };
+  const syncOptPrio = () => { const p = $('#optPrio'), x = $('#optPrioText'), l = $('#optLayers'); if (p) p.value = GS.set.prio; if (x) x.textContent = gsPrioText(GS.set.prio); if (l) { l.innerHTML = gsLayersInner(false); l.classList.toggle('off', !(GS.set.prio > 0)); }
+    const ds = $('#optDefsSum'); if (ds) { const n = GS_LAYERS.filter(([k]) => GS.set.layers[k]).map(y => y[1]); ds.innerHTML = 'Defences that count <b>' + n.length + '</b>'; ds.title = (n.length ? n.join(', ') : 'None ticked') + ' (resistances always)' + ((+GS.set.resPenalty || 0) ? ' · resistance penalty ' + GS.set.resPenalty + '%' : ''); $('#optDefs').classList.toggle('off', !(GS.set.prio > 0)); } };
   if ($('#optPrio')) {
     $('#optPrio').addEventListener('input', e => { $('#optPrioText').textContent = gsPrioText(+e.target.value); });
     $('#optPrio').addEventListener('change', e => { GS.set.prio = Math.max(0, Math.min(100, Math.round(+e.target.value / 10) * 10 || 0)); store.set('gearSim', GS.set); syncOptPrio(); clearOpt(); paintTree(); scoreSoon(); });
@@ -39292,7 +39390,11 @@ window.BOStartApp = function () {
 
     const url = tab === 'character' && viewOnly() ? liveUrl(st.chOrig.liveId) : siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + route + '/';
     if (location.pathname !== url) history.pushState(null, '', url + location.search);
+    aboutFollow();
   }
+
+  const ABOUT_PATH = location.pathname;
+  function aboutFollow() { const a = document.querySelector('.page-about'); if (a) a.hidden = location.pathname !== ABOUT_PATH; }
   const liveUrl = id => siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : '') + 'live/' + id;
 
 
@@ -39329,6 +39431,7 @@ window.BOStartApp = function () {
   const atRoot = () => ROUTING && location.pathname.slice(siteRoot().length).toLowerCase().replace(/\/+$/, '').replace(new RegExp('^(' + Object.keys(window.PAGE_LANGS || {}).join('|') + ')$'), '') === '';
   let goHome = () => {};
   window.addEventListener('popstate', () => {
+    aboutFollow();
     const sid = sharePathId(); if (sid) return openShared(null, sid, true, true); // back to a /b/<id> address: that build again, if still opened
     const lid = ROUTING && live.idFromPath(location.pathname, ''); if (lid) return openLive(lid, true); // back to a /live/<id> address
     const key = routeFromPath(); if (!key) { if (atRoot()) goHome(false); return; }
@@ -39417,7 +39520,7 @@ window.BOStartApp = function () {
 
   const view = $('#treeView'), tip = $('#treeTip');
   const inDragon = e => e.target.closest && e.target.closest('.dragon-btn, .dragon-panel');
-  view.addEventListener('wheel', e => { if (!T.vb || inDragon(e)) return; e.preventDefault(); const [cx, cy] = svgPoint(e); zoomAt(e.deltaY > 0 ? 1.18 : 1 / 1.18, cx, cy); }, { passive: false });
+  view.addEventListener('wheel', e => { if (!T.vb || inDragon(e) || e.target.closest('.ts-body')) return; e.preventDefault(); const [cx, cy] = svgPoint(e); zoomAt(e.deltaY > 0 ? 1.18 : 1 / 1.18, cx, cy); }, { passive: false });
 
   const pts = new Map();
   const pinchInfo = () => { const [a, b] = [...pts.values()]; return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
@@ -39425,7 +39528,7 @@ window.BOStartApp = function () {
 
   view.addEventListener('dragstart', e => e.preventDefault());
   view.addEventListener('pointerdown', e => {
-    if (e.target.closest('.tree-zoom, .tree-sheet, .tree-legend, .tree-seats') || inDragon(e) || !T.vb) return;
+    if (e.target.closest('.tree-zoom, .tree-sheet, .tree-legend, .tree-corner') || inDragon(e) || !T.vb) return;
     if (e.button === 2) return; // right-click marks a node never take (contextmenu below); it never takes or drags
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { view.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
@@ -39539,9 +39642,22 @@ window.BOStartApp = function () {
   function setHeat(on) { T.heat = !!on; store.set('treeHeatOn', T.heat); if (T.heat) { T.scores = new Map(); bestList(); } paintTree(); paintDragonHeat(); scoreTree(); }
   $('#treeLegendBtn').onclick = () => setHeat(T.heat === false);
 
+  $('#treeSwornBtn').onclick = () => swornOpen($('#treeSwornBody').hidden);
+  $('#treeSwornBody').onclick = e => { const r = e.target.closest('.ts-row'); if (r) { swornOpen(false); focusSeat(r.dataset.mid); } };
   $('#treeSeats').onclick = () => { const list = T.unsworn || []; if (list.length) focusSeat(list[(list.indexOf(T.selM) + 1) % list.length]); };
-  $('#treeUndo').onclick = () => { if (T.undo.length) { const u = T.undo.pop(); setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect); } };
-  $('#treeReset').onclick = () => { if (st.chOrig) { clearOpt(); T.undo.push(st.ch.passives.slice()); st.ch = st.chOrig; st.pinned = null; T.job++; T.scores = new Map(); render(); } };
+  $('#treeUndo').onclick = () => treeStep(T.undo, T.redo);
+  $('#treeRedo').onclick = () => treeStep(T.redo, T.undo);
+
+  document.addEventListener('keydown', e => {
+    if (!T.visible || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase(), t = e.target;
+    if ((k !== 'z' && k !== 'y') || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    e.preventDefault();
+    if (k === 'y' || e.shiftKey) treeStep(T.redo, T.undo); else treeStep(T.undo, T.redo);
+  });
+
+  document.addEventListener('click', e => { document.querySelectorAll('.opt-bar details.opt-multi[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+  $('#treeReset').onclick = () => { if (st.chOrig) { clearOpt(); T.redo = []; T.undo.push(st.ch.passives.slice()); st.ch = st.chOrig; st.pinned = null; T.job++; T.scores = new Map(); render(); } };
   $('#treeCopy').onclick = async () => {
     try {
 
@@ -39625,7 +39741,7 @@ window.BOStartApp = function () {
     if (belt) ch = Object.assign({}, ch, { potions: belt }); // and the plan's potions (Brewery tab)
     if (!t || !Array.isArray(t.sets) || t.sets.length < 2) return ch;
     if (open) syncTreeTab();
-    return Object.assign({}, ch, { trees: { active: t.active, sets: t.sets.map(s => ({ name: s.name, passives: s.passives.slice() })) } });
+    return Object.assign({}, ch, { trees: { active: t.active, sets: t.sets.map((s, i) => setOut(s, i === t.active)) } });
   }
 
 
@@ -40099,8 +40215,9 @@ window.BOStartApp = function () {
     document.body.classList.add('landing-view');
     document.querySelectorAll('.tab[data-tab]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); });
     $('#homeTab').classList.add('active'); $('#homeTab').setAttribute('aria-current', 'page');
-    document.title = 'Broken Oath Builder';
+    document.title = 'Broken Oath Builder · Damage Sim and Build Planner'; // the home title build.js writes (owner, 7 Dec 2026: search)
     if (push && ROUTING && routingReady) { const url = siteRoot() + (window.SITE_LANG && window.PAGE_LANGS && window.PAGE_LANGS[window.SITE_LANG] ? window.SITE_LANG + '/' : ''); if (location.pathname !== url) history.pushState(null, '', url + location.search); }
+    aboutFollow();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -40421,4 +40538,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'e3269e28b6fd';
+;window.BO_SIM_STAMP = '7549b4903eb9';

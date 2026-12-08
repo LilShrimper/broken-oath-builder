@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'e3269e28b6fd';
+self.BO_SIM_STAMP = '7549b4903eb9';
 
 
 
@@ -271,6 +271,14 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
 
 
 
+  const shockExtraShare = GD => apiBuildAtLeast(GD, 106, '2026-12-08T00') ? 0.25 : 1;
+
+
+
+
+
+
+
 
 
 
@@ -461,6 +469,12 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
     const deepLvl = mls.length ? mls[mls.length - 1] : 84;
     return +o.ruptureLevel > 0 ? +o.ruptureLevel : lvl > max ? max + Math.max(1, mls.indexOf(Math.min(lvl, deepLvl)) + 1) : lvl;
   };
+
+
+
+
+
+
 
 
 
@@ -2583,7 +2597,12 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
 
     const minionEff = Math.max(0.01, 1 + (resInc + inc('MinionReservation')) / 100);
     let minionHeld = 0;
-    if (ruleNum(GD, 'r95.META.bMinionReserve95', 1)) {
+
+
+
+
+    const noMinionReserve = apiBuildAtLeast(GD, 106, '2026-12-08T00');
+    if (ruleNum(GD, 'r95.META.bMinionReserve95', 1) && !noMinionReserve) {
 
 
 
@@ -6983,14 +7002,16 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
 
         const up = stacks === 1 && staticAvg > 0 ? mu / (1 + mu) : up1; // share of the time at least one shock is on it
         const avg = stacks > 1 ? many : up; // shocks on it on average
-        const pct = Math.min(allCap, size * avg + staticAvg * up);
+
+        const extraK = shockExtraShare(GD);
+        const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
         ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
         if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119): this hit x' + kShock.toFixed(3) + '.');
-        res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (isBoss ? (stackLines > 1 ? (stacks > 1 ? ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).' : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.') : ' Not checked against the game yet.'));
+        res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (stacks > 1 && extraK < 1 ? ' Patch 106: the strongest Shock counts in full, each other Shock adds ' + Math.round(extraK * 100) + '% of its size (patch notes, 7 Dec 2026; not checked in a fight).' : '') + (isBoss ? (stackLines > 1 ? (stacks > 1 ? (extraK < 1 ? '' : ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).') : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.' + (apiBuildAtLeast(GD, 106, '2026-12-08T00') && guardianRL(GD, o, lvl) >= 94 ? ' Patch 106 gave Guardians from Rupture Level 94 4 to 7 times the life (patch notes, 7 Dec 2026); this estimate is still the older, lower one.' : '')) : ' Not checked against the game yet.'));
       }
     }
 
@@ -7075,8 +7096,13 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
 
 
 
-          let left = slots, grow = 0, T = 0;
-          for (const x of srcs) { const take = Math.min(x.count, left); pct += take * x.size; left -= take; miss *= 1 - x.up; grow += x.hps; T = Math.max(T, x.dur); }
+
+
+
+          let left = slots, grow = 0, T = 0, best = 0;
+          for (const x of srcs) { const take = Math.min(x.count, left); pct += take * x.size; best += x.size * x.up * miss; left -= take; miss *= 1 - x.up; grow += x.hps; T = Math.max(T, x.dur); }
+          const extraK = shockExtraShare(GD);
+          if (extraK < 1) pct = Math.min(pct, best) + extraK * Math.max(0, pct - best);
           const top = srcs[0], per = own && own.staticPer ? own.staticPer : (is079(GD) && (rarity === 'rare' || isBoss) ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0);
           pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
           pct = Math.min(Math.max(...srcs.filter(x => x.slots > 1).map(x => x.allCap || 75)), pct);
@@ -7090,7 +7116,7 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
         if (pct > ownPct) {
           const k = addShock(pct - shockRaw, byType);
           hitDpsVs *= k; res.hitDps = hitDpsVs;
-          res.notes.push('Shock from your other skills: ' + helpers.map(b => b.name + ' ' + b.size.toFixed(1) + '% up ' + Math.round(b.uptime * 100) + '% of the time').join(', ') + ' -> the enemy takes ' + pct.toFixed(1) + '% more' + (own ? ' (your own shock alone: ' + ownPct.toFixed(1) + '%)' : '') + ', ' + (slots > 1 ? 'up to ' + slots + ' shocks on it at once from all your skills, their sizes added, Static Build growing the strongest (game log 26 Nov 2026)' : 'the strongest shock counting (game logs 17 and 26 Nov 2026)') + '. Helpers are taken as kept up; pick which skill shocks the enemy in Configure Enemy (Vows, Heralds & charges).');
+          res.notes.push('Shock from your other skills: ' + helpers.map(b => b.name + ' ' + b.size.toFixed(1) + '% up ' + Math.round(b.uptime * 100) + '% of the time').join(', ') + ' -> the enemy takes ' + pct.toFixed(1) + '% more' + (own ? ' (your own shock alone: ' + ownPct.toFixed(1) + '%)' : '') + ', ' + (slots > 1 ? 'up to ' + slots + ' shocks on it at once from all your skills, ' + (shockExtraShare(GD) < 1 ? 'the strongest in full and each other at a quarter (patch 106 notes)' : 'their sizes added') + ', Static Build growing the strongest (game log 26 Nov 2026)' : 'the strongest shock counting (game logs 17 and 26 Nov 2026)') + '. Helpers are taken as kept up; pick which skill shocks the enemy in Configure Enemy (Vows, Heralds & charges).');
         }
       }
     }
@@ -7812,6 +7838,8 @@ self.BO_SIM_STAMP = 'e3269e28b6fd';
         Asc71_DragonStrike: { need: 'Attack', nth: 6, pct: 50, element: 'Physical' },
         Asc71_DragonSigil: { need: 'Crit', nth: 4, pct: 32, element: 'Main' },
       };
+
+
 
 
 

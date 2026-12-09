@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '1cbee2f4290e';
+self.BO_SIM_STAMP = 'de8c47a60c1a';
 
 
 
@@ -1363,7 +1363,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
       })),
       passives: R.PassiveNodeIds || [], bonusPoints: R.BonusPassivePoints || 0, gems: R.Gems || [], gemLevels: R.GemLevels || {},
       sockets: (R.Sockets || []).map(s => ({ skill: s.SkillId, supports: (s.Supports || []).filter(Boolean), conduit: s.ConduitLink || '' })),
-      hotbar: R.Hotbar || [], weaponId: R.WeaponId, dragonNodes: R.DragonlingNodes || [], dragonAspect: R.DragonlingAspect || '',
+      hotbar: R.Hotbar || [], weaponId: R.WeaponId, dragonNodes: R.DragonlingNodes || [], dragonAspect: R.DragonlingAspect || '', dragonLineage: typeof R.DragonLineage === 'string' ? R.DragonLineage : '', // the Lineage (dragonClass); not yet seen in a save
       mainSkill: R.MainSkillPin || '',
 
 
@@ -2178,7 +2178,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
       if (!off.has('oaths')) for (const { mastery, oath } of sworn) for (const m of oath.Mods || []) add(m, m.Value, m.Value2, 'Oath · ' + oath.Name + ' (' + mastery.Name + ')', 'oaths');
     }
 
-    const dcls = GD.dragon.classes[lc(ch.classId)] || {};
+    const dcls = GD.dragon.classes[dragonClass(GD, ch)] || {}; // the Lineage's tree (dragonClass)
     const dIds = dragonIds(GD, ch);
     const aspId = aspectId(GD, ch.dragonAspect); // the game data's own spelling of the Aspect ("void" in a save is Void)
     if (dIds.length || ch.dragonAspect || mods.some(m => m.stat === 'SplitAspect124')) {
@@ -3061,6 +3061,9 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
     return null;
   }
   function skillSimmable(GD, skillId) { const sk = GD.skills[lc(skillId)]; return !!sk && !skillNoSheet(sk); }
+
+
+  const gameName = (GD, kind, id, dflt) => (((GD || {})[kind] || {})[id] || {}).Name || dflt;
   function calcSkillRaw(GD, ch, skillId, o) {
     o = o || {};
     ch = socketedRunes(GD, ch); // worn Dwarven runes without a socket give nothing (see socketedRunes)
@@ -4200,7 +4203,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
         if (apiBuildAtLeast(GD, 96, '2026-11-28') && ctx.gear.has('unarmed')) {
           let fb = 0;
           for (const m of mods) if (m.stat === 'Damage' && m.mode === 'More' && /facebreaker/i.test(m.src || '') && (m.tags || []).some(t => lc(t) === 'unarmed')) fb += m.v;
-          if (fb > 0) { lifeBase /= 1 + fb / 100; res.notes.push(sk.Name + ': Facebreaker\'s ' + fb + '% more does not raise the life share (patch 96).'); }
+          if (fb > 0) { lifeBase /= 1 + fb / 100; res.notes.push(sk.Name + ': ' + gameName(GD, 'uniques', 'facebreaker', 'Facebreaker') + '\'s ' + fb + '% more does not raise the life share (patch 96).'); }
         }
       }
       weapon = weaponStats(GD, mainItem, mainBase, mods, use, lifeBase, ch.level);
@@ -5636,7 +5639,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
 
       if (lc(skillId) === 'blade_vortex' && !(o.off && o.off.has('flaskblades'))) {
         let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades while a flask runs'); }
-        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' Blade Vortex blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
+        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
       }
 
 
@@ -6018,7 +6021,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
       if (statue) { statueDropped += m.v; use(m, 'the statue slams on its own timer'); continue; }
       repeats += m.v; use(m); if (String(m.key || '').startsWith('support:')) { repSup += m.v; repByKey[m.key] = (repByKey[m.key] || 0) + m.v; } else repGear += m.v; }
     if (statueDropped) res.notes.push('Repeats: ' + sk.Name + ' is slammed by its statue on its own timer, so the ' + statueDropped + ' repeat' + (statueDropped > 1 ? 's' : '') + ' from your gear or passives add' + (statueDropped > 1 ? '' : 's') + ' nothing.');
-    if (chanEcho) res.notes.push('Spell Echo on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
+    if (chanEcho) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
     if (chanDropped) res.notes.push('Repeats: ' + sk.Name + ' is channelled, so the ' + chanDropped + ' repeat' + (chanDropped > 1 ? 's' : '') + ' from your gear or passives add' + (chanDropped > 1 ? '' : 's') + ' nothing (Way of the Blade: "Channelled skills such as Cyclone never repeat").');
 
 
@@ -6065,7 +6068,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
       if (repeats > 2 || had > repeats) res.notes.push('Ballista repeats: ' + repeats + (had > repeats ? ' (at most 8 count, you have ' + had + ')' : '') + ' a volley; the first two at full damage, each one after that at 50% (the game\'s rule for Ballistas).');
     }
     if (repeatWeight < 1 && !ballistaRepeats) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (repSup < repGear ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
-    if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push('Spell Echo does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
+    if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
     let projectiles = 0;
     if (ctx.tags.has('projectile')) {
       projectiles = (sk.Projectiles || 1) + (sk.ProjectilesAtLevels || []).filter(l => L >= l).length;
@@ -6277,7 +6280,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
       res.notes.push(sk.Name + ': every tick of its ground is a hit, ' + +ticks.toFixed(1) + ' a cast (one every ' + +every.toFixed(2) + ' s for ' + sk.Ground.Duration + ' s' + (scale !== 1 ? ', each ' + Math.round(scale * 100) + '% of the hit' : '') + '; game log 26 Nov 2026). The game\'s skill panel counts one more, so it reads about ' + Math.round(100 / ticks) + '% higher. A ground laid before the last one ended keeps ticking too (game log 26 Nov 2026, two grounds).');
     }
     if (ownClock && repeats > 0) res.notes.push('Repeats add no hits here: ' + sk.Name + ' strikes on its own clock.');
-    if (echoTrap) res.notes.push('Spell Echo on a Trap: the repeat throws another trap, but your traps stand under one cap, so it adds no strikes (Training Post, 11 Nov 2026).');
+    if (echoTrap) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Trap: the repeat throws another trap, but your traps stand under one cap, so it adds no strikes (Training Post, 11 Nov 2026).');
 
 
     if (sk.Delivery === 'Brand' && res.brand && res.brand.rate && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
@@ -6291,14 +6294,15 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
       usesPerSec = res.brand.rate(sp); useTime = 1 / usesPerSec; hitsPerUse = projOnTarget * strikes * falls;
       res.brand.sparks = sp;
       const spTxt = sp % 1 ? sp.toFixed(1) : sp;
-      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? "Spell Echo adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with Spell Echo): " : "Spell Echo adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : 'Spell Echo adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
+      const echoName = gameName(GD, 'supports', 'spell_echo', 'Spell Echo');
+      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? echoName + " adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with " + echoName + "): " : echoName + " adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : echoName + ' adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
     }
     if (!(o.hitsPerSecOverride > 0)) perHitFactor *= repeatWeight;
 
 
     if (shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
       perHitFactor *= (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) / (1 + repeats);
-      res.notes.push('Spell Echo on a Spell Totem: the totem\'s casts are echoed, each echo at ' + Math.round(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * 100) + '% of the cast (patch notes 4 Nov; the echoes fire in a fight, log 9 Nov). The game\'s skill panel counts them too.');
+      res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Spell Totem: the totem\'s casts are echoed, each echo at ' + Math.round(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * 100) + '% of the cast (patch notes 4 Nov; the echoes fire in a fight, log 9 Nov). The game\'s skill panel counts them too.');
 
 
 
@@ -8855,7 +8859,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
           let blades = ((GD.skills.blade_vortex || {}).Orbit || {}).Max || 8;
           for (const m of pickMods(mods, 'OrbitMax', 'Flat')) blades += m.v || 0;
           const w = res.extraHits ? res.extraHits.weight : 1, k = (w + blades * blade / 100) / w;
-          k90 *= k; why90.push('Sheathe gathers ' + blades + ' Blade Vortex blades into the next Iaido Thrust, ' + blade + '% of its hit each (counted on every thrust and a full ring: an upper bound)');
+          k90 *= k; why90.push('Sheathe gathers ' + blades + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades into the next Iaido Thrust, ' + blade + '% of its hit each (counted on every thrust and a full ring: an upper bound)');
         }
         const chorus = sumOf88('HammerChorus124');
         if (chorus && lc(skillId) === 'hammer_blow' && bar90.has('orbiting_hammers')) {
@@ -8869,7 +8873,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
           if (res.entropy) res.entropy.dps *= k90;
           res.notes.push('Patch 90 red lines: ' + why90.join('; ') + ' = x' + k90.toFixed(3) + ' on hits (from the lines\' texts, not checked in game).');
         }
-        if (sumOf88('SpikeErupt124') && lc(skillId) === 'earthshatter') res.notes.push('The Avalanche Edict: Earthshatter\'s spikes come from kills, so the second eruption adds nothing against one enemy.');
+        if (sumOf88('SpikeErupt124') && lc(skillId) === 'earthshatter') res.notes.push('The Avalanche Edict: ' + gameName(GD, 'skills', 'earthshatter', 'Earthshatter') + '\'s spikes come from kills, so the second eruption adds nothing against one enemy.');
         if (sumOf88('PierceMore124')) res.notes.push('The Twinfletch Idol: its more damage per enemy already pierced adds nothing against one enemy.');
       }
 
@@ -12036,8 +12040,20 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
     const want = lc(a); for (const k of Object.keys(A)) if (lc(k) === want) return k;
     return a;
   }
+
+
+
+
+
+
+
+  function dragonClass(GD, ch) {
+    const C = (GD.dragon && GD.dragon.classes) || {}, l = lc(ch && ch.dragonLineage);
+    return l && C[l] && Object.keys(C[l]).length ? l : lc(ch && ch.classId);
+  }
+  const lineageCost = (GD, ch) => dragonClass(GD, ch) !== lc(ch && ch.classId) ? ruleNum(GD, 'r116.DRAGON.LineagePoints', 3) : 0;
   function dragonIds(GD, ch) {
-    const cls = lc(ch.classId), T = (GD.dragon.classes || {})[cls] || {}, moved = ((GD.dragon.moved || {})[cls]) || {};
+    const cls = dragonClass(GD, ch), T = (GD.dragon.classes || {})[cls] || {}, moved = ((GD.dragon.moved || {})[cls]) || {};
     const out = [];
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
@@ -12046,7 +12062,7 @@ self.BO_SIM_STAMP = '1cbee2f4290e';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

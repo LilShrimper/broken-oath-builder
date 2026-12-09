@@ -1648,7 +1648,8 @@ window.PAGE_LANGS = {
     return what === undefined || (what !== '' && !(on && on[what]));
   }
 
-  const dragonTreeOf = (GD, ch) => ((GD.dragon || {}).classes || {})[String(ch.classId).toLowerCase()] || {};
+
+  const dragonTreeOf = (GD, ch) => { const C = (GD.dragon || {}).classes || {}, l = String(ch.dragonLineage || '').toLowerCase(); return (l && C[l] && Object.keys(C[l]).length ? C[l] : C[String(ch.classId).toLowerCase()]) || {}; };
   const dragonOn = (GD, ch, cfg) => !!(cfg && cfg.dragon && ((GD.dragon || {}).tree || {}).asc2 && Object.keys(dragonTreeOf(GD, ch)).length);
   function* optimize(GD, S, ch, skill, simOpt, cfg) {
     const g = run(GD, S, ch, skill, simOpt, cfg), k = dragonOn(GD, ch, cfg) ? DRAGON_Q : 1, only = !!(cfg && cfg.dragonOnly) && k !== 1;
@@ -4827,7 +4828,10 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const dTree = ch => (GD.dragon.classes || {})[lc(ch.classId)] || {};
+
+  const dTree = ch => (GD.dragon.classes || {})[S.dragonClass ? S.dragonClass(GD, ch) : lc(ch.classId)] || {};
+  const dLineCost = ch => S.lineageCost ? S.lineageCost(GD, ch) : 0;
+  const dLineage = ch => S.dragonClass ? S.dragonClass(GD, ch) : lc(ch.classId);
   const dRules = () => GD.dragon.tree || { milestones: [40, 45, 50, 55, 60, 70, 80, 90], hatch: 1, maxCrowns: 1, crownKinds: ['Keystone', 'Capstone'] };
   const dCore = T => Object.values(T).find(n => n.Kind === 'Core');
   const isCrown = n => (dRules().crownKinds || []).includes(n.Kind);
@@ -4880,7 +4884,7 @@ window.BOPlanner = function (ctx) {
   }
 
   const dTaken = ch => new Set(S.dragonIds ? S.dragonIds(GD, ch) : (ch.dragonNodes || []).filter(id => dTree(ch)[id]));
-  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed(ch) : 0); };
+  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed(ch) : 0) + dLineCost(ch); };
 
   function dConnected(T, set, drop) {
     const core = dCore(T); if (!core) return true;
@@ -4952,6 +4956,17 @@ window.BOPlanner = function (ctx) {
       (edit && asc2() ? '<button class="btn small ghost" type="button" data-act="dopt" title="Spend the Dragonling points where the selected skill gains the most (nodes may move, every Aspect is tried). The passive tree and Oaths stay as they are.">Optimize</button>' : '') + '</span></div>';
 
 
+
+
+    const lineCls = asc2() ? Object.keys(GD.dragon.classes || {}).filter(c => Object.keys(GD.dragon.classes[c] || {}).length) : [];
+    if (lineCls.length > 1) {
+      const own = lc(ch.classId), cur = dLineage(ch), nameOf = c => (classIds().find(x => lc(x) === c) || c);
+      h += '<div class="dl-asp-h">Lineage</div><div class="cmp-modes dl-asps dl-lines" role="group" aria-label="Lineage">' + lineCls.map(c => {
+        const on = c === cur, tip = c === own ? 'Your class: its own tree, no point cost.' : 'Grow the ' + nameOf(c) + ' Lineage: the Dragonling tree of that class, for ' + (S.lineageCost ? S.lineageCost(GD, { classId: own, dragonLineage: c }) : 3) + ' fewer points (and gold in the game). Every node is refunded.';
+        return '<button type="button" class="cmp-mode dl-asp' + (on ? ' on' : '') + '" aria-pressed="' + on + '" title="' + esc(tip) + '"' + (edit && !dis ? ' data-act="dlineage" data-cls="' + esc(c === own ? '' : nameOf(c)) + '"' : ' disabled') + '><span>' + esc(nameOf(c)) + '</span></button>';
+      }).join('') + '</div>';
+      if (cur !== own) h += '<p class="hint">' + esc(nameOf(cur)) + ' Lineage: ' + dLineCost(ch) + ' of the Dragonling points pay for it.</p>';
+    }
     if (aspects.length) h += '<div class="dl-asp-h">Aspect</div><div class="cmp-modes dl-asps" role="group" aria-label="Aspect">' + [''].concat(aspects).map(a => {
       const A = a ? GD.dragon.aspects[a] : null, on = (ch.dragonAspect || '') === a;
       return '<button type="button" class="cmp-mode dl-asp' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-dasp="' + esc(a || '-') + '"' + (edit && !dis ? ' data-act="daspect" data-asp="' + esc(a) + '"' : ' disabled') + '>' +
@@ -5786,7 +5801,7 @@ window.BOPlanner = function (ctx) {
           (ch.dragonNodes.length ? ' The Dragonling nodes are cleared (each class has its own).' : '') + ' Skills and gear stay.')) return render();
         if (ch.name === ch.classId + ' plan') ch.name = v + ' plan';
         status = 'Class changed to ' + v + (pts ? ': the tree was kept and linked to the new start' + (rt.added ? ' (' + rt.added + ' more point' + (rt.added === 1 ? '' : 's') + ')' : '') + (rt.lost ? ', ' + rt.lost + ' node' + (rt.lost === 1 ? '' : 's') + ' could not be reached and were left out' : '') + '. Check it on the Passive tree tab.' : '.');
-        Object.assign(ch, { classId: v, passives: rt.list, dragonNodes: [] });
+        Object.assign(ch, { classId: v, passives: rt.list, dragonNodes: [], dragonLineage: '' });
         return done({ cls: true, tree: true });
       }
       case 'level': ch.level = Math.max(1, Math.min(100, +v || 1)); delete ch.levelBase; return done({ tree: true }); // a typed level is the new floor for the tree's level-follows-points
@@ -5947,6 +5962,7 @@ window.BOPlanner = function (ctx) {
       ch.dragonNodes = r.nodes; status = ''; return done();
     }
     if (act === 'dreset') { ch.dragonNodes = []; status = 'Dragonling points refunded.'; return done(); }
+    if (act === 'dlineage') { if ((b.dataset.cls || '') === (ch.dragonLineage || '')) return; ch.dragonLineage = b.dataset.cls || ''; ch.dragonNodes = []; status = 'Dragonling Lineage changed: every node refunded.'; return done(); }
     const row = b.closest('[data-skill]'), skill = row && row.dataset.skill;
     if (act === 'simbest') {
       if (b.disabled || !skill) return;
@@ -6586,7 +6602,10 @@ window.BOCreator = function (ctx) {
 
 
       const asc2 = !!(GD.dragon.tree && GD.dragon.tree.asc2);
-      const dIds = asc2 && window.BOSim && window.BOSim.dragonIds ? window.BOSim.dragonIds(GD, Object.assign({}, ch, { classId: ch.classId || S.ClassId })) : (ch.dragonNodes || []);
+
+
+      const saveLineage = typeof val(rec, 'DragonLineage', '') === 'string' ? val(rec, 'DragonLineage', '') : '';
+      const dIds = asc2 && window.BOSim && window.BOSim.dragonIds ? window.BOSim.dragonIds(GD, Object.assign({}, ch, { classId: ch.classId || S.ClassId, dragonLineage: saveLineage })) : (ch.dragonNodes || []);
       setArr(rec, 'DragonlingNodes', dIds);
 
 
@@ -14110,7 +14129,7 @@ window.BOScaling = function (ctx) {
     } else if (sk.Orb && sk.Orb.Interval > 0 && sk.Delivery === 'Orb') {
       const ob = sk.Orb;
       add('Speed', 'cast speed makes the icicles come faster at its ' + exp + ' power: +50% cast speed = x' + ex(1.5) + ', +100% = x' + ex(2) + ', stopped at the cast speed cap (x' + f2(capX) + '). "Icicles faster" lines count in full.');
-      add('Hits', 'each orb throws an icicle every ' + ob.Interval + ' s for ' + (ob.Duration || 6) + ' s, then bursts for ' + pct(ob.ExplodeScale || 0) + ' of an icicle; "+ maximum Winter Orbs" lines add orbs.');
+      add('Hits', 'each orb throws an icicle every ' + ob.Interval + ' s for ' + (ob.Duration || 6) + ' s, then bursts for ' + pct(ob.ExplodeScale || 0) + ' of an icicle; "+ maximum ' + (sk.Name || 'Winter Orb') + 's" lines add orbs.');
     } else if (sk.Channel && sk.Channel.Tick) {
       add('Speed', spd + ' counts in full: one tick every ' + sk.Channel.Tick + ' s at base. ' + capLine);
     } else if (atk && sk.Mirage && sk.Mirage.Hops > 0) {
@@ -16605,7 +16624,7 @@ window.BOFaq = function (ctx) {
     h += card('Anneal: one mod, one tier better', list([
       '<b>Anneal</b> (Oathsteel; Edda teaches it at Forge level 2) takes one chosen mod a tier up, but never to the best tier: that stays for drops.',
       '<b>Skyforged Anneal</b> (a Core Ember) can take it to the best tier. <b>Skyforged Temper</b> does the same for a crafted mod.',
-      '<b>Lightless Anneal</b> (<b>3 Gloomsilver</b> since patch 82, no Forge Potential since patch 84, known from the start) does what Anneal does and stops one tier short of the best as well, until <b>Rupture 160</b>: from there it reaches <b>Tier 1</b> (the game\'s switch <i>GloomTopRL97</i> is 160).',
+      '<b>Lightless Anneal</b> (<b>3 Gloomsilver</b> since patch 82, no Mettle since patch 84, known from the start) does what Anneal does and stops one tier short of the best as well, until <b>Rupture 160</b>: from there it reaches <b>Tier 1</b> (the game\'s switch <i>GloomTopRL97</i> is 160).',
       'Gloomsilver Guardian drops start at Rupture 150, so for Rupture 150 to 159 a dropped one only buys the second best tier. The Oath Broker\'s 5 a day (gold) is the steady source.',
     ], 'faq-wide4'));
     h += card('What else Gloomsilver buys', table(['Craft', 'Gloomsilver', 'What it adds'], [
@@ -16906,7 +16925,7 @@ window.BOFaq = function (ctx) {
     ]));
     h += card('Forge extras', list([
       '<b>Rivenstone</b>: turns one chosen T1 line into its Riven 0, the best it can be. It shows on a T1 line that has a Riven 0. The first on an item costs 1 Rivenstone, the second 2, the third 3 and so on; Riven 0 lines that dropped do not count. Lines with a big lift (gem levels) cost more. The Item Simulator tab\'s <b>Best Rivenstone</b> ranks your lines.',
-      '<b>Overforge</b>: an item at 0 Forge Potential can still be crafted. Each craft past zero also takes Oathsteel: 4, then 6, 9, 14, 20 and up, counted on that item for good. A Forgeheart gives Potential back instead.',
+      '<b>Overforge</b>: an item at 0 Mettle (once called Forge Potential) can still be crafted. Each craft past zero also takes Oathsteel: 4, then 6, 9, 14, 20 and up, counted on that item for good. A Forgeheart gives Mettle back instead.',
       '<b>The 7th line (Oathsworn)</b>: a rare can carry one extra line outside its prefix and suffix slots: the rare, a Tier V or higher rune and 3 Core Embers in the Cube. Rolling it again takes twice the Core Embers each time (6, 12 ...). Do it last: a reroll after it erases it.',
       '<b>Where each craft is</b>: put the item on the anvil, click a line to Upgrade, Replace or Remove it, or an empty line to Add one. Add socket and Hone are their own actions. The Oathstone is the Cube, not the Forge.',
       'Gloomsilver and Oathsteel can be bought with gold in the Forge store; Cube crafts take them from your pouch. More in <b>Forge &amp; Crafting</b>.',
@@ -16916,7 +16935,7 @@ window.BOFaq = function (ctx) {
     h += card('Crafting goals the Guide suggests', table(['Project', 'From', 'How'], [
       ['<b>A first made weapon</b>', 'Rupture Level 40', 'A white weapon with sockets and 2 or 3 runes that spell an Oathword. Add lines with Echoes, Temper them up, and from your first Core Ember lift up to 3 lines to T1 with Skyforged Anneal'],
       ['<b>An amulet with six lines</b>', 'Rupture Level 150', 'Remove the weak line, Add two with Echoes, Temper and Anneal them to T1, then a Rivenstone turns the best into its Riven 0 (about 16 hours at Rupture Level 200, or the Market)'],
-      ['<b>An Overforged weapon</b>', 'Riven Tier 0', 'A weapon that dropped with 2 Riven 0 lines; two more cost 1 and 2 Rivenstones. Roll its Oathsworn line and keep crafting past 0 Potential. Quality past 20 takes Core Embers'],
+      ['<b>An Overforged weapon</b>', 'Riven Tier 0', 'A weapon that dropped with 2 Riven 0 lines; two more cost 1 and 2 Rivenstones. Roll its Oathsworn line and keep crafting past 0 Mettle. Quality past 20 takes Core Embers'],
       ['<b>The perfect weapon</b>', 'Riven Tier 50', 'Six Riven 0 lines, its Oathsworn line, a socket from an Oathmark Shard and Quality 30. With 2 Riven 0 lines dropped, the other 4 cost 1 + 2 + 3 + 4 = 10 Rivenstones'],
     ], 'faq-wrap'));
     return h;
@@ -16968,7 +16987,7 @@ window.BOFaq = function (ctx) {
       .catch(() => { hist = []; histErr = true; }).then(() => { histLoading = false; if (section === 'history' && !$('#faqPane').hidden) show(); });
   }
   function history() {
-    let h = intro('Site Change History', 'What changed on this site, newest first: the same lists the "This page is out of date" pop-up shows. Game patches are in the Patch Notes tab.');
+    let h = intro('Site Change History', 'What changed on this site, newest first: the same lists the "This page is out of date" banner shows. Game patches are in the Patch Notes tab.');
     if (!hist) { loadHistory(); return h + '<div class="card"><p class="hint">Loading…</p></div>'; }
     if (!hist.length) return h + '<div class="card"><p class="hint">' + (histErr ? 'The change list could not be loaded. Try again later.' : 'No changes listed yet.') + '</p></div>';
     const q = lc(histQ).trim(), rows = q ? hist.map(c => ({ ...c, lines: c.lines.filter(l => lc(l).includes(q)) })).filter(c => c.lines.length) : hist;
@@ -17380,10 +17399,10 @@ window.BONewPlayers = function (ctx) {
 
 
   const GUIDES = [
-    ['Warrior', 'starter', 'Leap Slam Starter'], ['Warrior', 'clear', 'Hallowed Slam Clear'], ['Warrior', 'boss', 'Earthshatter Bossing'],
+    ['Warrior', 'starter', 'Leap Slam Starter'], ['Warrior', 'clear', 'Hallowed Slam Clear'], ['Warrior', 'boss', 'Fissure Slam Bossing'],
     ['Mage', 'starter', 'Zap Starter'], ['Mage', 'clear', 'Ember Spark Clear'], ['Mage', 'boss', 'Chain Lightning Bossing'],
     ['Necromancer', 'starter', 'Summon Skeletal Mage Starter'], ['Necromancer', 'clear', 'Venom Spark Clear'], ['Necromancer', 'boss', 'Drain Life Bossing'], ['Necromancer', 'corpse', 'Volatile Host'],
-    ['Paladin', 'starter', 'Orbiting Hammers Starter'], ['Paladin', 'clear', 'Earthshatter Clear'], ['Paladin', 'boss', 'Judgement Bossing'],
+    ['Paladin', 'starter', 'Orbiting Hammers Starter'], ['Paladin', 'clear', 'Fissure Slam Clear'], ['Paladin', 'boss', 'Judgement Bossing'],
     ['Ranger', 'starter', 'Lightning Arrow Starter'], ['Ranger', 'clear', 'Ballista Clear'], ['Ranger', 'boss', 'Piercing Shot Bossing'],
     ['Samurai', 'starter', 'Flurry Starter'], ['Samurai', 'clear', 'Shuriken Fan Clear'], ['Samurai', 'boss', 'Iaido Thrust Bossing'],
   ];
@@ -21263,7 +21282,7 @@ window.BOCharacter = function (ctx) {
       })),
       passives: R.PassiveNodeIds || [], bonusPoints: R.BonusPassivePoints || 0, gems: R.Gems || [], gemLevels: R.GemLevels || {},
       sockets: (R.Sockets || []).map(s => ({ skill: s.SkillId, supports: (s.Supports || []).filter(Boolean), conduit: s.ConduitLink || '' })),
-      hotbar: R.Hotbar || [], weaponId: R.WeaponId, dragonNodes: R.DragonlingNodes || [], dragonAspect: R.DragonlingAspect || '',
+      hotbar: R.Hotbar || [], weaponId: R.WeaponId, dragonNodes: R.DragonlingNodes || [], dragonAspect: R.DragonlingAspect || '', dragonLineage: typeof R.DragonLineage === 'string' ? R.DragonLineage : '', // the Lineage (dragonClass); not yet seen in a save
       mainSkill: R.MainSkillPin || '',
 
 
@@ -22078,7 +22097,7 @@ window.BOCharacter = function (ctx) {
       if (!off.has('oaths')) for (const { mastery, oath } of sworn) for (const m of oath.Mods || []) add(m, m.Value, m.Value2, 'Oath · ' + oath.Name + ' (' + mastery.Name + ')', 'oaths');
     }
 
-    const dcls = GD.dragon.classes[lc(ch.classId)] || {};
+    const dcls = GD.dragon.classes[dragonClass(GD, ch)] || {}; // the Lineage's tree (dragonClass)
     const dIds = dragonIds(GD, ch);
     const aspId = aspectId(GD, ch.dragonAspect); // the game data's own spelling of the Aspect ("void" in a save is Void)
     if (dIds.length || ch.dragonAspect || mods.some(m => m.stat === 'SplitAspect124')) {
@@ -22961,6 +22980,9 @@ window.BOCharacter = function (ctx) {
     return null;
   }
   function skillSimmable(GD, skillId) { const sk = GD.skills[lc(skillId)]; return !!sk && !skillNoSheet(sk); }
+
+
+  const gameName = (GD, kind, id, dflt) => (((GD || {})[kind] || {})[id] || {}).Name || dflt;
   function calcSkillRaw(GD, ch, skillId, o) {
     o = o || {};
     ch = socketedRunes(GD, ch); // worn Dwarven runes without a socket give nothing (see socketedRunes)
@@ -24100,7 +24122,7 @@ window.BOCharacter = function (ctx) {
         if (apiBuildAtLeast(GD, 96, '2026-11-28') && ctx.gear.has('unarmed')) {
           let fb = 0;
           for (const m of mods) if (m.stat === 'Damage' && m.mode === 'More' && /facebreaker/i.test(m.src || '') && (m.tags || []).some(t => lc(t) === 'unarmed')) fb += m.v;
-          if (fb > 0) { lifeBase /= 1 + fb / 100; res.notes.push(sk.Name + ': Facebreaker\'s ' + fb + '% more does not raise the life share (patch 96).'); }
+          if (fb > 0) { lifeBase /= 1 + fb / 100; res.notes.push(sk.Name + ': ' + gameName(GD, 'uniques', 'facebreaker', 'Facebreaker') + '\'s ' + fb + '% more does not raise the life share (patch 96).'); }
         }
       }
       weapon = weaponStats(GD, mainItem, mainBase, mods, use, lifeBase, ch.level);
@@ -25536,7 +25558,7 @@ window.BOCharacter = function (ctx) {
 
       if (lc(skillId) === 'blade_vortex' && !(o.off && o.off.has('flaskblades'))) {
         let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades while a flask runs'); }
-        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' Blade Vortex blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
+        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
       }
 
 
@@ -25918,7 +25940,7 @@ window.BOCharacter = function (ctx) {
       if (statue) { statueDropped += m.v; use(m, 'the statue slams on its own timer'); continue; }
       repeats += m.v; use(m); if (String(m.key || '').startsWith('support:')) { repSup += m.v; repByKey[m.key] = (repByKey[m.key] || 0) + m.v; } else repGear += m.v; }
     if (statueDropped) res.notes.push('Repeats: ' + sk.Name + ' is slammed by its statue on its own timer, so the ' + statueDropped + ' repeat' + (statueDropped > 1 ? 's' : '') + ' from your gear or passives add' + (statueDropped > 1 ? '' : 's') + ' nothing.');
-    if (chanEcho) res.notes.push('Spell Echo on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
+    if (chanEcho) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
     if (chanDropped) res.notes.push('Repeats: ' + sk.Name + ' is channelled, so the ' + chanDropped + ' repeat' + (chanDropped > 1 ? 's' : '') + ' from your gear or passives add' + (chanDropped > 1 ? '' : 's') + ' nothing (Way of the Blade: "Channelled skills such as Cyclone never repeat").');
 
 
@@ -25965,7 +25987,7 @@ window.BOCharacter = function (ctx) {
       if (repeats > 2 || had > repeats) res.notes.push('Ballista repeats: ' + repeats + (had > repeats ? ' (at most 8 count, you have ' + had + ')' : '') + ' a volley; the first two at full damage, each one after that at 50% (the game\'s rule for Ballistas).');
     }
     if (repeatWeight < 1 && !ballistaRepeats) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (repSup < repGear ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
-    if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push('Spell Echo does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
+    if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
     let projectiles = 0;
     if (ctx.tags.has('projectile')) {
       projectiles = (sk.Projectiles || 1) + (sk.ProjectilesAtLevels || []).filter(l => L >= l).length;
@@ -26177,7 +26199,7 @@ window.BOCharacter = function (ctx) {
       res.notes.push(sk.Name + ': every tick of its ground is a hit, ' + +ticks.toFixed(1) + ' a cast (one every ' + +every.toFixed(2) + ' s for ' + sk.Ground.Duration + ' s' + (scale !== 1 ? ', each ' + Math.round(scale * 100) + '% of the hit' : '') + '; game log 26 Nov 2026). The game\'s skill panel counts one more, so it reads about ' + Math.round(100 / ticks) + '% higher. A ground laid before the last one ended keeps ticking too (game log 26 Nov 2026, two grounds).');
     }
     if (ownClock && repeats > 0) res.notes.push('Repeats add no hits here: ' + sk.Name + ' strikes on its own clock.');
-    if (echoTrap) res.notes.push('Spell Echo on a Trap: the repeat throws another trap, but your traps stand under one cap, so it adds no strikes (Training Post, 11 Nov 2026).');
+    if (echoTrap) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Trap: the repeat throws another trap, but your traps stand under one cap, so it adds no strikes (Training Post, 11 Nov 2026).');
 
 
     if (sk.Delivery === 'Brand' && res.brand && res.brand.rate && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
@@ -26191,14 +26213,15 @@ window.BOCharacter = function (ctx) {
       usesPerSec = res.brand.rate(sp); useTime = 1 / usesPerSec; hitsPerUse = projOnTarget * strikes * falls;
       res.brand.sparks = sp;
       const spTxt = sp % 1 ? sp.toFixed(1) : sp;
-      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? "Spell Echo adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with Spell Echo): " : "Spell Echo adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : 'Spell Echo adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
+      const echoName = gameName(GD, 'supports', 'spell_echo', 'Spell Echo');
+      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? echoName + " adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with " + echoName + "): " : echoName + " adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : echoName + ' adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
     }
     if (!(o.hitsPerSecOverride > 0)) perHitFactor *= repeatWeight;
 
 
     if (shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
       perHitFactor *= (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) / (1 + repeats);
-      res.notes.push('Spell Echo on a Spell Totem: the totem\'s casts are echoed, each echo at ' + Math.round(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * 100) + '% of the cast (patch notes 4 Nov; the echoes fire in a fight, log 9 Nov). The game\'s skill panel counts them too.');
+      res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Spell Totem: the totem\'s casts are echoed, each echo at ' + Math.round(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * 100) + '% of the cast (patch notes 4 Nov; the echoes fire in a fight, log 9 Nov). The game\'s skill panel counts them too.');
 
 
 
@@ -28755,7 +28778,7 @@ window.BOCharacter = function (ctx) {
           let blades = ((GD.skills.blade_vortex || {}).Orbit || {}).Max || 8;
           for (const m of pickMods(mods, 'OrbitMax', 'Flat')) blades += m.v || 0;
           const w = res.extraHits ? res.extraHits.weight : 1, k = (w + blades * blade / 100) / w;
-          k90 *= k; why90.push('Sheathe gathers ' + blades + ' Blade Vortex blades into the next Iaido Thrust, ' + blade + '% of its hit each (counted on every thrust and a full ring: an upper bound)');
+          k90 *= k; why90.push('Sheathe gathers ' + blades + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades into the next Iaido Thrust, ' + blade + '% of its hit each (counted on every thrust and a full ring: an upper bound)');
         }
         const chorus = sumOf88('HammerChorus124');
         if (chorus && lc(skillId) === 'hammer_blow' && bar90.has('orbiting_hammers')) {
@@ -28769,7 +28792,7 @@ window.BOCharacter = function (ctx) {
           if (res.entropy) res.entropy.dps *= k90;
           res.notes.push('Patch 90 red lines: ' + why90.join('; ') + ' = x' + k90.toFixed(3) + ' on hits (from the lines\' texts, not checked in game).');
         }
-        if (sumOf88('SpikeErupt124') && lc(skillId) === 'earthshatter') res.notes.push('The Avalanche Edict: Earthshatter\'s spikes come from kills, so the second eruption adds nothing against one enemy.');
+        if (sumOf88('SpikeErupt124') && lc(skillId) === 'earthshatter') res.notes.push('The Avalanche Edict: ' + gameName(GD, 'skills', 'earthshatter', 'Earthshatter') + '\'s spikes come from kills, so the second eruption adds nothing against one enemy.');
         if (sumOf88('PierceMore124')) res.notes.push('The Twinfletch Idol: its more damage per enemy already pierced adds nothing against one enemy.');
       }
 
@@ -31936,8 +31959,20 @@ window.BOCharacter = function (ctx) {
     const want = lc(a); for (const k of Object.keys(A)) if (lc(k) === want) return k;
     return a;
   }
+
+
+
+
+
+
+
+  function dragonClass(GD, ch) {
+    const C = (GD.dragon && GD.dragon.classes) || {}, l = lc(ch && ch.dragonLineage);
+    return l && C[l] && Object.keys(C[l]).length ? l : lc(ch && ch.classId);
+  }
+  const lineageCost = (GD, ch) => dragonClass(GD, ch) !== lc(ch && ch.classId) ? ruleNum(GD, 'r116.DRAGON.LineagePoints', 3) : 0;
   function dragonIds(GD, ch) {
-    const cls = lc(ch.classId), T = (GD.dragon.classes || {})[cls] || {}, moved = ((GD.dragon.moved || {})[cls]) || {};
+    const cls = dragonClass(GD, ch), T = (GD.dragon.classes || {})[cls] || {}, moved = ((GD.dragon.moved || {})[cls]) || {};
     const out = [];
     for (const id of ch.dragonNodes || []) { const k = T[id] ? id : moved[id]; if (k && T[k] && !out.includes(k)) out.push(k); }
     return out;
@@ -31946,7 +31981,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -33557,40 +33592,29 @@ window.BOStartApp = function () {
   }
 
 
-  let updSnooze = 0;
+
   function showUpdate(v, changes) {
-    if (Date.now() < updSnooze) return;
 
     const missed = (Array.isArray(changes) ? changes : []).filter(c => c && c.v > SV.v && c.v <= v && Array.isArray(c.lines) && c.lines.length);
-    const changed = missed.length ? '<div class="update-changes"><h3>What changed</h3>' + missed.map(c => (missed.length > 1 ? '<p class="update-ver">Version ' + c.v + (c.date ? ' · ' + esc(c.date) : '') + '</p>' : '') +
+    const changed = missed.length ? '<div class="update-changes" hidden>' + missed.map(c => (missed.length > 1 ? '<p class="update-ver">Version ' + c.v + (c.date ? ' · ' + esc(c.date) : '') + '</p>' : '') +
       '<ul>' + c.lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>').join('') + '</div>' : '';
-    let m = $('#updateModal');
-    if (!m) {
-      m = document.createElement('div'); m.id = 'updateModal'; m.className = 'update-modal';
-      m.setAttribute('role', 'alertdialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'updTitle');
-      document.body.appendChild(m);
-      m.addEventListener('click', e => {
-        const a = e.target.closest('[data-upd]'); if (!a) return;
+    let b = $('#updateBanner');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'updateBanner'; b.className = 'update-banner'; b.setAttribute('role', 'status'); document.body.prepend(b);
+      b.addEventListener('click', ev => {
+        const a = ev.target.closest('[data-upd]'); if (!a) return;
         if (a.dataset.upd === 'go') return selfReload();
-        updSnooze = Date.now() + 5 * 60 * 1000;
-        m.hidden = true;
-        let b = $('#updateBanner');
-        if (!b) {
-          b = document.createElement('div'); b.id = 'updateBanner'; b.className = 'update-banner'; b.setAttribute('role', 'status'); document.body.prepend(b);
-          b.addEventListener('click', ev => { if (ev.target.closest('[data-upd]')) selfReload(); });
-        }
-        b.hidden = false;
-        b.innerHTML = '<span><b>This page is out of date</b> (version ' + m.dataset.v + ' is live, you have ' + SV.v + ').</span><span class="update-acts"><button class="btn small" type="button" data-upd="go">Refresh</button></span>';
+        const list = b.querySelector('.update-changes'); if (!list) return;
+        list.hidden = !list.hidden; a.setAttribute('aria-expanded', String(!list.hidden));
       });
     }
-    const b = $('#updateBanner'); if (b) b.hidden = true;
-    m.dataset.v = v; m.hidden = false;
-    m.innerHTML = '<div class="update-card"><div class="update-icon" aria-hidden="true">!</div>' +
-      '<h2 id="updTitle">This page is out of date</h2>' +
-      '<p>A newer version is live (version ' + v + ', you are on ' + SV.v + '). Numbers, game data and fixes in the old version may be wrong. Refresh to get the new one.</p>' +
-      '<p class="update-warn">A Save Creator edit you have not downloaded yet is lost on refresh. Download it first.</p>' +
-      '<div class="update-btns"><button class="btn" type="button" data-upd="go">Refresh now</button><button class="btn small ghost" type="button" data-upd="later">Remind me in 5 minutes</button></div>' + changed + '</div>';
-    const go = m.querySelector('[data-upd="go"]'); if (go) go.focus();
+
+    const open = !!b.querySelector('.update-changes:not([hidden])');
+    b.hidden = false;
+    b.innerHTML = '<span><b>This page is out of date</b> (version ' + v + ' is live, you have ' + SV.v + '). Refresh to get the new numbers and fixes.</span>' +
+      '<span class="update-acts"><button class="btn small" type="button" data-upd="go">Refresh</button>' +
+      (changed ? '<button class="btn small ghost" type="button" data-upd="changes" aria-expanded="' + open + '">What changed</button>' : '') + '</span>' + changed;
+    if (open) { const list = b.querySelector('.update-changes'); if (list) list.hidden = false; }
   }
 
 
@@ -34468,14 +34492,14 @@ window.BOStartApp = function () {
 
       const w = row && row.why, why = [];
       if (w && parts.length) {
-        if (c.Kind === 'Mark') { why.push(num(row.dread, 1) + ' Marks x ' + w.per + '%'); if (w.inc) why.push('+' + num(w.inc, 1) + '% Mark effect'); if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' Spell Echo'); if (row.dread > row.dreadCap) why.push('above your max of ' + row.dreadCap); }
+        if (c.Kind === 'Mark') { why.push(num(row.dread, 1) + ' Marks x ' + w.per + '%'); if (w.inc) why.push('+' + num(w.inc, 1) + '% Mark effect'); if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' ' + (((GD.supports || {}).spell_echo || {}).Name || 'Spell Echo')); if (row.dread > row.dreadCap) why.push('above your max of ' + row.dreadCap); }
         else if (w.unravel) why.push(num(w.unravel, 0) + (w.unravel === 1 ? ' stack' : ' stacks') + ' x ' + w.per + '%'); // sim: unravelStacks
         else {
           if (w.boss !== 1) why.push('x' + w.boss + ' on a Guardian');
           if (w.inc) why.push('+' + num(w.inc, 1) + '% ' + (c.Kind === 'Banner' ? 'Banner effect' : 'curse effect'));
           if (w.dreadPct) why.push('+' + num(w.dreadPct, 1) + '% from Dread' + (row.aura && !(+cs.dread > 0) ? ' (Woebringer aura: full Dread)' : ''));
           if (w.more) why.push('x' + num(1 + w.more / 100, 2) + ' Deepened Woe');
-          if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' Spell Echo');
+          if (w.echo && w.echo !== 1) why.push('x' + num(w.echo, 2) + ' ' + (((GD.supports || {}).spell_echo || {}).Name || 'Spell Echo'));
           if (w.minK && w.minK !== 1) why.push('x' + num(w.minK, 2) + ' from your minions');
           if (w.reson && w.reson !== 1) why.push('x' + num(w.reson, 2) + ' Resonance (a sworn Herald of its element)');
         }
@@ -37678,9 +37702,11 @@ window.BOStartApp = function () {
     const box = $('#dragonBody').querySelector('[data-dl-marks]'), nb = st.dban ? st.dban.size : 0, nk = st.dkeep ? st.dkeep.size : 0;
     if (box) { box.hidden = !(nb || nk); box.innerHTML = (nb ? '<button class="btn small ghost" type="button" data-act="dbanclear">Never take: ' + nb + ' · clear</button>' : '') + (nk ? '<button class="btn small ghost" type="button" data-act="dkeepclear">Keep: ' + nk + ' · clear</button>' : ''); }
   }
+
+  const dTreeNow = () => st.ch ? (GD.dragon.classes || {})[S.dragonClass(GD, st.ch)] || {} : {};
   function renderDragon() {
     const btn = $('#dragonBtn'), panel = $('#dragonPanel'), badge = $('#dragonBadge');
-    const has = !!(st.ch && Object.keys((GD.dragon.classes || {})[String(st.ch.classId).toLowerCase()] || {}).length);
+    const has = !!(st.ch && Object.keys(dTreeNow()).length);
     btn.hidden = !has; if (!has) { panel.hidden = true; return; }
 
     const asp = (GD.dragon.aspects || {})[st.ch.dragonAspect];
@@ -37732,7 +37758,8 @@ window.BOStartApp = function () {
   function dragonValue(id, dps) {
     if (DV.nodes.has(id)) return DV.nodes.get(id);
     if (!st.ch || !st.skill || !DV.key || !(DV.base > 0)) return null;
-    const p = planner.dragon.plan(st.ch, id), refund = planner.dragon.info(st.ch, id).state === 'taken';
+    const inf = planner.dragon.info(st.ch, id); if (!inf) return null; // a node of the tree before a Lineage change (the run stops next step)
+    const p = planner.dragon.plan(st.ch, id), refund = inf.state === 'taken';
 
     if (!refund && (dBanned(id) || (p && p.nodes.some(x => dBanned(x) && !dTaken(x))))) { DV.nodes.set(id, null); return null; }
     const f = dps || (c => S.calcSkill(GD, Object.assign({}, st.ch, c), st.skill, opts()).totalDps / DV.base - 1);
@@ -37810,6 +37837,8 @@ window.BOStartApp = function () {
     if (b.dataset.act === 'dkeepclear') { st.dkeep = new Set(); store.set(dMarkKey('dkeep'), []); clearOpt(); renderDragon(); return dSay('No Dragonling node is marked keep any more.'); }
     if (b.dataset.act === 'dopt') return runDragonOptimize();
     if (b.dataset.act === 'daspect') return setDragon({ dragonAspect: b.dataset.asp || '' });
+
+    if (b.dataset.act === 'dlineage') { if ((b.dataset.cls || '') === (st.ch.dragonLineage || '')) return; return setDragon({ dragonLineage: b.dataset.cls || '', dragonNodes: [] }); }
     if (b.dataset.act !== 'dnode') return;
     if (dBanned(b.dataset.id) && !dTaken(b.dataset.id)) return dSay(planner.dragon.info(st.ch, b.dataset.id).name + ' is marked never take. Right-click it to allow it again.');
     const r = planner.dragon.toggle(st.ch, b.dataset.id);
@@ -38666,10 +38695,12 @@ window.BOStartApp = function () {
 
 
 
-  const optDragonOn = () => !!(st.ch && $('#optDragon').checked && (GD.dragon.tree || {}).asc2 && Object.keys((GD.dragon.classes || {})[String(st.ch.classId).toLowerCase()] || {}).length);
-  const optDragon = () => optDragonOn() ? Object.assign({ points: planner.dragon.points(st.ch).total, aspects: true }, dMarksArg()) : null; // aspects: also try every Aspect (25 Nov 2026)
-  const optDragonKey = () => optDragonOn() ? JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total, dMarksArg()]) : '';
-  const dNode = id => ((GD.dragon.classes || {})[String(st.ch.classId).toLowerCase()] || {})[id];
+  const optDragonOn = () => !!(st.ch && $('#optDragon').checked && (GD.dragon.tree || {}).asc2 && Object.keys(dTreeNow()).length);
+
+  const dNodePoints = () => Math.max(0, planner.dragon.points(st.ch).total - (S.lineageCost ? S.lineageCost(GD, st.ch) : 0));
+  const optDragon = () => optDragonOn() ? Object.assign({ points: dNodePoints(), aspects: true }, dMarksArg()) : null; // aspects: also try every Aspect (25 Nov 2026)
+  const optDragonKey = () => optDragonOn() ? JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', st.ch.dragonLineage || '', planner.dragon.points(st.ch).total, dMarksArg()]) : '';
+  const dNode = id => (dTreeNow())[id];
   const D_KIND = { WarCrown: 'War crown', WardCrown: 'Ward crown' };
 
   function optDragonRows(list, sign) {
@@ -38833,14 +38864,14 @@ window.BOStartApp = function () {
 
 
 
-  const dOptKey = () => optKey() + '|dOnly|' + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total, dMarksArg()]);
+  const dOptKey = () => optKey() + '|dOnly|' + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', st.ch.dragonLineage || '', planner.dragon.points(st.ch).total, dMarksArg()]);
   const dOptBtn = () => document.querySelector('#dragonBody [data-act="dopt"]');
   function runDragonOptimize() {
     if (!st.ch) return;
     const card = $('#treeOpt');
     if (!st.skill) { clearOpt(); card.hidden = false; card.innerHTML = '<p class="hint">The Dragonling optimizer weighs each node by the damage of a skill, and this build has no damage skill yet. Add one on the Character tab (Skills) first.</p>'; return; }
     clearOpt();
-    const job = T.optJob, key = dOptKey(), skillName = optLabel(), points = planner.dragon.points(st.ch).total;
+    const job = T.optJob, key = dOptKey(), skillName = optLabel(), points = dNodePoints();
     card.hidden = false; card.innerHTML = '<p class="hint">Optimizing the Dragonling tree for ' + esc(skillName) + '…</p>';
     const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, aspects: true }, dMarksArg()),
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
@@ -41819,4 +41850,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '1cbee2f4290e';
+;window.BO_SIM_STAMP = 'de8c47a60c1a';

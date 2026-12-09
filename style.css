@@ -1459,16 +1459,6 @@ b.bs-rename:hover, b.bs-rename:focus-visible { border-bottom-color: var(--dashbo
 :root[data-theme="light"] .update-banner b { color: #8a6a1c; }
 .update-banner[hidden] { display: none; }
 .update-acts { display: inline-flex; gap: 8px; }
-.update-modal { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 8, 20, .78); backdrop-filter: blur(3px); }
-.update-modal[hidden] { display: none; }
-.update-card { width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 24px 22px; border: 2px solid var(--dashboard-gold); border-radius: 12px; background: var(--panel); color: var(--text); text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
-.update-icon { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 50%; background: var(--dashboard-gold); color: #12182b; font: 700 28px/46px system-ui, sans-serif; }
-.update-card h2 { margin: 0 0 10px; font-size: 20px; color: var(--dashboard-gold); }
-:root[data-theme="light"] .update-card h2 { color: #8a6a1c; }
-.update-card p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
-.update-card .update-warn { font-size: 13px; opacity: .85; }
-.update-btns { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; }
-.update-btns .btn:first-child { width: 100%; padding: 10px 16px; font-size: 15px; }
 .site-version a { color: var(--bad); }
 .nav #shareLinkBtn { grid-column: 1 / -1; }
 @media (max-width: 760px) { .site-version { max-width: 120px; text-align: right; } }
@@ -2974,10 +2964,9 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
   .lad-table { font-size: 12px; }
   .lad-table th, .lad-table td { padding: 5px 5px; }
 }
-/* "What changed" at the bottom of the out-of-date pop-up (version.json changes) */
-.update-changes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line, rgba(255, 255, 255, .12)); text-align: left; }
-.update-changes h3 { margin: 0 0 6px; font-size: 14px; color: var(--dashboard-gold); }
-:root[data-theme="light"] .update-changes h3 { color: #8a6a1c; }
+/* "What changed" under the out-of-date banner (version.json changes), opened by its button */
+.update-changes { flex-basis: 100%; max-width: 760px; max-height: 45vh; overflow: auto; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line, rgba(255, 255, 255, .12)); text-align: left; }
+.update-changes[hidden] { display: none; }
 .update-changes .update-ver { margin: 8px 0 2px; font-size: 12px; opacity: .75; }
 .update-changes ul { margin: 0; padding-left: 18px; }
 .update-changes li { margin: 0 0 4px; font-size: 13px; line-height: 1.45; }

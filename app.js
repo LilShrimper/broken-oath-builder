@@ -22857,6 +22857,21 @@ window.BOCharacter = function (ctx) {
   }
 
 
+
+
+  function cocTurnRate(lam, cds) {
+    if (!(lam > 0)) return 0;
+    let w = cds.map(() => 1 / lam);
+    for (let it = 0; it < 200; it++) {
+      const r = cds.map((c, i) => 1 / (c + w[i])), R = r.reduce((a, b) => a + b, 0), le = lam / (1 + 0.15 * R);
+      const q = r.map((x, i) => x * w[i]), Q = q.reduce((a, b) => a + b, 0);
+      let d = 0; w = w.map((x, i) => { const n = 0.5 * x + 0.5 * (1 + Q - q[i]) / le; d = Math.max(d, Math.abs(n - x)); return n; });
+      if (d < 1e-9) break;
+    }
+    return 1 / (cds[0] + w[0]);
+  }
+
+
   const cocRank = new WeakMap();
   const cocWhy = c => c.why === 'main' ? 'your main skill' : c.why === 'strongest' ? 'your attack on the bar with the most hit damage; pick another in the Cast on Crit box' : 'the only attack on your bar';
   function cocStrongest(GD, ch, cands, o) {
@@ -22894,11 +22909,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const UNIT_SHEET = { hitAvg: 1, panelDps: 1, sheetHitDps: 1, panelHitPart: 1, tipDps: 1, tipHitDps: 1 };
+  const UNIT_SHEET = { hitAvg: 1, panelDps: 1, sheetHitDps: 1, panelHitPart: 1, panelBleedPart: 1, tipDps: 1, tipHitDps: 1 };
   const UNIT_FIELDS = Object.assign({}, UNIT_SHEET, { hitAvgCrit: 1, hitDps: 1, totalDps: 1, poisonDps: 1, igniteDps: 1, bleedDps: 1, entropyDps: 1, ownPanelDps: 1,
     hit: { '*': { min: 1, max: 1, avg: 1 } }, hitDpsByType: { '*': 1 }, base: { min: 1, max: 1 }, baseParts: { '*': [1] }, convertedParts: { '*': [1] },
     scaleInfo: { '*': { base: 1, scaledAvg: 1, _w: 1 } },
-    ailments: { bleed: { dps: 1, dps1: 1, dpsKept: 1, tear: 1, wound: 1 }, chill: { life: 1 }, crack: { dps: 1 }, crackIn: 1, ignite: { dps: 1, dps1: 1 },
+    ailments: { bleed: { dps: 1, dps1: 1, dpsKept: 1, strong: 1, tear: 1, tearCash: 1, wound: 1 }, chill: { life: 1 }, crack: { dps: 1 }, crackIn: 1, ignite: { dps: 1, dps1: 1 },
       poison: { army: { burst: 1, hold: 1, plain: 1 }, burstDps: 1, dps: 1, eligible: 1, perHitTotal: 1, perStack: 1 }, shock: { life: 1, lightHit: 1 } },
     cocPanel: { triggered: 1 }, corpse: { dps: 1, life: 1, perCast: 1 }, kindled: { dps: 1, life: 1, perBurst: 1 }, entropy: { dps: 1, raw: 1 }, freeze: { coldPerSec: 1, life: 1, helpers: [{ dps: 1 }] },
     fight: { dps: 1, life: 1, helperDps: 1 }, kindling: { lifePerKill: 1, dpsWithout: 1 },
@@ -25804,6 +25819,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+    let cocSrcOpts = null; // the source skill's sheet options, for the bleeds the two share (see the bleed block)
     if (coc && coc.source) {
       res.notes.push('Cast on Crit: this skill\'s crits cast ' + coc.name + ' (its link). Pick ' + coc.name + ' to see that damage; it is not part of this skill\'s DPS.');
     } else if (coc && coc.selfRepeat) {
@@ -25840,6 +25856,7 @@ window.BOCharacter = function (ctx) {
 
         const memo = o._searchMemo, mk = memo && memo.col === col ? JSON.stringify([coc.skill, [...(ho._cocChain || [])], gfHeld, !!o._barProbe, [...(o.off || [])].sort(), o.enemyLevel, o.enemyRarity, o.enemyRes, o.curses, o.enemyHallowedGround, o.flashfire]) : null;
         const hr = mk && memo.map.has(mk) ? memo.map.get(mk) : calcSkill(GD, ch, coc.skill, ho);
+        cocSrcOpts = ho;
         if (mk) memo.map.set(mk, hr);
         if (hr.speed && hr.hits && hr.crit) {
           const cs = GD.supports.cast_on_crit || {};
@@ -25860,6 +25877,32 @@ window.BOCharacter = function (ctx) {
           rate = Math.min(rate, 1 / tau);
 
           if (coc.attack && coc.shared > 1) rate /= coc.shared;
+
+
+
+
+
+
+
+
+
+
+
+          if (coc.attack && cocAnySkill(GD) && lam > 0) {
+            const barT = (ch.hotbar || []).filter(Boolean).map(lc), isCocT = x => lc(String(x).replace('@granted', '')) === 'cast_on_crit';
+            const others = [...new Set(ch.sockets.filter(s => s.skill && lc(s.skill) !== lc(skillId) && (!barT.length || barT.includes(lc(s.skill))) && (s.supports || []).some(isCocT) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))]
+              .filter(id => GD.skills[id] && !(GD.skills[id].Tags || []).includes('Attack') && !isSummon(GD.skills[id]));
+            if (others.length) {
+              const cds = others.map(id => { const k = GD.skills[id], kt = new Set((k.Tags || []).map(lc)); let rec = 0;
+                for (const m of pickMods(mods, 'CooldownRecovery', 'Inc')) if ((m.tags || []).every(t => kt.has(lc(t)))) rec += m.v;
+                return Math.max(0.3, (+k.Cooldown || 0) / Math.max(0.1, 1 + rec / 100)); });
+              const lock = tau * (coc.shared || 1), alone = cocTurnRate(lam, [lock]), turns = cocTurnRate(lam, [lock].concat(cds));
+              if (alone > 0 && turns < alone) {
+                rate *= turns / alone;
+                res.notes.push('Cast on Crit turns: your ' + others.length + ' spell' + (others.length > 1 ? 's' : '') + ' holding it on the bar (' + others.map(id => GD.skills[id].Name || id).join(', ') + ') take turns with this attack on the same crits, each passing while on its own cooldown: x' + (turns / alone).toFixed(2) + ' strikes (game log, 9 Dec 2026).');
+              }
+            }
+          }
 
 
           if (selfTurns > 1) rate /= selfTurns;
@@ -27929,6 +27972,7 @@ window.BOCharacter = function (ctx) {
           kept = e / Math.max(uptime, 1e-9); // the strongest bleed while one is up
         }
         let dpsKept = kept * coef;
+        const strongAlone = dpsKept; let stackCap = 1; // the strongest bleed alone (before any stacking), and the bleeds one enemy holds
 
 
 
@@ -27949,11 +27993,51 @@ window.BOCharacter = function (ctx) {
 
 
           const first = 1 - Math.exp(-mu), lone = apiBuildAtLeast(GD, 99, '2026-11-30');
-          const stackDps = lone ? dps1 * (first + 0.35 * Math.max(0, onAt - first)) : dps1 * 0.35 * onAt;
-          res.notes.push('Bleeds stack (+' + Math.round(bStacks) + '): ' + onAt.toFixed(2) + ' of ' + capB + ' on the enemy on average, each ' + (lone ? 'past the first ' : '') + '65% weaker: ' + shownN(GD, stackDps) + '/s against ' + shownN(GD, dpsKept * uptime) + '/s for the strongest bleed alone.');
+
+
+
+
+          const stackDps = lone ? strongAlone * uptime + dps1 * 0.35 * Math.max(0, onAt - first) : dps1 * 0.35 * onAt;
+          res.notes.push('Bleeds stack (+' + Math.round(bStacks) + '): ' + onAt.toFixed(2) + ' of ' + capB + ' on the enemy on average, ' + (lone ? 'the strongest in full, each other ' : 'each ') + '65% weaker: ' + shownN(GD, stackDps) + '/s against ' + shownN(GD, dpsKept * uptime) + '/s for the strongest bleed alone.');
           dpsKept = stackDps / Math.max(uptime, 1e-9); // so dpsKept x uptime below equals the stacked bleed
+          if (lone) stackCap = capB;
         }
-        const wound = is079(GD) ? feedsOnTop(rollsPerSec * dur, p80(GD, 'r103.AILMENTS.WoundMax103', 6)) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * dps1 : 0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        let shareK = 1;
+        if (cocSrcOpts && res.coc && res.coc.attack && !res.coc.selfRepeat && !o._barProbe && res.coc.source && lc(res.coc.source) !== lc(skillId)) {
+          let sb = null;
+          try { const sr = calcSkill(GD, ch, res.coc.source, Object.assign({}, cocSrcOpts, { _early: false, _barProbe: true })); sb = sr && !sr.error && !sr.unsupported && sr.ailments ? sr.ailments.bleed : null; } catch (e) { sb = null; }
+          const own = dpsKept * uptime;
+          if (sb && sb.strong > 0 && sb.uptime > 0 && own > 0) {
+            const mu = rollsPerSec * dur, muA = sb.rollsPerLife || 0;
+            let add = uptime * Math.max(0, strongAlone - sb.strong * sb.uptime);
+            if (stackCap > 1) {
+
+              const extras = m => { let on = 0, p = Math.exp(-m), cum = 0; for (let k = 0; k < stackCap; k++) { cum += p; on += 1 - cum; p *= m / (k + 1); } return on - (1 - Math.exp(-m)); };
+              const sh = mu / Math.max(1e-9, mu + muA);
+              add += 0.35 * (extras(mu + muA) * (sh * dps1 + (1 - sh) * sb.dps1) - extras(muA) * sb.dps1);
+            }
+            shareK = clamp(add / own, 0, 1);
+            if (shareK < 1) {
+              dpsKept *= shareK;
+              res.notes.push('Bleeding shared with ' + res.coc.sourceName + ': one enemy holds one set of bleeds for all your skills, and ' + res.coc.sourceName + ' already lays ' + muA.toFixed(1) + ' in a bleed life against the ' + mu.toFixed(1) + ' of this skill. Counted here: only what this skill adds to them, ' + Math.round(shareK * 100) + '% of its own bleed (game log, 9 Dec 2026).');
+            }
+          }
+        }
+        const wound = is079(GD) ? feedsOnTop(rollsPerSec * dur, p80(GD, 'r103.AILMENTS.WoundMax103', 6)) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * dps1 * shareK : 0;
 
 
 
@@ -27975,7 +28059,19 @@ window.BOCharacter = function (ctx) {
 
 
 
-        let tear = 0;
+
+
+
+
+
+
+
+
+
+
+
+
+        let tear = 0, tearCash = 0;
         if (is079(GD) && uptime > 0) {
           const tearPct = p80(GD, 'r103.AILMENTS.TearPct103', 50) / 100, tearCd = p80(GD, 'r103.AILMENTS.TearCd103', 1), TEAR_KEEP = apiBuildAtLeast(GD, 91, '2026-11-25') ? 0.2 : 0.4;
           const landing = hitsPerSec * perHitFactor / bleedShare / arrowShare * hitFactor; // hits a second that can roll a bleed
@@ -27985,12 +28081,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-            const span = dur * (0.5 + 0.5 * Math.min(1, gap / dur));
+            const span = 2 * dur * (1 - 0.5 / Math.max(1, rollsPerSec * dur)); // twice the seconds of bleed a tear finds (see above)
             const tearCap = is088(GD) ? ruleNum(GD, 'r114.META.TearSecs114', 4) : Infinity;
             const comingSec = span <= tearCap ? span / 2 : tearCap - tearCap * tearCap / (2 * span);
             const coming = (dpsKept + wound / uptime) * comingSec;
-            tear = uptime * perSecUp * tearPct * TEAR_KEEP * coming;
-            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each about ' + shownN(GD, coming) + ' still coming. The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (' + (TEAR_KEEP < 0.4 ? 'the game\'s launch log, builds 91 to 102' : 'game log, 19 Nov 2026') + '): +' + shownN(GD, tear) + '/s.');
+            tearCash = Math.min(uptime * perSecUp * tearPct * coming, (dpsKept * uptime + wound) / (1 - TEAR_KEEP));
+            tear = TEAR_KEEP * tearCash;
+            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each finding about ' + shownN(GD, coming) + ' still coming: ' + shownN(GD, tearCash) + ' cashed a second as Physical bursts (no Sentence of Rot on them). The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (' + (TEAR_KEEP < 0.4 ? 'the game\'s launch log, builds 91 to 102' : 'game log, 19 Nov 2026') + '): +' + shownN(GD, tear) + '/s.');
           }
         }
 
@@ -28008,10 +28105,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        bleedDps = (dpsKept * uptime + wound + tear) * dotTakenFor('Physical') * woeWeaveK;
+
+        const tickTaken = dotTakenFor('Physical'), burstTaken = Math.min(tickTaken, (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf('Physical', false) : dteOn ? mitig.Physical.taken : takenOf(undefined, false)) * dotShockF);
+        bleedDps = ((dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
-        ail.bleed = { chance: bleedChance, dps1, dpsKept, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
+        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
         res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
       }
     }
@@ -29193,6 +29292,17 @@ window.BOCharacter = function (ctx) {
     const panelBleed = b => {
       if (!apiBuildAtLeast(GD, 103, '2026-12-05T12')) return b.dps1 * b.uptime;
       const u = b.rollsPerLife || 0, room = p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * p80(GD, 'r103.AILMENTS.WoundMax103', 6);
+
+
+
+
+
+
+
+      if (b.cap > 1) {
+        const wound = Math.min(b.dps1 * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
+        return (b.dps1 * b.uptime * (1 + 0.35 * Math.min(b.cap - 1, Math.max(0, u - 1))) + wound * Math.min(1, u)) * heroDamage(GD);
+      }
       const kept = Math.max(b.dps1, b.dpsKept || 0), wound = Math.min(kept * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
       return kept * b.uptime + wound * Math.min(1, u);
     };
@@ -29258,6 +29368,7 @@ window.BOCharacter = function (ctx) {
       res.sheetMoonK = cfNoMoon / critFactor; // sheetHitDps x this = the sheet's hits as Copy stats dps_hits and SheetPartsNG "hits" print them
     }
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
+    res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
     res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
@@ -29592,7 +29703,7 @@ window.BOCharacter = function (ctx) {
     if (res.coc && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: postRamp ? o.convergence : false, _convPanel: postRamp, _noSparkPool: true }));
       if (p && isFinite(p.panelDps)) {
-        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps }; res.panelDps = p.panelDps;
+        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, cycle: p.speed ? Math.max(p.speed.useTime > 0 && isFinite(p.speed.useTime) ? p.speed.useTime : 0, p.speed.cooldown > 0 && isFinite(p.speed.cooldown) ? p.speed.cooldown : 0) : 0 }; res.panelDps = p.panelDps;
 
 
 
@@ -29740,7 +29851,7 @@ window.BOCharacter = function (ctx) {
 
         const pf = apiBuildAtLeast(GD, 96, '2026-11-28') && p.hitDps > 0 ? calcSkill(GD, ch, skillId, Object.assign({}, o, { _noFort: true, barShock: false })) : null;
         const fortHit = pf && pf.hitDps > 0 ? pf.hitDps / p.hitDps : 1;
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelHitPart']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelHitPart', 'panelBleedPart']) if (p[k] !== undefined) res[k] = p[k];
 
 
 
@@ -29778,14 +29889,20 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const users = [...new Set(ch.sockets.filter(s => s.skill && bar.has(lc(s.skill)) && (s.supports || []).some(isCocSup) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
+
+
+
+
+
+      const cocAll = [...new Set(ch.sockets.filter(s => s.skill && (s.supports || []).some(isCocSup) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
+      const users = cocAll.filter(id => bar.has(id)), split = apiBuildAtLeast(GD, 110, '2026-12-09') ? cocAll.length : users.length;
       if (users.length && !users.includes(lc(skillId))) {
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;
         const clock = Math.max(...users.map(id => ((GD.skills[id].Tags || []).includes('Attack') ? Math.max(cocAtkGap(GD), trigCd) : Math.max(trigCd, 0.3))));
         const gap = Math.max(res.speed.useTime, res.speed.cooldown > 0 ? res.speed.cooldown : 0) / (1 + ((res.hits && res.hits.repeats) || 0)); // the cycle: Iaido Thrust's is its cooldown (Copy stats cycle_s 0.460856 = cooldown_s)
         const c = Math.min(100, res.crit.chance);
-        const each = 1 / ((100 / c - 0.5) * gap + clock) / users.length;
+        const each = 1 / ((100 / c - 0.5) * gap + clock) / split;
         const rows = [];
         for (const id of users) {
           let t = null;
@@ -29801,14 +29918,17 @@ window.BOCharacter = function (ctx) {
 
 
 
-          const cyc = GD.skills[id].Orbit ? 1 : GD.skills[id].Delivery === 'Brand' && +GD.skills[id].Cooldown > 0 ? +GD.skills[id].Cooldown : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
-          rows.push({ id, name: GD.skills[id].Name || id, dps: each * t.panelDps * cyc });
+
+
+
+          const cyc = GD.skills[id].Orbit ? 1 : GD.skills[id].Delivery === 'Brand' && +GD.skills[id].Cooldown > 0 ? +GD.skills[id].Cooldown : t.cocPanel && t.cocPanel.cycle > 0 ? t.cocPanel.cycle : Math.max(t.speed && t.speed.useTime > 0 && isFinite(t.speed.useTime) ? t.speed.useTime : 1, t.speed && t.speed.cooldown > 0 && isFinite(t.speed.cooldown) ? t.speed.cooldown : 0);
+          rows.push({ id, name: GD.skills[id].Name || id, dps: each * t.panelDps * cyc }); // the triggered skill's Copy stats figure (its hover's Fortify is not added)
         }
         const add = rows.reduce((s, r) => s + r.dps, 0);
         if (add > 0) {
-          res.trigPanel = { each, gap, clock, users: users.length, rows, add, own: res.panelDps };
+          res.trigPanel = { each, gap, clock, users: split, rows, add, own: res.panelDps };
           res.panelDps += add;
-          res.notes.push('Panel DPS adds your Cast on Crit skills this skill\'s crits cast, as the game\'s panel does: ' + each.toFixed(2) + ' casts a second each (' + c.toFixed(1) + '% crit, a hit every ' + gap.toFixed(2) + ' s, clock ' + clock + ' s, shared by your ' + users.length + ' Cast on Crit skill' + (users.length > 1 ? 's' : '') + ') = ' + rows.map(r => r.name + ' +' + Math.round(r.dps)).join(', ') + '. The vs-enemy DPS counts those skills on their own cards instead.');
+          res.notes.push('Panel DPS adds your Cast on Crit skills this skill\'s crits cast, as the game\'s panel does: ' + each.toFixed(2) + ' casts a second each (' + c.toFixed(1) + '% crit, a hit every ' + gap.toFixed(2) + ' s, clock ' + clock + ' s, shared by your ' + split + ' Cast on Crit skill' + (split > 1 ? 's' : '') + ') = ' + rows.map(r => r.name + ' +' + Math.round(r.dps)).join(', ') + '. The vs-enemy DPS counts those skills on their own cards instead.');
         }
       }
     }
@@ -29826,7 +29946,11 @@ window.BOCharacter = function (ctx) {
       if (more > 0) res.tipTempest = 1 + more / 100;
     }
     { const tipK = (res.tipFort > 1 ? res.tipFort : 1) * (res.tipTempest || 1);
-      if (tipK > 1 && isFinite(res.panelDps)) { res.tipHitDps = res.sheetHitDps * tipK; res.tipDps = res.panelDps + (res.panelHitPart || 0) * (tipK - 1); } }
+      if (tipK > 1 && isFinite(res.panelDps)) { res.tipHitDps = res.sheetHitDps * tipK; res.tipDps = res.panelDps + (res.panelHitPart || 0) * (tipK - 1);
+
+
+
+        if (res.tipFort > 1 && res.panelBleedPart > 0 && apiBuildAtLeast(GD, 110, '2026-12-09')) res.tipDps += res.panelBleedPart * (res.tipFort - 1); } }
 
 
 
@@ -41895,4 +42019,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a49927b45629';
+;window.BO_SIM_STAMP = 'd9cae17b0439';

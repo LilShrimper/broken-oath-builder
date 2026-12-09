@@ -10245,6 +10245,8 @@ window.BOItemSearch = function (ctx) {
         text: [sk.Name, skillKind(sk), sk.Description, ...skillTags(sk), ...(sk.HomeClasses || [])].join(' ') });
     }
     for (const sd of Object.values(GD.supports || {})) {
+
+      if (/^Retired\b/i.test(sd.Description || '')) continue;
       const col = GEM_COLOR[sd.Attribute];
 
       const exShown = (sd.ExcludeTags || []).filter(t => !(t === 'Minion' && S && S.minionEngineShare && S.minionEngineShare(GD, sd.Id)));
@@ -15890,7 +15892,10 @@ window.BOFaq = function (ctx) {
       'Converted damage keeps your bonuses to the old type and gains the new one\'s: Physical turned to Cold takes Physical and Cold lines, and both elements\' "more" lines.',
       'A skill\'s own conversion comes first; supports, the tree and gear then convert what it left. Past 100% in all, the lines are scaled down to fit.',
       'For crit, area, damage over time and ailment lines, a skill counts as the new element once that element is the biggest part of its hit: a 60% support does it, a 40% passive alone does not.',
-      'Poison converts at half the share. With Brutality or Melee Physical Damage linked, the damage stays Physical.',
+
+
+
+      'Poison converts at half the share. With Brutality linked, the damage stays Physical; Melee Physical Damage does not stop conversion.',
     ]));
 
     const HR = (GD.loot || {}).heralds || [];
@@ -17613,7 +17618,7 @@ window.BOSiteSearch = function (ctx) {
     }
     for (const r of Object.values(GD.runes || {})) add('rune', r.Name, r.Kind === 'jewel' ? 'Jewel' : 'Rune' + (r.Tier ? ' · Tier ' + r.Tier : ''), (r.Weapon || []).map(m => 'Weapon: ' + ml(m)).concat((r.Armour || []).map(m => 'Armour: ' + ml(m))), keysOf((r.Weapon || []).concat(r.Armour || [])), { db: 'rune', q: r.Name });
     for (const s of Object.values(GD.skills || {})) if (s.Name) add('skill', s.Name, (s.Tags || []).join(', '), [s.Description], '', { db: 'skill', q: s.Name });
-    for (const s of Object.values(GD.supports || {})) if (s.Name) add('support', s.Name, '', [s.Description], keysOf(s.Mods), { db: 'support', q: s.Name });
+    for (const s of Object.values(GD.supports || {})) if (s.Name && !/^Retired\b/i.test(s.Description || '')) add('support', s.Name, '', [s.Description], keysOf(s.Mods), { db: 'support', q: s.Name });
 
 
 
@@ -23038,7 +23043,11 @@ window.BOCharacter = function (ctx) {
     const NEEDS_MACE = new Set(['orbiting_hammers', 'hammerstorm']);
     if ((/^Needs a mace or hammer/i.test(sk.Description || '') || NEEDS_MACE.has(lc(skillId))) && lc(ch.classId || '') !== 'paladin' && !(mainBase && (mainBase.Tags || []).some(t => /^(Mace|Hammer)$/i.test(t)))) {
       res.notes.push(sk.Name + ' needs a mace or hammer in your hand unless you are a Paladin (patch 82), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
+      res.weaponMiss = sk.Name + ' needs a mace or hammer';
     }
+
+
+
 
 
 
@@ -23049,8 +23058,8 @@ window.BOCharacter = function (ctx) {
     if (apiBuildAtLeast(GD, 93, '2026-11-27T00') && (sk.WeaponKinds || []).length) {
       const kinds = sk.WeaponKinds.map(lc).flatMap(k => k === 'twohandsword' ? [k, 'greatsword'] : [k]), held = mainBase ? lc(mainBase.Class) : '';
       const kindName = k => k === 'twohandsword' ? 'two-handed sword, axe, mace or spear' : k === 'maceshield' ? 'mace and shield' : k === 'dualblades' ? 'dual blades' : k === 'fist' ? 'fist weapon' : k.replace(/^onehand(\w+)/, 'one-handed $1').replace(/^twohand(\w+)/, 'two-handed $1');
-      if (kinds.length === 1 && kinds[0] === 'bow' && held !== 'bow') res.notes.push(sk.Name + ' needs a bow (patch 93: skills need their own weapon type again), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
-      else if (held && !kinds.includes(held)) res.notes.push(sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon') + ' since patch 93 (skills need their own weapon type again; it takes: ' + sk.WeaponKinds.map(k => kindName(lc(k))).join(', ') + '), and your main hand holds ' + mainBase.Name + ': in the game it will not work.');
+      if (kinds.length === 1 && kinds[0] === 'bow' && held !== 'bow') res.weaponMiss = sk.Name + ' needs a bow', res.notes.push(sk.Name + ' needs a bow (patch 93: skills need their own weapon type again), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
+      else if (held && !kinds.includes(held)) res.weaponMiss = sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon'), res.notes.push(sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon') + ' since patch 93 (skills need their own weapon type again; it takes: ' + sk.WeaponKinds.map(k => kindName(lc(k))).join(', ') + '), and your main hand holds ' + mainBase.Name + ': in the game it will not work.');
     }
 
 
@@ -24439,7 +24448,15 @@ window.BOCharacter = function (ctx) {
 
 
 
-        for (const p of sources) if (!from || (preConv && p.orig ? p.orig === from : (p.type === from || (p.scales.has(from) && from !== to && !p.own)))) {
+
+
+
+
+
+
+
+
+        for (const p of sources) if (!from || (preConv && p.orig ? (p.orig === from || p.type === from) : (p.type === from || (p.scales.has(from) && from !== to && !p.own)))) {
 
 
 
@@ -27456,7 +27473,7 @@ window.BOCharacter = function (ctx) {
       const chillSec = 2 * (1 + deepChillLonger / 100);
       const up = 1 - Math.exp(-coldRate * chillSec);
       const chillF = 1 + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) * chill * up / 100;
-      ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= chillCap };
+      ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= chillCap, minSize: Math.min(chillCap, cMin * Math.max(0, 1 + ce / 100)), per: ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) };
 
 
 
@@ -27869,7 +27886,7 @@ window.BOCharacter = function (ctx) {
 
 
         const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20) * igTop1, mu) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
-        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu) };
+        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu), mu, rr: hit.Fire.max > 0 ? clamp((hit.Fire.min || 0) / hit.Fire.max, 0, 1) : 1 };
         if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). The count matches the game\'s "N kept" and its tooltip\'s "up to N at once" (2 Dec 2026).');
 
 
@@ -28110,7 +28127,7 @@ window.BOCharacter = function (ctx) {
         bleedDps = ((dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
-        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
+        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
         res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
       }
     }
@@ -29100,9 +29117,15 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (lc(sk.Delivery || '') === 'melee' && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
+
+
+
+
+
+      const dlv = lc(sk.Delivery || '');
+      if ((dlv === 'melee' || (dlv === 'projectile' && apiBuildAtLeast(GD, 110, '2026-12-09'))) && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
         const ps = hit.Physical.avg / hitAvg;
-        let ruth = 0; for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
+        let ruth = 0; if (dlv === 'melee') for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
         const pk = (1 + ps * ruth / 300) * (1 + ps * maimPct / 100);
         if (pk > 1) { k *= pk; res.physSheet = { ruthless: ruth / 3, maim: maimPct, k: pk }; }
       }
@@ -29121,6 +29144,22 @@ window.BOCharacter = function (ctx) {
       if (k !== 1) {
         res.sheetHitDps *= k; res.sheetRateK = k;
         if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, poisonCap(GD)));
+
+
+
+
+
+
+        if (apiBuildAtLeast(GD, 110, '2026-12-09')) {
+          if (ail.bleed && ail.bleed.rollsPerLife > 0) ail.bleed.panelRolls = ail.bleed.rollsPerLife * k;
+          const g = ail.ignite;
+          if (g && g.mu > 0 && g.panelKindle != null) {
+            const mu = g.mu * k, r = g.rr, top = n => (r + (1 - r) * (1 - (n + 1) / (2 * (mu + 1)))) / ((1 + r) / 2);
+            g.panelTop = mu > g.stacks ? top(g.stacks) : 1;
+            if (g.panelKindle > 0) g.panelKindle = Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20) * (mu > g.stacks ? top(1) : 1), mu) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100;
+            g.panelBurning = Math.min(g.stacks, mu);
+          }
+        }
       }
     }
 
@@ -29149,6 +29188,14 @@ window.BOCharacter = function (ctx) {
     const igPanelCrit = ail.ignite ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? igPanelKeep : critFactor) / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
+
+
+
+
+
+
+
+    const panelChill = ail.chill && ail.chill.minSize > 0 && hit.Cold && hit.Cold.avg > 0 && apiBuildAtLeast(GD, 110, '2026-12-09') ? panelHitDps * ail.chill.minSize * ail.chill.per / 100 : 0;
 
 
     const quakePct = ascFlag('Asc71_Aftershock') && ctx.tags.has('slam') && apiBuildAtLeast(GD, 91, '2026-11-25T20') ? ((((GD.dragon || {}).rules || {}).Aftershock || {}).Pct ?? 0.4) : 0;
@@ -29303,6 +29350,18 @@ window.BOCharacter = function (ctx) {
         const wound = Math.min(b.dps1 * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
         return (b.dps1 * b.uptime * (1 + 0.35 * Math.min(b.cap - 1, Math.max(0, u - 1))) + wound * Math.min(1, u)) * heroDamage(GD);
       }
+
+
+
+
+
+
+
+
+      if (b.panelRolls > 0 && b.pAvg > 0) {
+        const v = b.panelRolls, keptK = Math.max(1, (b.pMin + (b.pMax - b.pMin) * v / (v + 1)) / b.pAvg);
+        return b.dps1 * keptK + Math.min(b.dps1 * keptK * room, Math.max(0, v - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
+      }
       const kept = Math.max(b.dps1, b.dpsKept || 0), wound = Math.min(kept * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
       return kept * b.uptime + wound * Math.min(1, u);
     };
@@ -29352,7 +29411,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const panelIgnPen = ail.ignite && pen.Fire > 0 && apiBuildAtLeast(GD, 107, '2026-12-08T00') ? panelAil * ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) * pen.Fire / 100 : 0;
+    const panelIgnPen = ail.ignite && pen.Fire > 0 && apiBuildAtLeast(GD, 107, '2026-12-08T00') ? panelAil * ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) * pen.Fire / 100 : 0;
 
 
 
@@ -29369,7 +29428,7 @@ window.BOCharacter = function (ctx) {
     }
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
-    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelChill + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
 
@@ -39354,7 +39413,10 @@ window.BOStartApp = function () {
       const o = id === st.skill ? main : other;
       const a = S.calcSkill(GD, chA, id, o), b = S.calcSkill(GD, chB, id, o);
       const okA = !a.error && !a.unsupported && isFinite(a.totalDps), okB = !b.error && !b.unsupported && isFinite(b.totalDps);
-      return { id, name: (a.skill || b.skill || {}).Name || id, a: okA ? a.totalDps : null, b: okB ? b.totalDps : null, ra: okA ? a : null, rb: okB ? b : null, why: okB ? '' : b.error || b.unsupported || '' };
+
+
+      const dA = okA ? (a.weaponMiss ? 0 : a.totalDps) : null, dB = okB ? (b.weaponMiss ? 0 : b.totalDps) : null;
+      return { id, name: (a.skill || b.skill || {}).Name || id, a: dA, b: dB, ra: okA ? a : null, rb: okB ? b : null, why: okB ? (b.weaponMiss ? b.weaponMiss + ': 0 DPS (as in the game compare)' : '') : b.error || b.unsupported || '', whyA: okA && a.weaponMiss ? a.weaponMiss + ': 0 DPS (as in the game compare)' : '' };
     });
     cmpRowsLast = { key, rows };
     return rows;
@@ -39392,7 +39454,7 @@ window.BOStartApp = function () {
         '</div>';
     } else
     h += '<div class="headline small">' +
-      stat('With your item', r0.a == null ? '–' : num(r0.a), '', '', esc(r0.name) + ', total DPS') +
+      stat('With your item', r0.a == null ? '–' : num(r0.a), '', '', r0.whyA ? esc(r0.whyA) : esc(r0.name) + ', total DPS') +
       stat(ib ? 'With the new item' : 'With the slot empty', r0.b == null ? '–' : num(r0.b), '', ib ? 'main' : '', r0.why ? esc(r0.why) : esc(r0.name) + ', total DPS' + (ib ? '' : ': what your item is worth')) +
       stat('Change', both ? (r0.b >= r0.a ? '+' : '') + num(r0.b - r0.a) + ' DPS' : '–', both && r0.a ? '<div class="delta ' + (r0.b >= r0.a ? 'up' : 'down') + '">' + pct(r0.b / r0.a - 1) + '</div>' : '', '', '') +
       '</div>';
@@ -39829,7 +39891,7 @@ window.BOStartApp = function () {
     const r0 = rows[0], w = GS.set.prio / 100;
     const off = cmpOff(), A = gsDefence(cmpWith(st.ch, ia)), B = gsDefence(cmpWith(st.ch, ib, off)), er = A.ehp > 0 ? B.ehp / A.ehp : 1;
     const dr = cb ? 1 + cb.gain : r0.a > 0 && r0.b != null ? r0.b / r0.a : null;
-    const v = { A, B, w, dr, er, win: '', by: 0, score: null, broke: r0.b == null && r0.a != null ? r0.why || 'the skill does not work with it' : '' };
+    const v = { A, B, w, dr, er, win: '', by: 0, score: null, broke: r0.b == null && r0.a != null ? r0.why || 'the skill does not work with it' : r0.rb && r0.rb.weaponMiss && !(r0.ra && r0.ra.weaponMiss) ? r0.rb.weaponMiss : '' };
 
     const modsB = window.BOGearOpt && S.collectMods(GD, cmpWith(st.ch, ib, off), {}).mods;
     v.req = window.BOGearOpt && JSON.stringify(ia) !== JSON.stringify(ib) ? BOGearOpt.wearShort(GD, st.ch, modsB, Object.assign({}, ib, { slot: cmpSlot() })) : null;
@@ -42019,4 +42081,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd9cae17b0439';
+;window.BO_SIM_STAMP = '989286591fc8';

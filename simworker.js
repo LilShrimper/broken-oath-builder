@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd9cae17b0439';
+self.BO_SIM_STAMP = '989286591fc8';
 
 
 
@@ -3116,7 +3116,11 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
     const NEEDS_MACE = new Set(['orbiting_hammers', 'hammerstorm']);
     if ((/^Needs a mace or hammer/i.test(sk.Description || '') || NEEDS_MACE.has(lc(skillId))) && lc(ch.classId || '') !== 'paladin' && !(mainBase && (mainBase.Tags || []).some(t => /^(Mace|Hammer)$/i.test(t)))) {
       res.notes.push(sk.Name + ' needs a mace or hammer in your hand unless you are a Paladin (patch 82), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
+      res.weaponMiss = sk.Name + ' needs a mace or hammer';
     }
+
+
+
 
 
 
@@ -3127,8 +3131,8 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
     if (apiBuildAtLeast(GD, 93, '2026-11-27T00') && (sk.WeaponKinds || []).length) {
       const kinds = sk.WeaponKinds.map(lc).flatMap(k => k === 'twohandsword' ? [k, 'greatsword'] : [k]), held = mainBase ? lc(mainBase.Class) : '';
       const kindName = k => k === 'twohandsword' ? 'two-handed sword, axe, mace or spear' : k === 'maceshield' ? 'mace and shield' : k === 'dualblades' ? 'dual blades' : k === 'fist' ? 'fist weapon' : k.replace(/^onehand(\w+)/, 'one-handed $1').replace(/^twohand(\w+)/, 'two-handed $1');
-      if (kinds.length === 1 && kinds[0] === 'bow' && held !== 'bow') res.notes.push(sk.Name + ' needs a bow (patch 93: skills need their own weapon type again), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
-      else if (held && !kinds.includes(held)) res.notes.push(sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon') + ' since patch 93 (skills need their own weapon type again; it takes: ' + sk.WeaponKinds.map(k => kindName(lc(k))).join(', ') + '), and your main hand holds ' + mainBase.Name + ': in the game it will not work.');
+      if (kinds.length === 1 && kinds[0] === 'bow' && held !== 'bow') res.weaponMiss = sk.Name + ' needs a bow', res.notes.push(sk.Name + ' needs a bow (patch 93: skills need their own weapon type again), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
+      else if (held && !kinds.includes(held)) res.weaponMiss = sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon'), res.notes.push(sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon') + ' since patch 93 (skills need their own weapon type again; it takes: ' + sk.WeaponKinds.map(k => kindName(lc(k))).join(', ') + '), and your main hand holds ' + mainBase.Name + ': in the game it will not work.');
     }
 
 
@@ -4517,7 +4521,15 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
 
 
 
-        for (const p of sources) if (!from || (preConv && p.orig ? p.orig === from : (p.type === from || (p.scales.has(from) && from !== to && !p.own)))) {
+
+
+
+
+
+
+
+
+        for (const p of sources) if (!from || (preConv && p.orig ? (p.orig === from || p.type === from) : (p.type === from || (p.scales.has(from) && from !== to && !p.own)))) {
 
 
 
@@ -7534,7 +7546,7 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
       const chillSec = 2 * (1 + deepChillLonger / 100);
       const up = 1 - Math.exp(-coldRate * chillSec);
       const chillF = 1 + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) * chill * up / 100;
-      ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= chillCap };
+      ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= chillCap, minSize: Math.min(chillCap, cMin * Math.max(0, 1 + ce / 100)), per: ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) };
 
 
 
@@ -7947,7 +7959,7 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
 
 
         const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20) * igTop1, mu) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
-        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu) };
+        ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu), mu, rr: hit.Fire.max > 0 ? clamp((hit.Fire.min || 0) / hit.Fire.max, 0, 1) : 1 };
         if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). The count matches the game\'s "N kept" and its tooltip\'s "up to N at once" (2 Dec 2026).');
 
 
@@ -8188,7 +8200,7 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
         bleedDps = ((dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
-        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
+        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
         res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
       }
     }
@@ -9178,9 +9190,15 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
 
 
 
-      if (lc(sk.Delivery || '') === 'melee' && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
+
+
+
+
+
+      const dlv = lc(sk.Delivery || '');
+      if ((dlv === 'melee' || (dlv === 'projectile' && apiBuildAtLeast(GD, 110, '2026-12-09'))) && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
         const ps = hit.Physical.avg / hitAvg;
-        let ruth = 0; for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
+        let ruth = 0; if (dlv === 'melee') for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
         const pk = (1 + ps * ruth / 300) * (1 + ps * maimPct / 100);
         if (pk > 1) { k *= pk; res.physSheet = { ruthless: ruth / 3, maim: maimPct, k: pk }; }
       }
@@ -9199,6 +9217,22 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
       if (k !== 1) {
         res.sheetHitDps *= k; res.sheetRateK = k;
         if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, poisonCap(GD)));
+
+
+
+
+
+
+        if (apiBuildAtLeast(GD, 110, '2026-12-09')) {
+          if (ail.bleed && ail.bleed.rollsPerLife > 0) ail.bleed.panelRolls = ail.bleed.rollsPerLife * k;
+          const g = ail.ignite;
+          if (g && g.mu > 0 && g.panelKindle != null) {
+            const mu = g.mu * k, r = g.rr, top = n => (r + (1 - r) * (1 - (n + 1) / (2 * (mu + 1)))) / ((1 + r) / 2);
+            g.panelTop = mu > g.stacks ? top(g.stacks) : 1;
+            if (g.panelKindle > 0) g.panelKindle = Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20) * (mu > g.stacks ? top(1) : 1), mu) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100;
+            g.panelBurning = Math.min(g.stacks, mu);
+          }
+        }
       }
     }
 
@@ -9227,6 +9261,14 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
     const igPanelCrit = ail.ignite ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? igPanelKeep : critFactor) / ailCrit('Ignite') : 1;
 
     const panelCrack = res.crackPanel > 0 && hit.Cold ? panelHitDps * (hit.Cold.avg / (hitAvg || 1)) * res.crackPanel : 0;
+
+
+
+
+
+
+
+    const panelChill = ail.chill && ail.chill.minSize > 0 && hit.Cold && hit.Cold.avg > 0 && apiBuildAtLeast(GD, 110, '2026-12-09') ? panelHitDps * ail.chill.minSize * ail.chill.per / 100 : 0;
 
 
     const quakePct = ascFlag('Asc71_Aftershock') && ctx.tags.has('slam') && apiBuildAtLeast(GD, 91, '2026-11-25T20') ? ((((GD.dragon || {}).rules || {}).Aftershock || {}).Pct ?? 0.4) : 0;
@@ -9381,6 +9423,18 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
         const wound = Math.min(b.dps1 * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
         return (b.dps1 * b.uptime * (1 + 0.35 * Math.min(b.cap - 1, Math.max(0, u - 1))) + wound * Math.min(1, u)) * heroDamage(GD);
       }
+
+
+
+
+
+
+
+
+      if (b.panelRolls > 0 && b.pAvg > 0) {
+        const v = b.panelRolls, keptK = Math.max(1, (b.pMin + (b.pMax - b.pMin) * v / (v + 1)) / b.pAvg);
+        return b.dps1 * keptK + Math.min(b.dps1 * keptK * room, Math.max(0, v - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
+      }
       const kept = Math.max(b.dps1, b.dpsKept || 0), wound = Math.min(kept * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
       return kept * b.uptime + wound * Math.min(1, u);
     };
@@ -9430,7 +9484,7 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
 
 
 
-    const panelIgnPen = ail.ignite && pen.Fire > 0 && apiBuildAtLeast(GD, 107, '2026-12-08T00') ? panelAil * ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) * pen.Fire / 100 : 0;
+    const panelIgnPen = ail.ignite && pen.Fire > 0 && apiBuildAtLeast(GD, 107, '2026-12-08T00') ? panelAil * ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) * pen.Fire / 100 : 0;
 
 
 
@@ -9447,7 +9501,7 @@ self.BO_SIM_STAMP = 'd9cae17b0439';
     }
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
-    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelChill + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
 

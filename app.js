@@ -10461,7 +10461,7 @@ window.BOItemSearch = function (ctx) {
       if (sk.ManaCost != null) lines.push('Mana cost: ' + sk.ManaCost + ' at gem level 1');
       if (sk.Cooldown) lines.push('Cooldown: ' + sk.Cooldown + ' s');
       if (sk.CastTime) lines.push('Cast time: ' + sk.CastTime + ' s');
-      if (sk.ActionSpeed && !sk.CastTime) lines.push('Attack speed: ' + sk.ActionSpeed + ' per second');
+      if (sk.ActionSpeed && !sk.CastTime) lines.push('Attack speed: x' + sk.ActionSpeed + " of your weapon's"); // ActionSpeed multiplies the weapon's attacks a second (sim.js rateMult), not a rate of its own
       if (sk.Projectiles) lines.push('Projectiles: ' + sk.Projectiles);
       if (sk.Chains) lines.push('Chains: ' + sk.Chains);
       if (sk.Strikes) lines.push('Strikes: ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
@@ -10635,7 +10635,7 @@ window.BOItemSearch = function (ctx) {
     if (sk.Projectiles) info.push('Projectiles ' + sk.Projectiles);
     if (sk.Chains) info.push('Chains ' + sk.Chains);
     if (sk.Strikes) info.push('Strikes ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
-    if (sk.ActionSpeed && !sk.CastTime) info.push('Attack speed ' + sk.ActionSpeed + ' per second');
+    if (sk.ActionSpeed && !sk.CastTime) info.push('Attack speed x' + sk.ActionSpeed + " of your weapon's"); // a multiplier on the weapon's rate, as above
     if (sk.WeaponKinds && sk.WeaponKinds.length) info.push('Weapons: ' + sk.WeaponKinds.map(w => w.replace(/([a-z])([A-Z])/g, '$1 $2')).join(', '));
     if (spellToo(sk)) info.push('Counts as a spell too: spell damage lines apply to it');
     const after = e.slots.length ? '<p class="is-into is-chips sc-home"><span>' + (e.slots.length > 1 ? 'Home classes:' : 'Home class:') + '</span>' + e.slots.map(c => '<span class="is-tag">' + esc(c) + '</span>').join('') + '</p>' : '';
@@ -24697,12 +24697,12 @@ window.BOCharacter = function (ctx) {
     const ijBonus = ijRule.CritBonusMult != null ? +ijRule.CritBonusMult : 1.5, ijNonCrit = 1 - (ijRule.NonCritLess != null ? +ijRule.NonCritLess : 10) / 100;
 
     const hallowedCritBonus = ascFlag('Asc71_InevitableJudgement') && !!o.enemyHallowedGround && hallowSrc.length > 0;
-    let effectiveMulti = hallowedCritBonus ? 100 + (multi - 100) * ijBonus : multi;
+    let effectiveMulti = hallowedCritBonus ? 100 + (multi - 100) * ijBonus : multi, moonMore = 0;
 
 
     if (ascFlag('Asc71_MoonlitStance') && bigFoe) {
       const mm = (((GD.dragon || {}).rules || {}).MoonlitStance || {}).BigCritMore ?? 20;
-      effectiveMulti *= 1 + mm / 100;
+      effectiveMulti *= 1 + mm / 100; moonMore = mm;
       res.notes.push('Moonlit Stance: your critical strikes on a Rare or Guardian deal ' + mm + '% more (critical damage counted as ' + Math.round(effectiveMulti) + '%).');
     }
     const nonCritMult = hallowedCritBonus ? ijNonCrit : 1;
@@ -26561,8 +26561,13 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+    let spotterInc = 0;
     if (markHeld > 0) for (const m of pickMods(mods, 'Feed85Exp_MarkStacks', 'Flat')) {
-      use(m, 'shock effect per Mark');
+      use(m, 'shock effect per Mark'); spotterInc += m.v * markHeld;
       mods.push({ stat: 'ShockEffect', mode: 'Inc', tags: [], v: m.v * markHeld, v2: 0, local: false, src: (m.src || 'Storm Spotter') + ' (' + m.v + '% x ' + markHeld + ' Marks)', key: m.key });
       res.notes.push('Storm Spotter: your Shocks have ' + +(m.v * markHeld).toFixed(1) + '% increased effect (' + m.v + '% for each of the ' + markHeld + ' Hunter\'s Marks on the enemy). Best guess from the line\'s text; not checked in game.');
     }
@@ -27165,6 +27170,16 @@ window.BOCharacter = function (ctx) {
 
 
 
+        let allSheet = 0; for (const t of Object.keys(hit)) if (hit[t] && hit[t].avg > 0) allSheet += hit[t].avg * (1 + (pen[t] || 0) / 100);
+        const lShareSheet = allSheet > 0 ? clamp(hit.Lightning.avg * (1 + (pen.Lightning || 0) / 100) / allSheet, 0, 1) : 1;
+        const floorSheet = shockMin * (1 - clamp(A.ShockFloorShare || 0, 0, 1) * (1 - lShareSheet)) * Math.max(0, 1 + (sumMod('ShockEffect', 'Inc') - spotterInc) / 100) * sumMod('ShockEffect', 'More');
+
+
+
+
+
+
+
 
 
 
@@ -27205,7 +27220,7 @@ window.BOCharacter = function (ctx) {
         const extraK = shockExtraShare(GD);
         const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
-        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, staticOn };
+        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
@@ -28523,7 +28538,7 @@ window.BOCharacter = function (ctx) {
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0, Fnoig = 0; const why = [];
+      let F = 0, Fnoig = 0, Fmark = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -28545,6 +28560,7 @@ window.BOCharacter = function (ctx) {
 
 
         if (st === 'Feed85_IgniteStacks' || st === 'Feed85_MarkStacks') Fnoig += m.v * n;
+        if (st === 'Feed85_MarkStacks') Fmark += m.v * n;
         use(m, 'engine feeder'); F += m.v * n; why.push((m.src || st).replace(/^[^·]*·\s*/, '') + ' ' + m.v + '% x ' + +n.toFixed(1) + ' ' + what);
       }
 
@@ -28581,7 +28597,7 @@ window.BOCharacter = function (ctx) {
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
-        res.feeders = { F, ail: ailF, engineU, hitFactor: kh };
+        res.feeders = { F, marks: Fmark, ail: ailF, engineU, hitFactor: kh };
         res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
@@ -28956,7 +28972,12 @@ window.BOCharacter = function (ctx) {
         const pk = (1 + ps * ruth / 300) * (1 + ps * maimPct / 100);
         if (pk > 1) { k *= pk; res.physSheet = { ruthless: ruth / 3, maim: maimPct, k: pk }; }
       }
-      if (res.feeders && res.feeders.F > 0) k *= 1 + res.feeders.F / 100;
+
+
+
+
+
+      if (res.feeders && res.feeders.F - (res.feeders.marks || 0) > 0) k *= 1 + (res.feeders.F - (res.feeders.marks || 0)) / 100;
 
 
 
@@ -29156,7 +29177,14 @@ window.BOCharacter = function (ctx) {
 
     let panelShock = 0;
     if (ail.shock && ail.shock.floor > 0 && apiBuildAtLeast(GD, 103, '2026-12-05T12')) {
-      const s = ail.shock, size = s.floor, slots = Math.max(1, s.stacks || 1), mu = (s.rate || 0) * (s.duration || 0);
+
+
+
+
+
+      const tip107 = apiBuildAtLeast(GD, 107, '2026-12-08T00');
+      const rateS = (ail.shock.rate || 0) * (tip107 && res.unusedChains && res.unusedChains.k > 1 ? res.unusedChains.k : 1);
+      const s = ail.shock, size = tip107 && s.floorSheet != null ? s.floorSheet : s.floor, slots = Math.max(1, s.stacks || 1), mu = rateS * (s.duration || 0);
       const slotsUp = slots * (1 - Math.exp(-mu / slots)), upS = mu / (1 + mu);
 
 
@@ -29165,12 +29193,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const tipStatic = apiBuildAtLeast(GD, 107, '2026-12-08T00');
-      const avgS = size + (s.staticOn ? (s.staticPer || 0) * (s.rate || 0) * (tipStatic ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
-      let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { wSum += hit[d].avg * shockW(d); wAll += hit[d].avg; }
+      const avgS = size + (s.staticOn ? (s.staticPer || 0) * rateS * (tip107 ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
+
+
+      let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (tip107 ? 1 + (pen[d] || 0) / 100 : 1); wSum += w * shockW(d); wAll += w; }
       const share = wAll > 0 ? wSum / wAll : 1;
       panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size + avgS * upS) / 100 * share);
-      if (panelShock > 0) res.panelShock = { size, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock };
+      if (panelShock > 0) res.panelShock = { size, rate: rateS, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock };
     }
 
 
@@ -29179,8 +29208,22 @@ window.BOCharacter = function (ctx) {
 
 
     const panelIgnPen = ail.ignite && pen.Fire > 0 && apiBuildAtLeast(GD, 107, '2026-12-08T00') ? panelAil * ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) * pen.Fire / 100 : 0;
-    res.panelHitPart = panelPool * panelHitDps * (1 + panelPen) * (1 + panelShock);
-    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+
+
+
+
+
+
+
+
+    let panelMoon = 0, panelHitCore = panelHitDps;
+    if (moonMore > 0 && critFactor > 0 && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+      const cfNoMoon = (1 - critChance / 100) * nonCritMult + critChance / 100 * effectiveMulti / (1 + moonMore / 100) / 100;
+      panelHitCore = panelHitDps * cfNoMoon / critFactor; panelMoon = panelHitDps - panelHitCore;
+      res.sheetMoonK = cfNoMoon / critFactor; // sheetHitDps x this = the sheet's hits as Copy stats dps_hits and SheetPartsNG "hits" print them
+    }
+    res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
+    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
 
@@ -41776,4 +41819,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '2465547e4f54';
+;window.BO_SIM_STAMP = '1cbee2f4290e';

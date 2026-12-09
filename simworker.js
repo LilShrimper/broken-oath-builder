@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'de8c47a60c1a';
+self.BO_SIM_STAMP = 'a49927b45629';
 
 
 
@@ -1017,7 +1017,16 @@ self.BO_SIM_STAMP = 'de8c47a60c1a';
 
 
 
-  const dmgUnit = GD => apiBuildAtLeast(GD, 102, '2026-12-04T09') ? (GD.unit && GD.unit.SizeStep > 0 ? GD.unit.SizeStep : 0.02) : 1;
+
+
+
+
+
+
+
+
+  const oneUnit = GD => bSwitch(GD, 'd9.DMGUNIT9.bOneUnit9', apiBuildAtLeast(GD, 110, '2026-12-09T17'));
+  const dmgUnit = GD => apiBuildAtLeast(GD, 102, '2026-12-04T09') && !oneUnit(GD) ? (GD.unit && GD.unit.SizeStep > 0 ? GD.unit.SizeStep : 0.02) : 1;
 
   const shownN = (GD, n) => { const v = (+n || 0) * dmgUnit(GD); return Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(3)); };
 
@@ -11264,7 +11273,14 @@ self.BO_SIM_STAMP = 'de8c47a60c1a';
 
 
 
-      flat += (b[stat] * gradeMult(itemGrade(GD, it)) + lf) * (1 + (li + armourQuality(it, b)) / 100);
+
+
+
+
+
+
+      const ward = stat === 'Armour' && it.slot === 'Chest' && apiBuildAtLeast(GD, 110, '2026-12-09T17') ? modsOf(mods, 'ChestArmourMore113').reduce((x, m) => x + (m.mode === 'Flat' ? m.v || 0 : 0), 0) : 0;
+      flat += (b[stat] * gradeMult(itemGrade(GD, it)) + lf) * (1 + (li + armourQuality(it, b)) / 100) * (1 + ward / 100);
     }
 
 

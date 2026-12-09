@@ -16119,9 +16119,12 @@ window.BOFaq = function (ctx) {
     ]));
 
 
-    h += card('How strong should my build be?', table(['Build', 'Guardian DPS'], [
-      ['First build', '200k–800k at Rupture 70'], ['Knows its engine', '1–3 million at Rupture 100'], ['Strong guide build', '3–6 million at Rupture 100–150'], ['The very best', '10–15 million past Rupture 150'],
-    ]) + hint('The game\'s own balance targets, DPS against one Guardian (your skill\'s tooltip, or the Guardian DPS on this page). The game measured them on 27 Oct 2026, so later patches may have moved them. Defence counts too: a build that dies does no damage.'));
+
+
+    h += card('How strong should my build be?', table(['Where', 'Guardian DPS'], [
+      ['Rupture Level 50', 'about 1.8 million'], ['Rupture Level 100', 'about 110 million'], ['Rupture Level 150', 'about 440 million'],
+      ['Rupture Level 200', 'about 2 billion'], ['Riven Tier 50', 'about 8 billion'], ['Riven Tier 100', 'about 19 billion'],
+    ]) + hint('The game\'s own Guide (Patch 110): what a finished build deals to one Guardian, as your skill\'s tooltip or this page\'s Guardian DPS shows it. A rough mark, not a wall: defence matters just as much, and patches will move these numbers.'));
     if ((F.tiers || []).length) h += card('Harder tiers by Rupture level', table(['Tier', 'From Rupture', 'Gates from', 'What happens'],
       F.tiers.slice().sort((a, b) => a.FromRL - b.FromRL).map(t => ['<b>' + esc(t.Name) + '</b>', t.FromRL, t.GateFromRL != null ? t.GateFromRL : '–', esc(t.Text || '')]), 'faq-wide4'));
     const R = F.rally, El = F.elder;
@@ -20936,7 +20939,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const dmgUnit = GD => apiBuildAtLeast(GD, 102, '2026-12-04T09') ? (GD.unit && GD.unit.SizeStep > 0 ? GD.unit.SizeStep : 0.02) : 1;
+
+
+
+
+
+
+
+
+  const oneUnit = GD => bSwitch(GD, 'd9.DMGUNIT9.bOneUnit9', apiBuildAtLeast(GD, 110, '2026-12-09T17'));
+  const dmgUnit = GD => apiBuildAtLeast(GD, 102, '2026-12-04T09') && !oneUnit(GD) ? (GD.unit && GD.unit.SizeStep > 0 ? GD.unit.SizeStep : 0.02) : 1;
 
   const shownN = (GD, n) => { const v = (+n || 0) * dmgUnit(GD); return Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(3)); };
 
@@ -31183,7 +31195,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      flat += (b[stat] * gradeMult(itemGrade(GD, it)) + lf) * (1 + (li + armourQuality(it, b)) / 100);
+
+
+
+
+
+
+      const ward = stat === 'Armour' && it.slot === 'Chest' && apiBuildAtLeast(GD, 110, '2026-12-09T17') ? modsOf(mods, 'ChestArmourMore113').reduce((x, m) => x + (m.mode === 'Flat' ? m.v || 0 : 0), 0) : 0;
+      flat += (b[stat] * gradeMult(itemGrade(GD, it)) + lf) * (1 + (li + armourQuality(it, b)) / 100) * (1 + ward / 100);
     }
 
 
@@ -34847,7 +34866,7 @@ window.BOStartApp = function () {
 
     let lifeReserved = 0;
     if (S.isBloodMagic(raw)) { try { lifeReserved = S.heroReservation(GD, ch, raw, o || {}, S.heroMaxLife(GD, ch, raw, attr), null, null).reserved; } catch (e) { lifeReserved = 0; } }
-    return Object.assign(defenceCore(ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion'), block: tot('Block'), manaFirst, mana, lifeReservedPct, lifeReserved, ironResolve: raw.some(m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('ArmourVsElemental')) }, defenceLess(ch, mods));
+    return Object.assign(defenceCore(ch, mods, attr), { attr, armour: tot('Armour'), evasion: tot('Evasion'), block: tot('Block'), manaFirst, mana, lifeReservedPct, lifeReserved, ironResolve: raw.some(m => m.stat === 'Keystone' && m.mode === 'Flag' && (m.tags || []).includes('ArmourVsElemental')), armourVsEle: raw.filter(m => m.stat === 'ArmourVsElementalPct113' && m.mode === 'Flat').reduce((a, m) => a + (m.v || 0), 0) }, defenceLess(ch, mods));
   }
 
 
@@ -39405,7 +39424,9 @@ window.BOStartApp = function () {
 
 
 
-  const TYPICAL_HIT = [[142, 12046], [157, 13779], [173, 16361], [174, 16536], [180, 17657], [181, 22384], [182, 22603], [186, 23774], [200, 31331]];
+
+
+  const TYPICAL_HIT = [[112, 8554], [131, 10995], [132, 11054], [133, 11114], [142, 12046], [157, 13779], [173, 16361], [174, 16536], [180, 17657], [181, 22384], [182, 22603], [186, 23774], [200, 31331]];
   function typicalHit(rl) {
     const P = TYPICAL_HIT; rl = +rl || 0; if (rl <= 0) return 0;
     let i = P.findIndex(p => p[0] >= rl); if (i < 0) i = P.length - 1; else if (i === 0) i = 1;
@@ -39489,7 +39510,25 @@ window.BOStartApp = function () {
 
     const b108 = GD.apiBuild ? +GD.apiBuild >= 108 : String(GD.filesAt || '') >= '2026-12-09T01';
     const sw8 = (k, def) => R['d8.BOSSDEF.' + k] != null ? String(R['d8.BOSSDEF.' + k]).toLowerCase() === 'true' : def;
-    const warnPierce = sw8('bWarnPierce8', b108), armSlope = sw8('bArmourHit8', b108) ? rn('d8.BOSSDEF.fArmourHitSlope8', 0.15) : 0;
+    const warnPierce = sw8('bWarnPierce8', b108), slope8 = sw8('bArmourHit8', b108) ? rn('d8.BOSSDEF.fArmourHitSlope8', 0.15) : 0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const b110 = GD.apiBuild ? +GD.apiBuild >= 110 : String(GD.filesAt || '') >= '2026-12-09T17';
+    const warnedOnly = R['d9.ARMORFIX9.bArmourWarnedOnly9'] != null ? String(R['d9.ARMORFIX9.bArmourWarnedOnly9']).toLowerCase() === 'true' : b110;
+    const fightEl = !rest && rarityNow() === 'boss' && !postNow() && ['Fire', 'Cold', 'Lightning', 'Poison'].includes(st.gElem) ? st.gElem : null;
+    const armSlope = warnedOnly && !(fightEl && warnPierce) ? 0 : slope8;
     const esArm = rn('r85.DEFENCE59.EsAsArmourPct', 50), esPart = d.es * esArm / 100;
 
 
@@ -39508,7 +39547,11 @@ window.BOStartApp = function () {
     const tHit = armSlope > 0 ? typicalHit(rest ? ownRL(ch0) : (enemyRL() || ownRL(ch0))) : 0;
     const armDR = armRed(armHit, tHit);
     const wardOn = R['r113.META.bEsWard113'] !== false && String(R['r113.META.bEsWard113']).toLowerCase() !== 'false';
-    const eleArm = d.ironResolve ? armHit * 0.5 : wardOn ? esPart * 0.5 : 0;
+
+
+
+
+    const eleArm = d.ironResolve ? armHit * 0.5 : (wardOn ? esPart * 0.5 : 0) + armHit * (d.armourVsEle || 0) / 100;
     const lvl = +st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 0) || (Array.isArray(items) ? st.ch : items).level || 1;
     const eff = d.evasion * (H.EvasionScale || 0) / (1 + lvl * (H.EvasionMlvlFactor || 0));
     const evade = H.EvasionBase && eff > 0 ? Math.min((H.EvasionMax || 75) / 100, 1 - H.EvasionBase / (H.EvasionBase + eff)) : 0;
@@ -39532,7 +39575,6 @@ window.BOStartApp = function () {
 
 
 
-    const fightEl = !rest && rarityNow() === 'boss' && !postNow() && ['Fire', 'Cold', 'Lightning', 'Poison'].includes(st.gElem) ? st.gElem : null;
     const fightShare = 1 / 3, ev = L.evasion ? evade : 0;
     const pierce = !!fightEl && warnPierce; // Patch 108: the warned blow takes no evade and no block
     const mix = fightEl ? ((1 - fightShare) * physTaken + fightShare * elTaken(fightEl)) * (pierce ? 1 : 1 - 0.5 * ev)
@@ -39542,7 +39584,7 @@ window.BOStartApp = function () {
     const s = (d.manaFirst || 0) / 100, lifeUse = Math.max(1, Math.floor(d.life * (1 - (d.lifeReservedPct || 0) / 100) + 0.5) - (d.lifeReserved || 0)), lifePool = s > 0 ? Math.min(s < 1 ? lifeUse / (1 - s) : Infinity, lifeUse + (d.mana || 0)) : lifeUse;
     const resCapped = {}; for (const [k, v] of d.resParts) resCapped[k] = Math.min(capOf(k), v - pen);
     const gl = R['r80.BIGHIT.fEvasionGlance'], glance = L.evasion ? Math.min(0.95, evade * (gl != null && isFinite(+gl) ? +gl : 1)) : 0;
-    return { rest, life: d.life, lifeUse, lifeReservedPct: d.lifeReservedPct || 0, lifeReserved: d.lifeReserved || 0, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armHit, armour: d.armour, esArmour: esPart, blessArmour: blessArm, armDR, eleDR, ironResolve: !!d.ironResolve, thru, evasion: d.evasion, evade, glance, block, manaFirst: d.manaFirst || 0, less, physAsEle: d.physAsEle || 0, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fortify: fortOn ? d.fortify : null, falter, armSize: { A: L.armour ? armHit : 0, eleA: L.armour ? eleArm : 0, max: armMax, slope: armSlope, at: armRed }, tHit, fight: fightEl ? { el: fightEl, share: fightShare, pierce } : null, ehp:Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
+    return { rest, life: d.life, lifeUse, lifeReservedPct: d.lifeReservedPct || 0, lifeReserved: d.lifeReserved || 0, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armHit, armour: d.armour, esArmour: esPart, blessArmour: blessArm, armDR, eleDR, ironResolve: !!d.ironResolve, armourVsEle: d.ironResolve ? 0 : d.armourVsEle || 0, thru, evasion: d.evasion, evade, glance, block, manaFirst: d.manaFirst || 0, less, physAsEle: d.physAsEle || 0, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fortify: fortOn ? d.fortify : null, falter, armSize: { A: L.armour ? armHit : 0, eleA: L.armour ? eleArm : 0, max: armMax, slope: warnedOnly ? 0 : armSlope, at: armRed }, tHit, fight: fightEl ? { el: fightEl, share: fightShare, pierce } : null, ehp:Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
   }
 
 
@@ -39619,7 +39661,7 @@ window.BOStartApp = function () {
     return '<b>EHP (est.) ' + num(D.ehp) + '</b><span class="pl-tip-sub">' + (D.fight ? 'An estimate, not a number from the game' : 'The game\'s Toughness, worked out from your gear, at rest: no potion drunk, no Fortified stacks') + '</span>' +
       '<span class="pl-tip-desc">' + (D.fight ? 'Life + energy shield against a ' + D.fight.el + ' Guardian\'s crushing blow: two thirds physical, one third ' + D.fight.el + (D.fight.pierce ? '. A warned blow: evasion and block do not soften it (Patch 108)' : ', half of the blows attacks') : 'Life + energy shield against a typical rare\'s hit' + (D.tHit > 0 ? ' of ' + num(Math.round(D.tHit)) + ' at your Rupture Level' : '') + ': 35% physical, 50% fire, cold and lightning, 15% poison (pick a Guardian element in Configure Enemy to use its blow instead)') + '. Counted: ' + esc(counted) + '.</span>' +
       (own && Math.abs(F.ehp / D.ehp - 1) > 0.005 ? '<span class="pl-tip-desc">In a fight as set on this page: <b>' + num(F.ehp) + '</b>, physical max hit ' + num(Math.floor(MF.rows[0][1])) + '. Counted there: ' + esc(gsLayerNames().join(', ')) + ' (the defences ticked for the searches), your potions as drunk' + (fl.length ? ', ' + esc(fl.join(' · ')) : '') + '.</span>' : '') +
-      (D.eleDR > 0 ? '<span class="pl-tip-desc">' + (D.ironResolve ? 'Iron Resolve: half your armour' : 'Your energy shield wards elemental hits with half its armour share') + ': ' + Math.round(D.eleDR * 100) + '% less fire, cold and lightning after your resistances' + (D.tHit > 0 ? ' (of that hit)' : '') + ', at most 90% together.</span>' : '') +
+      (D.eleDR > 0 ? '<span class="pl-tip-desc">' + (D.ironResolve ? 'Iron Resolve: half your armour' : D.armourVsEle > 0 ? D.armourVsEle + '% of your armour also counts against elemental hits (beside the energy shield ward)' : 'Your energy shield wards elemental hits with half its armour share') + ': ' + Math.round(D.eleDR * 100) + '% less fire, cold and lightning after your resistances' + (D.tHit > 0 ? ' (of that hit)' : '') + ', at most 90% together.</span>' : '') +
       (ehpLessList(D).length ? '<span class="pl-tip-head">Less damage taken</span><span class="pl-tip-desc">' + ehpLessList(D).map(esc).join(' · ') + '. Each one multiplies.</span>' : '') +
       (D.falter ? '<span class="pl-tip-desc">Woe of Faltering on the enemy: its hits deal ' + +D.falter.toFixed(1) + '% less (not in the number, as in the game).</span>' : '') +
       (D.physAsEle ? '<span class="pl-tip-desc">' + +D.physAsEle.toFixed(1) + '% of physical damage taken as Fire, Cold and Lightning: that part meets those resistances (a third each) instead of armour.</span>' : '') +
@@ -41850,4 +41892,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'de8c47a60c1a';
+;window.BO_SIM_STAMP = 'a49927b45629';

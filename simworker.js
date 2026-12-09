@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'ec86ff374332';
+self.BO_SIM_STAMP = '2465547e4f54';
 
 
 
@@ -9258,14 +9258,29 @@ self.BO_SIM_STAMP = 'ec86ff374332';
     if (ail.shock && ail.shock.floor > 0 && apiBuildAtLeast(GD, 103, '2026-12-05T12')) {
       const s = ail.shock, size = s.floor, slots = Math.max(1, s.stacks || 1), mu = (s.rate || 0) * (s.duration || 0);
       const slotsUp = slots * (1 - Math.exp(-mu / slots)), upS = mu / (1 + mu);
-      const avgS = size + (s.staticOn ? (s.staticPer || 0) * (s.rate || 0) * (s.duration || 0) / 2 : 0);
+
+
+
+
+
+
+
+      const tipStatic = apiBuildAtLeast(GD, 107, '2026-12-08T00');
+      const avgS = size + (s.staticOn ? (s.staticPer || 0) * (s.rate || 0) * (tipStatic ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
       let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { wSum += hit[d].avg * shockW(d); wAll += hit[d].avg; }
       const share = wAll > 0 ? wSum / wAll : 1;
       panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size + avgS * upS) / 100 * share);
       if (panelShock > 0) res.panelShock = { size, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock };
     }
+
+
+
+
+
+
+    const panelIgnPen = ail.ignite && pen.Fire > 0 && apiBuildAtLeast(GD, 107, '2026-12-08T00') ? panelAil * ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) * pen.Fire / 100 : 0;
     res.panelHitPart = panelPool * panelHitDps * (1 + panelPen) * (1 + panelShock);
-    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) * (1 + panelShock) + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelDps = panelPool * (panelHitDps * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelCrack + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
 
 
 

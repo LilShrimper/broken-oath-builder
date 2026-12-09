@@ -33583,7 +33583,10 @@ window.BOStartApp = function () {
 
 
 
-        if ((live.ask || live.v) > SV.v) { quietV = 0; showUpdate(live.v, live.changes); } else quietV = live.v;
+
+
+        quietV = live.v;
+        if ((live.ask || live.v) > SV.v) showUpdate(live.v, live.changes);
       }
       else if (live.v === SV.v) $('#siteVersion').textContent = 'Version ' + SV.v + ' · ' + svWhen + ' (latest)';
     }).catch(() => { /* offline: just the number */ });

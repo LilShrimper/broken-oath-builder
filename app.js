@@ -15505,7 +15505,7 @@ window.BOFaq = function (ctx) {
 
   const GROUPS = [
     ['Game guide', [['progress', 'Progression & Endgame'], ['skills', 'Skills, Gems & Supports'], ['reds', 'Reds & Special Items'], ['controls', 'Controls & Troubleshooting']]],
-    ['Game mechanics', [['ailments', 'Ailments'], ['multipliers', 'Damage Multipliers'], ['defences', 'Enemy Defences'], ['monsters', 'Monster Level & Rarity'],
+    ['Game mechanics', [['ailments', 'Ailments'], ['multipliers', 'Damage Multipliers'], ['defences', 'Enemy Defences'], ['yourdef', 'Your Defences'], ['monsters', 'Monster Level & Rarity'],
       ['affixes', 'Monster Affixes'], ['guardians', 'Guardian Fights'], ['curses', 'Curses & Marks'], ['xp', 'XP'], ['deep', 'Rupture & the Deep'], ['atlas', 'Riven Atlas'], ['tundra', 'Tundra Desert'], ['items', 'Item Quality, Riven & Mythic'], ['attrs', 'Attributes'], ['forge', 'Forge & Crafting'], ['cube', 'Cube, Vows & Runes'], ['drops', 'Drop Chances'], ['leagues', 'Custom Leagues']]],
     ['About this site', [['tips', 'Tips for the site'], ['dummy', 'Training Dummy vs the Sim'], ['sim', 'Sim vs the Game Panel'], ['data', 'Game Data & Patches'], ['history', 'Site Change History'], ['privacy', 'Privacy']]],
   ];
@@ -15556,7 +15556,7 @@ window.BOFaq = function (ctx) {
   const MINION_RULES = {
     summon_skeletons: ['The army is shared with your other summons: {ARMY} in all, the oldest go first (game log 6 Nov 2026; the number is the game\'s switch r81.MINIONS.Army, 36 since build 107).'],
     summon_skeletal_mage: ['Multistrike on the mage: each strike does {MS}% less damage and all 3 strikes land (the mage throws all 3 bolts since the 5 Nov patch; the developer, 5 Nov: real damage is 94% of the panel).', 'Follows Faster Casting (patch notes, 7 Nov 2026).', 'Choir of Bones grants Chain to the bolts at the gem\'s own price: 5% less damage (game log, 11 Nov 2026).'],
-    grave_reap: ['Kills rise as Risen Thralls (Bone Warrior). The skill panel shows the risen minions only, not the sweep (tooltip: "DPS (all its minions)"); they stand in the same 40-minion army as your summons.', 'Minion damage multiplier 0.12 (skills.json; the sim works the minion hit out from the skill\'s base damage).'],
+    grave_reap: ['Kills rise as Risen Thralls (Bone Warrior). The skill panel shows the risen minions only, not the sweep (tooltip: "DPS (all its minions)"); they stand in the same army as your summons.', 'Minion damage multiplier 0.12 (skills.json; the sim works the minion hit out from the skill\'s base damage).'],
     marrow_lance: ['Kills rise as Risen Casters (Skeleton Wizard). The skill panel shows the risen minions only, not the lance.', 'Log, 9 Nov 2026 (Marrow Lance gem 11, 11 summons on the bar): 4 risen at gem 11 (3 + 1), shared with the other summons in one army; PetSheet68 "marrow_lance avg 107-108" at gem 11.'],
     summon_bone_golem: ['Always exactly one golem, whatever "+minions" lines say (log: PetSheet68 cap 1).', 'Each +1 to maximum minions the golem cannot use gives it 30% more damage instead, added together (4 of them: ×2.2). Not in the game\'s text: worked out from the game log, 11 Nov 2026.', 'The fire golem blessing (12.5% more minion damage) applies to the golem itself too.', 'Brutality removes all fire, cold and lightning: linked Added Fire is idle and the golem deals no element.'],
 
@@ -15626,7 +15626,8 @@ window.BOFaq = function (ctx) {
       '<p class="faq-stats faq-formula"><b>DPS</b> = hit × crit (6% chance, ×1.5) × minions standing × strikes ÷ pace &nbsp;·&nbsp; pace = base attack interval × ' + (SIM.MINION_PACE || 0.72) + ' ÷ minion speed, or the attack itself when that takes longer (half the attack animation ÷ minion speed + 0.05 s, or the time until the blow lands + 0.15 s), + 0.06 s (Skeletons, Skeletal Mages, Zombies and golems, from the game log)</p>' +
       '<p class="faq-stats faq-formula"><b>Zone level</b> = 1 + LevelDamage × (gap − 1) &nbsp;·&nbsp; gap = monster life at the pet level ÷ monster life at level 1 ÷ (1 + gem growth)<sup>gem level − 1</sup>, never under 1 &nbsp;·&nbsp; pet level = halfway between the zone\'s level and yours</p>' +
       list([
-        '<b>Gem level:</b> levels from gear count like the gem\'s own, ×1.19 each.',
+
+        (SIM.flatBonus && SIM.flatBonus(GD) ? '<b>Gem level:</b> the gem\'s own levels give ×' + ((GD.scaling || {}).Gem || {}).DamageGrowth + ' each; levels from gear, passives and Vows give a flat ×' + SIM.flatBonus(GD) + ' each.' : '<b>Gem level:</b> levels from gear count like the gem\'s own, ×1.19 each.'),
         '<b>Affinity:</b> the Strength or Intelligence line on the minion\'s card.',
         '<b>Near you:</b> ' + (SIM.MINION_NEAR || 60) + '% more within 7 m of you, fading to none at 12 m. The game\'s panel counts it in full.',
         '<b>Zone level:</b> minions grow with the level of the zone they fight in; in the hub that is your own level. It makes up for the gap between the monsters and the gem, so a low gem in a high zone gets the most and a high gem gets less. In Damage Analysis, set the Monster level box to the Rupture you run.',
@@ -15865,6 +15866,14 @@ window.BOFaq = function (ctx) {
       'To test whether two lines share a group: note the panel damage with both off, each one on alone, and both on. If the second line gives the same gain with the first on and off, they multiply separately.',
     ]));
 
+
+    h += card('Conversion', list([
+      'Converted damage keeps your bonuses to the old type and gains the new one\'s: Physical turned to Cold takes Physical and Cold lines, and both elements\' "more" lines.',
+      'A skill\'s own conversion comes first; supports, the tree and gear then convert what it left. Past 100% in all, the lines are scaled down to fit.',
+      'For crit, area, damage over time and ailment lines, a skill counts as the new element once that element is the biggest part of its hit: a 60% support does it, a 40% passive alone does not.',
+      'Poison converts at half the share. With Brutality or Melee Physical Damage linked, the damage stays Physical.',
+    ]));
+
     const HR = (GD.loot || {}).heralds || [];
     if (HR.length) h += card('Herald kill effects', list(HR.map(x => '<b>' + esc(x.Name) + '</b>: a kill ' + esc(String(x.OnKill || '').toLowerCase()) + 's for ' + x.PctMaxLife + '% of the slain enemy\'s maximum life as ' + esc(x.Element || '') + (x.Count ? ', to ' + x.Count + ' enemies' : '') + ' within ' + r1((x.Radius || 0) / 100) + ' m.')) +
       hint('A sworn Herald also gives extra damage of its element on your hits (see Vows, Heralds &amp; charges on the Damage tab). The kill effects above need a kill, so the sim (one enemy) leaves them out. Patch 79: a monster killed by a kill effect fires its own at half strength.'));
@@ -15881,26 +15890,10 @@ window.BOFaq = function (ctx) {
     h += card('Resistance and armour by monster level', table(['Monster level'].concat(lv.map(String)), [
       ['Elemental resistance'].concat(lv.map(L => r1(resAt(L)) + '%')),
       ['Armour'].concat(lv.map(L => Math.round(L * M.ArmourPerLevel))),
-    ], 'faq-num') + hint('Every monster gains ' + M.ResistPerLevel + '% resistance to Fire, Cold and Lightning per level (Poison: see below), up to ' + M.ResistMax + '% (reached at level ' + capAt + '). Physical damage has no resistance; armour works against it instead (' + M.ArmourPerLevel + ' armour per level).') +
+    ], 'faq-num') + hint('Every monster gains ' + M.ResistPerLevel + '% resistance to Fire, Cold and Lightning per level (Poison: see below), up to ' + M.ResistMax + '% (reached at level ' + capAt + '). Physical damage has no resistance; armour works against it instead (' + M.ArmourPerLevel + ' armour per level). Against your hits the sim uses the older armour rule (' + H.ArmourFactor + ' × the hit, no limit on the hit): whether monster armour follows your own (<b>Your Defences</b>) is not confirmed.') +
 
       (M.ResistPerRL > 0 ? hint('Past Rupture ' + M.ResistRLFrom + ' enemies gain another ' + M.ResistPerRL + '% elemental resistance per Rupture Level, up to ' + M.ResistRLMax + '% (reached at Rupture ' + Math.round(M.ResistRLFrom + M.ResistRLMax / M.ResistPerRL) + '). Seen in the game log, patch 87.') : '') +
       hint('<b>Poison</b> is not settled: the game\'s keyword text says monsters resist Poison at half their elemental resistance, but test fights have not confirmed that yet. The sim currently gives Poison the full resistance.'));
-
-
-
-
-    const R = GD.rules || {}, AF = +R['r80.BIGHIT.fArmourBigFactor'] || H.ArmourFactor75 || H.ArmourFactor, big = H.ArmourBigHitRef || 1000;
-    const AMX = +R['r80.BIGHIT.fArmourMax'] || H.ArmourMaxReduction, WARD = R['r113.META.bEsWard113'] === false ? 0 : +R['r113.META.fEsWard113'] || 50;
-
-
-    const SL = String(R['d8.BOSSDEF.bArmourHit8'] || '').toLowerCase() === 'false' ? 0 : +R['d8.BOSSDEF.fArmourHitSlope8'] || (+GD.apiBuild >= 108 ? 0.15 : 0);
-    const armX = hh => AF * (big + SL * Math.max(0, hh - big)) + SL * hh, pct = (A, hh) => Math.round(Math.min(AMX, 100 * A / (A + armX(hh))));
-    h += card('How armour works', list([
-      SL ? 'Armour cuts a Physical hit by armour ÷ (armour + ' + (AF * big * (1 - SL)).toLocaleString('en-US') + ' + ' + +((AF + 1) * SL).toFixed(2) + ' × the hit), at most ' + AMX + '%. So it stops less of a big hit: 20,000 armour stops ' + pct(20000, 1000) + '% of a 1,000 hit, ' + pct(20000, 5000) + '% of a 5,000 hit and ' + pct(20000, 20000) + '% of a 20,000 hit (Patch 108). Toughness on the character sheet counts it against a typical rare\'s hit at your Rupture Level.'
-        : 'Armour cuts a Physical hit by armour ÷ (armour + ' + (AF * big).toLocaleString('en-US') + '), at most ' + AMX + '%. The hit\'s size does not change it: the game counts armour against its own reference hit.',
-      (+R['r85.DEFENCE59.EsAsArmourPct'] || 50) + '% of your maximum energy shield counts as armour.' + (WARD ? ' Half of that part also wards Fire, Cold and Lightning hits, after your resistances, never past ' + AMX + '% together.' : ''),
-      'This is how the game describes your own armour. Whether monster armour works the same against your hits is not confirmed; the sim still uses the older rule (' + H.ArmourFactor + ' × the hit, no limit on the hit).',
-    ]));
     const W = GD.ward || [], AFX = n => (GD.monsterAffixes || []).find(a => a.Name === n) || {};
     const arm = AFX('Armoured'), ew = AFX('Elemental Ward');
     const gs0 = Object.values(GD.guardians || {});
@@ -15920,6 +15913,56 @@ window.BOFaq = function (ctx) {
       '<b>Lowest: -100%.</b> Resistance cuts and penetration together stop at -100%, where a hit is doubled. Anything past that is wasted on that enemy: once curses alone reach -100%, penetration adds nothing, and the other way round (Guardian Post tests on two builds, Fire and Cold, 3 Dec 2026).',
       '<b>Highest: 75%.</b> A Guardian\'s level, colour, strong element and Ward add up, and the total stops at 75%. So the most cuts and penetration can ever do is 175 together; against an element the Guardian does not resist, ' + (100 + M.ResistMax) + ' from monster level ' + capAt + (M.ResistPerRL > 0 ? ' (up to ' + (100 + M.ResistMax + M.ResistRLMax) + ' past Rupture ' + M.ResistRLFrom + ')' : '') + '.',
       'Damage taken (curses, Marks, shock) is a separate multiplier after resistance and has no such limit: see <b>Curses &amp; Marks</b>.',
+    ]));
+    return h;
+  }
+
+
+
+
+
+  function yourDefences(GD) {
+    const H = (GD.scaling || {}).Hero || {};
+    let h = intro('Your Defences', 'How armour, energy shield, evasion, block, resistances and leech keep you alive, and what the Toughness number on this page counts.');
+    if (!GD.scaling) return needData(h);
+
+    h += card('Toughness (EHP)', list([
+      'The EHP on this page is the game\'s <b>Toughness</b> (the character sheet tile): your life and energy shield divided by the share of a typical hit that gets through.',
+      'A typical hit there is 35% Physical, 50% Fire, Cold and Lightning and 15% Poison. Armour and evasion work on the Physical part, resistances on the rest, and block on all of it.',
+      'The headline counts you at rest: every defence on, no potion drunk and no Fortified stacks. The hover shows the number with your potions, Fortified and ticked defences.',
+    ]));
+
+
+
+
+    const R = GD.rules || {}, AF = +R['r80.BIGHIT.fArmourBigFactor'] || H.ArmourFactor75 || H.ArmourFactor, big = H.ArmourBigHitRef || 1000;
+    const AMX = +R['r80.BIGHIT.fArmourMax'] || H.ArmourMaxReduction, WARD = R['r113.META.bEsWard113'] === false ? 0 : +R['r113.META.fEsWard113'] || 50;
+
+
+    const SL = String(R['d8.BOSSDEF.bArmourHit8'] || '').toLowerCase() === 'false' ? 0 : +R['d8.BOSSDEF.fArmourHitSlope8'] || (+GD.apiBuild >= 108 ? 0.15 : 0);
+    const armX = hh => AF * (big + SL * Math.max(0, hh - big)) + SL * hh, armPct = (A, hh) => Math.round(Math.min(AMX, 100 * A / (A + armX(hh))));
+    h += card('Armour and energy shield', list([
+      SL ? 'Armour cuts a Physical hit by armour ÷ (armour + ' + (AF * big * (1 - SL)).toLocaleString('en-US') + ' + ' + +((AF + 1) * SL).toFixed(2) + ' × the hit), at most ' + AMX + '%. So it stops less of a big hit: 20,000 armour stops ' + armPct(20000, 1000) + '% of a 1,000 hit, ' + armPct(20000, 5000) + '% of a 5,000 hit and ' + armPct(20000, 20000) + '% of a 20,000 hit (Patch 108). Toughness on the character sheet counts it against a typical rare\'s hit at your Rupture Level.'
+        : 'Armour cuts a Physical hit by armour ÷ (armour + ' + (AF * big).toLocaleString('en-US') + '), at most ' + AMX + '%. The hit\'s size does not change it: the game counts armour against its own reference hit.',
+      (+R['r85.DEFENCE59.EsAsArmourPct'] || 50) + '% of your maximum energy shield counts as armour.' + (WARD ? ' Half of that part also wards Fire, Cold and Lightning hits, after your resistances, never past ' + AMX + '% together.' : ''),
+      'Energy shield takes damage before life. It recharges ' + (H.EsRechargePct || 20) + '% of its maximum a second once you go ' + (H.EsRechargeDelay || 2.5) + ' s without being hit.',
+
+      'Your life potion also restores 62% of your maximum energy shield over the same drink (the game\'s Guide, build 108).',
+    ]));
+    h += card('Evasion and block', list([
+      'Evasion gives a chance to evade <b>attacks</b> (melee and projectiles), at most ' + (H.EvasionMax || 75) + '%. Higher-level monsters are harder to evade.',
+      'Evasion is steady, not luck: at 75%, exactly 1 attack in 4 lands.',
+      'A blow you cannot evade <b>glances</b>: it deals less, by your evade chance. A Guardian\'s warned blow never glances.',
+      'Block works on melee and projectile attacks: a blocked hit deals ' + (H.BlockReduction || 85) + '% less (' + (100 - (H.BlockReduction || 85)) + '% of it still lands). Block stops at ' + (H.BlockMax || 75) + '%, but only reaches it if your shield, tree, gear, two weapons and Strength\'s Bulwark (see <b>Attributes</b>) add up that far.',
+    ]));
+    h += card('Resistances', list([
+      'Each resistance cuts that element\'s damage, at most ' + (H.ResistCap || 75) + '%. Lines that raise a maximum resistance stop at ' + (H.ResistHardCap || 85) + '%.',
+      'How far monsters cut them as you climb is in <b>Progression &amp; Endgame</b>; Resolve charges add to them (<b>Skills, Gems &amp; Supports</b>).',
+    ]));
+    h += card('Leech', list([
+      'Leech returns a share of the damage you deal, of any type, from spells and attacks alike.',
+      'It fills a pool that drains into you each second, so it shows as a trickle, not a jump. It never counts more than the monster had left, and nothing is banked for later.',
+      'Energy shield leech works the same way for your energy shield. It does not heal life.',
     ]));
     return h;
   }
@@ -16048,8 +16091,18 @@ window.BOFaq = function (ctx) {
     if (E.FromML) h += card('Enrage', list([
       'From monster level <b>' + E.FromML + '</b>, a Guardian enrages after <b>' + E.Rift + ' s</b> in a Rift, ' + E.Gate + ' s at a Gate and ' + E.Pinnacle + ' s at a Pinnacle.',
       'Enraged: <b>+' + E.DamagePct + '% damage</b> and <b>+' + E.SpeedPct + '% speed</b>' + (E.bStacking === false ? ', once (it does not stack)' : '') + '.',
+
+
+
+      '<b>From Rupture Level 80 (Riven fury):</b> a Guardian enrages after <b>126 s</b> (150 s for a Riven Lord or Gate Warden). Then every 30 s it deals 15% more damage, attacks 4% faster (up to 40%) and calls 2 of its brood.',
+      '120 s after that its damage <b>doubles every 10 s</b> until it falls; the boss bar counts down to it. Time it spends out of reach does not count. Too slow? Lower the Rupture Level.',
       'The <b>Early Enrage</b> mod shortens the timer (see Monster Affixes).',
     ]));
+
+
+    h += card('How strong should my build be?', table(['Build', 'Guardian DPS'], [
+      ['First build', '200k–800k at Rupture 70'], ['Knows its engine', '1–3 million at Rupture 100'], ['Strong guide build', '3–6 million at Rupture 100–150'], ['The very best', '10–15 million past Rupture 150'],
+    ]) + hint('The game\'s own balance targets, DPS against one Guardian (your skill\'s tooltip, or the Guardian DPS on this page). The game measured them on 27 Oct 2026, so later patches may have moved them. Defence counts too: a build that dies does no damage.'));
     if ((F.tiers || []).length) h += card('Harder tiers by Rupture level', table(['Tier', 'From Rupture', 'Gates from', 'What happens'],
       F.tiers.slice().sort((a, b) => a.FromRL - b.FromRL).map(t => ['<b>' + esc(t.Name) + '</b>', t.FromRL, t.GateFromRL != null ? t.GateFromRL : '–', esc(t.Text || '')]), 'faq-wide4'));
     const R = F.rally, El = F.elder;
@@ -16269,6 +16322,8 @@ window.BOFaq = function (ctx) {
       'XP: +' + D.LadderXpPctPerLevel + '% a level past ' + D.MapMaxLevel + ' in the game data; the log showed more on some runs (other XP bonuses).',
       (D.LadderUnlock || []).length ? 'A clear' + (D.LadderUnlockNeedsDeathless ? ' without dying' : '') + ' opens the next levels: +' + D.LadderUnlock[0].Step + ' if it took under ' + D.LadderUnlock[0].Seconds + ' s, otherwise +' + (D.LadderUnlock[1] || {}).Step + '.' : '',
       'Guardians in the Deep roll more mods (see Monster Affixes), and Elder Guardians can appear (see Guardian Fights).',
+
+      '<b>The Oath Clock:</b> clear a Riven map within 10 minutes for its full map bonus. After that its reward lines (map modifiers and Sigils: Item Quantity, Item Rarity, Experience, Gold) fade, to nothing at 15 minutes. The Rupture never fails, and its normal drops, the Guardian\'s loot, Core Sigils and your own Item Rarity never fade.',
     ]));
     return h;
   }
@@ -16648,6 +16703,12 @@ window.BOFaq = function (ctx) {
       const by = {}; for (const x of L.lean) (by[x.Tag + ' x' + x.On + ' / x' + x.Off] = by[x.Tag + ' x' + x.On + ' / x' + x.Off] || []).push(x.Id.replace(/_/g, ' '));
       h += card('Item lines that lean', hint('These lines carry a lean in the affix file: they roll more often (the first number) or less often (the second) depending on a condition the file does not name, likely your class.') + list(Object.entries(by).map(([k, ids]) => '<b>' + esc(k) + '</b>: ' + esc(ids.join(', ')))));
     }
+
+    h += card('How Item Rarity adds up', list([
+      'Item Rarity from gear, Sigils, the Riven Tier and Atlas nodes (minus nodes too) adds into one number; nothing multiplies.',
+      'At 100%, each item line rolls its best tier 1.41 times as often, and Guardian reds and rare monsters\' sure drops are twice as likely.',
+      'In a Riven map, the map\'s share fades from 10:00 to 15:00 (the Oath Clock, see <b>Rupture &amp; the Deep</b>). Map Item Quantity adds the same way; a Shrine of Avarice multiplies on top.',
+    ]));
     return h;
   }
 
@@ -16694,6 +16755,9 @@ window.BOFaq = function (ctx) {
       '<b>Second seal:</b> the Lords return. Monsters have twice the life again, then gain 8% life a level (up from 5%). The answer is crafting: Dwarven Runes, T0 lines and Gnome quality on the gear you wear.',
       '<b>Third seal:</b> monsters have 1.5 times the life, then gain 8% life and 1% damage a level. Chase the red or Core item that finishes your build.',
       'Each land hides a Riven Lord: break Gates to open harder Ruptures, then hunt the Lords down. The numbers by level are in <b>Rupture &amp; the Deep</b>.',
+
+
+      '<b>Oath Tiers:</b> a Rupture\'s danger comes from its level alone, the same for everyone. Each broken seal opens a new Oath Tier, one bigger step: monsters ×' + ((GD.rules || {})['r95.ENDGAME.OathTierSteps98'] || '2.0,2.0,1.5,1.3').split(',').map(x => +x).join(', ×') + ' life at the tiers in turn, ×1.25 damage each time, and +' + (((GD.rules || {})['r95.ENDGAME.OathTierRarity95']) || 10) + '% item rarity. The Lords seal the next tier every 50 levels from Rupture Level 80. Your Riven card shows the tier you are in.',
       '<b>Past Rupture Level 150</b> there are four jobs: Riven Tiers, the Pinnacle, Red Shards and the Catacombs. Hover <b>NEXT STEP</b> on the map to see which one you can do now.',
       '<b>Riven Tier:</b> Rupture Level ends at 200. Past it every map has a Riven Tier: pick it on the map card and clear it to open the next. Monsters grow gently and rewards have no ceiling.',
       '<b>Atlas points</b> come from Rupture Level 80 on; how they are earned and spent is in <b>Riven Atlas</b>.',
@@ -16708,6 +16772,8 @@ window.BOFaq = function (ctx) {
     return h;
   }
   function skills(GD) {
+    const GG = (GD.scaling || {}).Gem || {}, RL = GD.rules || {}, rv = k => { const v = RL[k]; return Number(v && typeof v === 'object' ? v.value : v); };
+    const gemFlat = GG.BonusLevelGrowth > 1 && rv('r83.METAPLAN.BonusFadeFrom') === 0 ? +((GG.BonusLevelGrowth - 1) * 100).toFixed(1) : 0;
     let h = intro('Skills, Gems & Supports', 'How gems level, how links work, what triggers and auras ask of you, and the rules minions follow.') + GUIDE_NOTE;
     h += card('Links', list([
       'A damage skill hits hardest with every support socket filled: each empty socket costs damage. At gem level 20, 5 of 6 linked deals 86% and none linked 14% (each empty socket of N open costs 1 / (N + 1)).',
@@ -16722,35 +16788,84 @@ window.BOFaq = function (ctx) {
       'The Gemwright sells more gems as your Rupture Level rises; a grey gem shows the level he sells it from. Drops, trades and the Market give any gem at any level.',
       'On the Skills screen, click a skill and then the <b>Fits</b> filter: only the supports that work with it stay.',
       'Put your most used skill on the main key and hold it to keep casting. <b>Ctrl + a skill key</b> casts from the second bar: room for more Vows, Heralds and auras.',
+
+
+
+
+      gemFlat ? '<b>Levels from gear</b>, passives and Vows: each one gives ' + gemFlat + '% more damage, spells, attacks and minions alike. Half levels come from runes: a gem level rune counts half in a magic, rare or red item. The game adds every +level up first and rounds the total once, half up: one halved rune gives +1, and so do two on different items (+0.5 +0.5), though the tooltip lists each as +1. Checked in game, and the sim counts it the same way.' : '',
+      'A gem gains experience only while in use: on your skill bar, or as the spell a bar skill casts for you through its link (Channel Conduit, Cast on Crit, Cast when Hit). Out of use it keeps its level.',
     ]));
     h += card('Trigger supports', table(['Support', 'When it casts', 'Limits'], [
-      ['<b>Cast on Crit</b>', 'Linked spell: whenever this skill crits. Linked to nothing: a spell casts itself when another skill crits, and an attack strikes again', 'Your own hits fire it at most once per 0.15 s (a spell off another skill\'s crit once per 0.3 s, an attack once per 0.75 s at 44% less damage). A triggered spell\'s crits fire its own Cast on Crit, so one hit can chain several skills, each once. On a totem or Ballista: its linked spell only, once a second'],
+      ['<b>Cast on Crit</b>', 'Linked spell: whenever this skill crits. Linked to nothing: a spell casts itself when another skill crits, and an attack strikes again', 'Your own hits fire it at most once per 0.15 s (a spell off another skill\'s crit once per 0.3 s, one clock shared in turn by every such spell, an attack once per 0.75 s at 44% less damage). A triggered spell\'s crits fire its own Cast on Crit, so one hit can chain several skills, each once. On a totem or Ballista: its linked spell only, once a second'],
       ['<b>Cast when Hit</b>', 'Each time the damage you take adds up to 10% of your maximum life, at the attacker', 'Once per 0.5 s, half the mana cost; once a second on a totem or Ballista'],
       ['<b>Cast on Minion Death</b>', 'When a minion from this skill dies, at the enemy nearest where it fell', 'Once a second, half the mana cost, one link per skill'],
       ['<b>Channel Conduit</b>', 'Every 0.5 s while you channel, at the nearest enemy', 'Half the mana cost; 30% more channelling cost. Never a totem or trap, triggers nothing'],
     ], 'faq-wrap') + list([
       'A triggered skill must be on your skill bar. Triggers never spend your last 20% of mana; Cast on Crit pays full mana.',
       'A trigger gem goes in a skill that holds a spell and needs no button of its own.',
+
+      'A triggered skill needs the weapon a cast needs: a bow skill never fires from a sword\'s crit.',
     ]));
     h += card('Auras, Woes and mana held', list([
       'Vows, Heralds, Woe auras and toggles keep part of your mana aside while they are on. If the total would pass your whole mana, the next one does not start. Reservation Efficiency makes each hold smaller.',
       '<b>Woebringer</b> turns a linked Woe into an aura (24% of your mana) that lays it on every enemy near you. Each linked Woe is its own aura, up to the number of Woes an enemy can carry.',
       'An enemy carries 2 different Woes, more with extra Woe nodes. A new cast Woe replaces the oldest; a Woebringer aura waits for room. The same Woe never stacks on itself.',
       'Vow effect, Herald effect and curse effect are three separate stats: each strengthens only its own kind.',
+
+      'A Vow stays on until you press its key again. Some Vows then <b>Vowbreak</b>: a short surge of power, then the Vow stays locked for a while. Its tooltip gives the numbers.',
+      'If your pool shrinks below what your Vows hold (you take off an item that gave it), the newest Vows are released with a message. Swear them again once they fit.',
+      'A Woe, Vow or other lasting effect from a support gem works only while its skill is on your bar. Take the skill off and the effect ends 1.5 s later.',
       'Hold a channelled skill\'s key to keep a beam or spin going; letting go ends it. Clicking to move steers Cyclone and Storm Whirl, but ends a beam like Drain Life.',
     ]));
     h += card('Damage basics', list([
       '<b>Increased and more:</b> increased lines of a kind add into one bonus; supports, keystones, red uniques and your Oath each multiply on their own. 50% increased twice is ×2; two supports with 50% more are ×2.25. The full list is in <b>Damage Multipliers</b>.',
       '<b>Critical strikes:</b> a crit deals your hit times the crit multiplier, 150% at base. Base chance is 5% for attacks and 6% for spells unless the weapon or skill says more. Chance and multiplier multiply, so raise both.',
+
+      '<b>Cannot crit:</b> a line that says your hits cannot deal Critical Strikes stops every crit, so Cast on Crit and "on crit" lines never fire with it. Its extra damage is for hits only, not Bleed, Ignite or Poison.',
       '<b>Damage over time:</b> Poison, Ignite and Bleed tick on their own. Ticks are not hits, so on-hit lines and leech skip them, and crits do not raise them. Ailment and damage over time lines do (see <b>Ailments</b>).',
       '<b>Bursts from slain enemies:</b> a Herald\'s burst, or any burst sized by a slain enemy\'s maximum life, uses all of that life against packs. Against a Guardian or boss it stops growing from Rupture Level 150 and leaves out the extra life Rupture packs get.',
       '<b>Fortified:</b> each melee hit gives a stack, up to 20 to start. Each stack is 1.1% less damage taken from hits and 2% increased melee damage. All stacks fade 5 seconds after the last one; tree and gear lines add stacks and effect.',
     ]));
+
+
+    const HH = (GD.scaling || {}).Hero || {}, sw = (k, d) => { const v = (GD.rules || {})[k]; const n = Number(v && typeof v === 'object' ? v.value : v); return isFinite(n) && v !== '' && v != null ? n : d; };
+    h += card('Speed, cooldowns and two weapons', list([
+      '<b>Cooldowns</b> recover with your speed: attack speed for attacks, cast speed for spells. 50% increased speed turns a 3 s cooldown into 2 s. The floor is 0.5 s (or the skill\'s own cooldown if shorter); cooldown reduction lowers that floor too, at most to half. Movement skills keep their own cooldowns.',
+      '<b>Two weapons:</b> your attacks alternate weapons each swing, each with its own damage, speed and crit. Skills that strike with both at once use their average. Dual wielding also gives ' + (HH.DualWieldAttackSpeedMore || 25) + '% more attack speed and +' + (HH.DualWieldBlock || 12) + '% chance to block. A pair of blades sold as one item is one weapon.',
+    ]));
+
+
+
+    const tShare = sw('r85.METASYS.fTotemExtraShare', 0.5), host = 0.4;
+    h += card('Totems and Sparks', list([
+      'All your Ballista skills share <b>' + sw('r80.CAPS.Ballistas', 7) + '</b> ballistas, and all your other totem skills share <b>' + sw('r80.CAPS.Totems', 11) + '</b> totems. A new one past that replaces your oldest.',
+      'Several totems of one skill deal as much as one in full, plus ' + Math.round(tShare * 100) + '% for each other one.',
+      'Your Spark skills (' + ((GD.rules || {})['r125.SPARKPOOL.Kinds'] ? String(GD.rules['r125.SPARKPOOL.Kinds']).split(',').map(k => ((GD.skills || {})[k.trim()] || {}).Name || k.trim()).join(', ') : 'Ember, Rime and Venom Spark, Storm Brand') + ') share one limit of <b>' + sw('r80.CAPS.Sparks', 27) + '</b> Sparks; a new one fades the oldest of any kind.',
+      'When one enemy carries Sparks of two or more Spark skills, each strike deals less: two Spark skills together deal ' + (1 + host) + ' times the damage of one, three ' + +(1 + 2 * host).toFixed(1) + ' times.',
+      '<b>Convergence:</b> when all your Sparks are of one Spark skill, a Spark on a Rare or Unique enemy strikes 2% faster for each second it keeps striking it, up to 50% faster.',
+      'How many totems, Sparks or projectiles a skill has adds up from every source (gem, supports, tree, gear, idols, runes, your Dragonling); the tooltip shows it as N / top.',
+    ]));
+
+
+    const chg = (id, i, d) => { const m = (((GD.blessings || {})[id] || {}).Mods || [])[i]; return Math.abs(m && m.Value != null ? m.Value : d); };
+    h += card('Fury, Insight and Resolve', list([
+      'Charges come from skills, supports, tree nodes and some potions. Each one lasts 10 seconds.',
+      '<b>Fury</b>, up to 5: each gives ' + chg('fury', 0, 8) + '% increased damage and ' + chg('fury', 1, 4) + '% increased attack and cast speed.',
+      '<b>Insight</b>, up to 3: each gives ' + chg('insight', 0, 40) + '% increased critical strike chance.',
+      '<b>Resolve</b>, up to 3: each gives ' + chg('resolve', 0, 6) + '% reduced physical damage taken and +' + chg('resolve', 1, 6) + '% to fire, cold and lightning resistance.',
+      'The sim counts the charges you set on the Damage tab as held the whole fight.',
+    ]));
     h += card('Minions', list([
       'You command <b>' + armySize(GD) + '</b> minions at most. With a full army, a kind you have none of takes the place of your oldest minion. Extra maximum minions past the limit make your minions hit harder.',
       'Minions deal their own damage, not your weapon\'s, so swapping your weapon does not change them. Your lines reach them when they name Minions or only an element; each 10 Intelligence adds minion damage. The details are in <b>Minion Scaling</b> (Skills tab).',
+
+      'Past Rupture Level ' + sw('r98.META.MinionLateFrom98', 160) + ', a Necromancer\'s own minions deal +' + +(sw('r98.META.MinionLatePer98', 0.015) * 100).toFixed(1) + '% damage for each level.',
+
+      '<b>Fresh corpse:</b> an enemy, or one of your own minions, that died in the last 6 seconds. Only the 24 newest count, and each can be used once.',
     ]) + '<h3>Golem rings</h3>' + list([
       'Stand in your golem\'s ring for its blessing. Supports never change it.',
+
+      'The blessing grows with how much your gear and tree raise minions: half strength with none, full strength from 100% combined.',
       '<b>Grave:</b> regenerate 1% of your life a second; the golem takes 15% of each hit you take.',
       '<b>Flame:</b> minions deal 12.5% more damage; enemies that die inside burst into fire.',
       '<b>Ice:</b> 31% more armour against hits; enemies inside are chilled 15% and deal 8% less (half that on Guardians).',
@@ -16872,7 +16987,7 @@ window.BOFaq = function (ctx) {
     if (more) more.onclick = () => { histShown += 50; show(); };
   }
 
-  const RENDER = { progress, skills, reds, controls, minions, ailments, multipliers, defences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
+  const RENDER = { progress, skills, reds, controls, minions, ailments, multipliers, defences, yourdef: yourDefences, monsters, affixes, guardians, curses, xp, deep, atlas, tundra, items, attrs, forge, cube, drops, leagues, tips, dummy, sim, data, history, privacy };
   function show() {
     const nav = $('#faqNav'), GD = ctx.gd() || {};
     nav.innerHTML = GROUPS.map(g => '<div class="faq-group"><span class="faq-group-label">' + g[0] + '</span><div class="sc-chips">' +
@@ -17587,6 +17702,15 @@ window.BOSiteSearch = function (ctx) {
     const order = GROUPS.filter(x => by[x[0]]).sort((a, b) => (by[b[0]][0].sc >= 70 ? by[b[0]][0].sc : 0) - (by[a[0]][0].sc >= 70 ? by[a[0]][0].sc : 0));
     for (const [g, label] of order) {
       const rows = by[g];
+
+
+      if (g === 'tree') {
+        const names = {}; for (const h of rows) names[h.e.name] = (names[h.e.name] || 0) + 1;
+        const snip = Object.entries(names).slice(0, 8).map(([n, c]) => n + (c > 1 ? ' ×' + c : '')).join(', ') + (Object.keys(names).length > 8 ? ', …' : '');
+        const i = opened.push({ e: { name: 'Passive Tree: ' + rows.length, go: { tree: q } } }) - 1;
+        html += '<div class="ss-group"><button type="button" class="ss-row" role="option" data-i="' + i + '"><span class="ss-name">Passive Tree: ' + rows.length + '</span><span class="ss-snip">' + mark(snip, words) + '</span></button></div>';
+        continue;
+      }
       const show = more[g] ? rows.slice(0, MAX_SHOWN) : rows.slice(0, PER_GROUP);
       html += '<div class="ss-group"><div class="ss-glabel">' + label + ' <span>' + rows.length + '</span></div>';
       for (const h of show) {
@@ -21838,7 +21962,13 @@ window.BOCharacter = function (ctx) {
           add(m, (m.Value || 0) * rs, (m.Value2 || 0) * rs, label + ' · rune ' + rd.Name + (rs < 1 ? ' (half value)' : ''), key);
         }
       }
-      for (const h of Object.values(halfLevels)) add(h.m, Math.ceil(h.sum - 1e-9), 0, label + ' · rune ' + h.names.join(' + ') + ' (half value, rounded up)', key);
+
+
+
+
+
+
+      for (const h of Object.values(halfLevels)) add(h.m, h.sum, 0, label + ' · rune ' + h.names.join(' + ') + ' (half value)', key, { halfLevel: true });
       if (rw) {
         for (const mm of rw.Mods) add(mm.Mod, mm.Mod.Value, mm.Mod.Value2, label + ' · runeword ' + rw.Name, key);
 
@@ -22224,8 +22354,9 @@ window.BOCharacter = function (ctx) {
 
   function levelBonus(sk, isGem, mods, GD) {
     const tags = new Set([...(sk.Tags || []), sk.Delivery].map(lc)); if (isGem) tags.add('gem');
-    let b = 0;
-    for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat' && (m.tags || []).every(t => tags.has(lc(t)))) b += Math.ceil(m.v - 0.5); // a Dwarven rune's level line counts (tooltip 3 Dec 2026, build 101: see the gem level block in calcSkill)
+    let b = 0, halves = 0; // halved rune levels round once over the build (see halfLevels, 9 Dec 2026)
+    for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat' && (m.tags || []).every(t => tags.has(lc(t)))) { if (m.halfLevel) halves += m.v; else b += Math.ceil(m.v - 0.5); }
+    b += Math.floor(halves + 0.5 + 1e-9); // a Dwarven rune's level line counts (tooltip 3 Dec 2026, build 101: see the gem level block in calcSkill)
     return Math.floor(b);
   }
 
@@ -23777,7 +23908,7 @@ window.BOCharacter = function (ctx) {
       res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass };
       own = play.level;
     }
-    let bonus = 0;
+    let bonus = 0, halves = 0; // halves: halved rune levels, added up and rounded once (see halfLevels, 9 Dec 2026)
     for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat') {
       const { types, conds } = splitTags(m.tags);
 
@@ -23793,9 +23924,9 @@ window.BOCharacter = function (ctx) {
 
 
       const weaponGem = sk.Kind === 'Weapon';
-      if (condsOk(ctx, weaponGem ? conds.filter(c => lc(c) !== 'gem') : conds) && types.every(t => ctx.tags.has(lc(t)))) { bonus += Math.ceil(m.v - 0.5); use(m); }
+      if (condsOk(ctx, weaponGem ? conds.filter(c => lc(c) !== 'gem') : conds) && types.every(t => ctx.tags.has(lc(t)))) { if (m.halfLevel) halves += m.v; else bonus += Math.ceil(m.v - 0.5); use(m); }
     }
-    bonus = Math.floor(bonus);
+    bonus = Math.floor(bonus) + Math.floor(halves + 0.5 + 1e-9);
     const L = own + bonus;
     res.gem = { own, bonus, total: L };
 
@@ -41623,4 +41754,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a64a0b462828';
+;window.BO_SIM_STAMP = '6ab67c6d4e1c';

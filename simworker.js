@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'a64a0b462828';
+self.BO_SIM_STAMP = '6ab67c6d4e1c';
 
 
 
@@ -2062,7 +2062,13 @@ self.BO_SIM_STAMP = 'a64a0b462828';
           add(m, (m.Value || 0) * rs, (m.Value2 || 0) * rs, label + ' · rune ' + rd.Name + (rs < 1 ? ' (half value)' : ''), key);
         }
       }
-      for (const h of Object.values(halfLevels)) add(h.m, Math.ceil(h.sum - 1e-9), 0, label + ' · rune ' + h.names.join(' + ') + ' (half value, rounded up)', key);
+
+
+
+
+
+
+      for (const h of Object.values(halfLevels)) add(h.m, h.sum, 0, label + ' · rune ' + h.names.join(' + ') + ' (half value)', key, { halfLevel: true });
       if (rw) {
         for (const mm of rw.Mods) add(mm.Mod, mm.Mod.Value, mm.Mod.Value2, label + ' · runeword ' + rw.Name, key);
 
@@ -2448,8 +2454,9 @@ self.BO_SIM_STAMP = 'a64a0b462828';
 
   function levelBonus(sk, isGem, mods, GD) {
     const tags = new Set([...(sk.Tags || []), sk.Delivery].map(lc)); if (isGem) tags.add('gem');
-    let b = 0;
-    for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat' && (m.tags || []).every(t => tags.has(lc(t)))) b += Math.ceil(m.v - 0.5); // a Dwarven rune's level line counts (tooltip 3 Dec 2026, build 101: see the gem level block in calcSkill)
+    let b = 0, halves = 0; // halved rune levels round once over the build (see halfLevels, 9 Dec 2026)
+    for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat' && (m.tags || []).every(t => tags.has(lc(t)))) { if (m.halfLevel) halves += m.v; else b += Math.ceil(m.v - 0.5); }
+    b += Math.floor(halves + 0.5 + 1e-9); // a Dwarven rune's level line counts (tooltip 3 Dec 2026, build 101: see the gem level block in calcSkill)
     return Math.floor(b);
   }
 
@@ -4001,7 +4008,7 @@ self.BO_SIM_STAMP = 'a64a0b462828';
       res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass };
       own = play.level;
     }
-    let bonus = 0;
+    let bonus = 0, halves = 0; // halves: halved rune levels, added up and rounded once (see halfLevels, 9 Dec 2026)
     for (const m of mods) if (m.stat === 'SkillLevel' && m.mode === 'Flat') {
       const { types, conds } = splitTags(m.tags);
 
@@ -4017,9 +4024,9 @@ self.BO_SIM_STAMP = 'a64a0b462828';
 
 
       const weaponGem = sk.Kind === 'Weapon';
-      if (condsOk(ctx, weaponGem ? conds.filter(c => lc(c) !== 'gem') : conds) && types.every(t => ctx.tags.has(lc(t)))) { bonus += Math.ceil(m.v - 0.5); use(m); }
+      if (condsOk(ctx, weaponGem ? conds.filter(c => lc(c) !== 'gem') : conds) && types.every(t => ctx.tags.has(lc(t)))) { if (m.halfLevel) halves += m.v; else bonus += Math.ceil(m.v - 0.5); use(m); }
     }
-    bonus = Math.floor(bonus);
+    bonus = Math.floor(bonus) + Math.floor(halves + 0.5 + 1e-9);
     const L = own + bonus;
     res.gem = { own, bonus, total: L };
 

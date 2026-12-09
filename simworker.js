@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '6ab67c6d4e1c';
+self.BO_SIM_STAMP = 'ec86ff374332';
 
 
 
@@ -2558,6 +2558,7 @@ self.BO_SIM_STAMP = '6ab67c6d4e1c';
     if (isGem) tags.add('gem');
 
     if (sk && sk.Id) tags.add('skill_' + lc(sk.Id));
+    const NOT_TWO_HANDED = new Set(['Bow', 'DualBlades', 'MaceShield']);
     const gear = new Set();
     for (const b of [mainBase, offBase]) if (b) for (const t of [...(b.Tags || []), b.Class]) gear.add(lc(t));
     if (mainBase && offBase && offBase.DamageMin) gear.add('dualwielding');
@@ -2569,7 +2570,11 @@ self.BO_SIM_STAMP = '6ab67c6d4e1c';
 
 
 
-    if (mainBase && (mainBase.bTwoHanded || (mainBase.Tags || []).includes('TwoHand'))) gear.add('twohanded');
+
+
+
+
+    if (mainBase && (mainBase.bTwoHanded || (mainBase.Tags || []).includes('TwoHand')) && !NOT_TWO_HANDED.has(mainBase.Class)) gear.add('twohanded');
     if (mainBase && (lc(mainBase.Class) === 'staff' || (mainBase.Tags || []).includes('Staff'))) gear.add('wieldingstaff');
 
 
@@ -8551,8 +8556,10 @@ self.BO_SIM_STAMP = '6ab67c6d4e1c';
 
 
 
-          const kTxt = /\(([\d.]+)% below Rupture Level (\d+), ([\d.]+)% at \d+-(\d+), ([\d.]+)% from \d+\)/i.exec((GD.supports.kindled_remains || {}).Description || '');
-          const grown = !!kTxt && /(?:grown|scaled) by the skill/i.test(GD.supports.kindled_remains.Description); // data 96: "scaled by the skill's increased and more damage"
+
+
+          const kTxt = /[(:]\s*([\d.]+)% below Rupture Level (\d+), ([\d.]+)% at \d+-(\d+), ([\d.]+)% from \d+/i.exec((GD.supports.kindled_remains || {}).Description || '');
+          const grown = !!kTxt && /(?:grown|scaled) by the skill|uses the skill's increased and more/i.test(GD.supports.kindled_remains.Description); // data 96: "scaled by the skill's increased and more damage"; 109: "Uses the skill's increased and more damage"
           const bands = kTxt ? [[+kTxt[2], +kTxt[1]], [+kTxt[4] + 1, +kTxt[3]], [Infinity, +kTxt[5]]] : KINDLED_BANDS;
           let band = bands.find(b => rl < b[0])[1] * kp / KINDLED_BASE, grow = 1, corpseInc = 0;
           if (grown) {

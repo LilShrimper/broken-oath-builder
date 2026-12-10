@@ -11753,7 +11753,7 @@ window.BOBosses = function (ctx) {
     return rl > 0 ? (rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]) : 0;
   }
   const SOLO = 'Oathbound Solo'; // the game's name for solo self-found (SSF) leagues
-  const SORTS = [['rank', 'Ladder rank'], ['rupture', 'Deepest Rupture'], ['sim', 'Sim DPS (est.)'], ['dps', 'Boss DPS (measured)'],['ehp', 'EHP'], ['lifees', 'Life + ES'], ['level', 'Level']];
+  const SORTS = [['rank', 'Ladder rank'], ['rupture', 'Deepest Rupture'], ['torment', 'Best Torment'], ['sim', 'Sim DPS (est.)'], ['dps', 'Boss DPS (measured)'],['ehp', 'EHP'], ['lifees', 'Life + ES'], ['level', 'Level']];
 
   root.BOLadder = function (ctx) {
     const { $, esc } = ctx, GD = () => ctx.gd() || {};
@@ -12062,6 +12062,17 @@ window.BOBosses = function (ctx) {
 
 
     const riven = r => (r && typeof r.riven_tier === 'number' && r.riven_tier >= 0) ? r.riven_tier : null;
+
+
+
+
+
+    const torment = r => (r && +r.best_torment > 0) ? +r.best_torment : 0;
+    const pinTier = r => (r && +r.pin_tier > 0) ? +r.pin_tier : 0;
+    const ROMAN = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    const roman = n => { let s = ''; for (const [v, c] of ROMAN) while (n >= v) { s += c; n -= v; } return s; };
+    const tormentText = r => torment(r) ? 'Torment ' + roman(torment(r)) : '';
+    const deepKey = r => (r.rupture_level || 0) * 1e6 + (riven(r) || 0) * 1e3 + Math.min(999, +r.ert > 0 ? +r.ert : 0);
     const rupText = r => (r.rupture_level || 0) + (riven(r) != null ? ' · T' + riven(r) : '');
 
 
@@ -12076,7 +12087,8 @@ window.BOBosses = function (ctx) {
       if (S.sort === 'sim') return x && x.sim > 0 ? x.sim : null;
       if (S.sort === 'ehp') return x ? x.ehp : null;
       if (S.sort === 'lifees') return x && x.life != null ? x.life + x.es : null;
-      if (S.sort === 'rupture') return (r.rupture_level || 0) * 1e6 + (riven(r) || 0);
+      if (S.sort === 'rupture') return deepKey(r);
+      if (S.sort === 'torment') return torment(r) ? torment(r) * 1e9 + deepKey(r) : null;
       if (S.sort === 'dps') return r.guardian_dps_median || null;
       if (S.sort === 'level') return r.level || 0;
       return null;
@@ -12110,7 +12122,7 @@ window.BOBosses = function (ctx) {
     }
     function header() {
       const rows = (S.ladder && S.ladder.heroes) || [];
-      const deepRow = rows.reduce((m, r) => !m || (r.rupture_level || 0) * 1e6 + (riven(r) || 0) > (m.rupture_level || 0) * 1e6 + (riven(m) || 0) ? r : m, null);
+      const deepRow = rows.reduce((m, r) => !m || deepKey(r) > deepKey(m) ? r : m, null);
       const deepest = deepRow ? rupText(deepRow) : 0;
       const best = rows.reduce((m, r) => Math.max(m, r.guardian_dps_median || 0), 0);
       const ro = roster();
@@ -12213,6 +12225,7 @@ window.BOBosses = function (ctx) {
       if (!rows.length) return '<div class="card"><p class="hint">' + ((S.ladder.heroes || []).length ? ((S.item.trim() || S.gem) && S.rosterBusy ? 'Reading builds…' : 'No heroes match these filters.') : 'Nobody in this league has completed a Rupture yet.') + '</p></div>';
       const hc = S.hc;
       const extra = S.sort === 'ehp' ? 'EHP' : S.sort === 'lifees' ? 'Life + ES' : '';
+      const tormentCol = S.sort === 'torment' || ((S.ladder && S.ladder.heroes) || []).some(r => torment(r) > 0);
       const body = rows.map(r => {
 
         const on = S.hero && r.build === S.hero, x = roster()[r.hero];
@@ -12221,13 +12234,14 @@ window.BOBosses = function (ctx) {
           '<td class="num">' + (r.rank || '') + '</td>' +
           '<td class="lad-cls">' + clsIco(r.class) + esc(r.class || '') + (r.class_rank ? ' <small class="meta" title="Rank inside the class">#' + r.class_rank + '</small>' : '') + (r.ascendancy && r.ascendancy !== 'None' ? ' <small class="meta">' + esc(r.ascendancy) + '</small>' : '') + (hc && r.dead ? ' <span class="lad-dead">dead</span>' : '') + '</td>' +
           '<td class="lad-skill">' + (r.main_skill ? '<b>' + (ctx.skillDot && !isHidden(r.main_skill) ? ctx.skillDot(r.main_skill) : '') + esc(skillName(r.main_skill)) + '</b>' : '<span class="meta">–</span>') + '</td>' +
-          '<td class="num">' + (r.level || '') + '</td><td class="num">' + rupText(r) + '</td>' +
+          '<td class="num">' + (r.level || '') + '</td><td class="num">' + rupText(r) + (pinTier(r) ? '<br><small class="meta" title="Pinnacle tier">Pinnacle ' + pinTier(r) + '</small>' : '') + '</td>' +
+          (tormentCol ? '<td class="num">' + (torment(r) ? tormentText(r) : '<span class="meta">–</span>') + '</td>' : '') +
           '<td class="num">' + (r.guardian_dps_median ? fmt(r.guardian_dps_median) : '<span class="meta">–</span>') + '</td>' +
           '<td class="num lad-sim">' + simCell(r) + '</td>' + ex +
           '<td class="go" aria-hidden="true">' + (r.has_build && r.build ? '›' : '') + '</td></tr>';
       }).join('');
       const note = extra ? (extra === 'EHP' ? ' EHP here: (life + energy shield) against elemental hits after the hero\'s resistances (capped at ' + cap() + '%) and evasion (half the hits taken as attacks, monsters at the hero\'s Rupture Level); armour and block are not counted.' : ' Life and energy shield as the Build Planner adds them up from gear and tree.') + ' Only heroes with a published build have one.' : '';
-      return '<div class="card lad-table-card"><div class="table-wrap"><table class="tbl lad-table"><thead><tr><th class="num">#</th><th title="Class, with its rank inside the class">Class</th><th>Main skill</th><th class="num">Level</th><th class="num" title="Best Rupture Level, then Riven Tier">Rupture/Riven Tier</th><th class="num" title="The game\'s own median Guardian DPS over its real fights (heroes with a build file)">Boss DPS</th><th class="num" title="Our damage sim on the published build: the skill the hero has dealt the most damage with, against a Guardian at the hero\'s Rupture Level. An estimate">Sim DPS <small class="meta">est.</small></th>' + (extra ? '<th class="num">' + extra + '</th>' : '') + '<th aria-label="Build"></th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      return '<div class="card lad-table-card"><div class="table-wrap"><table class="tbl lad-table"><thead><tr><th class="num">#</th><th title="Class, with its rank inside the class">Class</th><th>Main skill</th><th class="num">Level</th><th class="num" title="Best Rupture Level, then Riven Tier (and the Pinnacle tier where the hero has one)">Rupture/Riven Tier</th>' + (tormentCol ? '<th class="num" title="Best Tormented Oathbreak cleared without dying (Torment I to XX)">Torment</th>' : '') + '<th class="num" title="The game\'s own median Guardian DPS over its real fights (heroes with a build file)">Boss DPS</th><th class="num" title="Our damage sim on the published build: the skill the hero has dealt the most damage with, against a Guardian at the hero\'s Rupture Level. An estimate">Sim DPS <small class="meta">est.</small></th>' + (extra ? '<th class="num">' + extra + '</th>' : '') + '<th aria-label="Build"></th></tr></thead><tbody>' + body + '</tbody></table></div>' +
         '<p class="hint">' + rows.length + ' heroes shown. Click a hero to see their build (published for the top ' + topN() + ' of each class). Ladder rank: best Rupture Level, then level, experience, fastest clear and who got there first. Boss DPS is the game\'s own median over its Guardian fights. Sim DPS is our damage sim run on the published build (the skill the hero has dealt the most damage with, named under the number when it is not the listed main skill, against a Guardian at that Rupture Level, curses on the hotbar counted): an estimate, which can be off for skills the sim has not been checked on.' + note + '</p></div>';
     }
     function itemCard(it, classId) {
@@ -12275,7 +12289,7 @@ window.BOBosses = function (ctx) {
 
       const row = ((S.ladder && S.ladder.heroes) || []).find(r => r.hero === h.hero) || {};
       const tvNow = +(GD().treeVersion || 0), tv = +(b.tree_version || 0);
-      const extraHint = (row.best_seconds ? 'Best clear of Rupture ' + (row.rupture_level || h.rupture_level || 0) + ': ' + secs(row.best_seconds) + (row.best_at ? ', ' + esc(ago(row.best_at)) : '') + '. ' : '') +
+      const extraHint = (torment(row) ? 'Best ' + tormentText(row) + ' cleared without dying. ' : '') + (pinTier(row) ? 'Pinnacle tier ' + pinTier(row) + '. ' : '') + (row.best_seconds ? 'Best clear of Rupture ' + (row.rupture_level || h.rupture_level || 0) + ': ' + secs(row.best_seconds) + (row.best_at ? ', ' + esc(ago(row.best_at)) : '') + '. ' : '') +
         (tv && tvNow && tv < tvNow ? 'Saved on an older passive tree (version ' + tv + ', the game is on ' + tvNow + '): some nodes may have moved or changed, so the sim may differ from what the hero has now.' : '');
       const measuredAll = measured + (extraHint ? '<p class="hint">' + extraHint + '</p>' : '');
       return '<div class="card lad-hero">' +
@@ -14527,13 +14541,14 @@ window.BOScaling = function (ctx) {
   let dlg = null, dlgItem = null;
   function detailStats(sk, G, max, id, x) {
     const k = kindOf(sk), rows = [];
-    const row = (a, b) => { if (b !== '' && b != null) rows.push([a, b]); };
+    const row = (a, b, tip) => { if (b !== '' && b != null) rows.push([a, b, tip]); };
     row('Kind', (x.kind || '') + (sk.Delivery ? ' · ' + spacedWord(sk.Delivery) : ''));
     if (k === 'attack') row('Weapon damage', at(sk, G, 1) + ' at gem level 1, ' + at(sk, G, max) + ' at ' + max + ', ' + atBonus(sk, G, BONUS_ALL) + ' at ' + (max + BONUS_ALL));
     if (k === 'spell') row('Hit', at(sk, G, 1) + ' at gem level 1, ' + at(sk, G, max) + ' at ' + max + ', ' + atBonus(sk, G, BONUS_ALL) + ' at ' + (max + BONUS_ALL));
     row('Damage type', sk.DamageType || '');
     const conv = ctx.convRule ? ctx.convRule(id) : ''; row('Conversion', conv);
     const ad = addedShare(sk, id); if (ad && ad.pct != null) row('Added damage', ad.pct + '%' + (ad.known ? '' : ' (not confirmed)'));
+    const tp = trapPriceRow(sk, id, k); if (tp) row(tp.label, tp.value, tp.tip);
     if (sk.CastTime) row('Cast time', sk.CastTime + ' s');
     if (sk.ActionSpeed && sk.ActionSpeed !== 1) row('Speed', 'x' + sk.ActionSpeed);
     if (sk.Cooldown) row('Cooldown', sk.Cooldown + ' s' + (sk.CooldownLate > 0 && sk.CooldownLateAt > 1 ? ', ' + sk.CooldownLate + ' s by gem level ' + sk.CooldownLateAt : ''));
@@ -14544,7 +14559,28 @@ window.BOScaling = function (ctx) {
     if (sk.WeaponKinds && sk.WeaponKinds.length) row('Weapons', sk.WeaponKinds.map(spacedWord).join(', '));
     row('Gem colour', ATTR[sk.Attribute] ? ATTR[sk.Attribute] + ' (' + COLOR[sk.Attribute] + ')' : 'None');
     row('Home class', (x.home || []).join(', ') || 'Any class');
-    return '<table class="tbl sc-dt-stats"><tbody>' + rows.map(([a, b]) => '<tr><th scope="row">' + esc(a) + '</th><td>' + esc(String(b)) + '</td></tr>').join('') + '</tbody></table>';
+    return '<table class="tbl sc-dt-stats"><tbody>' + rows.map(([a, b, tip]) => '<tr' + (tip ? ' title="' + esc(tip) + '"' : '') + '><th scope="row">' + esc(a) + (tip ? ' <span class="sc-dt-q" aria-hidden="true">?</span>' : '') + '</th><td>' + esc(String(b)) + (tip ? '<small class="sc-dt-why">' + esc(tip) + '</small>' : '') + '</td></tr>').join('') + '</tbody></table>';
+  }
+
+
+
+
+  function trapPriceRow(sk, id, k) {
+    if (k !== 'attack' && k !== 'spell') return null;
+    const tbl = (ctx.gd() || {}).trapPrice || {}, p = tbl[String(id || sk.Id).toLowerCase()];
+    if (k === 'spell' && !(p > 0)) return null; // only a listed spell is priced (on a Totem); every other spell casts in full
+    const pct = p > 0 ? Math.round(p * 1000) / 10 : 100;
+    const bow = (sk.WeaponKinds || []).includes('Bow');
+    if (k === 'attack') return {
+      label: bow ? 'Trap / totem price' : 'Trap price',
+      value: pct + '% of a hand use' + (p > 0 && p !== 1 ? '' : ' (full damage)'),
+      tip: 'When Trap Support throws this attack' + (bow ? ', or Arrow Totem fires it,' : ',') + ' each strike deals ' + pct + '% of the damage of the same attack used by hand. The game sets this per skill; attacks it does not list deal 100%. The sim counts it on trap and totem sheets.',
+    };
+    return {
+      label: 'Totem price',
+      value: pct + '% of your own cast',
+      tip: 'When Totem Support casts this spell, each totem cast deals ' + pct + '% of the damage of your own cast. The game sets this per skill; spells it does not list deal 100%. The sim counts it on totem sheets.',
+    };
   }
   const spacedWord = t => String(t).replace(/([a-z])([A-Z])/g, '$1 $2');
 

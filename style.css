@@ -3844,6 +3844,9 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .sc-dt-stats { width: 100%; }
 .sc-dt-stats th, .sc-dt-stats td { white-space: normal; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
 .sc-dt-stats th { width: 36%; color: var(--muted); font-weight: 600; }
+.sc-dt-stats tr[title] { cursor: help; }
+.sc-dt-q { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 3px; border: 1px solid var(--line); border-radius: 50%; font-size: 9px; font-weight: 700; color: var(--faint); vertical-align: 1px; }
+.sc-dt-why { display: block; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--faint); }
 .sc-dt-scale { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .sc-dt-scale li + li { margin-top: 5px; }
 .sc-dt-scale li b { color: var(--text); font-weight: 600; }

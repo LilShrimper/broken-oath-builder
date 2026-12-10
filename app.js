@@ -1552,7 +1552,7 @@ window.PAGE_LANGS = {
 
   function postFights(text) {
     const out = { unit: 0, fights: [] };
-    const casts = [], drinks = [], dists = [], plates = [];
+    const casts = [], drinks = [], dists = [], plates = [], valour = [], dread = [];
     let hero = null, set = null, m;
     for (const l of String(text).split(/\r?\n/)) {
       if (!l.includes('LogBrokenOath')) continue;
@@ -1562,6 +1562,11 @@ window.PAGE_LANGS = {
       if (l.includes('Potions79: drank')) { if ((m = /drank slot (\d+) .*? for ([\d.]+) s/.exec(l))) { const t = time(l); if (t != null) drinks.push([t, +m[1], +m[2] * 1000]); } continue; }
       if (l.includes('Asc71:')) { if ((m = /Asc71: [A-Za-z ]*?(\w+) on \S+ \((\d+) cm\)/.exec(l))) { const t = time(l); if (t != null) dists.push([t, m[1], +m[2] / 100]); } continue; }
       if (l.includes('PostAvg110:')) { if ((m = /plate reads (\d+) DPS \(session average; the 5 s window reads (\d+)\)/.exec(l))) { const t = time(l); if (t != null) plates.push([t, +m[1], +m[2], hero]); } continue; }
+
+
+      if (l.includes('Banner91:')) { if ((m = /Banner91: (?:planted|moved), Valour \d+ -> (\d+)/.exec(l))) { const t = time(l); if (t != null) valour.push([t, +m[1]]); } continue; }
+      if (l.includes('Engines: real play peaks')) { if ((m = /Valour (\d+)/.exec(l))) { const t = time(l); if (t != null && valour.length) valour.push([t, +m[1]]); } continue; }
+      if (l.includes('Woe92:')) { if ((m = /Woe92: (\w+) .*dread (\d+)/.exec(l))) { const t = time(l); if (t != null) dread.push([t, m[1], +m[2]]); } continue; }
       if (!l.includes('Proving104:')) continue;
       const t = time(l); if (t == null) continue;
       if ((m = /Proving104: set (\w+) at Rupture (\d+)(?: Riven Tier (\d+))?.*? - life (\d+)/.exec(l))) { set = { who: m[1], rl: +m[2], rivenTier: +m[3] || 0, life: +m[4] }; continue; }
@@ -1595,6 +1600,11 @@ window.PAGE_LANGS = {
       f.potions = Object.keys(up).map(Number).filter(sl => up[sl] >= (f.t1 - f.t0) / 2).sort();
       const d = {}; for (const [t, id, mtr] of dists) if (t >= f.t0 && t <= f.t1) (d[id] = d[id] || []).push(mtr);
       f.dist = {}; for (const id of Object.keys(d)) f.dist[id] = d[id].reduce((x, y) => x + y, 0) / d[id].length;
+
+      const vin = valour.filter(v => v[0] >= f.t0 && v[0] <= f.t1).map(v => v[1]), vb = valour.filter(v => v[0] < f.t0).pop();
+      const vAll = (vb ? [vb[1]] : []).concat(vin);
+      f.valour = vAll.length ? Math.round(vAll.reduce((x, y) => x + y, 0) / vAll.length) : null;
+      f.woeDread = {}; for (const [t, id, n] of dread) if (t >= f.t0 && t <= f.t1) f.woeDread[id] = Math.max(f.woeDread[id] || 0, n);
     }
     return out;
   }
@@ -12238,7 +12248,10 @@ window.BOBosses = function (ctx) {
     }
     function controls() {
       const ss = seasons();
-      const sOpt = s => '<option value="' + esc(s.id) + '"' + (s.id === S.season ? ' selected' : '') + '>' + esc(s.name) + (s.running ? '' : s.upcoming ? ' (starts ' + String(s.starts).slice(0, 10) + ')' : s.archived ? ' (ended, snapshots)' : ' (ended)') + '</option>';
+
+
+      const span = s => { const a = dayLabel(s.starts), b = dayLabel(s.ends); return a || b ? ' · ' + (a || '?') + ' – ' + b : ''; };
+      const sOpt = s => '<option value="' + esc(s.id) + '"' + (s.id === S.season ? ' selected' : '') + '>' + esc(s.name) + (s.upcoming ? ' (starts ' + String(s.starts).slice(0, 10) + ')' : span(s) + (s.running ? '' : s.archived ? ' (ended, snapshots)' : ' (ended)')) + '</option>';
       const rows = (S.ladder && S.ladder.heroes) || [];
       const skills = [...new Set(rows.filter(r => S.cls === 'All' || r.class === S.cls).map(r => r.main_skill).filter(Boolean))].sort((a, b) => skillName(a).localeCompare(skillName(b)));
 
@@ -20579,6 +20592,16 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
   const woeAuraOn = (GD, ch, c, o) => !!c && c.Kind === 'Woe' && !!c.Skill && !(o && o.off && o.off.has('vow:woebringer_aura'))
     && (ch.hotbar || []).some(h => lc(h) === lc(c.Skill))
     && (ch.sockets || []).some(s => lc(s.skill) === lc(c.Skill) && (s.supports || []).some(x => lc(x) === 'woebringer'));
@@ -20644,6 +20667,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+  const bannerGuardianValour = (GD, ch, c) => bannerStartValour(GD, ch, c) + (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 7 : 0);
   const bannerStartValour = (GD, ch, c) => {
     if (!c || c.Kind !== 'Banner') return 0;
     let v = 0;
@@ -20721,7 +20753,7 @@ window.BOCharacter = function (ctx) {
     }
     const full = b.Dread ? Math.max(b.Dread.Cap || 0, b.Dread.BossCap || 0) + bannerValourMax(GD, ch, b, mods) : 0, boss = o.enemyRarity === 'boss';
     res.used.set(line, 'War Banner planted');
-    if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with the Valour it lands with on a Guardian (' + Math.min(bannerStartValour(GD, ch, b), full) + ': nothing dies near it; game log 3 Dec 2026, Guardian Post)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
+    if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with the Valour a Guardian fight holds on average (' + Math.min(bannerGuardianValour(GD, ch, b), full) + ': nothing dies near it, so it grows 1 every 2 s from the Valour it lands with; game logs 3 and 9 Dec 2026, Guardian Post)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
     return Object.assign({}, cur, { [b.Id]: { on: true, dread: 0 } }); // 0 = auto Valour (stackRow): full off a Guardian, the landing Valour on one
   }
 
@@ -26871,7 +26903,7 @@ window.BOCharacter = function (ctx) {
 
       const aura = c.Dread && woeAuraOn(GD, ch, c, o);
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
-      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
+      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerGuardianValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
       const unr = unravelStacks(c, cfg);
 
@@ -26962,7 +26994,7 @@ window.BOCharacter = function (ctx) {
 
       if (coc && coc.counted && !markAnyHit && trigMarkHalf(GD)) { markPct *= minionEngShare(GD) || 0.5; res.notes.push('Hunter\'s Marks from a triggered skill count at half strength (Patch 108).'); }
     }
-    if (!markPct) { const am = armyMarkPct(GD, ch); if (am > 0) { markPct = am; markHeld = 10; markAll = 10; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at 10 Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }
+    if (!markPct) { const am = armyMarkPct(GD, ch, mods, use); if (am > 0) { markPct = am; markHeld = armyMarkPct.cap; markAll = armyMarkPct.cap; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }
 
 
     const markRow = activeCurses.find(r => r.kind === 'Mark');
@@ -27653,7 +27685,18 @@ window.BOCharacter = function (ctx) {
 
 
         const staticOn = is079(GD) && (rarity === 'rare' || isBoss);
-        const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hps * staticPer;
+
+
+
+
+
+
+
+
+
+
+        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) : hps;
+        const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)
         const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
@@ -27664,7 +27707,7 @@ window.BOCharacter = function (ctx) {
         const extraK = shockExtraShare(GD);
         const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
-        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
+        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, hpsStatic, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
@@ -27730,7 +27773,7 @@ window.BOCharacter = function (ctx) {
         const one = Math.min(s.cap, s.size + (s.staticBuild || 0));
         const stacked = s.stacks > 1 && uptime > 0 ? Math.min(s.allCap || 75, s.pct / uptime) : 0;
         res.barShock.push({ id, key, name: k.Name || id, size: Math.max(one, stacked), stacks: stacked > one ? s.stacks : 1, uptime, coc: !!r.coc, hand: !r.coc, on: shockOn(lid, key) && (!!shockPick || !handOut(lid, r)),
-          src: { size: s.size, cap: s.cap, slots: s.stacks, count: s.avg, up: uptime, hps: s.hps || 0, dur: s.duration, allCap: s.allCap || 75 } }); // its single shock, for the shared slots below
+          src: { size: s.size, cap: s.cap, slots: s.stacks, count: s.avg, up: uptime, hps: s.hpsStatic || s.hps || 0, dur: s.duration, allCap: s.allCap || 75 } }); // its single shock, for the shared slots below
       }
 
 
@@ -27742,7 +27785,7 @@ window.BOCharacter = function (ctx) {
       if (helpers.length) {
         const own = ail.shock, ownPct = own ? own.pct : 0;
         const ownUp = own ? (own.up != null ? own.up : 1 - Math.exp(-own.rate * own.duration)) : 0;
-        const srcs = (own ? [{ size: own.size, cap: own.cap, slots: own.stacks, count: own.avg, up: ownUp, hps: own.hps || 0, dur: own.duration, allCap: own.allCap }] : []).concat(helpers.map(b => b.src)).sort((a, b) => b.size - a.size);
+        const srcs = (own ? [{ size: own.size, cap: own.cap, slots: own.stacks, count: own.avg, up: ownUp, hps: own.hpsStatic || own.hps || 0, dur: own.duration, allCap: own.allCap }] : []).concat(helpers.map(b => b.src)).sort((a, b) => b.size - a.size);
         const slots = Math.max(1, ...srcs.map(x => x.slots || 1));
         let pct = 0, miss = 1;
         if (slots > 1) {
@@ -31134,7 +31177,7 @@ window.BOCharacter = function (ctx) {
 
       const aura = c.Dread && woeAuraOn(GD, ch, c, o);
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
-      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
+      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerGuardianValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
       const unr = unravelStacks(c, cfg);
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
@@ -31171,8 +31214,8 @@ window.BOCharacter = function (ctx) {
       rm.forEach(m => use(m, 'minion, Rent'));
       if (rent > 0) { gExtra.push(rent); res.notes.push('Soul Rend (on your bar): the Rent enemy takes ' + rent + '% more damage from your minions' + (rm.length ? ' (Gravetithe, instead of 10%)' : '') + ', counted as kept up. Best guess from the gem and item texts; not checked in game.'); }
     }
-    const aMark = armyMarkPct(GD, ch);
-    if (aMark > 0) { gExtra.push({ k: 'mark', v: aMark }); res.notes.push('Hunter\'s Marks from your minions: the enemy takes ' + +aMark.toFixed(1) + '% more damage at 10 Marks (the Marks kind' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? '; a minion-laid Mark counts half since game data 92, not checked in game).' : '; Guardian debuff in the game, 23 Nov 2026).')); }
+    const aMark = armyMarkPct(GD, ch, mods);
+    if (aMark > 0) { gExtra.push({ k: 'mark', v: aMark }); res.notes.push('Hunter\'s Marks from your minions: the enemy takes ' + +aMark.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks (the Marks kind' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? '; a minion-laid Mark counts half since game data 92, not checked in game).' : '; Guardian debuff in the game, 23 Nov 2026).')); }
     let curseK = 1;
     if ((activeCurses.length || gExtra.length) && avg > 0) {
 
@@ -32054,7 +32097,7 @@ window.BOCharacter = function (ctx) {
     return k ? bSwitch(GD, k, true) : apiBuildAtLeast(GD, 108, '2026-12-09T01');
   }
   function markText(GD) { return /([\d.]+)% more damage(?: taken)?(?: (?:for each|per) Mark)?, up to (\d+)/i.exec((GD.supports.hunters_mark_support || {}).Description || ''); }
-  const armyMarkPct = (GD, ch) => {
+  const armyMarkPct = (GD, ch, mods, use) => {
     if (!(minionEngShare(GD) > 0)) return 0;
     const bar = new Set((ch.hotbar || []).filter(Boolean).map(lc));
     const on = (ch.sockets || []).some(x => x && bar.has(lc(x.skill)) && minionSummon(GD.skills[lc(x.skill)]) && (x.supports || []).some(y => lc(String(y).replace('@granted', '')) === 'hunters_mark_support'));
@@ -32064,7 +32107,19 @@ window.BOCharacter = function (ctx) {
 
 
     const share = bSwitch(GD, 'r113.META.bMinionMark234', false) ? minionEngShare(GD) : 1;
-    return t ? +t[1] * +t[2] * share : 0;
+    if (!t) return 0;
+
+
+
+
+
+    let cap = +t[2], eff = 0;
+    for (const m of mods || []) {
+      if (m.stat === 'MarkMax' && m.mode === 'Flat') { cap += m.v; if (use) use(m); }
+      else if (m.stat === 'MarkEffect' && m.mode === 'Inc') { eff += m.v; if (use) use(m); }
+    }
+    armyMarkPct.cap = cap;
+    return +t[1] * cap * share * (1 + eff / 100);
   };
   const MINION_ENGINE_COUNTED = new Set(['added_poison', 'honed_edge', 'deathblow', 'vicious_projectiles']);
   const minionEngShare = GD => {
@@ -32534,7 +32589,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -34974,6 +35029,13 @@ window.BOStartApp = function () {
 
     const src = r.sources || S.collectMods(GD, ch, opts()).sources;
     const vows = src.filter(s => s.group === 'Vows & Heralds' || s.group === 'Potions');
+
+
+
+    {
+      const woes = Object.values(GD.curses || {}).filter(c => S.woeAuraOn(GD, ch, c, {}));
+      if (woes.length) vows.splice(vows.filter(s => s.group === 'Vows & Heralds').length, 0, { key: 'vow:woebringer_aura', label: 'Woebringer aura sworn: ' + woes.map(c => c.Name).join(', ') + ' (untick if you do not keep it switched on)' });
+    }
     setHtml($('#vowList'), vows.length ? vows.map(s => '<li><label><input type="checkbox" data-src="' + esc(s.key) + '"' + (st.off.has(s.key) ? '' : ' checked') + '><span class="name">' + esc(s.label) + '</span></label>' +
       (s.vowbreak ? '<label title="' + esc(s.vowbreakTip || 'Vowbreak: the Herald\'s extra damage x2.5 for 4 s') + '"><input type="checkbox" data-vowbreak="' + esc(s.vowId) + '"' + (st.vowbreak.has(s.vowId) ? ' checked' : '') + '><span class="meta">Vowbreak</span></label>' : '') + '</li>').join('')
       : '<li class="hint">No Vows or Heralds on your hotbar, and ' + (st.potions === 'off' ? 'potions are off (Configure Enemy).' : st.potions === 'auto' ? 'no potion on your belt pours itself (Configure Enemy, Potions).' : 'no potions set in the Brewery.') + '</li>');
@@ -35114,11 +35176,11 @@ window.BOStartApp = function () {
           const unr = c.Kind === 'Unravel';
           const tip = unr ? 'Unravel stacks on the enemy (' + (Object.values(c.ElementTakenPct || {})[0] || 0) + '% more damage of this element taken each, max ' + max + '). Blank = full stacks, ' + max + '. Hits only, not ailment ticks. It stands in place of the stacks your own Unravel lays, not on top of them'
             : c.Kind === 'Mark' ? 'Hunter\'s Marks on the enemy (' + c.TakenPct + '% more damage taken each; blank = your max, ' + max + '). A bigger number is counted as typed, to test. Hits only, not ailment ticks'
-            : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), on a Guardian the Valour it lands with (5 with Rallying Standard, else 0: nothing dies near it; game log, 3 Dec 2026). Curse effect does not raise the banner (in-game tooltip, 3 Dec 2026). A number you type counts as typed'
-            : 'Dread on the enemy (+' + c.Dread.EffectPct + '% effect each, max ' + max + ', bosses ' + c.Dread.BossCap + ')' + (aura ? '. Woebringer aura: blank = full Dread, ' + max + ' (the aura keeps the Woe on every enemy near you, so Dread never fades; our reading of the game data, not checked in a fight yet). A number you type counts as typed' : grows ? '. Blank = what the Woe builds by itself on a Rare or Guardian: ' + grows + ' (game log, 13 Nov 2026), 0 on others. A number you type counts as typed' : '');
+            : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), on a Guardian the game\'s own average for a 30 second fight: the Valour it lands with (5 with Rallying Standard, else 0) + 7, as nothing dies near it and it grows 1 every 2 seconds (game logs, 4 and 9 Dec 2026). A banner that has stood for a minute is full: type the number. Curse effect does not raise the banner (in-game tooltip, 3 Dec 2026). A number you type counts as typed'
+            : 'Dread on the enemy (+' + c.Dread.EffectPct + '% effect each, max ' + max + ', bosses ' + c.Dread.BossCap + ')' + (aura ? '. Woebringer aura: blank = full Dread, ' + max + ' (a sworn aura keeps the Woe on every enemy near you, so Dread never fades; game log, 4 Dec 2026. Not sworn, a Guardian stops at ' + c.Dread.BossCap + ': untick "Woebringer aura sworn" under Vows; game log, 10 Dec 2026). A number you type counts as typed' : grows ? '. Blank = what the Woe builds by itself on a Rare or Guardian: ' + grows + ' (game log, 13 Nov 2026), 0 on others. A number you type counts as typed' : '');
           const val = unr || c.Kind === 'Mark' || c.Kind === 'Banner' || grows ? (cs.dread || '') : (cs.dread || 0);
 
-          return '<input class="mini" type="number" min="0"' + (c.Kind === 'Mark' ? '' : ' max="' + max + '"') + ' value="' + val + '"' + (c.Kind === 'Mark' || unr ? ' placeholder="' + max + '"' : c.Kind === 'Banner' ? ' placeholder="' + (isBoss ? 0 : max) + '"' : grows ? ' placeholder="' + autoN + '"' : '') + ' title="' + esc(tip) + '" data-dread="' + esc(c.Id) + '">';
+          return '<input class="mini" type="number" min="0"' + (c.Kind === 'Mark' ? '' : ' max="' + max + '"') + ' value="' + val + '"' + (c.Kind === 'Mark' || unr ? ' placeholder="' + max + '"' : c.Kind === 'Banner' ? ' placeholder="' + (isBoss ? Math.min(max, S.bannerGuardianValour(GD, ch, c)) : max) + '"' : grows ? ' placeholder="' + autoN + '"' : '') + ' title="' + esc(tip) + '" data-dread="' + esc(c.Id) + '">';
         })() : '') + '</li>';
     }).join('') + hallowedItem(r, ch));
   }
@@ -37540,9 +37602,21 @@ window.BOStartApp = function () {
     const d = f.dist[main];
     st.enemyDistance = d > 0 ? Math.round(d * 10) / 10 : null;
     if (d > 0) did.push(num(st.enemyDistance, 1) + ' m away');
+
+
+    const ban = Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
+    if (ban && f.valour != null && st.curses[ban.Id] && st.curses[ban.Id].on) { st.curses[ban.Id].dread = f.valour; did.push('War Banner at ' + f.valour + ' Valour'); }
+    const auras = Object.values(GD.curses || {}).filter(c => S.woeAuraOn(GD, ch, c, {})), dr = Object.values(f.woeDread || {});
+    if (auras.length && dr.length) {
+      const sworn = Math.max(...dr) > Math.max(...auras.map(c => (c.Dread || {}).BossCap || 10));
+      if (sworn) st.off.delete('vow:woebringer_aura'); else st.off.add('vow:woebringer_aura');
+      did.push('Woebringer aura ' + (sworn ? 'sworn' : 'not sworn (Dread stayed at ' + Math.max(...dr) + ')'));
+    }
+    const saved = ch.plan ? NaN : Date.parse(ch.savedAt || ''); // a plan's date is its last edit, not a save
     const cls = String((GD.classes[String(ch.classId || '').toLowerCase()] || {}).Name || ch.classId || '').toLowerCase();
     st.fightMatch = { id: ch.id, kind: f.kind, dps: pf.unit ? f.dps : 0, seconds: f.seconds, at: f.t1, did, skill: main,
-      warn: f.heroClass && cls && f.heroClass.toLowerCase() !== cls ? 'The log\'s fight was fought by a ' + f.heroClass + ' (level ' + f.heroLevel + '), not this character.' : '' };
+      warn: f.heroClass && cls && f.heroClass.toLowerCase() !== cls ? 'The log\'s fight was fought by a ' + f.heroClass + ' (level ' + f.heroLevel + '), not this character.'
+        : saved > f.t1 + 5 * 60000 ? 'This character was saved ' + (saved - f.t1 > 5400000 ? num((saved - f.t1) / 3600000, 0) + ' hours' : num((saved - f.t1) / 60000, 0) + ' minutes') + ' after that fight: if its gear, gems or tree changed since, the two numbers are not the same build.' : '' };
     fillEnemyInputs(ch); render();
   }
   $('#fightMatch').addEventListener('click', matchLastFight);
@@ -42546,4 +42620,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '554c07398d91';
+;window.BO_SIM_STAMP = 'cea0891792e4';

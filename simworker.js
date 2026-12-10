@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '554c07398d91';
+self.BO_SIM_STAMP = 'cea0891792e4';
 
 
 
@@ -346,6 +346,16 @@ self.BO_SIM_STAMP = '554c07398d91';
 
 
 
+
+
+
+
+
+
+
+
+
+
   const woeAuraOn = (GD, ch, c, o) => !!c && c.Kind === 'Woe' && !!c.Skill && !(o && o.off && o.off.has('vow:woebringer_aura'))
     && (ch.hotbar || []).some(h => lc(h) === lc(c.Skill))
     && (ch.sockets || []).some(s => lc(s.skill) === lc(c.Skill) && (s.supports || []).some(x => lc(x) === 'woebringer'));
@@ -411,6 +421,15 @@ self.BO_SIM_STAMP = '554c07398d91';
 
 
 
+
+
+
+
+
+
+
+
+  const bannerGuardianValour = (GD, ch, c) => bannerStartValour(GD, ch, c) + (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 7 : 0);
   const bannerStartValour = (GD, ch, c) => {
     if (!c || c.Kind !== 'Banner') return 0;
     let v = 0;
@@ -488,7 +507,7 @@ self.BO_SIM_STAMP = '554c07398d91';
     }
     const full = b.Dread ? Math.max(b.Dread.Cap || 0, b.Dread.BossCap || 0) + bannerValourMax(GD, ch, b, mods) : 0, boss = o.enemyRarity === 'boss';
     res.used.set(line, 'War Banner planted');
-    if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with the Valour it lands with on a Guardian (' + Math.min(bannerStartValour(GD, ch, b), full) + ': nothing dies near it; game log 3 Dec 2026, Guardian Post)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
+    if (!o._barProbe) res.notes.push((line.src || 'A line') + ': your skills plant your War Banner where you stand, so it is counted by the enemy though it is not ticked, ' + (boss ? 'with the Valour a Guardian fight holds on average (' + Math.min(bannerGuardianValour(GD, ch, b), full) + ': nothing dies near it, so it grows 1 every 2 s from the Valour it lands with; game logs 3 and 9 Dec 2026, Guardian Post)' : 'at full Valour (' + full + ': monsters die near it)') + '. Type a Valour in Configure Enemy to change it.');
     return Object.assign({}, cur, { [b.Id]: { on: true, dread: 0 } }); // 0 = auto Valour (stackRow): full off a Guardian, the landing Valour on one
   }
 
@@ -6638,7 +6657,7 @@ self.BO_SIM_STAMP = '554c07398d91';
 
       const aura = c.Dread && woeAuraOn(GD, ch, c, o);
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
-      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
+      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerGuardianValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
       const unr = unravelStacks(c, cfg);
 
@@ -6729,7 +6748,7 @@ self.BO_SIM_STAMP = '554c07398d91';
 
       if (coc && coc.counted && !markAnyHit && trigMarkHalf(GD)) { markPct *= minionEngShare(GD) || 0.5; res.notes.push('Hunter\'s Marks from a triggered skill count at half strength (Patch 108).'); }
     }
-    if (!markPct) { const am = armyMarkPct(GD, ch); if (am > 0) { markPct = am; markHeld = 10; markAll = 10; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at 10 Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }
+    if (!markPct) { const am = armyMarkPct(GD, ch, mods, use); if (am > 0) { markPct = am; markHeld = armyMarkPct.cap; markAll = armyMarkPct.cap; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }
 
 
     const markRow = activeCurses.find(r => r.kind === 'Mark');
@@ -7420,7 +7439,18 @@ self.BO_SIM_STAMP = '554c07398d91';
 
 
         const staticOn = is079(GD) && (rarity === 'rare' || isBoss);
-        const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hps * staticPer;
+
+
+
+
+
+
+
+
+
+
+        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) : hps;
+        const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)
         const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
@@ -7431,7 +7461,7 @@ self.BO_SIM_STAMP = '554c07398d91';
         const extraK = shockExtraShare(GD);
         const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
-        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
+        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, hpsStatic, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
@@ -7497,7 +7527,7 @@ self.BO_SIM_STAMP = '554c07398d91';
         const one = Math.min(s.cap, s.size + (s.staticBuild || 0));
         const stacked = s.stacks > 1 && uptime > 0 ? Math.min(s.allCap || 75, s.pct / uptime) : 0;
         res.barShock.push({ id, key, name: k.Name || id, size: Math.max(one, stacked), stacks: stacked > one ? s.stacks : 1, uptime, coc: !!r.coc, hand: !r.coc, on: shockOn(lid, key) && (!!shockPick || !handOut(lid, r)),
-          src: { size: s.size, cap: s.cap, slots: s.stacks, count: s.avg, up: uptime, hps: s.hps || 0, dur: s.duration, allCap: s.allCap || 75 } }); // its single shock, for the shared slots below
+          src: { size: s.size, cap: s.cap, slots: s.stacks, count: s.avg, up: uptime, hps: s.hpsStatic || s.hps || 0, dur: s.duration, allCap: s.allCap || 75 } }); // its single shock, for the shared slots below
       }
 
 
@@ -7509,7 +7539,7 @@ self.BO_SIM_STAMP = '554c07398d91';
       if (helpers.length) {
         const own = ail.shock, ownPct = own ? own.pct : 0;
         const ownUp = own ? (own.up != null ? own.up : 1 - Math.exp(-own.rate * own.duration)) : 0;
-        const srcs = (own ? [{ size: own.size, cap: own.cap, slots: own.stacks, count: own.avg, up: ownUp, hps: own.hps || 0, dur: own.duration, allCap: own.allCap }] : []).concat(helpers.map(b => b.src)).sort((a, b) => b.size - a.size);
+        const srcs = (own ? [{ size: own.size, cap: own.cap, slots: own.stacks, count: own.avg, up: ownUp, hps: own.hpsStatic || own.hps || 0, dur: own.duration, allCap: own.allCap }] : []).concat(helpers.map(b => b.src)).sort((a, b) => b.size - a.size);
         const slots = Math.max(1, ...srcs.map(x => x.slots || 1));
         let pct = 0, miss = 1;
         if (slots > 1) {
@@ -10901,7 +10931,7 @@ self.BO_SIM_STAMP = '554c07398d91';
 
       const aura = c.Dread && woeAuraOn(GD, ch, c, o);
       const dread = +cfg.dread > 0 ? +cfg.dread : aura ? Math.max(dreadCap, tough) : tough;
-      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerStartValour(GD, ch, c));
+      const stack = stackRow(c, dread, dreadCap, mods, isBoss, bannerGuardianValour(GD, ch, c));
       const dreadPct = !stack && c.Dread && dread ? Math.min(dread, dreadCap) * c.Dread.EffectPct : 0;
       const unr = unravelStacks(c, cfg);
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
@@ -10938,8 +10968,8 @@ self.BO_SIM_STAMP = '554c07398d91';
       rm.forEach(m => use(m, 'minion, Rent'));
       if (rent > 0) { gExtra.push(rent); res.notes.push('Soul Rend (on your bar): the Rent enemy takes ' + rent + '% more damage from your minions' + (rm.length ? ' (Gravetithe, instead of 10%)' : '') + ', counted as kept up. Best guess from the gem and item texts; not checked in game.'); }
     }
-    const aMark = armyMarkPct(GD, ch);
-    if (aMark > 0) { gExtra.push({ k: 'mark', v: aMark }); res.notes.push('Hunter\'s Marks from your minions: the enemy takes ' + +aMark.toFixed(1) + '% more damage at 10 Marks (the Marks kind' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? '; a minion-laid Mark counts half since game data 92, not checked in game).' : '; Guardian debuff in the game, 23 Nov 2026).')); }
+    const aMark = armyMarkPct(GD, ch, mods);
+    if (aMark > 0) { gExtra.push({ k: 'mark', v: aMark }); res.notes.push('Hunter\'s Marks from your minions: the enemy takes ' + +aMark.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks (the Marks kind' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? '; a minion-laid Mark counts half since game data 92, not checked in game).' : '; Guardian debuff in the game, 23 Nov 2026).')); }
     let curseK = 1;
     if ((activeCurses.length || gExtra.length) && avg > 0) {
 
@@ -11821,7 +11851,7 @@ self.BO_SIM_STAMP = '554c07398d91';
     return k ? bSwitch(GD, k, true) : apiBuildAtLeast(GD, 108, '2026-12-09T01');
   }
   function markText(GD) { return /([\d.]+)% more damage(?: taken)?(?: (?:for each|per) Mark)?, up to (\d+)/i.exec((GD.supports.hunters_mark_support || {}).Description || ''); }
-  const armyMarkPct = (GD, ch) => {
+  const armyMarkPct = (GD, ch, mods, use) => {
     if (!(minionEngShare(GD) > 0)) return 0;
     const bar = new Set((ch.hotbar || []).filter(Boolean).map(lc));
     const on = (ch.sockets || []).some(x => x && bar.has(lc(x.skill)) && minionSummon(GD.skills[lc(x.skill)]) && (x.supports || []).some(y => lc(String(y).replace('@granted', '')) === 'hunters_mark_support'));
@@ -11831,7 +11861,19 @@ self.BO_SIM_STAMP = '554c07398d91';
 
 
     const share = bSwitch(GD, 'r113.META.bMinionMark234', false) ? minionEngShare(GD) : 1;
-    return t ? +t[1] * +t[2] * share : 0;
+    if (!t) return 0;
+
+
+
+
+
+    let cap = +t[2], eff = 0;
+    for (const m of mods || []) {
+      if (m.stat === 'MarkMax' && m.mode === 'Flat') { cap += m.v; if (use) use(m); }
+      else if (m.stat === 'MarkEffect' && m.mode === 'Inc') { eff += m.v; if (use) use(m); }
+    }
+    armyMarkPct.cap = cap;
+    return +t[1] * cap * share * (1 + eff / 100);
   };
   const MINION_ENGINE_COUNTED = new Set(['added_poison', 'honed_edge', 'deathblow', 'vicious_projectiles']);
   const minionEngShare = GD => {
@@ -12301,7 +12343,7 @@ self.BO_SIM_STAMP = '554c07398d91';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

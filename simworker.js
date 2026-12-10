@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '5f4d365ce286';
+self.BO_SIM_STAMP = '542065a61603';
 
 
 
@@ -101,6 +101,12 @@ self.BO_SIM_STAMP = '5f4d365ce286';
     'MinionLifeRegen', 'MinionLifeOnKill', 'EnergyShieldLeech', 'LifeCap124', 'ScabEs124', 'NoMoveSkill124', 'PlantedLess124', 'CritRestoreLife113',
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield',
+
+
+
+
+
+
 
 
 
@@ -5673,9 +5679,17 @@ self.BO_SIM_STAMP = '5f4d365ce286';
 
 
 
-      if (lc(skillId) === 'blade_vortex' && !(o.off && o.off.has('flaskblades'))) {
-        let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades while a flask runs'); }
-        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
+
+
+
+
+
+      if (lc(skillId) === 'blade_vortex') {
+        let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades a flask drink adds, up to the full ring'); }
+        if (fb > 0) {
+          if (!fullRing) count += fb;
+          res.notes.push('Nugiyen\'s Bladebrew: a Life or Mana flask drink adds ' + fb + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades without a cast, never past the full ring' + (fullRing ? ', which is counted already' : '') + ' (game log, 8 Dec 2026).');
+        }
       }
 
 
@@ -12973,10 +12987,12 @@ self.BO_SIM_STAMP = '5f4d365ce286';
         tryOn(own); if (due()) yield prog();
         if (markOk) for (const grp of markGroups(own, slot, okBase)) for (const b of grp) { const v = tryOn(b); if (due()) yield prog(); if (v > 0) break; }
       }
+      const vowed = new Set(); // reds whose Vows were chosen here
       if (useVows) {
         scored.sort((a, b) => b.v - a.v);
         const filled = yield* together(scored.slice(0, Math.max(1, K - 1)).map(s => (function* () {
           if (late()) return null;
+          vowed.add(lc(s.it.unique));
           return (yield* fillAffixes(items, slot, s.it, true)).item;
         })()));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
@@ -13011,6 +13027,25 @@ self.BO_SIM_STAMP = '5f4d365ce286';
           return item;
         })()));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
+      }
+
+
+
+
+
+
+      if (collect && useVows) {
+        const rest = new Map();
+        for (const s of scored) { const k = lc(s.it.unique); if (s.v > 0 && !vowed.has(k) && !(rest.has(k) && rest.get(k).v >= s.v)) rest.set(k, s); }
+        const list = [...rest.values()].sort((a, b) => b.v - a.v);
+        curPhase = phaseName(slot) + ': Vows on the other uniques';
+        for (let i = 0; i < list.length && !late(); i += K) {
+          const filled = yield* together(list.slice(i, i + K).map(s => (function* () {
+            if (late()) return null;
+            return (yield* fillAffixes(items, slot, s.it, true)).item;
+          })()));
+          for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
+        }
       }
       return { item: best.item, v: best.v, kept: best.item === keepIt };
     }

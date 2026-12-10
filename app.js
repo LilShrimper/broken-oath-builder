@@ -3476,10 +3476,12 @@ window.PAGE_LANGS = {
         tryOn(own); if (due()) yield prog();
         if (markOk) for (const grp of markGroups(own, slot, okBase)) for (const b of grp) { const v = tryOn(b); if (due()) yield prog(); if (v > 0) break; }
       }
+      const vowed = new Set(); // reds whose Vows were chosen here
       if (useVows) {
         scored.sort((a, b) => b.v - a.v);
         const filled = yield* together(scored.slice(0, Math.max(1, K - 1)).map(s => (function* () {
           if (late()) return null;
+          vowed.add(lc(s.it.unique));
           return (yield* fillAffixes(items, slot, s.it, true)).item;
         })()));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
@@ -3514,6 +3516,25 @@ window.PAGE_LANGS = {
           return item;
         })()));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
+      }
+
+
+
+
+
+
+      if (collect && useVows) {
+        const rest = new Map();
+        for (const s of scored) { const k = lc(s.it.unique); if (s.v > 0 && !vowed.has(k) && !(rest.has(k) && rest.get(k).v >= s.v)) rest.set(k, s); }
+        const list = [...rest.values()].sort((a, b) => b.v - a.v);
+        curPhase = phaseName(slot) + ': Vows on the other uniques';
+        for (let i = 0; i < list.length && !late(); i += K) {
+          const filled = yield* together(list.slice(i, i + K).map(s => (function* () {
+            if (late()) return null;
+            return (yield* fillAffixes(items, slot, s.it, true)).item;
+          })()));
+          for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
+        }
       }
       return { item: best.item, v: best.v, kept: best.item === keepIt };
     }
@@ -20071,6 +20092,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
     'FreeCrownsNG', 'FlaskEffect']);
 
 
@@ -25638,9 +25665,17 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (lc(skillId) === 'blade_vortex' && !(o.off && o.off.has('flaskblades'))) {
-        let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades while a flask runs'); }
-        if (fb > 0) { count += fb; res.notes.push('Nugiyen\'s Bladebrew: +' + fb + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades, counted as if a flask is always running (from the line\'s text, not checked in game).'); }
+
+
+
+
+
+      if (lc(skillId) === 'blade_vortex') {
+        let fb = 0; for (const m of pickMods(mods, 'FlaskBlades_SR29', 'Flat')) { fb += m.v; use(m, 'blades a flask drink adds, up to the full ring'); }
+        if (fb > 0) {
+          if (!fullRing) count += fb;
+          res.notes.push('Nugiyen\'s Bladebrew: a Life or Mana flask drink adds ' + fb + ' ' + gameName(GD, 'skills', 'blade_vortex', 'Blade Vortex') + ' blades without a cast, never past the full ring' + (fullRing ? ', which is counted already' : '') + ' (game log, 8 Dec 2026).');
+        }
       }
 
 
@@ -40312,7 +40347,7 @@ window.BOStartApp = function () {
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
         '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + '</td></tr>').join('') + '</tbody></table></div>';
-    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Vows' : 'the best few uniques get Vows' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
+    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Vows' : 'uniques get Vows' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
   function sbsHtml() {
@@ -42137,4 +42172,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '5f4d365ce286';
+;window.BO_SIM_STAMP = '542065a61603';

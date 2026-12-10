@@ -14525,6 +14525,10 @@ window.BOScaling = function (ctx) {
       h += '<div class="sc-row sc-added-row" data-hit="' + esc(id) + '"><div class="on"><span>' + (k === 'spell' ? '' : 'One hit at ') + 'LV ' + adLv + '</span><b>' + cellAt(sk, G, adLv, id) + '</b></div></div>';
       h += addedHow(sk, G, k, adLv, f, aAdd);
     }
+
+    const tpc = trapPriceRow(sk, id, k), cbc = classBonusRow(id || sk.Id);
+    if (tpc) h += '<p class="sc-meta sc-price" title="' + esc(tpc.tip) + '"><b>' + esc(tpc.label) + ':</b> ' + esc(tpc.value) + '</p>';
+    if (cbc) h += '<p class="sc-meta sc-classbonus" title="' + esc(cbc.tip) + '"><b>' + esc(cbc.label) + ':</b> ' + esc(cbc.value) + '</p>';
     if (x.after) h += x.after;
     h += '<button type="button" class="btn ghost small sc-dt-open" data-detail="' + esc(id) + '">Full details</button>';
     return h + (x.foot || '') + '</article>';
@@ -14644,6 +14648,7 @@ window.BOScaling = function (ctx) {
     const conv = ctx.convRule ? ctx.convRule(id) : ''; row('Conversion', conv);
     const ad = addedShare(sk, id); if (ad && ad.pct != null) row('Added damage', ad.pct + '%' + (ad.known ? '' : ' (not confirmed)'));
     const tp = trapPriceRow(sk, id, k); if (tp) row(tp.label, tp.value, tp.tip);
+    const cb = classBonusRow(id || sk.Id); if (cb) row(cb.label, cb.value, cb.tip);
     if (sk.CastTime) row('Cast time', sk.CastTime + ' s');
     if (sk.ActionSpeed && sk.ActionSpeed !== 1) row('Speed', 'x' + sk.ActionSpeed);
     if (sk.Cooldown) row('Cooldown', sk.Cooldown + ' s' + (sk.CooldownLate > 0 && sk.CooldownLateAt > 1 ? ', ' + sk.CooldownLate + ' s by gem level ' + sk.CooldownLateAt : ''));
@@ -14676,6 +14681,15 @@ window.BOScaling = function (ctx) {
       value: pct + '% of your own cast',
       tip: 'When Totem Support casts this spell, each totem cast deals ' + pct + '% of the damage of your own cast. The game sets this per skill; spells it does not list deal 100%. The sim counts it on totem sheets.',
     };
+  }
+
+
+  function classBonusRow(id) {
+    const list = window.BOSim && window.BOSim.classBonusOf ? window.BOSim.classBonusOf(ctx.gd(), id) : [];
+    if (!list.length) return null;
+    const cap = c => c.charAt(0).toUpperCase() + c.slice(1);
+    const value = list.map(b => '+' + b.more + '% more if used as a ' + cap(b.cls) + (b.extra ? ', and another ' + b.extra + '% more on top' : '')).join('; ');
+    return { label: 'Class bonus', value, tip: 'Patch 100: ' + list.map(b => cap(b.cls)).join(' and ') + ' skills deal more damage when the hero is that class. Other classes using this skill do not get it. The sim counts it on your sheets.' };
   }
   const spacedWord = t => String(t).replace(/([a-z])([A-Z])/g, '$1 $2');
 
@@ -20554,6 +20568,13 @@ window.BOCharacter = function (ctx) {
     if (!sk || !apiBuildAtLeast(GD, 100, '2026-12-01T03')) return 0;
     const cls = lc(ch.classId || ''), v = SIG_MORE_100[cls];
     return v && SIG_KITS_104[cls].has(lc(sk.Id || '')) ? v : 0;
+  };
+
+
+  const classBonusOf = (GD, id) => {
+    if (!apiBuildAtLeast(GD, 100, '2026-12-01T03')) return [];
+    const sid = lc(id || '');
+    return Object.keys(SIG_MORE_100).filter(c => SIG_KITS_104[c].has(sid)).map(c => ({ cls: c, more: SIG_MORE_100[c], extra: sid === 'summon_holy_elemental' ? 20 : 0 }));
   };
   const is072 = GD => apiBuildAtLeast(GD, 72, '2026-11-13T01');
   const is073 = GD => apiBuildAtLeast(GD, 73, '2026-11-13T20');
@@ -32589,7 +32610,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -42620,4 +42641,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'cea0891792e4';
+;window.BO_SIM_STAMP = '040f8f04fe4f';

@@ -2014,6 +2014,8 @@ body.fo-drag-idol .fo-outdrop { display: block; }
 .sc-added b { color: var(--text); font-weight: 600; }
 .sc-added.known { color: var(--dashboard-gold); }
 .sc-added small { color: var(--faint); }
+.sc-price b, .sc-classbonus b { color: var(--text); font-weight: 600; }
+.sc-classbonus { color: var(--dashboard-gold); }
 .sc-card .sc-home { margin-top: 8px; }
 .sc-none { --sc-c: var(--faint); }
 .card.sc-howto { padding: 12px 16px; margin-top: 0; border-top: 1px solid var(--line); }

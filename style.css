@@ -4032,3 +4032,11 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .ss-flash { animation: ssFlash 2.2s ease-out; }
 @media (max-width: 640px) { .ss-btn kbd, .ss-btn .lang-word { display: none; } .ss-panel { top: 8px; max-height: calc(100vh - 16px); } }
 .ss-row.ss-info { cursor: default; }
+
+/* Configure Enemy: the hand overrides fold away (owner, 10 Dec 2026) */
+.enemy-more { margin-top: 8px; }
+.enemy-more > summary { cursor: pointer; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.enemy-more > summary .meta { font-weight: 400; }
+.enemy-more[open] > summary { color: inherit; }
+.fight-match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 8px; }
+#fightMatchNote { border-left: 2px solid var(--accent); padding-left: 8px; }

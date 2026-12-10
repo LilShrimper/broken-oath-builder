@@ -1536,7 +1536,69 @@ window.PAGE_LANGS = {
   function blessingLevels(fight, GD) {
     return Object.fromEntries(Object.values(GD.blessings).filter(b => b.Skill && Number.isInteger((fight.blessings || {})[b.Name])).map(b => [b.Id, fight.blessings[b.Name]]));
   }
-  const api = { parseLog, excerpt, castMetrics, fightMetrics, blessingLevels };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  function postFights(text) {
+    const out = { unit: 0, fights: [] };
+    const casts = [], drinks = [], dists = [], plates = [];
+    let hero = null, set = null, m;
+    for (const l of String(text).split(/\r?\n/)) {
+      if (!l.includes('LogBrokenOath')) continue;
+      if (l.includes('OneUnit9:')) { if ((m = /shown x([\d.]+) the hit unit/.exec(l))) out.unit = +m[1]; continue; }
+      if (l.includes(' assembled')) { if ((m = /Hero .+ \((\w+), level (\d+)/.exec(l))) hero = { cls: m[1], level: +m[2] }; continue; }
+      if (l.includes('Skill: ')) { if ((m = /Skill: \w+ (\w+) (\w+) start\b/.exec(l))) { const t = time(l); if (t != null) casts.push([t, m[1], m[2]]); } continue; }
+      if (l.includes('Potions79: drank')) { if ((m = /drank slot (\d+) .*? for ([\d.]+) s/.exec(l))) { const t = time(l); if (t != null) drinks.push([t, +m[1], +m[2] * 1000]); } continue; }
+      if (l.includes('Asc71:')) { if ((m = /Asc71: [A-Za-z ]*?(\w+) on \S+ \((\d+) cm\)/.exec(l))) { const t = time(l); if (t != null) dists.push([t, m[1], +m[2] / 100]); } continue; }
+      if (l.includes('PostAvg110:')) { if ((m = /plate reads (\d+) DPS \(session average; the 5 s window reads (\d+)\)/.exec(l))) { const t = time(l); if (t != null) plates.push([t, +m[1], +m[2], hero]); } continue; }
+      if (!l.includes('Proving104:')) continue;
+      const t = time(l); if (t == null) continue;
+      if ((m = /Proving104: set (\w+) at Rupture (\d+)(?: Riven Tier (\d+))?.*? - life (\d+)/.exec(l))) { set = { who: m[1], rl: +m[2], rivenTier: +m[3] || 0, life: +m[4] }; continue; }
+      if ((m = /Proving104: (\w+) at Rupture (\d+).*? fell in ([\d.]+) s/.exec(l)) && set && set.who === m[1] && +m[3] > 0) {
+        out.fights.push({ kind: 'proving', t0: t - +m[3] * 1000, t1: t, seconds: +m[3], who: set.who, rl: set.rl, rivenTier: set.rivenTier, life: set.life, dps: set.life / +m[3], hero });
+      }
+    }
+
+    const inKill = t => out.fights.some(f => t >= f.t0 - 1000 && t <= f.t1 + 1000);
+    let run = null;
+    const close = () => { if (run && run.t1 - run.t0 >= 5000) out.fights.push(run); run = null; };
+    for (const [t, avg, win, h] of plates) {
+      if (!(win > 0) || inKill(t)) { close(); continue; }
+      if (run && t - run.t1 > 8000) close();
+      if (!run) run = { kind: 'post', t0: t - 3000, t1: t, plate5: 0, wins: [], hero: h };
+      run.t1 = t; run.wins.push(win); run.plate5 = Math.max(run.plate5, win);
+    }
+    close();
+    out.fights.sort((a, b) => a.t1 - b.t1);
+    const k = out.unit || 1;
+    for (const f of out.fights) {
+      f.seconds = (f.t1 - f.t0) / 1000;
+      if (f.kind === 'post') { // the steady reading: the middle of the 5 s windows once the plate has filled (the first two are still filling)
+        const w = f.wins.slice(Math.min(2, Math.max(0, f.wins.length - 1))).sort((a, b) => a - b);
+        f.dps = w[Math.floor(w.length / 2)] * k; f.plate5 = f.plate5 * k; delete f.wins;
+      } else { f.life *= k; f.dps *= k; }
+      f.heroClass = f.hero ? f.hero.cls : ''; f.heroLevel = f.hero ? f.hero.level : 0; delete f.hero;
+      f.casts = {}; for (const [t, id] of casts) if (t >= f.t0 - 500 && t <= f.t1) f.casts[id] = (f.casts[id] || 0) + 1;
+
+      const up = {}; for (const [t, slot, dur] of drinks) { const a = Math.max(t, f.t0), b = Math.min(t + dur, f.t1); if (b > a) up[slot] = (up[slot] || 0) + (b - a); }
+      f.potions = Object.keys(up).map(Number).filter(sl => up[sl] >= (f.t1 - f.t0) / 2).sort();
+      const d = {}; for (const [t, id, mtr] of dists) if (t >= f.t0 && t <= f.t1) (d[id] = d[id] || []).push(mtr);
+      f.dist = {}; for (const id of Object.keys(d)) f.dist[id] = d[id].reduce((x, y) => x + y, 0) / d[id].length;
+    }
+    return out;
+  }
+  const api = { parseLog, excerpt, castMetrics, fightMetrics, blessingLevels, postFights };
   root.BOLog = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -8778,6 +8840,7 @@ window.BOBrewery = function (ctx) {
     if (role === 'Utility' && (s.type || s.unique)) h += field('Quality', '<select data-slot="' + i + '" data-f="q">' + [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20].map(q => opt(q, '+' + q + '%', (s.q || 0) === q)).join('') + '</select>');
     if (role === 'Utility' && (s.type || s.unique)) h += field('Pours itself', '<select data-slot="' + i + '" data-f="pour">' + opt('', 'No (drink it yourself)', !s.pour) + (p.Pour || []).map(x => opt(x.Id, cap(x.Name), s.pour === x.Id)).join('') + '</select>');
     if (!po) return h + '<p class="hint">Pick a potion for this slot.</p></div>';
+    if (selfOnly() && po.mods.length && !poursAlone(i)) h += '<p class="hint">Not in the damage numbers: nothing drinks this potion for you. Give it a "Pours itself" line that needs no drink or hit taken, or set Potions to "All drunk" in Configure Enemy.</p>';
 
 
     h += '<div class="bw-potion"><b class="bw-name' + (po.unique ? ' unique' : '') + '">' + esc(po.name) + '</b><ul class="bw-lines">' +
@@ -9110,14 +9173,33 @@ window.BOBrewery = function (ctx) {
   function simPotions() {
     if (!P() || !P().Types) return [];
     use(); if (!Bid) return [];
-    return listNow(true);
+    return listNow(true, selfOnly());
   }
 
 
-  function listNow(fix) {
+
+
+
+
+
+
+
+  const selfOnly = () => !!(ctx.potionMode && ctx.potionMode().mode === 'auto');
+  function poursAlone(i, nested) {
+    if (roleOf(i) !== 'Utility') return false;
+    const id = (B.slots[i] || {}).pour;
+    if (id === 'pour_full' || id === 'pour_ended') return true;
+    if (id === 'pour_guardian') return !!(ctx.potionMode && ctx.potionMode().guardian);
+    if (id === 'pour_paired' && !nested) { for (let j = 0; j < 4; j++) if (j !== i && roleOf(j) === 'Utility' && isOpen(j) && poursAlone(j, true)) return true; }
+    return false;
+  }
+
+
+  function listNow(fix, self) {
     const out = [];
     for (let i = 0; i < 4; i++) {
       if (!isOpen(i)) continue;
+      if (self && !poursAlone(i)) continue;
       if (fix) tidy(i);
       const po = potion(i); if (!po || !po.mods.length) continue;
       out.push({ key: 'potion:' + (i + 1), label: 'Potion · ' + po.name + ' (slot ' + (i + 1) + ')', mods: po.mods.map(m => ({ Stat: m.Stat, Mode: m.Mode, Tags: m.Tags || [], Value: Math.round(m.Value * 1000) / 1000 })) });
@@ -16428,14 +16510,26 @@ window.BOFaq = function (ctx) {
 
 
 
-  const RT_AT = 200, RT_MAX = 100, RT_LIFE_DOUBLE = 15;
 
-  function xpModel(base, rate, lifeRate) {
+
+
+
+
+  const RT_AT = 200, RT_MAX = 100, RT_LIFE_DOUBLE = 15, RT_STEEP_FROM = 50, RT_STEEP_DOUBLE = 9;
+
+  const rtLife = n => Math.pow(2, Math.min(n, RT_STEEP_FROM) / RT_LIFE_DOUBLE + Math.max(0, n - RT_STEEP_FROM) / RT_STEEP_DOUBLE);
+
+  let XP_M = null;
+
+
+
+
+  function xpModel(base, rate, lifeAt) {
     return {
       base, max: RT_AT + RT_MAX,
 
       xp: p => p <= RT_AT ? Math.max(1, 1 + (p - base) * rate / 100) : 0,
-      life: p => p <= RT_AT ? Math.pow(lifeRate, p - base) : Math.pow(lifeRate, RT_AT - base) * Math.pow(2, (p - RT_AT) / RT_LIFE_DOUBLE),
+      life: p => p <= RT_AT ? lifeAt(p) : lifeAt(RT_AT) * rtLife(p - RT_AT),
       name: p => p <= RT_AT ? 'Rupture ' + p : 'Riven Tier ' + (p - RT_AT),
       tick: p => p <= RT_AT ? String(p) : 'RT ' + (p - RT_AT),
     };
@@ -16497,7 +16591,10 @@ window.BOFaq = function (ctx) {
     ]) + hint('In short: keep Rupture level close to your hero level, or a little above.'));
     const Dp = GD.deep;
     if (Dp && Dp.MapMaxLevel != null && Dp.MapMaxLevel < RT_AT && Number.isFinite(Dp.LadderXpPctPerLevel) && Number.isFinite(Dp.LadderLifePerLevel)) {
-      const M = Dp.MapMaxLevel, rate = Dp.LadderXpPctPerLevel, m = xpModel(M, rate, Dp.LadderLifePerLevel);
+      const M = Dp.MapMaxLevel, rate = Dp.LadderXpPctPerLevel;
+
+      const DZ = (window.BOSim || {}).deepZoneAt, zoneLife = !!DZ;
+      const m = XP_M = xpModel(M, rate, DZ ? p => DZ(p, GD)[0] / DZ(M, GD)[0] : p => Math.pow(Dp.LadderLifePerLevel, p - M));
       const startLevel = Math.min(RT_AT - 20, M + 70);
 
       const endField = (id, label, p) => '<span class="faq-xp-slider"><label for="' + id + 'Number">' + label + '</label>' +
@@ -16505,7 +16602,7 @@ window.BOFaq = function (ctx) {
         '<select id="' + id + 'Unit" aria-label="' + label + ': Rupture or Riven Tier"><option value="rl"' + (p > RT_AT ? '' : ' selected') + '>Rupture</option><option value="rt"' + (p > RT_AT ? ' selected' : '') + '>Riven Tier</option></select></span>';
       h += card('Monster XP in the Deep',
         '<div id="faqXpComparison">' + xpComparison(m, startLevel, startLevel + 20) + '</div>' +
-        '<div class="faq-xp-controls" data-base="' + M + '" data-per-level="' + rate + '" data-life-per-level="' + Dp.LadderLifePerLevel + '">' +
+        '<div class="faq-xp-controls" data-base="' + M + '" data-per-level="' + rate + '">' +
         endField('faqXpStart', 'Start', startLevel) + endField('faqXpEnd', 'End', startLevel + 20) +
         '<div class="faq-xp-range-bar" role="group" aria-label="Selected Rupture range"><div class="faq-xp-range-rail">' +
         '<div class="faq-xp-range-selection" tabindex="0" role="slider" aria-label="Move selected Rupture range"></div>' +
@@ -16513,8 +16610,10 @@ window.BOFaq = function (ctx) {
         '<button id="faqXpEnd" class="faq-xp-range-handle faq-xp-range-end" type="button" role="slider" data-endpoint="end" aria-label="End Rupture level"></button></div></div></div>' +
         list([
           'Each Rupture level past ' + M + ' adds <b>+' + rate + '%</b> monster XP, added level by level (not compounded). The +' + rate + '% is the number in the game data; that it adds (not compounds) is read from the data and not yet checked against a log.',
-          'Monster life multiplies by ×' + Dp.LadderLifePerLevel + ' per level. The chart compares XP and life growth across the selected range.',
-          'Rupture stops at <b>' + RT_AT + '</b>. Past it the map goes on in <b>Riven Tiers</b> (up to Riven Tier ' + RT_MAX + ' here). <b>Riven Tiers give no XP</b> (build 102 patch notes), so the XP line ends at Rupture ' + RT_AT + '. Monster life doubles every ' + RT_LIFE_DOUBLE + ' tiers: our reading of the game\'s log, not checked in game.',
+          zoneLife ? 'Monster life is the Deep\'s life multiplier from the game\'s log, the same numbers as the table under Rupture & the Deep. Past Rupture 135 it follows the trend of older logs.'
+            : 'Monster life multiplies by ×' + Dp.LadderLifePerLevel + ' per level. The chart compares XP and life growth across the selected range.',
+          'Rupture stops at <b>' + RT_AT + '</b>. Past it the map goes on in <b>Riven Tiers</b> (up to Riven Tier ' + RT_MAX + ' here). <b>Riven Tiers give no XP</b>, so the XP line ends at Rupture ' + RT_AT + '.',
+          'On Riven Tiers monster life doubles every ' + RT_LIFE_DOUBLE + ' tiers, and every ' + RT_STEEP_DOUBLE + ' tiers from Riven Tier ' + RT_STEEP_FROM + '. From the game\'s rule file; not checked in game.',
         ]));
     }
 
@@ -16700,7 +16799,7 @@ window.BOFaq = function (ctx) {
       '<b>Left as it is</b>, the training dummy (the Guardian Post) never dies: whenever a hit would kill it, the game raises its life so it keeps standing. Your shocks and chills are sized by your hit against the enemy\'s life, and its freeze bar fills by a share of its life, so once its life has grown your shocks and chills stay near their smallest and it rarely freezes. It reads well under a real Guardian.',
       '<b>Set by the Proving Stone</b> (next to the Guardian Post) to a Guardian and a Rupture Level, the dummy takes that Guardian\'s real life, falls when it reaches zero and stands back up. Each fall is timed. This is the one to compare with our Boss DPS.',
       'The dummy\'s panel averages the whole session, including the seconds you are not hitting and the time it takes to stand back up. Its best second can be far above the average when one big hit, such as a Crack breaking, lands in it.',
-      'To compare with a dummy <b>left as it is</b>, pick it under <b>Target</b> in <b>Configure Enemy</b>: <b>Training Post</b> (the plain ones: no resistances, counts as a Rare) or <b>Guardian Post</b> (the one by the Proving Stone: a Guardian, 25% Fire, Cold and Lightning resistance, 12.5% Poison). The page then sims that dummy, life that never runs out included. For a dummy set at the Proving Stone, keep <b>Set by hand</b> and enter its Guardian and Rupture Level.',
+      'To compare with a dummy <b>left as it is</b>, pick it under <b>Target</b> in <b>Configure Enemy</b>: <b>Training Post</b> (the plain ones: no resistances, counts as a Rare) or <b>Guardian Post</b> (the one by the Proving Stone: a Guardian, 25% Fire, Cold and Lightning resistance, 12.5% Poison). The page then sims that dummy, life that never runs out included; the <b>Guardian Post</b> is what the page starts on. To match what you see when you just log in and hit it, the page counts only the potions that pour themselves (<b>Potions</b> in Configure Enemy) and, of the other skills on your bar, only those that fire without a cast: tick a skill you cast by hand under <b>Shock from your other skills</b> if you keep it up. For a dummy set at the Proving Stone, pick <b>Custom enemy</b> and enter its Guardian and Rupture Level.',
     ]));
     h += card('What our Boss DPS counts', list([
       'Your selected skill against the enemy set in <b>Configure Enemy</b> (rarity, Rupture Level, Guardian), plus every skill ticked <b>Include in Sim</b>.',
@@ -17266,12 +17365,12 @@ window.BOFaq = function (ctx) {
     const f = pane.querySelector('#skillFilter');
     if (f) f.oninput = () => { const q = f.value.trim().toLowerCase(); pane.querySelectorAll('#skillFilter ~ .table-wrap tbody tr').forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); }); };
     const controls = pane.querySelector('.faq-xp-controls');
-    if (!controls) return;
+    if (!controls || !XP_M) return;
     const startSlider = pane.querySelector('#faqXpStart'), endSlider = pane.querySelector('#faqXpEnd');
     const startNumber = pane.querySelector('#faqXpStartNumber'), endNumber = pane.querySelector('#faqXpEndNumber');
     const startUnit = pane.querySelector('#faqXpStartUnit'), endUnit = pane.querySelector('#faqXpEndUnit');
     const base = Number(controls.dataset.base);
-    const model = xpModel(base, Number(controls.dataset.perLevel), Number(controls.dataset.lifePerLevel)), max = model.max;
+    const model = XP_M, max = model.max;
 
     const readPos = (num, unit) => { const v = num.value.trim() === '' ? NaN : Number(num.value); return Number.isFinite(v) ? (unit.value === 'rt' ? RT_AT + Math.max(1, v) : Math.min(RT_AT, v)) : NaN; };
     const writePos = (num, unit, p) => {
@@ -26990,6 +27089,16 @@ window.BOCharacter = function (ctx) {
       return barIds;
     };
 
+
+
+
+
+
+
+
+    const barHand = o.barHand ? new Set([...o.barHand].map(lc)) : null;
+    const handOut = (lid, r) => !!barHand && !(r && r.coc) && !barHand.has(lid);
+
     const barEarly = new Map();
     const barSheet = (lid, id, early) => {
       if (barSheets.has(lid)) return barSheets.get(lid);
@@ -27036,6 +27145,7 @@ window.BOCharacter = function (ctx) {
         if (!anyWide && !(sock && (sock.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'unravel_support'))) continue;
         const r = barSheet(lid, id, true);
         if (!r || r.error || r.unsupported || !r.unravel) continue;
+        if (handOut(lid, r)) continue; // a hand-cast spell the player did not name (o.barHand above)
         for (const d of Object.keys(r.unravel)) if (!unravel[d] && hit[d] && hit[d].avg > 0) { unravel[d] = r.unravel[d]; unravelFrom[d] = k.Name || id; }
       }
     }
@@ -27619,7 +27729,7 @@ window.BOCharacter = function (ctx) {
         const uptime = s.up != null ? s.up : 1 - Math.exp(-s.rate * s.duration);
         const one = Math.min(s.cap, s.size + (s.staticBuild || 0));
         const stacked = s.stacks > 1 && uptime > 0 ? Math.min(s.allCap || 75, s.pct / uptime) : 0;
-        res.barShock.push({ id, key, name: k.Name || id, size: Math.max(one, stacked), stacks: stacked > one ? s.stacks : 1, uptime, coc: !!r.coc, on: shockOn(lid, key),
+        res.barShock.push({ id, key, name: k.Name || id, size: Math.max(one, stacked), stacks: stacked > one ? s.stacks : 1, uptime, coc: !!r.coc, hand: !r.coc, on: shockOn(lid, key) && (!!shockPick || !handOut(lid, r)),
           src: { size: s.size, cap: s.cap, slots: s.stacks, count: s.avg, up: uptime, hps: s.hps || 0, dur: s.duration, allCap: s.allCap || 75 } }); // its single shock, for the shared slots below
       }
 
@@ -27833,7 +27943,7 @@ window.BOCharacter = function (ctx) {
         const c = r && !r.error && !r.unsupported && r.freeze ? r.freeze.coldPerSec : 0;
         if (!(c > 0)) continue;
         const key = 'barfreeze:' + lid;
-        frzHelpers.push({ id, key, name: (GD.skills[lid] || {}).Name || id, coldPerSec: c, coldHitsPerSec: r.freeze.coldHitsPerSec || 0, dps: r.totalDps || 0, on: !(o.off && o.off.has(key)) });
+        frzHelpers.push({ id, key, name: (GD.skills[lid] || {}).Name || id, coldPerSec: c, coldHitsPerSec: r.freeze.coldHitsPerSec || 0, dps: r.totalDps || 0, hand: !r.coc, on: !(o.off && o.off.has(key)) && !handOut(lid, r) });
       }
       return frzHelpers;
     };
@@ -33954,8 +34064,8 @@ window.BOStartApp = function () {
 
   const st = {
     ch: null, skill: null, gemLevel: null, supports: null, off: new Set(), vowbreak: new Set(), tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, // gatherFury: Fury charges counted while Gather Fury is linked (owner, 19 Nov 2026: default 2)
-    enemyLevel: null, enemyRL: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, hallowCG: false, enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
-    penFloor: false, potionsOn: store.get('potionsOn', true) !== false,
+    hand: new Set(), enemyDistance: null, fightMatch: null, enemyLevel: null, enemyRL: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, hallowCG: false, enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
+    penFloor: false, potions: ['auto', 'all', 'off'].includes(store.get('potionMode', '')) ? store.get('potionMode', '') : store.get('potionsOn', true) === false ? 'off' : 'auto', // Configure Enemy, Potions: 'auto' only potions that pour themselves (default, owner 10 Dec 2026; brewery.js poursAlone), 'all' every belt potion as drunk (the page until then), 'off' none
 
     temperAllOn: store.get('temperAllOn', true) !== false, temperAllLvl: Math.max(1, Math.min(5, Math.floor(+store.get('temperAllLvl', 5)) || 5)),
     opt: null, optJob: null, last: null,
@@ -34270,7 +34380,7 @@ window.BOStartApp = function () {
 
   let fightSaved = '', enemySaved = '';
   const ENEMY_KEYS = ['post', 'rarity', 'gElem', 'gWho', 'gStrong', 'gWeak', 'res', 'extraTaken', 'enemyLife', 'leechUptime', 'projOnTarget'];
-  const ENEMY_DEF = { post: '', rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
+  const ENEMY_DEF = { post: 'gpost', rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
 
 
 
@@ -34297,7 +34407,7 @@ window.BOStartApp = function () {
   const postNow = () => POSTS[st.post] || null;
   const rarityNow = () => (postNow() || {}).rarity || st.rarity;
   const FIGHT_OFF = /^(vow|potion|barshock|barfreeze|charge|companion):/; // st.off keys that are fight settings (not supports, items or granted gems)
-  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '' });
+  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', hand: [], enemyDistance: null });
 
 
   function defaultDread(ch, c) { return 0; }
@@ -34306,6 +34416,8 @@ window.BOStartApp = function () {
     for (const k of ENEMY_KEYS) st[k] = JSON.parse(JSON.stringify(e[k] !== undefined ? e[k] : ENEMY_DEF[k]));
     if (!['normal', 'magic', 'rare', 'boss'].includes(st.rarity)) st.rarity = 'boss';
     if (!POSTS[st.post]) st.post = '';
+
+
     if (!st.res || typeof st.res !== 'object') st.res = {};
     const now = {}; for (const k of ENEMY_KEYS) now[k] = st[k]; enemySaved = JSON.stringify(now);
   }
@@ -34331,7 +34443,8 @@ window.BOStartApp = function () {
     st.vowbreak = new Set(f.vowbreak || []);
     st.tryHeralds = Object.assign({}, f.tryHeralds || {});
     st.charges = Object.assign(FIGHT_DEF().charges, f.charges || {});
-    for (const k of ['enemyHallowedGround', 'hallowCG', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick']) st[k] = f[k];
+    for (const k of ['enemyHallowedGround', 'hallowCG', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance']) st[k] = f[k];
+    st.hand = new Set((f.hand || []).map(x => String(x).toLowerCase()).filter(x => bar.has(x))); // hand-cast bar skills ticked as kept up
     fightSaved = JSON.stringify(fightNow(ch));
     fillEnemyInputs(ch);
   }
@@ -34341,7 +34454,8 @@ window.BOStartApp = function () {
       const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseOnBar(ch, c);
       if (!!cs.on !== onBar || (+cs.dread || 0) !== (onBar ? defaultDread(ch, c) : 0)) f.curses[c.Id] = { on: !!cs.on, dread: +cs.dread || 0, bar: onBar };
     }
-    for (const k of ['enemyHallowedGround', 'hallowCG', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick']) f[k] = st[k];
+    for (const k of ['enemyHallowedGround', 'hallowCG', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance']) f[k] = st[k];
+    f.hand = [...(st.hand || [])].sort();
     return f;
   }
 
@@ -34373,6 +34487,9 @@ window.BOStartApp = function () {
     $('#leechUptime').value = st.leechUptime == null ? '' : st.leechUptime;
     $('#projOnTarget').value = st.projOnTarget == null ? '' : st.projOnTarget;
     $('#windburstMoves').value = st.windburstMoves == null ? '' : st.windburstMoves;
+    $('#enemyDistance').value = st.enemyDistance == null ? '' : st.enemyDistance;
+
+    { const m = $('#enemyMore'); if (m && !m.open) m.open = [...m.querySelectorAll('input, select')].some(i => i.value !== '' && i.value !== '0'); }
     $('#corpseKind').value = st.corpseKind || '';
     $('#corpsesPerSec').value = st.corpsesPerSec == null ? '' : st.corpsesPerSec;
     $('#flashfire').checked = !!st.flashfire;
@@ -34394,7 +34511,7 @@ window.BOStartApp = function () {
     if (P) $('#enemyPostHint').textContent = (st.post === 'gpost'
       ? 'Guardian Post as you find it: a Guardian, resists Fire, Cold and Lightning 25% and Poison 12.5%.'
       : 'Training Post as you find it: no resistances, no armour; counts as a Rare (not a Guardian).') +
-      ' Its plate counts your minions and totems too: tick them under Include in Sim to match. ' + (st.post === 'gpost' ? 'It never dies; its life, shocks, chills and freeze bar are counted as those of a Guardian at the Rupture Level above.' : 'It never dies (its life grows past your hits), so your shocks and chills stay at their smallest and it does not freeze.') + ' Its plate is the average over the whole time you stand there: hit it without stopping for 20 s or more, and buffs that build up (Woe Dread, Convergence) need that time too. Set at the Proving Stone, pick "Set by hand" and enter that Guardian and Rupture Level instead.';
+      ' Its plate counts your minions and totems too: tick them under Include in Sim to match. ' + (st.post === 'gpost' ? 'It never dies; its life, shocks, chills and freeze bar are counted as those of a Guardian at the Rupture Level above.' : 'It never dies (its life grows past your hits), so your shocks and chills stay at their smallest and it does not freeze.') + ' Its plate is the average over the whole time you stand there: hit it without stopping for 20 s or more, and buffs that build up (Woe Dread, Convergence) need that time too. Set at the Proving Stone, pick "Custom enemy" and enter that Guardian and Rupture Level instead.';
   }
 
   function resetFight() {
@@ -34454,7 +34571,9 @@ window.BOStartApp = function () {
       projOnTarget: +st.projOnTarget || undefined, totemCount: st.totemCount > 0 ? +st.totemCount : undefined, hitsPerSecOverride: st.hps > 0 ? +st.hps : undefined, castsPerSecOverride: st.cps > 0 ? +st.cps : undefined, penFloor: st.penFloor,
       conduit: st.conduit == null ? undefined : st.conduit,
       coc: st.coc === false ? false : undefined, cocSource: typeof st.coc === 'string' ? st.coc : undefined,
-      potions: brewery && st.potionsOn ? brewery.simPotions() : [],
+      potions: brewery && st.potions !== 'off' ? brewery.simPotions() : [],
+      barHand: st.hand, // sim.js o.barHand: hand-cast bar skills count for this skill only when ticked (Configure Enemy)
+      enemyDistance: +st.enemyDistance > 0 ? +st.enemyDistance : undefined,
       temperAll: temperAllNow() || undefined, // sim.js temperLevel: every support counts at least at this Tempering level
       usedWith: st.skill && comboIds().length ? [st.skill].concat(comboIds()) : undefined, // sim.js: the skills counted together share the game's 12-a-second trigger cap
     }, enemyOwn(extra) ? {} : enemyAuto(), enemyOwn(extra) ? {} : postOpts(), extra || {});
@@ -34857,7 +34976,7 @@ window.BOStartApp = function () {
     const vows = src.filter(s => s.group === 'Vows & Heralds' || s.group === 'Potions');
     setHtml($('#vowList'), vows.length ? vows.map(s => '<li><label><input type="checkbox" data-src="' + esc(s.key) + '"' + (st.off.has(s.key) ? '' : ' checked') + '><span class="name">' + esc(s.label) + '</span></label>' +
       (s.vowbreak ? '<label title="' + esc(s.vowbreakTip || 'Vowbreak: the Herald\'s extra damage x2.5 for 4 s') + '"><input type="checkbox" data-vowbreak="' + esc(s.vowId) + '"' + (st.vowbreak.has(s.vowId) ? ' checked' : '') + '><span class="meta">Vowbreak</span></label>' : '') + '</li>').join('')
-      : '<li class="hint">No Vows or Heralds on your hotbar, and ' + (st.potionsOn ? 'no potions set in the Brewery.' : 'potions are off (Configure Enemy).') + '</li>');
+      : '<li class="hint">No Vows or Heralds on your hotbar, and ' + (st.potions === 'off' ? 'potions are off (Configure Enemy).' : st.potions === 'auto' ? 'no potion on your belt pours itself (Configure Enemy, Potions).' : 'no potions set in the Brewery.') + '</li>');
 
 
 
@@ -34869,21 +34988,39 @@ window.BOStartApp = function () {
 
 
 
+
+
+    const handKey = b => b.hand && !b.golem ? String(b.id).toLowerCase() : '';
+    const handAttr = b => handKey(b) && !st.off.has(b.key) ? 'data-hand="' + esc(handKey(b)) + '"' : 'data-src="' + esc(b.key) + '"';
+    const handNote = b => handKey(b) && !st.off.has(b.key) ? 'cast by hand: tick it if you keep it up · ' : 'not counted · ';
+
+    {
+      const M = st.fightMatch, box = $('#fightMatchNote'), own = M && !M.none && M.id === ch.id && M.skill === String(st.skill || '').toLowerCase();
+      box.hidden = !(M && (M.none || own));
+      if (M && M.none) box.textContent = 'No Post fight in that log. Hit a Post in the Capital yard for at least 5 seconds (or kill one set at the Proving Stone), then load BrokenOath.log again.';
+      else if (own) {
+        const mine = +r.totalDps || 0, gap = M.dps > 0 && mine > 0 ? (mine / M.dps - 1) * 100 : null;
+        const when = new Date(M.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setHtml(box, 'Matched to the last fight in the log (' + esc(when) + ', ' + num(M.seconds, 0) + ' s): ' + esc(M.did.join('; ')) + '.' +
+          (M.dps > 0 ? ' <b>The game measured ' + shortDps(M.dps) + ' DPS' + (M.kind === 'post' ? ' (the plate\'s 5 second reading)' : '') + '; the page shows ' + shortDps(mine) + (gap == null ? '' : ' (' + (gap >= 0 ? '+' : '') + num(gap, 0) + '%)') + '.</b>' : ' This log is from before game build 110, so its DPS is not read.') +
+          (M.warn ? ' ' + esc(M.warn) : '') + ' Curses, Vows and charges are left as you set them.');
+      }
+    }
     const bsh = r.barShock || [], bnone = r.barShockNone || [], pick = shockPick();
     $('#barShockBox').hidden = !bsh.length && !pick;
-    $('#barShockPick').innerHTML = '<option value="">Auto: every lightning skill on your bar</option><option value="none">None: only this skill\'s own shock</option>' +
+    $('#barShockPick').innerHTML = '<option value="">Auto: skills that fire without a cast, and the ones ticked below</option><option value="none">None: only this skill\'s own shock</option>' +
       bsh.map(b => '<option value="' + esc(String(b.id).toLowerCase()) + '">' + esc(b.name) + '</option>').join('') +
       (pick && pick !== 'none' && !bsh.some(b => String(b.id).toLowerCase() === pick) ? '<option value="' + esc(pick) + '">' + esc(sName(pick)) + ' (the skill shown: its own shock only)</option>' : '') +
       bnone.map(b => '<option disabled>' + esc(b.name) + ' (lays no shock in the sim: no lightning hit)</option>').join('');
     $('#barShockPick').value = pick;
-    setHtml($('#barShockList'), bsh.map(b => '<li><label><input type="checkbox" data-src="' + esc(b.key) + '"' + (b.on ? ' checked' : '') + (pick ? ' disabled' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
-      '<span class="meta">' + (b.on ? '' : 'not counted · ') + num(b.size, 1) + '% shock' + (b.stacks > 1 ? ' (up to ' + b.stacks + ' stacked)' : '') + ', up ' + Math.round(b.uptime * 100) + '% of the time' + (b.coc ? ' (Cast on Crit)' : '') + '</span></span></label></li>').join(''));   // figures under the name: beside it, the 2-column pop-up squeezed the name to a letter a line (19 Nov 2026)
+    setHtml($('#barShockList'), bsh.map(b => '<li><label><input type="checkbox" ' + handAttr(b) + (b.on ? ' checked' : '') + (pick ? ' disabled' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
+      '<span class="meta">' + (b.on ? '' : handNote(b)) + num(b.size, 1) + '% shock' + (b.stacks > 1 ? ' (up to ' + b.stacks + ' stacked)' : '') + ', up ' + Math.round(b.uptime * 100) + '% of the time' + (b.coc ? ' (Cast on Crit)' : '') + '</span></span></label></li>').join(''));   // figures under the name: beside it, the 2-column pop-up squeezed the name to a letter a line (19 Nov 2026)
 
 
     const bfr = (r.freeze && r.freeze.helpers) || [];
     $('#barFreezeBox').hidden = !bfr.length;
-    setHtml($('#barFreezeList'), bfr.map(b => '<li><label><input type="checkbox" data-src="' + esc(b.key) + '"' + (b.on ? ' checked' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
-      '<span class="meta">' + num(b.coldPerSec, 0) + ' cold a second on the bar</span></span></label></li>').join(''));
+    setHtml($('#barFreezeList'), bfr.map(b => '<li><label><input type="checkbox" ' + handAttr(b) + (b.on ? ' checked' : '') + '><span class="name">' + skillDot(b.id) + esc(b.name) +
+      '<span class="meta">' + (b.on ? '' : handNote(b)) + num(b.coldPerSec, 0) + ' cold a second on the bar</span></span></label></li>').join(''));
 
     setHtml($('#heraldTryList'), Object.values(GD.blessings).filter(b => /herald/i.test(b.Id) && b.Kind === 'Vow' && b.Skill && !ch.hotbar.includes(b.Skill)).map(b => {
       const lv = st.tryHeralds[b.Id] || 0;
@@ -34894,6 +35031,7 @@ window.BOStartApp = function () {
     const dragonFlags = new Set(); try { S.collectMods(GD, ch, opts()).mods.forEach(m => { if (m.stat === 'Dragonling') (m.tags || []).forEach(t => dragonFlags.add(t)); }); } catch (e) { /* keep them hidden */ }
     $('#rowFlashfire').hidden = !(dragonFlags.has('Asc71_Flashfire') || st.flashfire);
     $('#rowWindburst').hidden = !(dragonFlags.has('Asc71_Windburst') || st.windburstMoves);
+    $('#rowDistance').hidden = !(dragonFlags.has('Asc71_FarShot') || dragonFlags.has('Asc71_PointBlank') || st.enemyDistance);
     $('#rowCorpseKind').hidden = !(r.corpse || r.kindled || st.corpseKind || (r.skill && r.skill.Delivery === 'CorpseBurst') || (r.supports || []).some(x => /kindled_remains/i.test(x.id || x.Id || x)));
     $('#rowCorpses').hidden = !(r.kindled || st.corpsesPerSec || (r.supports || []).some(x => /kindled_remains/i.test(x.id || x.Id || x)));
     $('#rowGraveCall').hidden = !(r.minion || st.graveCall);
@@ -36600,7 +36738,7 @@ window.BOStartApp = function () {
   const supName = id => (GD.supports[String(id).toLowerCase()] || { Name: id }).Name;
   function optSig() {
     const o = opts();
-    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.hallowedCG, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.legionKind, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll],
+    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.hallowedCG, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.legionKind, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll, o.enemyDistance, [...(o.barHand || [])].sort()],
       off: [...st.off].filter(k => !k.startsWith('support:')).sort(), vb: [...st.vowbreak].sort(), th: o.tryHeralds, ch: o.charges, po: o.potions });
   }
   function runSearch() {
@@ -37062,6 +37200,7 @@ window.BOStartApp = function () {
   $('#enemyLife').addEventListener('input', e => { st.enemyLife = e.target.value === '' ? null : +e.target.value; renderSoon(); });
   $('#leechUptime').addEventListener('input', e => { st.leechUptime = e.target.value === '' ? null : e.target.value; renderSoon(); });
   $('#windburstMoves').addEventListener('input', e => { st.windburstMoves = e.target.value === '' ? null : e.target.value; renderSoon(); });
+  $('#enemyDistance').addEventListener('input', e => { st.enemyDistance = e.target.value === '' ? null : e.target.value; renderSoon(); });
   $('#corpseKind').addEventListener('change', e => { st.corpseKind = e.target.value; render(); });
   $('#legionKind').addEventListener('change', e => { st.legionKind = e.target.value; render(); });
   $('#barShockPick').addEventListener('change', e => { st.shockPick = e.target.value; render(); });
@@ -37086,8 +37225,8 @@ window.BOStartApp = function () {
   $('#optReopen').addEventListener('click', () => { st.optHide = false; renderSupportSearchResults(); });
 
 
-  $('#potionsOn').checked = st.potionsOn;
-  $('#potionsOn').addEventListener('change', e => { st.potionsOn = e.target.checked; store.set('potionsOn', st.potionsOn); render(); });
+  $('#potionMode').value = st.potions;
+  $('#potionMode').addEventListener('change', e => { st.potions = e.target.value; store.set('potionMode', st.potions); store.set('potionsOn', st.potions !== 'off'); if (brewery) brewery.render(); render(); });
 
 
 
@@ -37105,6 +37244,7 @@ window.BOStartApp = function () {
   document.querySelectorAll('[data-charge]').forEach(el => el.addEventListener('input', e => { st.charges[e.target.dataset.charge] = Math.max(0, +e.target.value || 0); renderSoon(); }));
   const controlsChange = e => {
     const t = e.target;
+    if (t.dataset.hand) { if (t.checked) st.hand.add(t.dataset.hand); else st.hand.delete(t.dataset.hand); render(); }
     if (t.dataset.src) { if (t.checked) st.off.delete(t.dataset.src); else st.off.add(t.dataset.src); render(); }
     else if (t.dataset.tryherald) { if (t.checked) st.tryHeralds[t.dataset.tryherald] = st.tryHeralds[t.dataset.tryherald] || 20; else delete st.tryHeralds[t.dataset.tryherald]; render(); }
     else if (t.dataset.tryheraldLvl) { st.tryHeralds[t.dataset.tryheraldLvl] = Math.max(1, Math.min(30, +t.value || 1)); render(); }
@@ -37357,10 +37497,55 @@ window.BOStartApp = function () {
       const log = window.BOLog.parseLog(text);
       if (!log.start) throw new Error('This does not look like a Broken Oath game log (BrokenOath.log).');
       st.log = log; logText = text; render(); // logText: kept in memory only, for the opt-in "attach log lines" in a report
-      if (!log.guardians.length) alert('Loaded the log, but it has no Guardian kills yet. Kill a Guardian, then load it again.');
+      if (matchPending) { matchPending = false; matchLastFight(); return; }
+      if (!log.guardians.length && !window.BOLog.postFights(text).fights.length) alert('Loaded the log, but it has no Guardian kills or Post fights yet. Kill a Guardian or hit a Post, then load it again.');
     } catch (err) { alert('Could not read ' + file.name + ':\n' + err.message); }
   }
   $('#logInput').addEventListener('change', e => { if (e.target.files[0]) loadLog(e.target.files[0]); e.target.value = ''; });
+
+
+
+
+
+
+
+
+
+  let matchPending = false;
+  const shortDps = n => !isFinite(n) ? '–' : n >= 1e12 ? num(n / 1e12, 2) + 'T' : n >= 1e9 ? num(n / 1e9, 1) + 'B' : n >= 1e6 ? num(n / 1e6, 1) + 'M' : num(n, 0);
+  function matchLastFight() {
+    if (!logText) { matchPending = true; $('#logInput').click(); return; }
+    const ch = st.ch; if (!ch) return;
+    const pf = window.BOLog.postFights(logText);
+    const f = pf.fights.slice().reverse().find(x => x.seconds >= 5) || pf.fights[pf.fights.length - 1];
+    if (!f) { st.fightMatch = { none: true }; render(); return; }
+    const did = [], bar = new Set((ch.hotbar || []).filter(Boolean).map(h => String(h).toLowerCase()));
+    const { skills } = fillSkills(ch);
+    const top = Object.keys(f.casts).filter(id => skills.some(k => String(k.id).toLowerCase() === id)).sort((a, b) => f.casts[b] - f.casts[a])[0];
+    if (top && String(st.skill || '').toLowerCase() !== top) selectSkill(skills.find(k => String(k.id).toLowerCase() === top).id);
+    const main = String(st.skill || '').toLowerCase();
+    if (f.kind === 'proving') {
+      const g = (GD.guardians || {})[f.who], idn = (g && g.identity) || {};
+      st.post = ''; st.rarity = 'boss'; st.enemyLevel = null; st.enemyRL = f.rl; st.res = {}; st.gElem = '';
+      st.gWho = g ? f.who : ''; st.gStrong = Object.keys(idn).find(k => idn[k] > 0) || ''; st.gWeak = Object.keys(idn).find(k => idn[k] < 0) || '';
+      st.enemyLife = pf.unit ? Math.round(f.life) : null;
+      did.push((g ? g.name : f.who.replace(/_/g, ' ')) + ' at Rupture ' + f.rl + (f.rivenTier ? ', Riven Tier ' + f.rivenTier : '') + (pf.unit ? ', life ' + shortDps(f.life) : ''));
+    } else did.push('the target as it was picked (the log does not say which Post you hit)');
+    st.potions = 'all'; store.set('potionMode', 'all'); store.set('potionsOn', true); $('#potionMode').value = 'all';
+    for (let n = 1; n <= 4; n++) { if (f.potions.includes(n)) st.off.delete('potion:' + n); else st.off.add('potion:' + n); }
+    did.push(f.potions.length ? 'potions in slot' + (f.potions.length > 1 ? 's ' : ' ') + f.potions.join(' and ') + ' only' : 'no potions');
+    st.shockPick = '';
+    st.hand = new Set(Object.keys(f.casts).filter(id => id !== main && bar.has(id)));
+    did.push(st.hand.size ? 'hand-cast: ' + [...st.hand].map(sName).join(', ') : 'no other skill cast by hand');
+    const d = f.dist[main];
+    st.enemyDistance = d > 0 ? Math.round(d * 10) / 10 : null;
+    if (d > 0) did.push(num(st.enemyDistance, 1) + ' m away');
+    const cls = String((GD.classes[String(ch.classId || '').toLowerCase()] || {}).Name || ch.classId || '').toLowerCase();
+    st.fightMatch = { id: ch.id, kind: f.kind, dps: pf.unit ? f.dps : 0, seconds: f.seconds, at: f.t1, did, skill: main,
+      warn: f.heroClass && cls && f.heroClass.toLowerCase() !== cls ? 'The log\'s fight was fought by a ' + f.heroClass + ' (level ' + f.heroLevel + '), not this character.' : '' };
+    fillEnemyInputs(ch); render();
+  }
+  $('#fightMatch').addEventListener('click', matchLastFight);
 
 
   async function decodeBuildCode(text) {
@@ -41652,7 +41837,7 @@ window.BOStartApp = function () {
     const r = S.calcSkill(GD, st.ch, st.skill, o);
     return r && !r.error && !r.unsupported ? r.totalDps || 0 : 0;
   };
-  brewery = window.BOBrewery({ $, esc, side, gd: () => GD, current: () => st.ch, byId: id => CHARS.find(c => c.id === id) || null, score: potionScore, soon,
+  brewery = window.BOBrewery({ $, esc, side, gd: () => GD, current: () => st.ch, byId: id => CHARS.find(c => c.id === id) || null, score: potionScore, soon, potionMode: () => ({ mode: st.potions, guardian: rarityNow() === 'boss' }),
     skillName: () => st.skill ? ((GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill) : '', onChange: () => { breweryDirty = true; },
     redraw: () => { if (character) character.render(); if (planner) planner.render(); } }); // the belt cards behind the slot overlay
   const skillIcon = id => (window.GEM_ICONS && window.GEM_ICONS.idx[String(id).toLowerCase()] != null ? skillDot(id) : ''); // the icon only, no colour dot fallback
@@ -42133,7 +42318,7 @@ window.BOStartApp = function () {
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(), api: () => cloud.api,
     commentsBlanked: [...document.scripts].some(s => /\/app\.js(\?|$)/.test(s.src || '')),
     settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 'same as the character'), enemy_rupture_level: enemyRL() || undefined, enemy_rarity: rarityNow(), enemy_target: postNow() ? postNow().name + ' (as found in the Capital yard)' : undefined,
-      guardian_element: st.gElem || undefined, curses: st.curses, charges: st.charges, switched_off: [...(st.off || [])], potions_on: !!st.potionsOn }),
+      guardian_element: st.gElem || undefined, curses: st.curses, charges: st.charges, switched_off: [...(st.off || [])], potions_on: st.potions !== 'off', potion_mode: st.potions, hand_cast: [...(st.hand || [])] }),
     sim: (id, o) => {
       if (!st.ch) return null;
       const main = id === st.skill, opt = main ? opts() : comboOpts();
@@ -42361,4 +42546,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '8ddbadf0cffd';
+;window.BO_SIM_STAMP = '554c07398d91';

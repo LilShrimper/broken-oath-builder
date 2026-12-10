@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '8ddbadf0cffd';
+self.BO_SIM_STAMP = '554c07398d91';
 
 
 
@@ -6856,6 +6856,16 @@ self.BO_SIM_STAMP = '8ddbadf0cffd';
       return barIds;
     };
 
+
+
+
+
+
+
+
+    const barHand = o.barHand ? new Set([...o.barHand].map(lc)) : null;
+    const handOut = (lid, r) => !!barHand && !(r && r.coc) && !barHand.has(lid);
+
     const barEarly = new Map();
     const barSheet = (lid, id, early) => {
       if (barSheets.has(lid)) return barSheets.get(lid);
@@ -6902,6 +6912,7 @@ self.BO_SIM_STAMP = '8ddbadf0cffd';
         if (!anyWide && !(sock && (sock.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'unravel_support'))) continue;
         const r = barSheet(lid, id, true);
         if (!r || r.error || r.unsupported || !r.unravel) continue;
+        if (handOut(lid, r)) continue; // a hand-cast spell the player did not name (o.barHand above)
         for (const d of Object.keys(r.unravel)) if (!unravel[d] && hit[d] && hit[d].avg > 0) { unravel[d] = r.unravel[d]; unravelFrom[d] = k.Name || id; }
       }
     }
@@ -7485,7 +7496,7 @@ self.BO_SIM_STAMP = '8ddbadf0cffd';
         const uptime = s.up != null ? s.up : 1 - Math.exp(-s.rate * s.duration);
         const one = Math.min(s.cap, s.size + (s.staticBuild || 0));
         const stacked = s.stacks > 1 && uptime > 0 ? Math.min(s.allCap || 75, s.pct / uptime) : 0;
-        res.barShock.push({ id, key, name: k.Name || id, size: Math.max(one, stacked), stacks: stacked > one ? s.stacks : 1, uptime, coc: !!r.coc, on: shockOn(lid, key),
+        res.barShock.push({ id, key, name: k.Name || id, size: Math.max(one, stacked), stacks: stacked > one ? s.stacks : 1, uptime, coc: !!r.coc, hand: !r.coc, on: shockOn(lid, key) && (!!shockPick || !handOut(lid, r)),
           src: { size: s.size, cap: s.cap, slots: s.stacks, count: s.avg, up: uptime, hps: s.hps || 0, dur: s.duration, allCap: s.allCap || 75 } }); // its single shock, for the shared slots below
       }
 
@@ -7699,7 +7710,7 @@ self.BO_SIM_STAMP = '8ddbadf0cffd';
         const c = r && !r.error && !r.unsupported && r.freeze ? r.freeze.coldPerSec : 0;
         if (!(c > 0)) continue;
         const key = 'barfreeze:' + lid;
-        frzHelpers.push({ id, key, name: (GD.skills[lid] || {}).Name || id, coldPerSec: c, coldHitsPerSec: r.freeze.coldHitsPerSec || 0, dps: r.totalDps || 0, on: !(o.off && o.off.has(key)) });
+        frzHelpers.push({ id, key, name: (GD.skills[lid] || {}).Name || id, coldPerSec: c, coldHitsPerSec: r.freeze.coldHitsPerSec || 0, dps: r.totalDps || 0, hand: !r.coc, on: !(o.off && o.off.has(key)) && !handOut(lid, r) });
       }
       return frzHelpers;
     };

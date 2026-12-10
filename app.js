@@ -11120,7 +11120,15 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   const nice = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const fmtChance = c => !c ? '?' : c >= 0.01 ? Math.round(c * 1000) / 10 + '%' : '1 in ' + Math.round(1 / c);
 
+  let poolMemo = null;
+  const poolShare = (g, u) => {
+    const U = (g || {}).uniques; if (!U) return '';
+    if (!poolMemo || poolMemo.U !== U) poolMemo = { U, sum: Object.values(U).reduce((a, x) => a + (x.DropWeight > 0 ? x.DropWeight : 0), 0) };
+    return poolMemo.sum && u.DropWeight > 0 ? ' (about 1 in ' + Math.round(poolMemo.sum / u.DropWeight).toLocaleString('en-US') + ' random reds)' : '';
+  };
+
   const NO_SOURCE = 'No known source';
+
 
 
 
@@ -11165,6 +11173,9 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
 
+
+
+
   const oneIn = n => '1 in ' + Number(n).toLocaleString('en-US') + ' a kill';
   function gameLines(g, u) {
     const D = (g || {}).dropSources, out = []; if (!D) return out;
@@ -11178,7 +11189,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         : c.src === 'Core' ? "The Core's Guardian" + (c.siege ? ' (The Siege)' : '')
         : c.src === 'RivenLord' ? (c.land ? 'The Riven Lord of ' + land(c.land) : 'Riven Lords')
         : c.src === 'RivenGuardian' ? 'Guardians of Riven Tier maps' + (c.land ? ' in ' + land(c.land) : '') : nice(c.src);
-      out.push(who + ' (chase' + (c.oneIn ? ', ' + oneIn(c.oneIn) : '') + floor + ')'); // the site's copy has no odds (build.js)
+      out.push(who + ' (chase' + (c.oneIn ? ', ' + oneIn(c.oneIn) : '') + floor + ')');
     }
     for (const p of D.pinnacle || []) {
       if (lc(p.own) === id) out.push('Pinnacle: ' + p.title + ' (its own red' + (D.pinnacleOwnChance ? ', ' + Math.round(D.pinnacleOwnChance * 100) + '% of kills' : '') + ')');
@@ -11215,7 +11226,13 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     const game = gameLines(g, u); for (const l of game) out.push(l);
 
 
-    if (u.Primal) { const P = (g.loot || {}).primal || {}; out.push('Any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + " (very rare), the Core's jackpot, Riven Lords"); }
+
+
+
+    if (u.Primal) {
+      const P = (g.loot || {}).primal || {}, any = P.PrimalChance71 || P.PrimalChance, one = c => c ? ' (1 in ' + Math.round(1 / c).toLocaleString('en-US') + ')' : '';
+      out.push('Any red' + (P.PrimalFromML ? ' from item level ' + P.PrimalFromML : '') + ' can come Primal' + (any ? one(any) : ' (very rare)') + '; a Core Lord' + one(P.CorePrimalChance) + ', a Riven Lord' + one(P.LordPrimalChance));
+    }
     else if (u.DwarvenSockets) out.push("The Core's jackpot (Deep-forged)");
     else if (u.Core === 'pinnacle91' && game.length) { /* the game's own line names the boss */ }
     else if (u.Core) out.push(CORE_SOURCE[u.Core] || 'The Core' + (typeof u.Core === 'string' ? ' (' + nice(u.Core) + ')' : ''));
@@ -11230,7 +11247,10 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     if (!out.length && u.DropWeight === 0 && (DROPS_AGAIN.has(lc(u.Id)) || (g.sigGone || []).map(lc).includes(lc(u.Id)))) out.push(DROPS_AGAIN_LINE);
     if (!out.length && u.DropWeight === 0 && MARKET_SEEN.has(lc(u.Id))) out.push(MARKET_SEEN_LINE);
 
-    if (u.DropWeight > 0 && out.every(l => game.includes(l))) out.unshift('Drops anywhere from item level ' + (u.Level || 1));
+
+
+
+    if (u.DropWeight > 0 && out.every(l => game.includes(l))) out.unshift('Drops anywhere from item level ' + (u.Level || 1) + poolShare(g, u));
     if (!out.length) out.push(flagged(u) ? 'Source not in the game files' : NO_SOURCE);
     return out;
   }

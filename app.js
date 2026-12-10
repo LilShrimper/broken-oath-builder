@@ -11120,11 +11120,12 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   const nice = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const fmtChance = c => !c ? '?' : c >= 0.01 ? Math.round(c * 1000) / 10 + '%' : '1 in ' + Math.round(1 / c);
 
+
   let poolMemo = null;
   const poolShare = (g, u) => {
     const U = (g || {}).uniques; if (!U) return '';
     if (!poolMemo || poolMemo.U !== U) poolMemo = { U, sum: Object.values(U).reduce((a, x) => a + (x.DropWeight > 0 ? x.DropWeight : 0), 0) };
-    return poolMemo.sum && u.DropWeight > 0 ? ' (about 1 in ' + Math.round(poolMemo.sum / u.DropWeight).toLocaleString('en-US') + ' random reds)' : '';
+    return poolMemo.sum && u.DropWeight > 0 ? ' (weight ' + u.DropWeight + ', about 1 in ' + Math.round(poolMemo.sum / u.DropWeight).toLocaleString('en-US') + ' random reds)' : '';
   };
 
   const NO_SOURCE = 'No known source';
@@ -11222,7 +11223,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     const redK = +g.apiBuild >= 79 ? 0.5 : 1;
     for (const x of gs) if (lc(x.chase) === lc(u.Id)) out.push(x.name + (x.chaseChance ? ' (chase, ' + fmtChance(x.chaseChance >= 1 ? x.chaseChance : x.chaseChance * redK) + ' a kill)' : ' (chase)'));
     const sig = gs.filter(x => (x.sig || []).map(lc).includes(lc(u.Id))).map(x => x.name);
-    if (sig.length) out.push('Signature drop: ' + sig.join(', '));
+    if (sig.length) out.push('Signature drop: ' + sig.join(', ') + poolShare(g, u));
     const game = gameLines(g, u); for (const l of game) out.push(l);
 
 
@@ -11709,7 +11710,11 @@ window.BOBosses = function (ctx) {
     for (const id of g.sig || []) { const u = U[lc(id)]; if (u) h += tile(u, '<span class="bs-tag gold">Signature</span> ' + weight(u)); }
     const rune = g.sigRune && R[lc(g.sigRune)], RR = GD.sigRuneRule || {};
     if (rune) h += '<div class="gr-tile bs-loot">' + (ctx.runeIcon ? ctx.runeIcon(rune) : '') + '<div class="gr-body"><b>' + esc(rune.Name) + ' rune</b><small><span class="bs-tag gold">Signature rune</span> ' +
-      (RR.chance ? fmtChance(RR.chance) + ' a kill from monster level ' + (RR.fromML || 1) + (RR.chanceTierV ? '; Tier V and up ' + fmtChance(RR.chanceTierV) + (RR.tierVFromML ? ' from level ' + RR.tierVFromML : '') : '') : 'drops from this Guardian') + '</small></div></div>';
+
+
+
+
+      (RR.chance ? fmtChance(RR.chance) + ' a kill from Rupture Level ' + (RR.fromML || 1) + (RR.chanceTierV ? '; Tier V ' + fmtChance(RR.chanceTierV) + (RR.tierVFromML ? ' from Rupture Level ' + RR.tierVFromML : '') : '') : 'drops from this Guardian') + '</small></div></div>';
     if (!h) return '<p class="hint">No drops of its own in the data' + (g.added ? ' yet (its drop list is not in the public data)' : '') + '. It drops the normal Guardian loot.</p>';
     return '<div class="gr-grid bs-loot-grid">' + h + '</div><p class="hint">Hover a name for its lines. Weight is the unique\'s share of the random unique pool (all Guardians and monsters); signature uniques also come from this Guardian. On top: the normal Guardian rewards (FAQ: Guardian Fights).</p>';
   }

@@ -1610,6 +1610,13 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
 
@@ -2335,6 +2342,87 @@ window.PAGE_LANGS = {
       return { best, bestV };
     }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const ANCHOR_TRY = 4, ANCHOR_MIN = 0.02, ANCHOR_TOP = 2, ANCHOR_SWAPS = 3, ANCHOR_ROUNDS = 2, ANCHOR_PROBE = 8, ANCHOR_SCREEN = 0.97;
+    function* anchorMove(best, bestV, lock, qa, qb) {
+      if (cfg.anchors === false) return { best, bestV };
+      for (let round = 0; round < ANCHOR_ROUNDS && !late(); round++) {
+        yield { phase: 'Trying swaps', p: round / ANCHOR_ROUNDS, q: qb };
+        const movable = [...best].filter(id => !lock.has(id)).length; if (movable < 6) break;
+        if (drift(best) > 0) setProbe(best);
+        const free = budget - best.size, reach = movable + free, b = bfs(best, avoidAltar(best), reach);
+        const far = pool.filter(id => !best.has(id) && big(nodes[id]) && !otherAtAltar(best, id) && b.dist.has(id) && b.dist.get(id) > Math.max(free, 2));
+        yield* wantSolo(far);
+        const ranked = []; for (const id of far) { const v = soloOf(id); if (v >= ANCHOR_MIN) ranked.push({ id, v }); if (tick()) yield null; }
+        ranked.sort((x, y) => y.v - x.v || (x.id < y.id ? -1 : 1));
+
+        const picks = [], seen = new Set(best); let bb = null;
+        for (const c of ranked) {
+          if (picks.length >= ANCHOR_TRY) break;
+          if (bb && bb.dist.get(c.id) * 2 <= b.dist.get(c.id)) continue;
+          picks.push(c.id); for (const x of pathOf(b, best, c.id)) seen.add(x);
+          bb = bfs(seen, avoidAltar(best), reach);
+        }
+        const keepProbe = [pBase, pV, pSolo], firsts = [];
+        for (const id of picks) {
+          if (late()) break;
+          const path = new Set(pathOf(b, best, id)), s = new Set(best); for (const x of path) s.add(x);
+          const keepsOf = new Map(); let sv = V(s);
+          while (s.size > budget) {
+            let low = null, lk = -1;
+            yield* wantLeaves(s, x => lock.has(x) || path.has(x), keepsOf);
+            for (const x of s) {
+              if (lock.has(x) || path.has(x) || dependents(s, x).length !== 1) continue;
+              let k = keepsOf.get(x);
+              if (k === undefined) { const t = new Set(s); t.delete(x); k = as('leaf', () => V(t)) / sv; keepsOf.set(x, k); if (tick()) yield null; }
+              if (k > lk) { lk = k; low = x; }
+            }
+            if (!low) break;
+            s.delete(low); keepsOf.delete(low); sv = V(s);
+            for (const x of [...keepsOf.keys()]) if (dependents(s, x).length !== 1) keepsOf.delete(x); // values were measured on the tree before
+            if (late()) break;
+          }
+          if (s.size > budget || !(sv > 0) || late()) continue;
+          const lk = new Set(lock); lk.add(id);
+
+
+
+          [pBase, pV, pSolo] = keepProbe;
+          if ((nodes[id].Mods || []).some(m => m.Stat === 'Convert')) setProbe(s, true);
+          else { const nb = bfs(path, null, ANCHOR_PROBE), old = pSolo, near = new Set(); for (const x of pool) if (nb.dist.has(x)) near.add(sigOf(x));
+            pBase = new Set(s); pV = V(pBase); pSolo = new Map(); probes++; for (const [k, v] of old) if (!near.has(k)) pSolo.set(k, v); }
+          const r = yield* improve(s, sv, lk, qb, qb, 1);
+          if (cfg.anchorLog) cfg.anchorLog(nodes[id].Name + ' path ' + path.size + ' fitted ' + (sv / bestV).toFixed(3) + ' first ' + (r.bestV / bestV).toFixed(3));
+          firsts.push({ id, lock: lk, best: r.best, bestV: r.bestV });
+        }
+        firsts.sort((x, y) => y.bestV - x.bestV);
+        let found = null, fv = bestV * (1 + MIN_GAIN);
+        for (const f of firsts.slice(0, ANCHOR_TOP)) {
+          if (late() || f.bestV < bestV * ANCHOR_SCREEN) break;
+          const r = yield* improve(f.best, f.bestV, f.lock, qb, qb, ANCHOR_SWAPS);
+          if (cfg.anchorLog) cfg.anchorLog('  ' + nodes[f.id].Name + ' then ' + (r.bestV / bestV).toFixed(3));
+          if (r.bestV > fv) { found = r.best; fv = r.bestV; }
+        }
+        if (!found) { [pBase, pV, pSolo] = keepProbe; break; }
+        setProbe(found, true);
+        const r = yield* improve(found, fv, lock, qb, qb, 4);
+        best = r.best; bestV = r.bestV; reached++;
+      }
+      return { best, bestV };
+    }
+
     yield { phase: cfg.addOnly ? 'Planning points' : 'Re-routing', p: 0, q: qVal };
     const starts = [], fits = s => !!s && s.size <= budget;
 
@@ -2374,7 +2462,8 @@ window.PAGE_LANGS = {
 
       if (best.size - from.size >= 6) {
         const lock = new Set([...kept, ...from]);
-        const r = yield* improve(best, bestV, lock, qPlan, 0.97);
+        const r0 = yield* improve(best, bestV, lock, qPlan, 0.97);
+        const r = yield* anchorMove(r0.best, r0.bestV, lock, qPlan, 0.97);
         if (r.bestV > bestV * (1 + MIN_GAIN)) {
           const only = new Set([...r.best].filter(id => !from.has(id))), ordered = steps.slice(0, nKeep);
           const t = yield* drain(spend(from, only.size, ordered, only));
@@ -2504,6 +2593,10 @@ window.PAGE_LANGS = {
 
 
 
+    if (!cfg.addOnly && !late()) { const r = yield* anchorMove(best, bestV, kept, qPlan, 1); best = r.best; bestV = r.bestV; }
+
+
+
 
 
     {
@@ -2589,7 +2682,9 @@ window.PAGE_LANGS = {
           for (const id of dNeed) if (!why[id]) why[id] = have.has(id) ? 'marked keep' : 'marked must take';
           const kept = new Set(Object.keys(why));
           const start0 = withNeed(have);
-          const useful = Object.keys(T).filter(id => walk(id) && lines(id).some(m => dmg(m) || defish(m)));
+
+
+          let useful = Object.keys(T).filter(id => walk(id) && lines(id).some(m => dmg(m) || defish(m)));
 
           function* spendD(start, pts, steps) {
             const set = new Set(start), total = Math.max(1, pts); let cur = VD(set);
@@ -2612,13 +2707,26 @@ window.PAGE_LANGS = {
             setD(set);
             return set;
           }
-          const steps = [];
+          let steps = [];
           const vHave = VD(have);
           let best = have, bestV = vHave;
           yield { phase: 'Dragonling tree', p: 0, q: DRAGON_Q, dq: true };
+
+
+
+
+
+
+          const onList = new Set(useful);
+          const wider = Object.keys(T).filter(id => walk(id) && !onList.has(id) && !have.has(id) && lines(id).length && VD(new Set(have).add(id)) > vHave * (1 + 1e-6));
+          const rounds = wider.length ? [useful, useful.concat(wider)] : [useful];
           if (cfg.addOnly) {
-            best = yield* spendD(start0, points - cost(start0), steps); bestV = VD(best);
-          } else {
+            for (const list of rounds) {
+              useful = list; const st2 = [], t = yield* spendD(start0, points - cost(start0), st2), v = VD(t);
+              if (list === rounds[0] || v > bestV * (1 + 1e-9)) { best = t; bestV = v; steps = st2; }
+            }
+          } else for (const list of rounds) {
+            useful = list;
             const budget = Math.max(points, cost(start0));
 
             const bare = new Set();
@@ -2651,6 +2759,8 @@ window.PAGE_LANGS = {
               if (!found) break;
               best = found; bestV = fv;
             }
+          }
+          if (!cfg.addOnly) {
             if (!(bestV > vHave * (1 + MIN_GAIN)) && start0.size === have.size && have.size === held.size) { best = have; bestV = vHave; } // not worth moving points for less than 0.1% (marks that change the tree still apply)
           }
           return { best, bestV, steps, kept, why };
@@ -4703,7 +4813,7 @@ window.BOPlanner = function (ctx) {
     const p = JSON.parse(JSON.stringify(ch));
     for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview', 'shareId', 'liveId', 'liveAt']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js); shareId: the /b/<id> link it was opened from (app.js openShared)
 
-    if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? (R.ruptures || []).filter(l => (+p.rupture || 0) >= l).length : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
+    if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? dRupturesAt(p.rupture, p.rivenTier) : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
     return Object.assign(p, { id: newId(), name: ch.name.replace(/ \((code|edited)\)$/, '') + (ch.plan ? ' (copy)' : ''), plan: true, savedAt: new Date().toISOString() });
   }
 
@@ -4908,7 +5018,9 @@ window.BOPlanner = function (ctx) {
 
   const dCost = (n, ch) => { if (!(asc2() && n && isCrown(n))) return 1; if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) > 0 ? dCrownNeed(ch) : 0; };
 
-  const dRupturesAt = rl => (dRules().ruptures || []).filter(l => (+rl || 0) >= l).length;
+
+
+  const dRupturesAt = (rl, rt) => (dRules().ruptures || []).filter(l => (+rl || 0) >= l).length + (dRules().rivenRuptures || []).filter(t => (+rt || 0) >= t).length;
   const ascOn = ch => !!(GD.dragon.ascend && GD.dragon.ascend.enabled && (GD.dragon.ascend.classes || []).includes(lc(ch.classId)));
 
   const dBase = ch => { const R = dRules(); if (R.asc2) return 0; return (R.milestones || []).filter(l => ch.level >= l).length + (R.hatch || 0); };
@@ -4925,7 +5037,7 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const dEarned = ch => Math.min(dExtraMax(), ch.dragonExtra != null ? +ch.dragonExtra || 0 : dRupturesAt(ch.rupture));
+  const dEarned = ch => Math.min(dExtraMax(), ch.dragonExtra != null ? +ch.dragonExtra || 0 : dRupturesAt(ch.rupture, ch.rivenTier));
   const dExtra = ch => asc2() ? Math.min(dExtraMax(), Math.max(dEarned(ch), dUsed(ch))) : Math.min(dExtraMax(), Math.max(ch.dragonExtra != null ? +ch.dragonExtra || 0 : 0, dUsed(ch) - dBase(ch)));
 
   const dRoom = ch => Math.max(0, (asc2() ? dExtraMax() : dPoints(ch)) - dUsed(ch));
@@ -5008,7 +5120,7 @@ window.BOPlanner = function (ctx) {
 
 
     let h = '<div class="card dl-card"><div class="dl-side"><h2>Dragonling <small>' + used + ' / ' + pts + ' points' + (paths.length ? ' · ' + esc(paths.join(' + ')) + (paths.length > 1 ? ' paths' : ' path') : '') + '</small></h2>';
-    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') + ' (the game data lists these since patch 102; not yet seen in game, so a save counts only its Rupture Level)' : '') + ' (' + dExtraMax() + ' at most). This box follows the nodes you take. Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + '.') + '"><span>Dragon Ruptures</span><input'
+    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most). This box follows the nodes you take. Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + '.') + '"><span>Dragon Ruptures</span><input'
         : '<label class="field inline" title="' + esc('Points: one at levels ' + (dRules().milestones || []).join(', ') + ', +' + (dRules().hatch || 0) + ' once hatched, +1 each for Gates 4 to 7' + (dSeal80() ? ', the Seal of 80' : '') + ' and the Pinnacle (' + (dBase({ level: 100 }) + dExtraMax()) + ' at most). This box follows the nodes you take.') + '"><span>Gate kills + Pinnacle</span><input') + ' type="number" min="0" max="' + dExtraMax() + '" data-f="dextra" value="' + dExtra(ch) + '"' + dis + '></label>' +
       '<span class="dl-acts">' + (edit && used ? '<button class="btn small ghost" type="button" data-act="dreset">Refund all</button>' : '') +
 
@@ -20098,6 +20210,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     'FreeCrownsNG', 'FlaskEffect']);
 
 
@@ -21380,6 +21496,9 @@ window.BOCharacter = function (ctx) {
 
       potItems: savePotions(R),
       rupture: Math.max(+((R.RiftMap || {}).BestML) || 0, +((R.RiftMap || {}).RivenOpen) || 0), // Rupture Level as creator.js ruptureNow()
+
+
+      rivenTier: +((R.RiftMap || {}).RTOpen102) || 0,
       mapLevel: +((R.RiftMap || {}).BestML) || 0, // best map level: a potion's own flat Evasion scales with it (game tooltip, 16 Nov 2026: 1150 x 0.84 = 966 at BestML 84)
 
 
@@ -21609,8 +21728,13 @@ window.BOCharacter = function (ctx) {
     const p = Math.pow(10, (String(+x.toPrecision(7)).split('.')[1] || '').length);
 
 
-    const r = Math.round(x * k * p) / p;
-    return r === 0 && x !== 0 ? Math.round(x * k * p * 10) / (p * 10) : r;
+
+
+
+
+
+    const x7 = +x.toPrecision(7), r = Math.round(x7 * k * p) / p;
+    return r === 0 && x !== 0 ? Math.round(x7 * k * p * 10) / (p * 10) : r;
   }
 
   function uniqueLineShown(uid, i, um, GD) {
@@ -22101,6 +22225,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
     {
       const shareOf = it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; const m = u && (u.Mods || []).find(x => x && x.Mod && x.Mod.Stat === 'MirrorRing112'); return m ? +(m.Max != null ? m.Max : m.Mod.Value) || 0 : 0; };
       const rings = ch.items.filter(it => (it.slot === 'Ring1' || it.slot === 'Ring2') && !off.has('item:' + it.slot));
@@ -22111,7 +22241,7 @@ window.BOCharacter = function (ctx) {
         const theirs = mods.filter(m => m.key === okey);
         let n = 0;
         for (const m of theirs) {
-          if (m.stat === 'SkillLevel' || ['Flag', 'Trigger', 'Keystone'].includes(m.mode) || (m.mode === 'Flat' && countSet.has(m.stat))) continue;
+          if (m.stat === 'SkillLevel' || m.stat === 'VowEffect' || ['Flag', 'Trigger', 'Keystone'].includes(m.mode) || (m.mode === 'Flat' && countSet.has(m.stat))) continue;
           mods.push(Object.assign({}, m, { v: (m.v || 0) * k, v2: (m.v2 || 0) * k, src: mlabel + ' · mirrors ' + Math.round(k * 100) + '% of ' + m.src, key: 'item:' + mirror.slot, mirrored: true }));
           n++;
         }
@@ -38012,15 +38142,26 @@ window.BOStartApp = function () {
 
 
 
-  const DV = { key: '', nodes: new Map(), asp: new Map(), job: 0, base: 0, shape: '' };
-  const dragonKey = () => JSON.stringify([st.skill, st.ch && st.ch.classId, st.ch, opts(), GD.steamBuild, GD.apiBuild, GD.apiHash, GD.filesAt]);
+
+
+
+  const DV = { key: '', nodes: new Map(), asp: new Map(), job: 0, base: 0, shape: '', w: 0, val: null };
+  const dragonKey = () => JSON.stringify([st.skill, st.ch && st.ch.classId, st.ch, opts(), GS.set.prio > 0 ? [GS.set.prio, GS.set.layers, GS.set.resPenalty, GS.set.resTarget, GS.set.resPoison] : 0, GD.steamBuild, GD.apiBuild, GD.apiHash, GD.filesAt]);
+  const dUnit = name => DV.w >= 1 ? 'defence (EHP estimate)' : DV.w > 0 ? 'DPS and defence weighed' : esc(name) + ' DPS';
   function dragonScore() {
     if ($('#dragonPanel').hidden || !st.ch || !st.skill) { DV.key = ''; DV.nodes = new Map(); DV.asp = new Map(); paintDragonHeat(); return; }
     const key = dragonKey(); if (key === DV.key) { paintDragonHeat(); return; }
     DV.key = key; DV.nodes = new Map(); DV.asp = new Map(); const job = ++DV.job, ch = st.ch, skill = st.skill, o = opts();
     { const r0 = S.calcSkill(GD, ch, skill, o); DV.base = r0.totalDps; DV.shape = r0.shape || ''; }
+    DV.w = 0; DV.val = null;
     if (!(DV.base > 0)) { paintDragonHeat(); return; }
-    const dps = c => S.calcSkill(GD, Object.assign({}, ch, c), skill, o).totalDps / DV.base - 1;
+    const dw = Math.max(0, Math.min(1, GS.set.prio / 100)), def0 = dw > 0 ? Math.max(1, gsDefence(ch).ehp) : 0;
+    DV.w = dw;
+    const dps = DV.val = c => {
+      const cc = Object.assign({}, ch, c), d = S.calcSkill(GD, cc, skill, o).totalDps / DV.base - 1; if (!(dw > 0)) return { d };
+      const def = Math.max(1, gsDefence(cc).ehp) / def0 - 1;
+      return { d: 1 + d > 0 ? Math.pow(1 + d, 1 - dw) * Math.pow(1 + def, dw) - 1 : -1, dps: d, def };
+    };
     const ids = planner.dragon.ids(ch), asps = ['-'].concat(Object.keys(GD.dragon.aspects || {})), now = ch.dragonAspect || '-';
     let i = 0, j = 0;
     const step = () => {
@@ -38028,7 +38169,7 @@ window.BOStartApp = function () {
       if ($('#dragonPanel').hidden) { DV.key = ''; return; } // closed: start again when it opens
       const t0 = performance.now();
       while (i < ids.length && performance.now() - t0 < 25) dragonValue(ids[i++], dps);
-      while (i >= ids.length && j < asps.length && performance.now() - t0 < 25) { const a = asps[j++]; DV.asp.set(a, a === now ? 0 : dps({ dragonAspect: a === '-' ? '' : a })); }
+      while (i >= ids.length && j < asps.length && performance.now() - t0 < 25) { const a = asps[j++]; DV.asp.set(a, a === now ? { d: 0 } : dps({ dragonAspect: a === '-' ? '' : a })); }
       paintDragonHeat();
       if (i < ids.length || j < asps.length) soon(step);
     };
@@ -38037,20 +38178,20 @@ window.BOStartApp = function () {
 
   function dragonValue(id, dps) {
     if (DV.nodes.has(id)) return DV.nodes.get(id);
-    if (!st.ch || !st.skill || !DV.key || !(DV.base > 0)) return null;
+    if (!st.ch || !st.skill || !DV.key || !(DV.base > 0) || !DV.val) return null;
     const inf = planner.dragon.info(st.ch, id); if (!inf) return null; // a node of the tree before a Lineage change (the run stops next step)
     const p = planner.dragon.plan(st.ch, id), refund = inf.state === 'taken';
 
     if (!refund && (dBanned(id) || (p && p.nodes.some(x => dBanned(x) && !dTaken(x))))) { DV.nodes.set(id, null); return null; }
-    const f = dps || (c => S.calcSkill(GD, Object.assign({}, st.ch, c), st.skill, opts()).totalDps / DV.base - 1);
-    const out = p ? { d: f({ dragonNodes: p.nodes }), cost: p.cost, n: p.n, refund } : null;
+    const f = dps || DV.val;
+    const out = p ? Object.assign(f({ dragonNodes: p.nodes }), { cost: p.cost, n: p.n, refund }) : null;
 
 
 
 
 
 
-    if (out && !refund && p.n > 1) out.own = out.d - f({ dragonNodes: p.nodes.filter(x => x !== id) });
+    if (out && !refund && p.n > 1) out.own = out.d - f({ dragonNodes: p.nodes.filter(x => x !== id) }).d;
     DV.nodes.set(id, out); return out;
   }
 
@@ -38074,7 +38215,7 @@ window.BOStartApp = function () {
     }
 
     for (const s of body.querySelectorAll('[data-asp-g]')) {
-      const v = DV.asp.get(s.dataset.aspG), on = s.closest('.dl-asp') && s.closest('.dl-asp').classList.contains('on');
+      const av = DV.asp.get(s.dataset.aspG), v = av ? av.d : null, on = s.closest('.dl-asp') && s.closest('.dl-asp').classList.contains('on');
       const t = v == null || on || Math.abs(v) < 0.0005 ? '' : pct(v);
       if (s.textContent !== t) s.textContent = t;
       s.className = 'dl-asp-g notranslate' + (v > 0.0005 ? ' up' : v < -0.0005 ? ' down' : '');
@@ -38082,7 +38223,7 @@ window.BOStartApp = function () {
     const best = body.querySelector('[data-dl-best]'); if (!best) return;
     const rows = [...DV.nodes].filter(([, v]) => dGain(v)).sort((a, b) => dPerPt(b[1]) - dPerPt(a[1])).slice(0, 6);
     const skillName = (GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill;
-    const h = rows.length ? '<h3 class="dl-list-h">Best next picks <span class="notranslate">·</span> ' + esc(skillName) + ' DPS</h3><ul class="best-list dl-best-list">' + rows.map(([id, v]) => {
+    const h = rows.length ? '<h3 class="dl-list-h">Best next picks <span class="notranslate">·</span> ' + dUnit(skillName) + '</h3><ul class="best-list dl-best-list">' + rows.map(([id, v]) => {
       const d = planner.dragon.info(st.ch, id);
       return '<li data-dtake="' + esc(id) + '" data-dn="' + esc(id) + '"><span>' + esc(d.name) + ' <span class="c">' + esc(d.kindLabel || d.kind) + ' · ' + (v.cost > 0 ? v.cost + ' pt' + (v.cost > 1 ? 's' : '') : 'free') + (v.n > 1 ? ' · ' + v.n + ' nodes' : '') + '</span></span><span class="g">' +
         (v.cost > 1 ? pct(dPerPt(v)) + '/pt · ' : '') + pct(v.d) + '</span></li>';
@@ -38141,12 +38282,19 @@ window.BOStartApp = function () {
     const skillName = (GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill;
     const on = (st.ch.dragonAspect || '-') === a, v = DV.asp.get(a);
     if (on) h += '<div class="tk" style="margin-top:5px">Chosen</div>';
-    else if (v != null) h += '<div class="gain ' + (v > 0.0005 ? 'up' : v < -0.0005 ? 'down' : '') + '">Switch to it: ' + pct(v) + ' ' + esc(skillName) + ' DPS</div>';
+    else if (v != null) h += '<div class="gain ' + gainCls(dpsOf(v)) + '">Switch to it: ' + pct(dpsOf(v)) + ' ' + esc(skillName) + ' DPS</div>' + weighLine(v, 1, DV.w);
     else h += '<div class="tk" style="margin-top:5px">' + (st.skill ? 'Click to choose · scoring…' : 'Click to choose') + '</div>';
     const unc = A ? (A.Mods || []).filter(lineUncounted).map(modLine).filter((x, i, l) => x && l.indexOf(x) === i) : [];
     if (unc.length) h += '<div class="tk" style="margin-top:5px">Not in the DPS number: ' + esc(unc.join(' · ')) + '</div>';
     return h;
   }
+
+
+
+  const dpsOf = v => v.dps != null ? v.dps : v.d;
+  const gainCls = g => g > 0.0005 ? 'up' : g < -0.0005 ? 'down' : '';
+  const weighLine = (v, cost, w) => v.def == null ? '' : '<div class="gain ' + gainCls(v.d) + '">' + (w >= 1 ? 'Defence (EHP estimate): ' : 'Weighed with defence: ') + pct(cost > 1 ? v.d / cost : v.d) + (cost > 1 ? ' per point (' + pct(v.d) + ' total)' : '') + '</div>' +
+    '<div class="tk">' + (w >= 1 ? '' : 'Defence ' + pct(v.def) + ' · ') + esc(gsPrioText(Math.round(w * 100))) + ' (the Prioritize slider)</div>';
   function dragonTipHtml(id) {
     const d = planner.dragon.info(st.ch, id); if (!d) return '';
     let h = '<div class="tk">' + esc(d.kindLabel || d.kind) + (d.path ? ' · ' + esc(d.path) : '') + '</div><b>' + esc(d.name) + '</b>';
@@ -38161,21 +38309,23 @@ window.BOStartApp = function () {
     if (d.kind === 'Core') {
 
       const v = st.ch.dragonAspect ? DV.asp.get('-') : null;
-      if (v != null && Math.abs(v) > 0.0005) h += '<div class="gain ' + (v > 0 ? 'up' : 'down') + '">Without it: ' + pct(v) + ' ' + esc(skillName) + ' DPS</div>';
+      if (v != null && (Math.abs(dpsOf(v)) > 0.0005 || Math.abs(v.d) > 0.0005)) h += '<div class="gain ' + gainCls(dpsOf(v)) + '">Without it: ' + pct(dpsOf(v)) + ' ' + esc(skillName) + ' DPS</div>' + weighLine(v, 1, DV.w);
       return h + '<div class="tk" style="margin-top:5px">Pick the Aspect at the top of this panel</div>';
     }
 
 
     const verb = d.state === 'taken' ? 'Refund' : 'Take', v = dragonValue(id);
     if (v) {
-      const g = v.d, cls = g > 0.0005 ? 'up' : g < -0.0005 ? 'down' : '';
+
+      const g = dpsOf(v), cls = gainCls(g);
       if (verb === 'Refund') h += '<div class="gain ' + cls + '">Refund: ' + pct(g) + ' ' + esc(skillName) + ' DPS' + (v.n > 1 ? ' (' + (v.n - 1) + ' more node' + (v.n > 2 ? 's go' : ' goes') + ' with it)' : '') + '</div>';
       else h += '<div class="gain ' + cls + '">Take: ' + (v.cost > 1 ? pct(dPerPt(v)) + ' ' + esc(skillName) + ' DPS per point · ' + v.cost + ' points (' + pct(g) + ' total)' : pct(g) + ' ' + esc(skillName) + ' DPS · ' + (v.cost === 1 ? '1 point' : 'uses no points')) + (v.n > 1 ? ' · path of ' + v.n + ' nodes' : '') + '</div>';
+      h += weighLine(v, verb === 'Refund' ? 1 : v.cost, DV.w);
     }
     if (dCarried(v)) {
 
       const notTot = /\(not totems\)|shot yourself|with your own skill/i.test(d.text || '') && /totem/i.test(DV.shape || '');
-      h += '<div class="gain down">This node itself adds ' + (Math.abs(v.own) > 0.0005 ? (v.own > 0 ? 'only ' : '') + pct(v.own) : 'nothing') + ' to ' + esc(skillName) + ' DPS' + (notTot ? ': your own hits only, and a totem fires this skill' : '') + '. The gain above is the path to it.</div>';
+      h += '<div class="gain down">This node itself adds ' + (Math.abs(v.own) > 0.0005 ? (v.own > 0 ? 'only ' : '') + pct(v.own) : 'nothing') + ' to ' + dUnit(skillName) + (notTot ? ': your own hits only, and a totem fires this skill' : '') + '. The gain above is the path to it.</div>';
     }
     if (dBanned(id) && d.state !== 'taken') return h + '<div class="gain down">Marked never take: Optimize and the node values skip it.</div><div class="tk tk-ban">' + dMarkHint(id) + '</div>';
     if (dKeepMarked(id)) h += '<div class="tk" style="margin-top:5px">' + (d.state === 'taken' ? 'Marked keep: Optimize never refunds it' : 'Marked must take: Optimize routes to it first') + '</div>';
@@ -38815,14 +38965,14 @@ window.BOStartApp = function () {
     const s = T.scores.get(id);
     const skillName = optLabel() + (optExtra().length ? ' weighted' : '');
 
-    const what = s && s.def != null ? (heatW() >= 1 ? 'defence (EHP estimate)' : 'DPS and defence weighed') : esc(skillName) + ' DPS';
+    const what = esc(skillName) + ' DPS';
     if (s) {
-      const cls = s.d > 0.0005 ? 'up' : s.d < -0.0005 ? 'down' : '';
-      if (on) h += '<div class="gain ' + cls + '">Refund: ' + pct(s.d) + ' ' + what + (s.cost < -1 ? ' (' + (-s.cost) + ' nodes go with it)' : '') + '</div>';
-      else if (s.swapped) h += '<div class="gain ' + cls + '">Swap for ' + esc(GD.nodes[s.swapped].Name) + ' (one choice per altar): ' + pct(s.d) + ' ' + what + (s.cost > 0 ? ' · ' + s.cost + ' more point' + (s.cost > 1 ? 's' : '') : '') + '</div>';
-      else h += '<div class="gain ' + cls + '">Take: ' + pct(s.cost > 1 ? s.d / s.cost : s.d) + ' ' + what + (s.cost > 1 ? ' per point · ' + s.cost + ' points (' + pct(s.d) + ' total)' : ' · ' + s.cost + ' point') + '</div>';
+      const sd = dpsOf(s), cls = gainCls(sd);
+      if (on) h += '<div class="gain ' + cls + '">Refund: ' + pct(sd) + ' ' + what + (s.cost < -1 ? ' (' + (-s.cost) + ' nodes go with it)' : '') + '</div>';
+      else if (s.swapped) h += '<div class="gain ' + cls + '">Swap for ' + esc(GD.nodes[s.swapped].Name) + ' (one choice per altar): ' + pct(sd) + ' ' + what + (s.cost > 0 ? ' · ' + s.cost + ' more point' + (s.cost > 1 ? 's' : '') : '') + '</div>';
+      else h += '<div class="gain ' + cls + '">Take: ' + pct(s.cost > 1 ? sd / s.cost : sd) + ' ' + what + (s.cost > 1 ? ' per point · ' + s.cost + ' points (' + pct(sd) + ' total)' : ' · ' + s.cost + ' point') + '</div>';
+      h += weighLine(s, on ? 1 : s.cost, heatW());
       if (!on && !s.swapped && s.via && s.via.length) h += '<div class="tk">With the path: ' + esc(s.via.map(x => GD.nodes[x].Name).join(', ')) + '</div>';
-      if (s.def != null) h += '<div class="tk">' + esc(skillName) + ' DPS ' + pct(s.dps) + ' · defence ' + pct(s.def) + ' · ' + esc(gsPrioText(Math.round(heatW() * 100))) + '</div>';
     } else h += '<div class="tk">' + (on ? 'Click to refund' : 'Click to take') + (T.heat === false ? '' : ' · scoring…') + '</div>';
     if ((n.Mods || []).some(m => m.Stat === 'MinionOneKind') && optExtra().length) h += '<div class="tk" style="margin-top:5px">Only one kind of minion stands with this node: of the summon skills you count, only ' + legionKept() + ' is counted, the others as 0 (set the kind in the Damage settings).</div>';
     const tw = s && !s.swapped ? totemWhy(n.Mods, s.d) : '';
@@ -38833,7 +38983,7 @@ window.BOStartApp = function () {
     return h;
   }
 
-  function scoreSoon() { clearTimeout(T.timer); T.timer = setTimeout(scoreTree, 250); }
+  function scoreSoon() { clearTimeout(T.timer); T.timer = setTimeout(() => { scoreTree(); dragonScore(); }, 250); } // dragonScore: the open Dragonling panel follows the Prioritize slider too
 
   const scoreKey = () => JSON.stringify([st.skill, optExtra(), st.ch, opts(), comboOpts(), [...(st.ban || [])].sort(), GS.set.prio > 0 ? [GS.set.prio, GS.set.layers, GS.set.resPenalty, GS.set.resTarget, GS.set.resPoison] : 0, GD.steamBuild, GD.apiBuild, GD.apiHash, GD.filesAt], (k, v) => v instanceof Set ? [...v].sort() : v);
   function scoreTree() {
@@ -39085,8 +39235,9 @@ window.BOStartApp = function () {
     $('#treePlan').disabled = true; $('#treeOptimize').disabled = true; $('#treeOptStop').hidden = false;
     card.hidden = false; card.innerHTML = '<p class="hint">' + (plan ? 'Planning your next ' + extra + ' point' + (extra > 1 ? 's' : '') : 'Optimizing the tree') + ' for ' + esc(skillName) + '…</p>';
 
+
     const pool = treePool();
-    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), maxMs: OPT_MAX_MS,
+    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, anchors: window.BO_ANCHORS !== false, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), maxMs: OPT_MAX_MS,
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
 
     let phase = 'Starting', q = 0;
@@ -42172,4 +42323,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '542065a61603';
+;window.BO_SIM_STAMP = 'cebd72d569b4';

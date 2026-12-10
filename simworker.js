@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '542065a61603';
+self.BO_SIM_STAMP = 'cebd72d569b4';
 
 
 
@@ -101,6 +101,10 @@ self.BO_SIM_STAMP = '542065a61603';
     'MinionLifeRegen', 'MinionLifeOnKill', 'EnergyShieldLeech', 'LifeCap124', 'ScabEs124', 'NoMoveSkill124', 'PlantedLess124', 'CritRestoreLife113',
     'SlimeBurst124', 'ReqReduce', 'ManaOnHitPct', 'TrigLifePct', 'ArmourVsElementalPct113', 'WaveCount', 'MarkOnCrit',
     'ChestArmourMore113', 'ManaAsEnergyShield',
+
+
+
+
 
 
 
@@ -1394,6 +1398,9 @@ self.BO_SIM_STAMP = '542065a61603';
 
       potItems: savePotions(R),
       rupture: Math.max(+((R.RiftMap || {}).BestML) || 0, +((R.RiftMap || {}).RivenOpen) || 0), // Rupture Level as creator.js ruptureNow()
+
+
+      rivenTier: +((R.RiftMap || {}).RTOpen102) || 0,
       mapLevel: +((R.RiftMap || {}).BestML) || 0, // best map level: a potion's own flat Evasion scales with it (game tooltip, 16 Nov 2026: 1150 x 0.84 = 966 at BestML 84)
 
 
@@ -1623,8 +1630,13 @@ self.BO_SIM_STAMP = '542065a61603';
     const p = Math.pow(10, (String(+x.toPrecision(7)).split('.')[1] || '').length);
 
 
-    const r = Math.round(x * k * p) / p;
-    return r === 0 && x !== 0 ? Math.round(x * k * p * 10) / (p * 10) : r;
+
+
+
+
+
+    const x7 = +x.toPrecision(7), r = Math.round(x7 * k * p) / p;
+    return r === 0 && x !== 0 ? Math.round(x7 * k * p * 10) / (p * 10) : r;
   }
 
   function uniqueLineShown(uid, i, um, GD) {
@@ -2115,6 +2127,12 @@ self.BO_SIM_STAMP = '542065a61603';
 
 
 
+
+
+
+
+
+
     {
       const shareOf = it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; const m = u && (u.Mods || []).find(x => x && x.Mod && x.Mod.Stat === 'MirrorRing112'); return m ? +(m.Max != null ? m.Max : m.Mod.Value) || 0 : 0; };
       const rings = ch.items.filter(it => (it.slot === 'Ring1' || it.slot === 'Ring2') && !off.has('item:' + it.slot));
@@ -2125,7 +2143,7 @@ self.BO_SIM_STAMP = '542065a61603';
         const theirs = mods.filter(m => m.key === okey);
         let n = 0;
         for (const m of theirs) {
-          if (m.stat === 'SkillLevel' || ['Flag', 'Trigger', 'Keystone'].includes(m.mode) || (m.mode === 'Flat' && countSet.has(m.stat))) continue;
+          if (m.stat === 'SkillLevel' || m.stat === 'VowEffect' || ['Flag', 'Trigger', 'Keystone'].includes(m.mode) || (m.mode === 'Flat' && countSet.has(m.stat))) continue;
           mods.push(Object.assign({}, m, { v: (m.v || 0) * k, v2: (m.v2 || 0) * k, src: mlabel + ' · mirrors ' + Math.round(k * 100) + '% of ' + m.src, key: 'item:' + mirror.slot, mirrored: true }));
           n++;
         }

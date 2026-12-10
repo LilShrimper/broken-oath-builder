@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '989286591fc8';
+self.BO_SIM_STAMP = '5f4d365ce286';
 
 
 
@@ -13567,7 +13567,7 @@ self.BO_SIM_STAMP = '989286591fc8';
   function evalTree(S, GD, ctx, passives, oaths, dragon) {
     const rs = [];
     const d = ctx.goals.map(g => {
-      const r = S.calcSkill(GD, Object.assign({}, ctx.ch, { passives, oaths }, dragon ? { dragonNodes: dragon.nodes, dragonAspect: dragon.aspect } : null), g.id, g.opt);
+      const r = S.calcSkill(GD, Object.assign({}, ctx.ch, { passives, oaths }, dragon ? Object.assign({ dragonNodes: dragon.nodes, dragonAspect: dragon.aspect }, dragon.lineage != null ? { dragonLineage: dragon.lineage } : null) : null), g.id, g.opt);
       rs.push(r);
       let v = r && r.totalDps > 0 ? r.totalDps : 0;
       const c = r && r.conduit;

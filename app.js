@@ -1607,6 +1607,9 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
 (function (root) {
   'use strict';
 
@@ -1709,24 +1712,26 @@ window.PAGE_LANGS = {
     const setOaths = map => { oathMap = map; oKey = map === oaths0 ? '' : '|' + Object.keys(map).sort().map(k => k + '=' + map[k]).join(','); };
 
     const dOn = dragonOn(GD, ch, cfg), dT = dragonTreeOf(GD, ch);
+
+    let dL = String(ch.dragonLineage || '');
     const dHave0 = dOn ? (S.dragonIds ? S.dragonIds(GD, ch) : (ch.dragonNodes || []).filter(id => dT[id])) : [];
 
     const aspect0 = S.aspectId ? S.aspectId(GD, ch.dragonAspect) : (ch.dragonAspect || '');
     let dList = dHave0.slice(), dK = '', dA = aspect0;
-    const setD = set => { dList = [...set].sort(); dK = '|d:' + dA + ':' + dList.join(','); };
+    const setD = set => { dList = [...set].sort(); dK = '|d:' + dL + ':' + dA + ':' + dList.join(','); };
     const setA = a => { dA = a || ''; setD(dList); };
     if (dOn) setD(dHave0);
 
 
 
     const simList = list => list.length ? list : [s0];
-    const defence = list => cfg.defence(simList(list), oathMap, dOn ? dList : null, dOn ? dA : null);
+    const defence = list => cfg.defence(simList(list), oathMap, dOn ? dList : null, dOn ? dA : null, dOn ? dL : null);
 
     const stats = {}; let cat = 'tree';
     const as = (c, f) => { const p = cat; cat = c; try { return f(); } finally { cat = p; } };
     const dpsOf = (g, list) => {
       calcs++; stats[cat] = (stats[cat] || 0) + 1;
-      const r = g.r = S.calcSkill(GD, Object.assign({}, ch, { passives: simList(list), oaths: oathMap }, dOn ? { dragonNodes: dList, dragonAspect: dA } : null), g.id, g.opt);
+      const r = g.r = S.calcSkill(GD, Object.assign({}, ch, { passives: simList(list), oaths: oathMap }, dOn ? { dragonNodes: dList, dragonAspect: dA, dragonLineage: dL } : null), g.id, g.opt);
       let v = r && r.totalDps > 0 ? r.totalDps : 0;
 
 
@@ -1799,7 +1804,7 @@ window.PAGE_LANGS = {
         seen.add(key); jobs.push({ key, list });
       }
       if (jobs.length < 2) return;
-      const req = { need: jobs.map(j => ({ passives: simList(j.list) })), oaths: oathMap, dragon: dOn ? { nodes: dList, aspect: dA } : null, ctx: poolCtx, got: null };
+      const req = { need: jobs.map(j => ({ passives: simList(j.list) })), oaths: oathMap, dragon: dOn ? { nodes: dList, aspect: dA, lineage: dL } : null, ctx: poolCtx, got: null };
       yield req;
       if (!Array.isArray(req.got)) return;
       jobs.forEach((j, i) => {
@@ -2526,142 +2531,175 @@ window.PAGE_LANGS = {
 
 
     function* dragonStep(pset) {
-      const R = GD.dragon.tree;
-      const core = Object.values(dT).find(n => n.Kind === 'Core'), c0 = core ? core.Id : null;
-      const dadj = {};
-      for (const n of Object.values(dT)) for (const l of n.Links || []) if (dT[l]) { (dadj[n.Id] = dadj[n.Id] || []).push(l); (dadj[l] = dadj[l] || []).push(n.Id); }
+      const R = GD.dragon.tree, CL = GD.dragon.classes || {}, ownC = String(ch.classId).toLowerCase();
       const crowns = new Set(R.crownKinds || []), crownCost = S.freeCrowns && S.freeCrowns(GD, ch) ? 0 : R.crownCost || 3; // 0 with The Wyrmling's Second Heart worn (sim.js freeCrowns, game data 102)
-      const isCrown = id => crowns.has(dT[id].Kind);
-      const cost = set => { let n = 0, c = 0; for (const id of set) { if (isCrown(id)) c++; else n++; } return n + Math.max(0, c - 1) * crownCost; };
 
 
 
-      const dBan = new Set((cfg.dragon.ban || []).filter(id => dT[id]));
-      const walk = id => !!dT[id] && dT[id].Kind !== 'Core' && !dBan.has(id);
-      const lines = id => (dT[id].Mods || []).concat(((dT[id].AspectMods || {})[dA]) || []);
 
-      const unc = m => m.Mode === 'Trigger' || (m.Mode === 'Flag' && m.Stat !== 'Dragonling') || !S.counted(m.Stat);
-      const dmg = m => !unc(m) && (S.damageStat(m.Stat) || ATTR.includes(m.Stat) || m.Stat === 'Dragonling');
-      const bigD = id => !['Small', 'Shared', 'Entry'].includes(dT[id].Kind);
-      const VD = set => { setD(set); return V(pset); };
-      const reach = set => { const keep = new Set(), q = c0 ? [c0] : []; for (let i = 0; i < q.length; i++) for (const v of dadj[q[i]] || []) if (set.has(v) && !keep.has(v)) { keep.add(v); q.push(v); } return keep; };
-      const dbfs = set => {
-        const dist = new Map(), prev = new Map(), q = (c0 ? [c0] : []).concat([...set]);
-        for (const x of q) dist.set(x, 0);
-        for (let i = 0; i < q.length; i++) { const u = q[i], d = dist.get(u); for (const v of dadj[u] || []) if (!dist.has(v) && walk(v)) { dist.set(v, d + 1); prev.set(v, u); q.push(v); } }
-        return { dist, prev };
-      };
-      const dpath = (b, set, t) => { const p = []; let x = t; while (x && !set.has(x) && x !== c0) { p.push(x); x = b.prev.get(x); } return p.reverse(); };
-      const deps = (set, id) => { const s = new Set(set); s.delete(id); const k = reach(s); return [...set].filter(x => !k.has(x)); };
-      const held = new Set(dHave0.filter(id => dT[id] && dT[id].Kind !== 'Core'));
-      const have = dBan.size ? reach(new Set([...held].filter(walk))) : new Set([...held].filter(walk)), points = Math.max(0, +cfg.dragon.points || 0);
-      const dNeed = (cfg.dragon.keep || []).filter(walk);
 
-      const withNeed = set => { const s = new Set(set); for (const t of dNeed) { if (s.has(t)) continue; const b = dbfs(s); if (b.dist.has(t)) for (const x of dpath(b, s, t)) s.add(x); } return s; };
+      const curC = Object.keys(dT).length && CL[String(dL).toLowerCase()] === dT ? String(dL).toLowerCase() : ownC;
+      const linCost = c => c === ownC ? 0 : (S.lineageCost ? S.lineageCost(GD, { classId: ch.classId, dragonLineage: c }) : 3);
+      const total = cfg.dragon.total != null ? Math.max(0, +cfg.dragon.total || 0) : Math.max(0, +cfg.dragon.points || 0) + linCost(curC);
+      const useL = c => { dL = c === curC ? String(ch.dragonLineage || '') : c === ownC ? '' : c; };
 
-      function* planFor() {
-        const why = {};
-        if (!cfg.addOnly) for (const id of have) {
-          if (!bigD(id)) continue;
-          const ls = lines(id);
-          if (ls.some(unc)) why[id] = 'has lines the sim does not count';
-          else if (cfg.keepDefence && ls.length && !ls.some(dmg)) why[id] = 'no damage lines';
-        }
-        for (const id of dNeed) if (!why[id]) why[id] = have.has(id) ? 'marked keep' : 'marked must take';
-        const kept = new Set(Object.keys(why));
-        const start0 = withNeed(have);
-        const useful = Object.keys(dT).filter(id => walk(id) && lines(id).some(m => dmg(m) || defish(m)));
+      function treeCtx(c) {
+        const T = c === curC ? dT : (CL[c] || {});
+        const core = Object.values(T).find(n => n.Kind === 'Core'), c0 = core ? core.Id : null;
+        const dadj = {};
+        for (const n of Object.values(T)) for (const l of n.Links || []) if (T[l]) { (dadj[n.Id] = dadj[n.Id] || []).push(l); (dadj[l] = dadj[l] || []).push(n.Id); }
+        const isCrown = id => crowns.has(T[id].Kind);
+        const cost = set => { let n = 0, c = 0; for (const id of set) { if (isCrown(id)) c++; else n++; } return n + Math.max(0, c - 1) * crownCost; };
 
-        function* spendD(start, pts, steps) {
-          const set = new Set(start), total = Math.max(1, pts); let cur = VD(set);
-          for (;;) {
-            const b = dbfs(set), have0 = cost(set); let pick = null;
-            for (const id of useful) {
-              if (set.has(id) || !b.dist.has(id)) continue;
-              const path = dpath(b, set, id), s = new Set(set); for (const x of path) s.add(x);
-              const c = cost(s) - have0; if (c > pts) continue;
-              const g = VD(s) / cur - 1; if (g <= 1e-6) continue;
-              const per = g / Math.max(c, 0.5);
-              if (!pick || per > pick.per) pick = { path, c, g, per };
-              if (++tries % 6 === 0) yield null;
-            }
-            if (!pick) break;
-            for (const x of pick.path) set.add(x);
-            pts -= pick.c; cur = VD(set);
-            if (steps) { steps.push({ nodes: pick.path, cost: pick.c, gain: pick.g }); yield { phase: 'Dragonling tree', p: 1 - pts / total, q: DRAGON_Q + (1 - DRAGON_Q) * (1 - pts / total), dq: true }; }
+
+
+        const dBan = new Set((cfg.dragon.ban || []).filter(id => T[id]));
+        const walk = id => !!T[id] && T[id].Kind !== 'Core' && !dBan.has(id);
+        const lines = id => (T[id].Mods || []).concat(((T[id].AspectMods || {})[dA]) || []);
+
+        const unc = m => m.Mode === 'Trigger' || (m.Mode === 'Flag' && m.Stat !== 'Dragonling') || !S.counted(m.Stat);
+        const dmg = m => !unc(m) && (S.damageStat(m.Stat) || ATTR.includes(m.Stat) || m.Stat === 'Dragonling');
+        const bigD = id => !['Small', 'Shared', 'Entry'].includes(T[id].Kind);
+        const VD = set => { useL(c); setD(set); return V(pset); };
+        const reach = set => { const keep = new Set(), q = c0 ? [c0] : []; for (let i = 0; i < q.length; i++) for (const v of dadj[q[i]] || []) if (set.has(v) && !keep.has(v)) { keep.add(v); q.push(v); } return keep; };
+        const dbfs = set => {
+          const dist = new Map(), prev = new Map(), q = (c0 ? [c0] : []).concat([...set]);
+          for (const x of q) dist.set(x, 0);
+          for (let i = 0; i < q.length; i++) { const u = q[i], d = dist.get(u); for (const v of dadj[u] || []) if (!dist.has(v) && walk(v)) { dist.set(v, d + 1); prev.set(v, u); q.push(v); } }
+          return { dist, prev };
+        };
+        const dpath = (b, set, t) => { const p = []; let x = t; while (x && !set.has(x) && x !== c0) { p.push(x); x = b.prev.get(x); } return p.reverse(); };
+        const deps = (set, id) => { const s = new Set(set); s.delete(id); const k = reach(s); return [...set].filter(x => !k.has(x)); };
+        const held = new Set(dHave0.filter(id => T[id] && T[id].Kind !== 'Core'));
+        const have = dBan.size ? reach(new Set([...held].filter(walk))) : new Set([...held].filter(walk));
+        const points = c === curC ? Math.max(0, +cfg.dragon.points || 0) : Math.max(0, total - linCost(c));
+        const dNeed = (cfg.dragon.keep || []).filter(walk);
+
+        const withNeed = set => { const s = new Set(set); for (const t of dNeed) { if (s.has(t)) continue; const b = dbfs(s); if (b.dist.has(t)) for (const x of dpath(b, s, t)) s.add(x); } return s; };
+
+        function* planFor() {
+          useL(c);
+          const why = {};
+          if (!cfg.addOnly) for (const id of have) {
+            if (!bigD(id)) continue;
+            const ls = lines(id);
+            if (ls.some(unc)) why[id] = 'has lines the sim does not count';
+            else if (cfg.keepDefence && ls.length && !ls.some(dmg)) why[id] = 'no damage lines';
           }
-          setD(set);
-          return set;
-        }
-        const steps = [];
-        const vHave = VD(have);
-        let best = have, bestV = vHave;
-        yield { phase: 'Dragonling tree', p: 0, q: DRAGON_Q, dq: true };
-        if (cfg.addOnly) {
-          best = yield* spendD(start0, points - cost(start0), steps); bestV = VD(best);
-        } else {
-          const budget = Math.max(points, cost(start0));
+          for (const id of dNeed) if (!why[id]) why[id] = have.has(id) ? 'marked keep' : 'marked must take';
+          const kept = new Set(Object.keys(why));
+          const start0 = withNeed(have);
+          const useful = Object.keys(T).filter(id => walk(id) && lines(id).some(m => dmg(m) || defish(m)));
 
-          const bare = new Set();
-          for (const t of [...kept].sort()) { const b = dbfs(bare); for (const x of dpath(b, bare, t)) bare.add(x); }
-          const starts = [start0]; if (cost(bare) <= budget) starts.push(bare);
-          for (const s of starts) {
-            const t = yield* spendD(s, budget - cost(s)), v = VD(t);
-            if (v > bestV * (1 + 1e-9)) { best = t; bestV = v; }
-          }
-
-          for (let iter = 0; iter < 6; iter++) {
-            yield { phase: 'Dragonling tree', p: (iter + 1) / 7, q: DRAGON_Q + (1 - DRAGON_Q) * (iter + 1) / 7, dq: true };
-            const cur = bestV, seen = new Set(), branches = [];
-            for (const id of best) {
-              if (kept.has(id)) continue;
-              const rem = deps(best, id); if (rem.some(x => kept.has(x))) continue;
-              const key = rem.slice().sort().join(','); if (seen.has(key)) continue; seen.add(key);
-              const s = new Set(best); for (const x of rem) s.delete(x);
-              branches.push({ rem, loss: (1 - VD(s) / cur) / Math.max(1, cost(best) - cost(s)) });
+          function* spendD(start, pts, steps) {
+            const set = new Set(start), total = Math.max(1, pts); let cur = VD(set);
+            for (;;) {
+              const b = dbfs(set), have0 = cost(set); let pick = null;
+              for (const id of useful) {
+                if (set.has(id) || !b.dist.has(id)) continue;
+                const path = dpath(b, set, id), s = new Set(set); for (const x of path) s.add(x);
+                const c = cost(s) - have0; if (c > pts) continue;
+                const g = VD(s) / cur - 1; if (g <= 1e-6) continue;
+                const per = g / Math.max(c, 0.5);
+                if (!pick || per > pick.per) pick = { path, c, g, per };
+                if (++tries % 6 === 0) yield null;
+              }
+              if (!pick) break;
+              for (const x of pick.path) set.add(x);
+              pts -= pick.c; cur = VD(set);
+              if (steps) { steps.push({ nodes: pick.path, cost: pick.c, gain: pick.g }); yield { phase: 'Dragonling tree', p: 1 - pts / total, q: DRAGON_Q + (1 - DRAGON_Q) * (1 - pts / total), dq: true }; }
             }
-            branches.sort((a, b) => a.loss - b.loss);
-            const trials = branches.slice(0, 4).map(b => b.rem);
-            for (let i = 0; i < Math.min(3, branches.length); i++) for (let j = i + 1; j < Math.min(3, branches.length); j++) trials.push([...new Set([...branches[i].rem, ...branches[j].rem])]);
-            let found = null, fv = cur * (1 + MIN_GAIN);
-            for (const rem of trials) {
-              const s = new Set(best); for (const x of rem) s.delete(x);
+            setD(set);
+            return set;
+          }
+          const steps = [];
+          const vHave = VD(have);
+          let best = have, bestV = vHave;
+          yield { phase: 'Dragonling tree', p: 0, q: DRAGON_Q, dq: true };
+          if (cfg.addOnly) {
+            best = yield* spendD(start0, points - cost(start0), steps); bestV = VD(best);
+          } else {
+            const budget = Math.max(points, cost(start0));
+
+            const bare = new Set();
+            for (const t of [...kept].sort()) { const b = dbfs(bare); for (const x of dpath(b, bare, t)) bare.add(x); }
+            const starts = [start0]; if (cost(bare) <= budget) starts.push(bare);
+            for (const s of starts) {
               const t = yield* spendD(s, budget - cost(s)), v = VD(t);
-              if (v > fv) { found = t; fv = v; }
+              if (v > bestV * (1 + 1e-9)) { best = t; bestV = v; }
             }
-            if (!found) break;
-            best = found; bestV = fv;
+
+            for (let iter = 0; iter < 6; iter++) {
+              yield { phase: 'Dragonling tree', p: (iter + 1) / 7, q: DRAGON_Q + (1 - DRAGON_Q) * (iter + 1) / 7, dq: true };
+              const cur = bestV, seen = new Set(), branches = [];
+              for (const id of best) {
+                if (kept.has(id)) continue;
+                const rem = deps(best, id); if (rem.some(x => kept.has(x))) continue;
+                const key = rem.slice().sort().join(','); if (seen.has(key)) continue; seen.add(key);
+                const s = new Set(best); for (const x of rem) s.delete(x);
+                branches.push({ rem, loss: (1 - VD(s) / cur) / Math.max(1, cost(best) - cost(s)) });
+              }
+              branches.sort((a, b) => a.loss - b.loss);
+              const trials = branches.slice(0, 4).map(b => b.rem);
+              for (let i = 0; i < Math.min(3, branches.length); i++) for (let j = i + 1; j < Math.min(3, branches.length); j++) trials.push([...new Set([...branches[i].rem, ...branches[j].rem])]);
+              let found = null, fv = cur * (1 + MIN_GAIN);
+              for (const rem of trials) {
+                const s = new Set(best); for (const x of rem) s.delete(x);
+                const t = yield* spendD(s, budget - cost(s)), v = VD(t);
+                if (v > fv) { found = t; fv = v; }
+              }
+              if (!found) break;
+              best = found; bestV = fv;
+            }
+            if (!(bestV > vHave * (1 + MIN_GAIN)) && start0.size === have.size && have.size === held.size) { best = have; bestV = vHave; } // not worth moving points for less than 0.1% (marks that change the tree still apply)
           }
-          if (!(bestV > vHave * (1 + MIN_GAIN)) && start0.size === have.size && have.size === held.size) { best = have; bestV = vHave; } // not worth moving points for less than 0.1% (marks that change the tree still apply)
+          return { best, bestV, steps, kept, why };
         }
-        return { best, bestV, steps, kept, why };
+        return { c, T, cost, reach, have, held, points, VD, planFor };
       }
 
       function* part(gen, i, n) {
         let r; while (!(r = gen.next()).done) { const v = r.value; yield v && v.dq ? Object.assign({}, v, { p: (i + v.p) / n, q: DRAGON_Q + (1 - DRAGON_Q) * (i + (v.q - DRAGON_Q) / (1 - DRAGON_Q)) / n }) : v; }
         return r.value;
       }
-      const vHave = VD(have); // the tree and Aspect held now
+      const X0 = treeCtx(curC);
+      const vHave = X0.VD(X0.have); // the tree, Aspect and Lineage held now
       const asps = cfg.dragon.aspects ? [aspect0].concat([''].concat(Object.keys(GD.dragon.aspects || {})).filter(a => a !== aspect0)) : [aspect0];
-      const plans = [];
-      for (let i = 0; i < asps.length; i++) { setA(asps[i]); plans.push(Object.assign({ a: asps[i] }, yield* part(planFor(), i, asps.length))); }
-      let pick = plans.reduce((m, p) => p.bestV > m.bestV ? p : m, plans[0]);
-      if (!(pick.bestV > plans[0].bestV * (1 + MIN_GAIN))) pick = plans[0]; // the Aspect held now unless another gains 0.1% or more
+      const lins = cfg.dragon.lineages && (!cfg.addOnly || !X0.held.size) ? [curC].concat(Object.keys(CL).filter(c => c !== curC && Object.keys(CL[c] || {}).length).sort()) : [curC];
+      const X = { [curC]: X0 }; for (const c of lins) if (!X[c]) X[c] = treeCtx(c);
+
+
+      const top = lins.length > 1 ? 2 : 1, n = lins.length + top * (asps.length - 1);
+      const plans = []; let k = 0;
+      for (const c of lins) { setA(aspect0); plans.push(Object.assign({ c, a: aspect0 }, yield* part(X[c].planFor(), k++, n))); }
+      const firsts = plans.slice(), order1 = firsts.slice().sort((x, y) => y.bestV - x.bestV).slice(0, top).map(p => p.c);
+      for (const c of order1) for (const a of asps.slice(1)) { setA(a); plans.push(Object.assign({ c, a }, yield* part(X[c].planFor(), k++, n))); }
+      const bestOf = list => list.reduce((m, p) => !m || p.bestV > m.bestV ? p : m, null);
+
+      const bestCur = bestOf(plans.filter(p => p.c === curC)), bestOther = bestOf(plans.filter(p => p.c !== curC));
+      const pickC = bestOther && bestOther.bestV > bestCur.bestV * (1 + MIN_GAIN) ? bestOther.c : curC;
+      const inC = plans.filter(p => p.c === pickC), aBase = inC[0];
+      let pick = bestOf(inC); if (!(pick.bestV > aBase.bestV * (1 + MIN_GAIN))) pick = aBase;
+      const XP = X[pickC], moved = pickC !== curC;
       setA(pick.a);
       const { best, steps, kept, why } = pick;
-      const fin = reach(best); setD(fin);
+      const fin = XP.reach(best); useL(pickC); setD(fin);
       const vFin = V(pset);
-      const worth = id => { const s = new Set(fin); s.delete(id); const v = VD(s); setD(fin); return 1 - v / vFin; };
-      const own = id => { setA(aspect0); const s = new Set(have); s.delete(id); const v = VD(s); setA(pick.a); setD(fin); return 1 - v / vHave; };
-      const order = [...dHave0.filter(id => fin.has(id)), ...steps.flatMap(s => s.nodes), ...[...fin].filter(id => !have.has(id))].filter((x, i, a) => a.indexOf(x) === i);
+      const worth = id => { const s = new Set(fin); s.delete(id); const v = XP.VD(s); setD(fin); return 1 - v / vFin; };
+
+      const own = id => { setA(aspect0); const s = new Set(X0.have); s.delete(id); const v = X0.VD(s); setA(pick.a); useL(pickC); setD(fin); return 1 - v / vHave; };
+      const order = [...dHave0.filter(id => fin.has(id)), ...steps.flatMap(s => s.nodes), ...[...fin].filter(id => !X0.have.has(id))].filter((x, i, a) => a.indexOf(x) === i);
       const out = {
-        list: order, points, used: cost(fin), before: cost(have), gain: vFin / vHave - 1, steps,
-        add: [...fin].filter(id => !have.has(id)).map(id => ({ id, d: worth(id) })).sort((a, b) => b.d - a.d),
-        remove: [...have].filter(id => !fin.has(id)).map(id => ({ id, d: own(id) })).sort((a, b) => b.d - a.d),
+        list: order, points: XP.points, used: XP.cost(fin), before: X0.cost(X0.have), gain: vFin / vHave - 1, steps,
+        add: [...fin].filter(id => !X0.have.has(id)).map(id => ({ id, d: worth(id) })).sort((a, b) => b.d - a.d),
+        remove: [...X0.have].filter(id => !fin.has(id)).map(id => ({ id, d: own(id) })).sort((a, b) => b.d - a.d),
         kept: [...kept].map(id => ({ id, why: why[id] })),
-        aspect: plans.length > 1 ? { from: aspect0, to: pick.a, rows: plans.map(p => ({ a: p.a, gain: p.bestV / plans[0].bestV - 1 })).sort((x, y) => y.gain - x.gain) } : null,
+        aspect: inC.length > 1 ? { from: aspect0, to: pick.a, rows: inC.map(p => ({ a: p.a, gain: p.bestV / aBase.bestV - 1 })).sort((x, y) => y.gain - x.gain) } : null,
+
+        lineage: lins.length > 1 ? { from: curC, to: pickC, own: ownC, rows: lins.map(c => { const p = bestOf(plans.filter(q => q.c === c)); return { c, gain: p.bestV / bestCur.bestV - 1, points: X[c].points }; }).sort((x, y) => y.gain - x.gain) } : null,
       };
-      setD(fin);
+      if (moved) out.lineage.moved = true;
+      useL(pickC); setD(fin);
       return out;
     }
 
@@ -32219,7 +32257,7 @@ window.BOCharacter = function (ctx) {
   function evalTree(S, GD, ctx, passives, oaths, dragon) {
     const rs = [];
     const d = ctx.goals.map(g => {
-      const r = S.calcSkill(GD, Object.assign({}, ctx.ch, { passives, oaths }, dragon ? { dragonNodes: dragon.nodes, dragonAspect: dragon.aspect } : null), g.id, g.opt);
+      const r = S.calcSkill(GD, Object.assign({}, ctx.ch, { passives, oaths }, dragon ? Object.assign({ dragonNodes: dragon.nodes, dragonAspect: dragon.aspect }, dragon.lineage != null ? { dragonLineage: dragon.lineage } : null) : null), g.id, g.opt);
       rs.push(r);
       let v = r && r.totalDps > 0 ? r.totalDps : 0;
       const c = r && r.conduit;
@@ -37642,19 +37680,21 @@ window.BOStartApp = function () {
 
 
 
-  const treeSnap = () => Object.assign(st.ch.passives.slice(), { oaths: Object.assign({}, st.ch.oaths || {}), dragonNodes: (st.ch.dragonNodes || []).slice(), dragonAspect: st.ch.dragonAspect || '' });
+  const treeSnap = () => Object.assign(st.ch.passives.slice(), { oaths: Object.assign({}, st.ch.oaths || {}), dragonNodes: (st.ch.dragonNodes || []).slice(), dragonAspect: st.ch.dragonAspect || '', dragonLineage: st.ch.dragonLineage || '' });
   function treeStep(from, to) {
     if (!from.length || !st.ch || viewOnly()) return;
     const u = from.pop(); to.push(treeSnap()); clearOpt();
-    setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect);
+    setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect, u.dragonLineage);
     $('#treeStatus').textContent = (to === T.redo ? 'Undone' : 'Redone') + ': ' + pointsIn(st.ch.passives) + ' points taken.' + (from.length ? ' ' + from.length + ' more step' + (from.length > 1 ? 's' : '') + ' to ' + (to === T.redo ? 'undo' : 'redo') + '.' : '');
   }
-  function setPassives(list, undo, oaths, dragonNodes, dragonAspect) {
+
+  function setPassives(list, undo, oaths, dragonNodes, dragonAspect, dragonLineage) {
     if (viewOnly()) { liveLock(); return render(); } // a live link's copy: read only
     const aspOn = dragonAspect != null && dragonAspect !== (st.ch.dragonAspect || '');
+    const linOn = dragonLineage != null && dragonLineage !== (st.ch.dragonLineage || '');
     if (undo !== false) T.redo = [];
-    if (undo !== false) { const u = st.ch.passives.slice(); if (oaths) u.oaths = Object.assign({}, st.ch.oaths || {}); if (dragonNodes) u.dragonNodes = (st.ch.dragonNodes || []).slice(); if (aspOn) u.dragonAspect = st.ch.dragonAspect || ''; T.undo.push(u); }
-    const lv = Object.assign(levelFor(dragonNodes ? Object.assign({}, st.ch, { dragonNodes }) : st.ch, list), oaths ? { oaths: Object.assign({}, oaths) } : null, dragonNodes ? { dragonNodes: dragonNodes.slice() } : null, aspOn ? { dragonAspect } : null);
+    if (undo !== false) { const u = st.ch.passives.slice(); if (oaths) u.oaths = Object.assign({}, st.ch.oaths || {}); if (dragonNodes) u.dragonNodes = (st.ch.dragonNodes || []).slice(); if (aspOn) u.dragonAspect = st.ch.dragonAspect || ''; if (linOn) u.dragonLineage = st.ch.dragonLineage || ''; T.undo.push(u); }
+    const lv = Object.assign(levelFor(dragonNodes ? Object.assign({}, st.ch, { dragonNodes }, linOn ? { dragonLineage } : null) : st.ch, list), oaths ? { oaths: Object.assign({}, oaths) } : null, dragonNodes ? { dragonNodes: dragonNodes.slice() } : null, aspOn ? { dragonAspect } : null, linOn ? { dragonLineage } : null);
     if (st.chOrig && st.chOrig.plan) { Object.assign(st.chOrig, lv, { passives: list }); st.ch = st.chOrig; keepChars(); }
     else st.ch = Object.assign({}, st.ch, lv, { passives: list }); // keeps Dragonling edits made on this tab
     st.pinned = null; stopSearch(); st.opt = null;
@@ -38903,9 +38943,12 @@ window.BOStartApp = function () {
   const optDragonOn = () => !!(st.ch && $('#optDragon').checked && (GD.dragon.tree || {}).asc2 && Object.keys(dTreeNow()).length);
 
   const dNodePoints = () => Math.max(0, planner.dragon.points(st.ch).total - (S.lineageCost ? S.lineageCost(GD, st.ch) : 0));
-  const optDragon = () => optDragonOn() ? Object.assign({ points: dNodePoints(), aspects: true }, dMarksArg()) : null; // aspects: also try every Aspect (25 Nov 2026)
+
+
+  const optDragon = () => optDragonOn() ? Object.assign({ points: dNodePoints(), total: planner.dragon.points(st.ch).total, aspects: true, lineages: true }, dMarksArg()) : null;
   const optDragonKey = () => optDragonOn() ? JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', st.ch.dragonLineage || '', planner.dragon.points(st.ch).total, dMarksArg()]) : '';
-  const dNode = id => (dTreeNow())[id];
+
+  const dNode = id => (dTreeNow())[id] || Object.values(GD.dragon.classes || {}).map(t => t[id]).find(Boolean);
   const D_KIND = { WarCrown: 'War crown', WardCrown: 'Ward crown' };
 
   function optDragonRows(list, sign) {
@@ -38919,7 +38962,20 @@ window.BOStartApp = function () {
     return rows.join('') || '<li><span class="c">nothing</span></li>';
   }
   const optAspectMove = o => !!(o.dragon && o.dragon.aspect && o.dragon.aspect.to !== o.dragon.aspect.from);
-  const optDragonMoves = o => !!(o.dragon && (o.dragon.add.length || o.dragon.remove.length || optAspectMove(o)));
+  const optLineageMove = o => !!(o.dragon && o.dragon.lineage && o.dragon.lineage.to !== o.dragon.lineage.from);
+  const optDragonMoves = o => !!(o.dragon && (o.dragon.add.length || o.dragon.remove.length || optAspectMove(o) || optLineageMove(o)));
+
+  const optLineageTo = o => { if (!optLineageMove(o)) return null; const x = o.dragon.lineage; if (x.to === x.own) return ''; const C = Object.values(GD.classes || {}).find(c => String(c.Id).toLowerCase() === x.to); return C ? C.Id : x.to; };
+  const linName = c => { const C = Object.values(GD.classes || {}).find(k => String(k.Id).toLowerCase() === c); return C ? (C.Name || C.Id) : c; };
+
+  function optLineageHtml(o) {
+    const x = o.dragon && o.dragon.lineage; if (!x) return '';
+    const mv = optLineageMove(o);
+    const head = mv ? 'Lineage: grow <b>' + esc(linName(x.to)) + '</b> in place of <b>' + esc(linName(x.from)) + '</b>' : 'Lineage: keep <b>' + esc(linName(x.from)) + '</b>';
+    const rows = x.rows.map(r => '<li' + (r.c === x.to ? ' class="on"' : '') + '><span>' + esc(linName(r.c)) + ' <span class="c">' + (r.c === x.from ? 'now · ' : '') + r.points + ' points</span></span><span class="v">' + (r.c === x.from ? '' : pct(r.gain)) + '</span></li>').join('');
+    return '<details class="opt-aspect"><summary>' + head + (mv ? ' <span class="g">' + pct((x.rows.find(r => r.c === x.to) || {}).gain || 0) + '</span>' : '') + '</summary>' +
+      '<ul class="best-list">' + rows + '</ul><p class="hint">Each class&#39;s Dragonling tree with its own best picks, against the best picks on the tree you grow now. Another class&#39;s tree costs ' + (S.lineageCost ? S.lineageCost(GD, { classId: st.ch.classId, dragonLineage: (x.rows.find(r => r.c !== x.own) || {}).c }) : 3) + ' Dragonling points (and gold in the game); growing a Lineage refunds every node.</p></details>';
+  }
   const aspName = a => { const A = a ? (GD.dragon.aspects || {})[a] : null; return A ? (A.Name || a) : a ? a : 'No Aspect'; };
 
   function optAspectHtml(o) {
@@ -38942,12 +38998,12 @@ window.BOStartApp = function () {
         const nm = s.nodes.map(id => { const x = dNode(id); return x ? (['Small', 'Shared', 'Entry'].includes(x.Kind) ? esc(x.Name) : '<b>' + esc(x.Name) + '</b>') : ''; }).join(' › ');
         return '<li data-dfocus="' + esc(s.nodes[s.nodes.length - 1]) + '"><span><span class="c">' + (s.cost === 0 ? 'Free crown' : s.cost > 1 ? 'Points ' + from + '–' + n : 'Point ' + from) + '</span> ' + nm + '</span><span class="v">' + pct(s.gain) + '</span></li>'; }).join('');
       const left = d.points - d.used;
-      return '<h3>Dragonling <span class="hint">' + d.used + ' / ' + d.points + ' points</span></h3>' + optAspectHtml(o) +
+      return '<h3>Dragonling <span class="hint">' + d.used + ' / ' + d.points + ' points</span></h3>' + optLineageHtml(o) + optAspectHtml(o) +
         (rows ? '<ul class="best-list plan-list">' + rows + '</ul>' : '<p class="hint">' + (d.points - d.before > 0 ? 'No Dragonling node within reach adds ' + (o.scored ? 'anything at this setting' : 'DPS to this skill') + '.' : 'No free Dragonling points (one for each Dragon Rupture cleared).') + '</p>') +
         (left > 0 && rows ? '<p class="hint">' + left + ' Dragonling point' + (left > 1 ? 's' : '') + ' left over: nothing else within reach adds DPS.</p>' : '') + (rows ? note : '');
     }
-    if (!optDragonMoves(o)) return '<p class="hint">Dragonling: your ' + d.used + ' of ' + d.points + ' points already look right.' + kept + '</p>' + optAspectHtml(o);
-    return '<h3>Dragonling <span class="hint">' + d.before + ' → ' + d.used + ' of ' + d.points + ' points · ' + pct(d.gain) + '</span></h3>' + optAspectHtml(o) +
+    if (!optDragonMoves(o)) return '<p class="hint">Dragonling: your ' + d.used + ' of ' + d.points + ' points already look right.' + kept + '</p>' + optLineageHtml(o) + optAspectHtml(o);
+    return '<h3>Dragonling <span class="hint">' + d.before + ' → ' + d.used + ' of ' + d.points + ' points · ' + pct(d.gain) + '</span></h3>' + optLineageHtml(o) + optAspectHtml(o) +
       (d.add.length || d.remove.length ? '<div class="opt-cols"><div><h3 class="rem">Refund</h3><ul>' + optDragonRows(d.remove, -1) + '</ul></div><div><h3 class="add">Take</h3><ul>' + optDragonRows(d.add, 1) + '</ul></div></div>' : '') +
       (kept ? '<p class="hint">' + kept.trim() + '</p>' : '') + note;
   }
@@ -38996,7 +39052,7 @@ window.BOStartApp = function () {
 
     const pool = treePool();
     const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), maxMs: OPT_MAX_MS,
-      defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
+      defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
 
     let phase = 'Starting', q = 0;
     const busy = on => { btn.classList.toggle('opt-busy', on); btn.style.setProperty('--q', on ? q : 0); btn.setAttribute('aria-busy', on ? 'true' : 'false'); };
@@ -39078,8 +39134,8 @@ window.BOStartApp = function () {
     clearOpt();
     const job = T.optJob, key = dOptKey(), skillName = optLabel(), points = dNodePoints();
     card.hidden = false; card.innerHTML = '<p class="hint">Optimizing the Dragonling tree for ' + esc(skillName) + '…</p>';
-    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, aspects: true }, dMarksArg()),
-      defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
+    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, total: planner.dragon.points(st.ch).total, aspects: true, lineages: true }, dMarksArg()),
+      defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
     let q = 0;
     const busy = on => { $('#treeOptStop').hidden = !on; const b = dOptBtn(); if (!b) return; b.disabled = on; b.textContent = on ? 'Optimizing · ' + Math.round(q * 100) + '%' : 'Optimize'; };
     busy(true);
@@ -39106,13 +39162,13 @@ window.BOStartApp = function () {
     if (!d || !(d.points || d.before)) {
       card.innerHTML = '<p class="hint">No Dragonling points to spend: set Dragon Ruptures (one point for each cleared) on the Dragonling panel first.</p><div class="opt-actions"><button class="btn small ghost" type="button" id="optDismiss">Close</button></div>';
     } else if (!(o.gain > 0.001) || !optDragonMoves(o)) {
-      card.innerHTML = '<h2>Your Dragonling tree already looks right for ' + esc(o.skillName) + '</h2>' + optDragonHtml(Object.assign({}, o, { dragon: Object.assign({}, d, { add: [], remove: [], aspect: d.aspect && Object.assign({}, d.aspect, { to: d.aspect.from }) }) })) +
+      card.innerHTML = '<h2>Your Dragonling tree already looks right for ' + esc(o.skillName) + '</h2>' + optDragonHtml(Object.assign({}, o, { dragon: Object.assign({}, d, { add: [], remove: [], aspect: d.aspect && Object.assign({}, d.aspect, { to: d.aspect.from }), lineage: d.lineage && Object.assign({}, d.lineage, { to: d.lineage.from }) }) })) +
         '<div class="opt-actions"><button class="btn small ghost" type="button" id="optDismiss">Close</button></div>';
     } else {
       card.innerHTML = '<h2>Dragonling optimized for ' + esc(o.skillName) + ': <span class="g">' + pct(o.gain) + ' ' + (o.scored ? 'score' : o.multi ? 'weighted DPS' : 'DPS') + '</span>' + (o.multi || o.scored ? '' : ' <span class="hint">' + num(o.base) + ' → ' + num(o.value) + '</span>') + '</h2>' +
         '<p class="hint">Your passive tree and Oaths stay as they are.</p>' + optDragonHtml(o) +
         '<div class="opt-actions"><button class="btn small" type="button" id="optApply">Apply to my Dragonling</button><button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-      $('#optApply').onclick = () => { clearOpt(); setPassives(st.ch.passives.slice(), true, null, d.list, optAspectMove(o) ? d.aspect.to : null); $('#treeStatus').textContent = 'Optimized Dragonling tree applied. Undo goes back.'; };
+      $('#optApply').onclick = () => { clearOpt(); setPassives(st.ch.passives.slice(), true, null, d.list, optAspectMove(o) ? d.aspect.to : null, optLineageTo(o)); $('#treeStatus').textContent = 'Optimized Dragonling tree applied. Undo goes back.'; };
     }
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
@@ -39165,7 +39221,7 @@ window.BOStartApp = function () {
         (at.length ? '<p class="hint">Attributes from the tree: ' + esc(at.join(', ')) + '. Check your gear and gem requirements still fit.</p>' : '') + kept +
         '<p class="hint">Each value is that node\'s share of the ' + (o.scored ? 'score (DPS and defence, weighed as set)' : 'DPS') + '. The sim cannot weigh lines it does not count (see a node\'s tooltip), so check the picks fit how you play. Click a row to find it on the tree.</p>' +
         '<div class="opt-actions"><button class="btn small" type="button" id="optApply">Apply to my tree</button><button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-      $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling nodes moved.' : ''); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null); $('#treeStatus').textContent = 'Optimized tree applied.' + msg + ' Undo goes back; Copy build code gives it to the game.'; };
+      $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling nodes moved.' : ''); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null, optLineageTo(o)); $('#treeStatus').textContent = 'Optimized tree applied.' + msg + ' Undo goes back; Copy build code gives it to the game.'; };
     }
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
@@ -39246,7 +39302,7 @@ window.BOStartApp = function () {
       (at.length ? '<p class="hint">Attributes from these picks: ' + esc(at.join(', ')) + '.</p>' : '') +
       '<p class="hint">Take them top to bottom: each row is worth most per point at that moment, its path included (gains are on top of the rows above). Keystones and skill-changing nodes are left out; Channel Conduit builds keep their channel 1% slower than the cast interval. Green on the tree. Click a row to find it.</p>' +
       '<div class="opt-actions">' + (rows || (o.oaths || []).length || optDragonMoves(o) ? '<button class="btn small" type="button" id="optApply">Add to my tree</button>' : '') + '<button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-    if (rows || (o.oaths || []).length || optDragonMoves(o)) $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling points spent.' : ''), mid = planSteps(o); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null); T.undo.push(...mid); paintTree(); $('#treeStatus').textContent = 'Planned points added.' + msg + ' Copy build code gives the game a code to follow; Undo goes back one pick at a time.'; };
+    if (rows || (o.oaths || []).length || optDragonMoves(o)) $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling points spent.' : ''), mid = planSteps(o); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null, optLineageTo(o)); T.undo.push(...mid); paintTree(); $('#treeStatus').textContent = 'Planned points added.' + msg + ' Copy build code gives the game a code to follow; Undo goes back one pick at a time.'; };
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
   }
@@ -42081,4 +42137,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '989286591fc8';
+;window.BO_SIM_STAMP = '5f4d365ce286';

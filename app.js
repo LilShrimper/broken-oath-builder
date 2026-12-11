@@ -21606,7 +21606,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const poisonCap = GD => apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 1e6 : (((GD.scaling || {}).Ailments || {}).PoisonMaxStacks || 40);
+
+
+
+
+  const POISON_ROOM = 256;
+  const poisonCap = GD => apiBuildAtLeast(GD, 102, '2026-12-04T12') ? POISON_ROOM : (((GD.scaling || {}).Ailments || {}).PoisonMaxStacks || 40);
   const cocAtkLess = GD => -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
 
   const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [17, 0.870], [19, 0.966], [20, 1]];
@@ -28229,7 +28234,20 @@ window.BOCharacter = function (ctx) {
         const stacksRaw = (rolls + cloudRolls) * dur;
         const stacks = Math.min(stacksRaw, cap);
         const m = A.bPoisonTakesDamageTaken ? dotTakenFor('Poison') : 1;
-        poisonDps = stacks * stackAvg * m;
+
+
+
+        let keptDmg = stacks * stackAvg;
+        if (stacksRaw > cap) {
+          const one = perStack * virK, groups = [];
+          if (rollShares && rollShares.length > 1) for (const s of rollShares) groups.push([one * s, rolls / rollShares.length * dur]);
+          else groups.push([stackAvg, rolls * dur]);
+          if (cloudRolls > 0) groups.push([stackAvg, cloudRolls * dur]);
+          let left = cap; keptDmg = 0;
+          for (const [size, n] of groups.sort((a, b) => b[0] - a[0])) { const k = Math.min(left, n); keptDmg += k * size; left -= k; }
+          res.notes.push('Poison: ' + Math.round(stacksRaw) + ' stacks laid over their time, the enemy holds ' + cap + ' (game log, 11 Dec 2026); the strongest stay.');
+        }
+        poisonDps = keptDmg * m;
 
 
 
@@ -42947,4 +42965,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '7087d8b3722a';
+;window.BO_SIM_STAMP = 'c18d4a016cbd';

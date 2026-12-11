@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '83b0cc8307e8';
+self.BO_SIM_STAMP = '882780f088a2';
 
 
 
@@ -6829,7 +6829,7 @@ self.BO_SIM_STAMP = '83b0cc8307e8';
     if (o.enemyHallowedGround) res.notes.push(hallowBest
       ? 'Hallowed ground: the enemy takes ' + +hallowBest.taken.toFixed(1) + '% more damage from your hits (' + hallowBest.name + (hallowBest.half ? ', half outside the Paladin' : '') + '). Only your strongest hallowed ground counts, on top of your curses (game log 14 Nov, on a Guardian).' +
         (!(ch.hotbar || []).map(lc).includes('consecrated_ground') && hallowBest.name === (GD.skills.consecrated_ground || {}).Name ? ' Consecrated Ground is not on your skill bar: counted anyway, as ticked.' : '') +
-        (hallowCrit && cannotCrit ? ' Its critical strike chance does nothing here: your hits cannot crit.' : hallowCrit ? ' Your hits on it get +' + +hallowCrit.toFixed(1) + '% critical strike chance, added after your increased crit (' + +critBase.toFixed(1) + '% becomes ' + +critChance.toFixed(1) + '%).' : '')
+        (hallowCrit && cannotCrit ? ' Its critical strike chance reaches only the hits your skill triggers (pillars, bursts, Aftershock): the skill itself cannot crit (game log, 11 Dec 2026).' : hallowCrit ? ' Your hits on it get +' + +hallowCrit.toFixed(1) + '% critical strike chance, added after your increased crit (' + +critBase.toFixed(1) + '% becomes ' + +critChance.toFixed(1) + '%).' : '')
       : 'Hallowed ground: none of your skills or Dragonling nodes makes hallowed ground, so no extra damage taken is counted.');
 
 
@@ -8551,6 +8551,24 @@ self.BO_SIM_STAMP = '83b0cc8307e8';
 
         if (String(m.key || '') === 'support:rimewake' && t.when === 'SkillUse') size /= critFactor || 1;
         let capped = '';
+
+
+
+
+
+
+
+
+
+
+
+
+
+        if (cannotCrit && hallowCrit > 0 && t.when === 'Hit') {
+          const hc = Math.min(95, hallowCrit) / 100, rollK = (1 - hc) * nonCritMult + hc * effectiveMulti / 100;
+          size *= t.shape === 'DawnPillar' ? rollK : rollK / (critFactor || 1); // the pillar's size is already taken before crits above
+          capped += ' (crits at hallowed ground\'s ' + +(hc * 100).toFixed(1) + '%, though the skill cannot)';
+        }
 
 
 

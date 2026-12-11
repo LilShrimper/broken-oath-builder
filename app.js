@@ -28918,6 +28918,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
         if (cannotCrit && hallowCrit > 0 && t.when === 'Hit') {
           const hc = Math.min(95, hallowCrit) / 100, rollK = (1 - hc) * nonCritMult + hc * effectiveMulti / 100;
           size *= t.shape === 'DawnPillar' ? rollK : rollK / (critFactor || 1); // the pillar's size is already taken before crits above
@@ -29000,6 +29003,25 @@ window.BOCharacter = function (ctx) {
           for (const d of Object.keys(adds)) { byType[d] += adds[d]; extraBy[d] = (extraBy[d] || 0) + adds[d]; }
         }
         hitDpsVs += dps; res.hitDps = hitDpsVs;
+
+
+
+
+
+
+
+
+
+
+
+        if (t.shape === 'DawnPillar' && t.when === 'Hit' && t.element === 'Fire' && !(rawBy.Fire > 0) && mitig.Fire && events > 0) {
+          const pdur = snap(A.IgniteSeconds * (1 + ailDur / 100)), pmu = events * A.IgniteChance / 100 * pdur;
+          const pDps = size * A.IgniteFrac / A.IgniteSeconds * mitig.Fire.k * mitig.Fire.taken * (1 - Math.exp(-pmu));
+          if (pDps > 0) {
+            igniteDps += pDps;
+            res.notes.push('Dawn Pillar ignites: your skill deals no Fire, but its pillars Ignite at the base ' + A.IgniteChance + '% (' + (events * A.IgniteChance / 100).toFixed(2) + ' a second, each burning ' + pdur.toFixed(1) + ' s on the whole pillar; burning ' + Math.round((1 - Math.exp(-pmu)) * 100) + '% of the time). Your supports\' ignite lines do not reach them (Guardian Post, 11 Dec 2026).');
+          }
+        }
         use(m, 'trigger');
         const name = (m.src || '').replace(/^(Passive|Support) · /, '');
         (res.triggers = res.triggers || []).push({ src: name, when: t.when, nth: t.nth, pct: t.pct, count: t.count, element: t.element, perSec: events, dps });
@@ -43085,4 +43107,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '882780f088a2';
+;window.BO_SIM_STAMP = 'ae797b584d48';

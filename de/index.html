@@ -53,7 +53,7 @@
   var b = new URL("../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/de.json'), langCode: 'de' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../style.css?v=775">
+<link rel="stylesheet" href="../style.css?v=776">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -458,6 +458,7 @@
         <label class="check-row" title="Glass Cannon and the like: the sim sees the damage, not the price. Ticked for you when the character already has a keystone."><input type="checkbox" id="optKeys"><span>Allow new keystones</span></label>
         <label class="check-row" title="Optimize and Plan also choose the Oath for each open Oath seat, and count a seat's best Oath when they weigh the notable that opens it. An Oath you have sworn is only replaced when another one at that seat is worth more; with Keep defence notables ticked, sworn Oaths with no damage line stay."><input type="checkbox" id="optOaths" checked><span>Pick Oaths</span></label>
         <label class="check-row" title="Optimize and Plan also spend your Dragonling points (one for each Dragon Rupture cleared) on the finished tree. Optimize may move taken Dragonling nodes; Plan only spends the free points. The Aspect stays as chosen. Your first crown is free, each further crown costs 3 points."><input type="checkbox" id="optDragon" checked><span>Plan Dragonling</span></label>
+        <label class="check-row" title="On: Plan Dragonling and the Dragonling panel's Optimize also plan every other class's Dragonling tree and may propose growing its Lineage (3 fewer points, and gold in the game). Off: they stay on the Lineage you grow now. The same setting as in the Dragonling panel."><input type="checkbox" id="optLinSwap" checked autocomplete="off"><span>Allow Lineage swaps</span></label>
         <label class="check-row opt-nolimit" title="Off: Optimize and Plan stop after 2.5 minutes and show the best tree found so far. On: they run to the end, which can take several minutes on a heavy build. Stop still works"><input type="checkbox" id="optNoLimit" autocomplete="off"><span>No time limit (slow)</span></label>
         <label class="field inline opt-socks" title="How many Dwarven Rune Sockets the tree should hold. Optimize and Plan path to the nearest ones you lack; Optimize may refund sockets past this number. Empty: keep the sockets you have and add none. The grey number is what your worn Dwarven runes need (Deep-Forged gear and a rare ring, belt or boots with a Rivenhold socket hold one of their own)."><input type="number" id="optSockets" min="0" max="9" step="1" inputmode="numeric" aria-label="Dwarven Sockets"><span>Dwarven Sockets</span></label>
         <label class="field gs-prio opt-prio" title="What Optimize tree and Plan value. Defence is an estimate; tick the defences that count next to it. The same setting as in the Item Simulator"><span>Prioritize <b id="optPrioText">DPS only</b></span>
@@ -728,7 +729,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":775,"at":"2026-12-11T02:49:50.243Z"};
+window.SITE_VERSION = {"v":776,"at":"2026-12-11T15:30:16.257Z"};
 window.SITE_LANG = 'de';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../", location.href).pathname.replace(/[^/]*$/, '');
@@ -748,6 +749,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../app.js?v=775"></script>
+<script src="../app.js?v=776"></script>
 </body>
 </html>

@@ -897,6 +897,7 @@ tr.cmp-counted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .dl-tree.searching .dl-n:not(.found) { opacity: .4; }
 .dragon-tip { z-index: 7; }
 /* Dragonling Aspects as buttons (25 Nov 2026): the segmented .cmp-modes look, made small for the panel's side column. */
+.dl-linswap { margin: 6px 0 2px; font-size: 13px; }
 .dl-asp-h { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
 .cmp-modes.dl-asps { flex-wrap: wrap; width: auto; margin: 0 0 6px; gap: 4px; padding: 3px; }
 .cmp-modes.dl-asps .cmp-mode { flex: 1 1 auto; min-width: 0; min-height: 30px; padding: 4px 9px; gap: 5px; font-size: 12.5px; white-space: nowrap; }

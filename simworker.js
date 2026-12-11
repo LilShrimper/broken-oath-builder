@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '4e77eeb6412b';
+self.BO_SIM_STAMP = '7087d8b3722a';
 
 
 
@@ -10318,12 +10318,18 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
 
     const engAdded = [];
     if (!o.minionSpec) for (const m of mods) if (fromEngine(m) && m.stat === 'AddedDamage' && m.mode === 'Flat') {
-      const st = splitTags(m.tags), g = st.gemScaled ? growth : 1;
+
+
+
+
+
+      const full = apiBuildAtLeast(GD, 111, '2026-12-10T12') && minionEngShare(GD) > 0 ? 1 / minionEngShare(GD) : 1;
+      const st = splitTags(m.tags), g = (st.gemScaled ? growth : 1) * full;
       for (const d of st.types) { parts[d][0] += m.v * g; parts[d][1] += m.v2 * g; }
       engAdded.push(m.src.replace(/^Support · /, '') + ' ' + (m.v * g).toFixed(1) + '-' + (m.v2 * g).toFixed(1) + ' ' + st.types.join('/'));
       use(m, 'minion');
     }
-    if (engAdded.length) res.notes.push('Added to each minion hit: ' + engAdded.join(', ') + ' (half the support\'s numbers, grown with the gem like the minions\' own damage; the growth is a reading of the support\'s text, not checked in game). Its poisons and DoT multiplier are counted under Minion poison; its penetration is not counted for minions.');
+    if (engAdded.length) res.notes.push('Added to each minion hit: ' + engAdded.join(', ') + ' (' + (apiBuildAtLeast(GD, 111, '2026-12-10T12') ? 'the support\'s numbers' : 'half the support\'s numbers') + ', grown with the gem like the minions\' own damage; in-game tooltips, 11 Dec 2026). Its poisons and DoT multiplier are counted under Minion poison; its penetration is not counted for minions.');
 
 
 
@@ -10416,7 +10422,14 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
 
 
 
-      const convIs = m => (String(m.key || '').startsWith('support:') || gearMinionConvert(m)) && m.stat === 'Convert' && m.mode === 'Flat';
+
+
+
+
+
+
+      const treeConvert = m => m.key === 'passives' && !m.local && !!fit(m);
+      const convIs = m => (String(m.key || '').startsWith('support:') || gearMinionConvert(m) || treeConvert(m)) && m.stat === 'Convert' && m.mode === 'Flat';
       const convSum = mods.reduce((a, m) => { if (!convIs(m)) return a; const t = splitTags(m.tags).types, to = t[t.length - 1]; return to && pre[to] ? a + Math.max(0, m.v) : a; }, 0);
       const convScale = convSum > 100 ? 100 / convSum : 1, pre0 = {};
       for (const d of DT) pre0[d] = pre[d].slice();
@@ -10558,6 +10571,10 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
 
 
 
+
+
+
+
     const legion = pickMods(mods, 'MinionOneKind', 'Flat');
     const oneKind = legion.length > 0;
     if (oneKind) { minionMore *= 0.7; legion.forEach(m => use(m, 'minion, one kind: 30% less, twice as many')); }
@@ -10642,11 +10659,24 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
       }
       return v;
     };
+
+
+
+
+
+
+
+
+
+
+
+
+    const minionIncK = inc => apiBuildAtLeast(GD, 111, '2026-12-10T12') ? (1 + 0.48 * inc / 100) / (heroDamage(GD) || 1) : 1 + inc / 100;
     const hit = {}; let avg = 0;
     for (const d of DT) {
       if (!(scaled[d][1] > 0)) continue;
       const elemSpec = elemSpecFor(d);
-      const k = base * (1 + incFor(d) / 100) * (1 + specInc / 100 + elemSpec / 100) / (1 + specInc / 100);
+      const k = base * minionIncK(incFor(d)) * (1 + specInc / 100 + elemSpec / 100) / (1 + specInc / 100);
       hit[d] = { min: scaled[d][0] * k, max: scaled[d][1] * k, spec: specInc + elemSpec };
 
 
@@ -10848,8 +10878,22 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
 
     const body = MINION_BODY[lc(mi.MonsterId || '')] || null;
     const cadenceAt = s => (mi.AttackEvery || 1) * MINION_PACE / s;
-    const clipAt = s => body.clip * MINION_CLIP_SHARE / s + MINION_CLIP_REST, blowAt = s => body.blow / (MINION_ANIM_RATE * s) + MINION_SWING_REST;
-    const paceAt = s => body ? Math.max(cadenceAt(s), clipAt(s), blowAt(s)) + MINION_SHEET_REST : cadenceAt(s);
+
+
+
+
+
+    const swingRest = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SWING_REST;
+    const clipAt = s => body.clip * MINION_CLIP_SHARE / s + MINION_CLIP_REST, blowAt = s => body.blow / (MINION_ANIM_RATE * s) + swingRest;
+
+
+
+
+
+
+
+    const sheetRest = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SHEET_REST;
+    const paceAt = s => body ? Math.max(cadenceAt(s), clipAt(s), blowAt(s)) + sheetRest : cadenceAt(s);
     const pace = paceAt(spd);
 
     const heldBy = !body || cadenceAt(spd) >= Math.max(clipAt(spd), blowAt(spd)) - 1e-9 ? 'cadence' : clipAt(spd) >= blowAt(spd) ? 'clip' : 'blow';
@@ -10977,6 +11021,20 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
     }
     const aMark = armyMarkPct(GD, ch, mods);
     if (aMark > 0) { gExtra.push({ k: 'mark', v: aMark }); res.notes.push('Hunter\'s Marks from your minions: the enemy takes ' + +aMark.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks (the Marks kind' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? '; a minion-laid Mark counts half since game data 92, not checked in game).' : '; Guardian debuff in the game, 23 Nov 2026).')); }
+
+
+
+
+    let itemMarks = 0;
+    if (!(aMark > 0) && apiBuildAtLeast(GD, 111, '2026-12-10T12')) {
+      const t = markText(GD), on = pickMods(mods, 'MarkOnHit', 'Flat').filter(m => !/^Support · /.test(m.src || ''));
+      if (t && on.length) {
+        const cap = +t[2] + pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + (m.v || 0), 0);
+        itemMarks = cap * +t[1]; on.forEach(m => use(m, 'minion, Marks'));
+        gExtra.push({ k: 'mark', v: itemMarks });
+        res.notes.push('Hunter\'s Marks from ' + on[0].src + ': your minions\' blows lay them too, so the enemy takes ' + +itemMarks.toFixed(1) + '% more damage at ' + cap + ' Marks (owner\'s in-game check and hovers, 11 Dec 2026).');
+      }
+    }
     let curseK = 1;
     if ((activeCurses.length || gExtra.length) && avg > 0) {
 
@@ -11003,8 +11061,25 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
 
     const hubK = lvlK > 0 ? minionLevelFactor(GD, sk, ch.level, ch.level, minionGem) / lvlK : 1;
     res.sheetHitDps = dps * sheetK;
-    res.panelDps = dps * sheetK * sentK * hubK;
-    res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
+
+
+
+
+
+
+
+
+    const panel111 = apiBuildAtLeast(GD, 111, '2026-12-10T12');
+    let panelCurseK = sentK, panelDotK = 1, panelMarks = 0;
+    if (panel111) {
+      const one = takenRule(GD, isBoss), t = markText(GD);
+      panelMarks = itemMarks; // already in gExtra (the item Marks block above)
+      const gx = gExtra;
+      panelCurseK = avg > 0 ? Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gx), 0) : 1;
+      panelDotK = curseTakenK(activeCurses.filter(r => r.kind !== 'Banner'), 'Poison', true, one, []);
+    }
+    res.panelDps = dps * sheetK * panelCurseK * hubK;
+    res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, curseK: panelCurseK, dotK: panelDotK, marks: panelMarks, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
     res.hitDps = res.totalDps = dps * gcK * curseK;
 
 
@@ -11058,8 +11133,8 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
       res.notes.push(m.src + ': each of the ' + alive + ' ' + sk.Name.replace(/^(Summon|Raise) /, '') + ' minions pulses about every ' + every.toFixed(2) + ' s for ' + t.pct + '% of its own hit' + (el ? ' as ' + el : '') + ' (' + shownN(GD, size) + ' each), +' + shownN(GD, pDps) + ' DPS on one enemy. Counted in the vs-enemy DPS only: the game\'s panel leaves it out. The timing is from the game log (14 Nov 2026), the size from the item\'s text; the damage itself is not measured yet.');
     }
 
-    res.minion = { specAvg: DT.reduce((a, d) => a + (scaled[d][0] + scaled[d][1]) / 2, 0) * (1 + specInc / 100), specInc, soloK, monster: mi.MonsterId, alive, strikes, pace, cadence: cadenceAt(spd), swingBound, heldBy, attackTime: body ? pace - MINION_SHEET_REST : pace, sheetRest: body ? MINION_SHEET_REST : 0, every: mi.AttackEvery, dmgMult: mi.DamageMult || 1, affinity: aff, affinityAttr: mi.Affinity, near, inc: incFor(d0), more: minionMore / (golem && golem.more > 0 ? 1 + golem.more / 100 : 1) * moreFor(d0), kind, kinds, golem, ruthless: ruthK, level: lvlK, growth, oneKind, chosen: !!legionPick && !dismissed, dismissed };
-    res.notes.push('Minions: ' + alive + ' ' + (alive === 1 ? 'stands' : 'stand') + ' at once' + (strikes > 1 ? ', each blow striking ' + strikes + ' times' : '') + ', each attacking every ' + pace.toFixed(3) + ' s (' + mi.AttackEvery + ' s x 0.72' + (spInc || spMore !== 1 ? ' / minion speed x' + ((1 + spInc / 100) * spMore).toFixed(2) : '') + (!body ? '' : ' = ' + cadenceAt(spd).toFixed(3) + ' s' + (heldBy === 'clip' ? '; the attack itself takes longer, ' + clipAt(spd).toFixed(3) + ' s: half of its ' + (+body.clip.toFixed(2)) + ' s animation / the minion speed + ' + MINION_CLIP_REST + ' s' : heldBy === 'blow' ? '; the attack itself takes longer, ' + blowAt(spd).toFixed(3) + ' s: the blow lands ' + body.blow + ' s into the animation, which plays at ' + MINION_ANIM_RATE + ' x the minion speed, + ' + MINION_SWING_REST + ' s' : '') + '; + ' + MINION_SHEET_REST + ' s the game\'s minion sheet adds to every attack; game log 18-26 Nov 2026') + '). The Tooltip DPS is the game\'s own skill panel number: every minion attacking nonstop, before the enemy\'s resistances, with the Sentence on your bar and this skill\'s own poison on one enemy (in-game tooltip, 3 Dec 2026). In fights they also walk and pick targets (the log\'s MinionPace counts their real blows).');
+    res.minion = { specAvg: DT.reduce((a, d) => a + (scaled[d][0] + scaled[d][1]) / 2, 0) * (1 + specInc / 100), specInc, soloK, monster: mi.MonsterId, alive, strikes, pace, cadence: cadenceAt(spd), swingBound, heldBy, attackTime: body ? pace - sheetRest : pace, sheetRest: body ? sheetRest : 0, every: mi.AttackEvery, dmgMult: mi.DamageMult || 1, affinity: aff, affinityAttr: mi.Affinity, near, inc: incFor(d0), more: minionMore / (golem && golem.more > 0 ? 1 + golem.more / 100 : 1) * moreFor(d0), kind, kinds, golem, ruthless: ruthK, level: lvlK, growth, oneKind, chosen: !!legionPick && !dismissed, dismissed };
+    res.notes.push('Minions: ' + alive + ' ' + (alive === 1 ? 'stands' : 'stand') + ' at once' + (strikes > 1 ? ', each blow striking ' + strikes + ' times' : '') + ', each attacking every ' + pace.toFixed(3) + ' s (' + mi.AttackEvery + ' s x 0.72' + (spInc || spMore !== 1 ? ' / minion speed x' + ((1 + spInc / 100) * spMore).toFixed(2) : '') + (!body ? '' : ' = ' + cadenceAt(spd).toFixed(3) + ' s' + (heldBy === 'clip' ? '; the attack itself takes longer, ' + clipAt(spd).toFixed(3) + ' s: half of its ' + (+body.clip.toFixed(2)) + ' s animation / the minion speed + ' + MINION_CLIP_REST + ' s' : heldBy === 'blow' ? '; the attack itself takes longer, ' + blowAt(spd).toFixed(3) + ' s: the blow lands ' + body.blow + ' s into the animation, which plays at ' + MINION_ANIM_RATE + ' x the minion speed' + (swingRest ? ', + ' + swingRest + ' s' : '') : '') + (sheetRest ? '; + ' + sheetRest + ' s the game\'s minion sheet adds to every attack; game log 18-26 Nov 2026' : '; game log 18 Nov to 11 Dec 2026')) + '). The Tooltip DPS is the game\'s own skill panel number: every minion attacking nonstop, before the enemy\'s resistances, with the Sentence on your bar and this skill\'s own poison on one enemy (in-game tooltip, 3 Dec 2026). In fights they also walk and pick targets (the log\'s MinionPace counts their real blows).');
     if (dismissed) res.notes.push('Legion of One: you set ' + ((GD.skills[legionPick] || {}).Name || legionPick) + ' as the one kind of minion that stands, so ' + sk.Name + ' is dismissed and counted as 0. Change it under Legion of One in the Damage settings.');
     else if (oneKind) res.notes.push('Legion of One: only one kind of minion stands, counted here as ' + sk.Name + ' alone' + (legionPick ? ' (the kind you set)' : '') + ': ' + alive + ' at once (' + aliveBefore + ' doubled, at least +2), dealing 30% less. Your other summons are dismissed when you raise these' + (mi.GolemAuras ? '' : ', the Grave Golem and its blessing with them') + ' (game log, 12 Nov 2026).');
     if (near > 1) res.notes.push('Counted at your side: minions deal ' + MINION_NEAR + '% more within 7 m of you (fading to none at 12 m), as the game\'s panel counts it.');
@@ -11145,7 +11220,7 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
         const pStacks = Math.min(poisonCap(GD), row.lay * sheetK * (A.PoisonSeconds || 2));
         const pPanel = pStacks * row.stack / critFactor * res.minionPanel.hubK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
-        res.panelDps += pPanel;
+        res.panelDps += pPanel * (res.minionPanel.dotK || 1);
       }
       const rows = [row].concat(army && !oneKind ? army.parts.map(p => p.poison).filter(p => p && p.lay > 0) : []).filter(p => p.lay > 0 && p.stack > 0);
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe) {
@@ -11171,6 +11246,77 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
         res.ailments.poison = { chance: pChance, eligible: elig, duration: dur, tipDuration: dur, virulence: false, perStack: row.stack, stacks: myStacks, stacksRaw: row.lay * dur, cap, panelStacks: myStacks, inc: 0, more: 1, dps: res.poisonDps, burstDps, burstPct, perHitTotal: row.stack * dur, army: { rate: R, stacks, plain: plain * taken, hold: plain * remain, burst: burstAll, kinds: rows.length } };
         res.notes.push('Minion poison: ' + Math.round(pChance) + '% of blows poison (' + row.lay.toFixed(1) + ' a second), each stack ' + Math.round(row.stack).toLocaleString('en-US') + ' a second for ' + dur + ' s. ' + (rows.length > 1 ? 'Your whole army lays ' + R.toFixed(0) + ' a second on one enemy' : 'That is ' + R.toFixed(0) + ' a second on one enemy') + (R * dur > cap ? ', more than its ' + cap + ' stacks can hold: the strongest stay, ' + myStacks.toFixed(1) + ' of them from ' + sk.Name : ', ' + myStacks.toFixed(1) + ' stacks from ' + sk.Name) + ' = ' + Math.round(poisonDps).toLocaleString('en-US') + ' DPS. Fitted to one Training Post test (game log, 14 Nov 2026).' + (res.minionPanel && res.minionPanel.poison > 0 ? ' The game\'s panel counts ' + Math.round(res.minionPanel.poison).toLocaleString('en-US') + ' of poison: ' + res.minionPanel.stacks.toFixed(1) + ' stacks at the panel\'s hit rate, without crit or curses (in-game tooltip, 3 Dec 2026).' : ''));
         if (burstPct > 0) res.notes.push('Poison burst: every ' + every + 'th poison the army lays (' + (R / every).toFixed(1) + ' bursts a second) hits for ' + Math.round(burstPct) + '% of the ' + shownN(GD, plain * remain) + ' the stacks still hold = ' + shownN(GD, burstAll) + ' DPS for the whole army, ' + shownN(GD, burstDps) + (burstUsesUp(GD) ? ' of it brought forward for ' + sk.Name + '\'s share of the poisons laid. Patch 80: the burst uses up those poisons, so it adds no damage on a lasting target.' : ' of it counted here (' + sk.Name + '\'s share of the poisons laid). The Training Post log gave about the same (14 Nov 2026).'));
+      }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    {
+      const A = GD.scaling.Ailments || {};
+      const fireAvg = hit.Fire ? hit.Fire.avg : 0;
+      let iChance = 0, iDot = 0, iMore = 1;
+      if (A.bEnabled && A.bMinionAilments && fireAvg > 0 && A.IgniteFrac && A.IgniteSeconds) {
+        iChance = A.IgniteChance || 0;
+        const fitsSkill = m => splitTags(m.tags).conds.every(c => tags.has(lc(c)));
+        for (const m of mods) {
+          const own = String(m.key || '').startsWith('support:');
+          if (!own && (m.local || m.key === 'engine' || !fitsSkill(m))) continue;
+          if (m.stat === 'IgniteChance' && m.mode === 'Flat') { iChance += m.v; use(m, 'minion ignite chance'); }
+          else if (m.stat === 'DotMulti' && m.mode === 'Flat') { const t = splitTags(m.tags).types; if (own || !t.length || t.includes('Fire') || t.includes('Ignite')) iDot += m.v; }
+          else if (own && m.stat === 'IgniteDamage' && m.mode === 'More') { iMore *= 1 + m.v / 100; use(m, 'minion ignite'); }
+        }
+        iChance = clamp(iChance, 0, 100);
+      }
+      const irow = { name: sk.Name, lay: hitsPerSec * iChance / 100, burn: fireAvg * critFactor * A.IgniteFrac / A.IgniteSeconds * Math.max(0, 1 + iDot / 100) * iMore * armyK };
+      res.minion.igniteRow = irow;
+
+      if (irow.lay > 0 && irow.burn > 0 && !o.armyProbe && res.minionPanel) {
+        const burning = Math.min(1, irow.lay * sheetK * A.IgniteSeconds);
+        res.minionPanel.ignite = burning * irow.burn * res.minionPanel.hubK; res.minionPanel.igniteBurning = burning;
+        res.panelDps += res.minionPanel.ignite;
+      }
+      if (irow.lay > 0 && irow.burn > 0 && !o.armyProbe && !dismissed) {
+        const rows = [irow].concat(army && !oneKind ? army.parts.map(p => p.ignite).filter(p => p && p.lay > 0 && p.burn > 0) : []);
+        const dur = A.IgniteSeconds, R = rows.reduce((a, p) => a + p.lay, 0), mu = R * dur;
+        const top = rows.reduce((a, p) => p.burn > a.burn ? p : a, rows[0]);
+        const meanBurn = rows.reduce((a, p) => a + p.lay * p.burn, 0) / R;
+        const kPct = is079(GD) ? p80(GD, 'r103.AILMENTS.KindlePct103', 25) : 0;
+        const feeds = kPct > 0 ? feedsOnTop(mu, ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20)) : 0;
+        const burningAll = (1 - Math.exp(-mu)) * top.burn, kindleAll = feeds * kPct / 100 * meanBurn;
+        const one = takenRule(GD, isBoss);
+        const fireTaken = bSwitch(GD, 'r113.META.bFireTaken120', false) ? ruleNum(GD, 'r113.META.fFireTakenIgnite120', 0) : 0;
+        const tickK = curseTakenK(activeCurses, null, true, one, gExtra) * (1 + fireTaken);
+        const mine = (top === irow ? burningAll : 0) + kindleAll * irow.lay / R;
+        res.igniteDps = mine * tickK;
+        res.totalDps += res.igniteDps;
+        res.ailments.ignite = { panelBurning: res.minionPanel && res.minionPanel.igniteBurning || 0, panelKindle: 0, chance: iChance, perIgnite: irow.burn, lay: irow.lay, duration: dur, burning: top === irow, feeds, kindlePct: kPct, army: { rate: R, burning: burningAll * tickK, kindle: kindleAll * tickK, kinds: rows.length }, dps: res.igniteDps };
+        res.notes.push('Minion ignite: ' + Math.round(iChance) + '% of blows ignite (' + irow.lay.toFixed(1) + ' a second), each burning ' + shownN(GD, irow.burn) + ' a second for ' + dur + ' s. ' + (rows.length > 1 ? 'Your army lays ' + R.toFixed(1) + ' a second on one enemy: the strongest (' + top.name + ') burns, ' : 'The strongest burns, ') + feeds.toFixed(1) + ' more feed it as Kindle (' + kPct + '% of their burn each); ticks x' + tickK.toFixed(2) + ' (your curses\' general and DoT lines, and Ignited enemies take ' + Math.round(fireTaken * 100) + '% more from Ignite). ' + sk.Name + '\'s part: ' + shownN(GD, res.igniteDps) + ' DPS. The game counts minion ignite (launch log "SumDot30", 11 Dec 2026); the size follows your own ignite\'s rules, not checked on a minion in game.');
       }
     }
     if (ruthK > 1) res.notes.push('Ruthless: every third blow deals ' + Math.round(ruthPct * 3) + '% more physical damage, averaged into the DPS (x' + ruthK.toFixed(3) + '); the hit above leaves it out, as the game\'s panel does.');
@@ -11241,7 +11387,7 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
       seen.add(k);
       const r = calcSkill(GD, ch, id, Object.assign({}, o, { armyProbe: true, barShock: false }));
       const n = r.minion ? r.minion.alive : (k.Minion.GolemAuras ? 1 : (k.Minion.Cap || k.Minion.Count || 1));
-      parts.push({ name: k.Name, n, poison: r.minion ? r.minion.poisonRow : null }); // its poisons, for the army's shared stacks
+      parts.push({ name: k.Name, n, poison: r.minion ? r.minion.poisonRow : null, ignite: r.minion ? r.minion.igniteRow : null }); // its poisons and ignites, for the army's shared stacks / burn
     }
     return { total: parts.reduce((a, p) => a + p.n, 0), parts };
   }
@@ -11306,7 +11452,7 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
 
 
   function golemBlessing(GD, ch, sk, o, mods, attr) {
-    if (o.golemAura === false) return null;
+    if (o.golemAura === false || (o.off && o.off.has('golemaura'))) return null; // 'golemaura': a kept tooltip read while the game's sheet had no blessing ("aura 1.000")
     const isG = id => { const k = GD.skills[lc(id)]; return k && k.Minion && k.Minion.GolemAuras; };
     const p88 = is088(GD);
     const gid = p88 && isG(sk.Id) && ch.hotbar.some(id => lc(id) === lc(sk.Id)) ? sk.Id : ch.hotbar.find(isG);
@@ -11366,12 +11512,32 @@ self.BO_SIM_STAMP = '4e77eeb6412b';
       if (!a[s]) continue;
       parts[a[s]] = (a[n] || 0) * k1 * (['EnemyShock', 'EnemyChill'].includes(a[s]) ? 1 : golems);
     }
+
+
+
+
+
+
+
+    const lent = [];
+    if (p88 && bSwitch(GD, 'r80.TRUST.bAllGolems', true) && !pickMods(mods || NO_MODS, 'MinionOneKind', 'Flat').length) {
+      for (const id of new Set((ch.hotbar || []).filter(Boolean).map(lc))) {
+        if (id === lc(gid) || !isG(id)) continue;
+        const a2 = (GD.skills[id].Minion.GolemAuras || {}).Default; if (!a2) continue;
+        for (const [st, n] of [['Stat', 'Value'], ['Stat2', 'Value2'], ['Stat3', 'Value3']]) {
+          if (!a2[st]) continue;
+          const x = (a2[n] || 0) * k1;
+          parts[a2[st]] = ['EnemyShock', 'EnemyChill'].includes(a2[st]) ? Math.max(parts[a2[st]] || 0, x) : (parts[a2[st]] || 0) + x;
+        }
+        lent.push(GD.skills[id].Name);
+      }
+    }
     const stat = DMG.find(s => parts[s] > 0) || a.Stat;
     const v = parts[stat] || 0;
     const f = x => +x.toFixed(2);
     const SAY = { MinionDamage: x => 'minions near it deal ' + f(x) + '% more damage', MinionSpeed: x => 'minions near it are ' + f(x) + '% faster', EnemyTaken: x => 'enemies near it take ' + f(x) + '% more damage', EnemyShock: x => 'hits shock enemies near it for ' + f(x) + '% more damage taken', EnemyChill: x => 'enemies near it are chilled ' + f(x) + '%', LifeRegenPct: x => 'you regenerate ' + f(x) + '% of your life a second near it (not simmed)', GolemRedirect: x => 'it takes ' + f(x) + '% of the damage of hits you take near it (not simmed)', ArmourPct: x => 'you have ' + f(x) + '% more armour near it (against hits only; armour engines read your sheet armour without it)', EnemyDealtLess: x => 'enemies near it deal ' + f(x) + '% less damage (not simmed)', EnemyDeathBurst: x => 'enemies dying near it burst for ' + f(x) + '% of their life as Fire (not simmed)', EnemyPoisonChance: x => f(x) + '% poison chance (not simmed)' };
     const text = Object.entries(parts).map(([s, x]) => (SAY[s] || (y => s + ' ' + f(y)))(x)).join(', ');
-    return { element: el, stat, v, parts, more: parts.MinionDamage || 0, speed: parts.MinionSpeed || 0, taken: parts.EnemyTaken || 0, shock: parts.EnemyShock || 0, chill: parts.EnemyChill || 0, id: gid, grow, golems, name: name + (golems > 1 ? ' x' + golems + ' golems' : '') + (gh ? ' (Golemheart +' + gh + '%)' : '') + (grow < 1 ? ' (blessing at ' + Math.round(grow * 100) + '% strength: under 100% increased minion damage and life)' : ''), text };
+    return { element: el, stat, v, parts, more: parts.MinionDamage || 0, speed: parts.MinionSpeed || 0, taken: parts.EnemyTaken || 0, shock: parts.EnemyShock || 0, chill: parts.EnemyChill || 0, id: gid, grow, golems, lent, name: name + (lent.length ? ' + ' + lent.join(', ') : '') + (golems > 1 ? ' x' + golems + ' golems' : '') + (gh ? ' (Golemheart +' + gh + '%)' : '') + (grow < 1 ? ' (blessing at ' + Math.round(grow * 100) + '% strength: under 100% increased minion damage and life)' : ''), text };
   }
 
   function earlyDamage(cls, level) {

@@ -3068,8 +3068,8 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .gs-controls .field.gs-attn { padding: 6px 10px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: var(--glow); }
 .gs-attn-note { align-self: center; flex: 1 1 260px; font-size: .85em; color: var(--accent); }
 /* The Gear Set Sim / Sim by Slot / Idol Sim "No time limit (slow)" box (owner, 10 Dec 2026): red, as a warning. */
-.gs-checks .check-row.gs-nolimit, .gs-checks .check-row.gs-nolimit span { color: var(--bad); font-weight: 600; }
-.gs-checks .check-row.gs-nolimit input { accent-color: var(--bad); }
+.gs-checks .check-row.gs-nolimit, .gs-checks .check-row.gs-nolimit span, .opt-bar .check-row.opt-nolimit, .opt-bar .check-row.opt-nolimit span { color: var(--bad); font-weight: 600; }
+.gs-checks .check-row.gs-nolimit input, .opt-bar .check-row.opt-nolimit input { accent-color: var(--bad); }
 
 /* Close × on windows and panels (item, potion and Sim Supports windows, support results, tree node sheet, dragon panel):
    the purple button look (.btn, as Configure Enemy). */

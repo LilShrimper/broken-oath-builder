@@ -39607,7 +39607,7 @@ window.BOStartApp = function () {
     const o = T.opt, a = o && o.dAddSet || new Set(), r = o && o.dRemSet || new Set();
     document.querySelectorAll('#dragonBody [data-dn]').forEach(g => { g.classList.toggle('dl-opt-add', a.has(g.dataset.dn)); g.classList.toggle('dl-opt-rem', r.has(g.dataset.dn)); });
   }
-  const optKey = () => GS.set.prio + JSON.stringify(GS.set.layers) + JSON.stringify(GS.set.dmgKinds || {}) + '|' + ($('#optOaths').checked ? JSON.stringify(st.ch.oaths || {}) : '') + '|' + optDragonKey() + '|s' + optSockets() + '|' + st.skill + '|' + JSON.stringify(optExtra()) + '|' + [...allocSet()].sort().join(',') + '|' + [...(st.ban || [])].sort().join(',') + '|' + [...(st.keep || [])].sort().join(',') + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v);
+  const optKey = () => ($('#optNoLimit').checked ? 'nolimit|' : '') + GS.set.prio + JSON.stringify(GS.set.layers) + JSON.stringify(GS.set.dmgKinds || {}) + '|' + ($('#optOaths').checked ? JSON.stringify(st.ch.oaths || {}) : '') + '|' + optDragonKey() + '|s' + optSockets() + '|' + st.skill + '|' + JSON.stringify(optExtra()) + '|' + [...allocSet()].sort().join(',') + '|' + [...(st.ban || [])].sort().join(',') + '|' + [...(st.keep || [])].sort().join(',') + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v);
   function clearOpt() {
     T.optJob = (T.optJob || 0) + 1; T.opt = null; $('#treeOpt').hidden = true;
     const b = $('#treeOptimize'); b.disabled = false; b.textContent = 'Optimize tree';
@@ -39647,7 +39647,7 @@ window.BOStartApp = function () {
 
 
     const pool = treePool();
-    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, anchors: window.BO_ANCHORS !== false, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), lineOk: gsLineOk(), maxMs: OPT_MAX_MS,
+    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, anchors: window.BO_ANCHORS !== false, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), lineOk: gsLineOk(), maxMs: $('#optNoLimit').checked ? 0 : OPT_MAX_MS,
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
 
     let phase = 'Starting', q = 0;
@@ -39909,6 +39909,14 @@ window.BOStartApp = function () {
     $('#treeView').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   $('#optOaths').onchange = () => { if (T.opt) { clearOpt(); paintTree(); } };
+
+
+  $('#optNoLimit').onchange = e => {
+    const t = e.target; if (!t.checked) return;
+    t.checked = false;
+    confirmInPage('Run without a time limit?', 'Optimize and Plan will run to the end instead of stopping after 2.5 minutes. On a heavy build that can take several minutes, and the page may feel slow while it runs. You can still press Stop. This setting resets when you reload the page.', 'Turn off the time limit', true)
+      .then(ok => { if (ok) t.checked = true; });
+  };
   $('#optSockets').oninput = () => { if (T.opt) { clearOpt(); paintTree(); } };
   $('#optDragon').onchange = () => { if (T.opt) { clearOpt(); paintTree(); renderDragon(); } };
   $('#treeOptimize').onclick = () => runOptimize(false);

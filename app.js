@@ -1689,6 +1689,12 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
+
+
 (function (root) {
   'use strict';
 
@@ -1904,6 +1910,13 @@ window.PAGE_LANGS = {
 
     const isUncounted = m => uncountedLine(S, m, { minion: minionGoal, totem: totemGoal });
     const dmgish = m => !isUncounted(m) && (S.damageStat(m.Stat) || ATTR.includes(m.Stat) || m.Stat in SHEET_STATS);
+
+    const DEF_STATS = new Set(cfg.defStats || ['Life', 'EnergyShield', 'Resist']);
+    const defish = m => scored && m.Mode !== 'Trigger' && m.Mode !== 'Flag' && DEF_STATS.has(m.Stat);
+
+    const lineOk = typeof cfg.lineOk === 'function' ? cfg.lineOk : null;
+    const barredMods = mods => !!lineOk && (mods || []).some(m => !lineOk(m)) && !(mods || []).some(m => lineOk(m) && (dmgish(m) || defish(m)));
+    const barred = id => barredMods(nodes[id].Mods);
     const big = n => n.Kind === 'Notable' || n.Kind === 'Choice';
     const why = {};
 
@@ -2030,7 +2043,7 @@ window.PAGE_LANGS = {
 
           let pick = null, pv = cur * (1 + (now && now === active0.get(m.Id) ? MIN_GAIN : 1e-6));
           for (const oid of m.Oaths) {
-            if (!GD.oaths[oid] || oid === now || elsewhere.has(oid)) continue;
+            if (!GD.oaths[oid] || oid === now || elsewhere.has(oid) || barredMods(GD.oaths[oid].Mods)) continue;
             setOaths(Object.assign({}, map, { [m.Id]: oid }));
             const v = V(set); if (v > pv) { pick = oid; pv = v; }
             if (++tries % 6 === 0) yield null;
@@ -2063,7 +2076,7 @@ window.PAGE_LANGS = {
         setOaths(plan); const cur = V(s);
         let pick = null, pv = cur * (1 + 1e-6);
         for (const oid of m.Oaths) {
-          if (!GD.oaths[oid] || planned.has(oid)) continue;
+          if (!GD.oaths[oid] || planned.has(oid) || barredMods(GD.oaths[oid].Mods)) continue;
           setOaths(Object.assign({}, plan, { [m.Id]: oid }));
           const v = V(s); if (v > pv) { pick = oid; pv = v; }
         }
@@ -2103,9 +2116,6 @@ window.PAGE_LANGS = {
     const SHAPE_GRANT = new Set(['orbit', 'skyfall', 'rain_support', 'trap_support', 'totem_support', 'arrow_totem', 'channel_conduit']); // sim.js SHAPES + the conduit
     const plainGrant = m => m.Stat === 'GrantSupport' && !(m.Tags || []).some(x => SHAPE_GRANT.has(String(x).toLowerCase()));
     const changesPlay = n => n.Kind === 'Keystone' || (n.Mods || []).some(m => m.Mode === 'Flag' && !plainGrant(m));
-
-    const DEF_STATS = new Set(cfg.defStats || ['Life', 'EnergyShield', 'Resist']);
-    const defish = m => scored && m.Mode !== 'Trigger' && m.Mode !== 'Flag' && DEF_STATS.has(m.Stat);
     const statUseful = id => (nodes[id].Mods || []).some(m => dmgish(m) || defish(m));
 
 
@@ -2116,7 +2126,7 @@ window.PAGE_LANGS = {
     }
 
 
-    const pool = Object.keys(nodes).filter(id => walkable(id) && (cfg.allowKeystones || !changesPlay(nodes[id]) || have.has(id)) && (sockWant == null || !isSock(id) || have.has(id) || sockIds.includes(id)));
+    const pool = Object.keys(nodes).filter(id => walkable(id) && (cfg.allowKeystones || !changesPlay(nodes[id]) || have.has(id)) && (sockWant == null || !isSock(id) || have.has(id) || sockIds.includes(id)) && (have.has(id) || !barred(id)));
 
 
 
@@ -2995,6 +3005,55 @@ window.PAGE_LANGS = {
   'use strict';
 
   const lc = s => String(s == null ? '' : s).toLowerCase();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const DMG_KINDS = [['physical', 'Physical'], ['fire', 'Fire'], ['cold', 'Cold'], ['lightning', 'Lightning'], ['holy', 'Holy'], ['poison', 'Poison'], ['bleed', 'Bleed'], ['ignite', 'Ignite'],
+    ['dot', 'Damage over time'], ['entropy', 'Entropy'], ['crit', 'Crit'], ['trap', 'Trap'], ['totem', 'Totem'], ['minion', 'Minion']];
+  const KIND_EL = { Physical: 'physical', Fire: 'fire', Cold: 'cold', Lightning: 'lightning', Poison: 'poison', Holy: 'holy', VsShocked: 'lightning', VsFrozen: 'cold', VsBurning: 'fire' };
+  const KIND_NONE = new Set(['Resist', 'MaxResist', 'PhysTakenAsElemental', 'DamageTaken', 'NeverCrit', 'MinionNeverCrit29']);
+  const KIND_AIL_EL = { bleed: 'physical', ignite: 'fire', poison: 'poison' };
+  function kindGroups(m) {
+    const stat = String((m && m.Stat) || ''), tags = (m && m.Tags) || [], out = [];
+    if (!stat || KIND_NONE.has(stat)) return out;
+    const has = t => tags.includes(t);
+    const ail = /Bleed/.test(stat) || has('Bleed') ? 'bleed' : /Ignite/.test(stat) ? 'ignite' : /Poison/.test(stat) ? 'poison' : null;
+    const el = new Set();
+    for (const t of tags) {
+      if (t === 'Elemental') { el.add('fire'); el.add('cold'); el.add('lightning'); continue; }
+      const e = KIND_EL[t] || (/^Element=/.test(t) ? KIND_EL[t.slice(8)] : null); if (e) el.add(e);
+    }
+    if (/Shock/.test(stat) || has('Shock')) el.add('lightning');
+    if (/Chill|Freeze|Shatter/.test(stat)) el.add('cold');
+    if (/AddedHoly/.test(stat)) el.add('holy');
+    if (ail) { out.push([ail, 'dot']); el.delete(KIND_AIL_EL[ail]); }
+    else if (stat === 'DotMulti' || stat === 'AilmentDuration' || stat === 'DotDamage') out.push(['dot', 'bleed', 'ignite', 'poison']);
+    if (el.size) out.push(ail ? [...el] : el.has('poison') ? [...el, 'dot'] : [...el]);
+    if (/^Entropy|^Chaos/.test(stat) || tags.some(t => /^Entropy/.test(t) || t === 'Chaos')) out.push(['entropy']);
+    if (/Crit/.test(stat) || has('Crit')) out.push(['crit']);
+    if (/Trap/.test(stat) || has('Trap')) out.push(['trap']);
+    if (/Totem|Ballista/.test(stat) || has('Totem')) out.push(['totem']);
+    if (/Minion|Golem|HolyElemental|Skeletal/.test(stat) || has('Minion') || tags.some(t => /^(skeleton_|summon_|zombie$|fire_golem$|holy_elemental$)/.test(t))) out.push(['minion']);
+    return out;
+  }
+
+  function kindFilter(on) {
+    if (!on || !DMG_KINDS.some(([k]) => on[k])) return null;
+    return m => kindGroups(m).every(g => g.some(k => on[k]));
+  }
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
@@ -3093,7 +3152,10 @@ window.PAGE_LANGS = {
     cfg = cfg || {};
     const t0 = Date.now();
     const ilvl = Math.max(1, Math.min(100, +cfg.ilvl || 84));
-    const deadline = t0 + (cfg.seconds > 0 ? cfg.seconds : 80) * 1000;
+
+
+
+    const deadline = cfg.noLimit ? Infinity : t0 + (cfg.seconds > 0 ? cfg.seconds : 80) * 1000;
     const lvOk = lv => cfg.ignoreLevel || !lv || lv <= (ch.level || 1);
     const useRunes = cfg.runes !== false, useLimited = cfg.limited !== false;
 
@@ -3325,6 +3387,9 @@ window.PAGE_LANGS = {
     };
 
 
+    const kindOk = kindFilter(cfg.dmgKinds), kindLine = af => !kindOk || !af.Mod || kindOk(af.Mod);
+
+
 
 
     const COUNT_STATS = new Set(['Chains', 'TotemCount', 'OrbitCount', 'MinionCap', 'WaveCount', 'Projectiles', 'Afterimages', 'TrapCount', 'BrandCount']);
@@ -3388,7 +3453,8 @@ window.PAGE_LANGS = {
       const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
-        .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)); // a Vow never takes one (game rule, planner.js vowAffixes)
+        .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)) // a Vow never takes one (game rule, planner.js vowAffixes)
+        .filter(kindLine);
 
       const entry = (af, ti, top) => {
         const t = af.Tiers[ti], a = { id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0 };
@@ -3523,12 +3589,12 @@ window.PAGE_LANGS = {
       const used = new Set(it.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       if (it.affixes.some(a => a.oath)) return { item: it, v };
       let best = null, bv = v;
-      if (poolOn) yield* want(affixesFor(baseOf(it)).filter(af => !(af.Kind || used.has(af.Group)) && tierFor(af) >= 0).map(af => {
+      if (poolOn) yield* want(affixesFor(baseOf(it)).filter(af => !(af.Kind || used.has(af.Group)) && tierFor(af) >= 0 && kindLine(af)).map(af => {
         const ti = tierFor(af), t = af.Tiers[ti];
         return put(items, slot, { ...it, affixes: it.affixes.concat([{ id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0, oath: true }]) });
       }));
       for (const af of affixesFor(baseOf(it))) {
-        if (af.Kind || used.has(af.Group)) continue;
+        if (af.Kind || used.has(af.Group) || !kindLine(af)) continue;
         const ti = tierFor(af); if (ti < 0) continue;
         const t = af.Tiers[ti], a = { id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0, oath: true };
         const x = V(put(items, slot, { ...it, affixes: it.affixes.concat([a]) }));
@@ -4239,7 +4305,7 @@ window.PAGE_LANGS = {
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
-  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet };
+  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter };
   root.BOGearOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -36332,6 +36398,7 @@ window.BOStartApp = function () {
         extraPoints: free,
         ban: [...(st.ban || [])],
         keep: [...(st.keep || [])], // the tree's "keep" marks hold here too (25 Nov 2026)
+        lineOk: gsLineOk(), // and the Damage kinds ticks (10 Dec 2026)
         maxMs: 45000, // one part of a quick overview: the best tree found by then
 
 
@@ -39540,7 +39607,7 @@ window.BOStartApp = function () {
     const o = T.opt, a = o && o.dAddSet || new Set(), r = o && o.dRemSet || new Set();
     document.querySelectorAll('#dragonBody [data-dn]').forEach(g => { g.classList.toggle('dl-opt-add', a.has(g.dataset.dn)); g.classList.toggle('dl-opt-rem', r.has(g.dataset.dn)); });
   }
-  const optKey = () => GS.set.prio + JSON.stringify(GS.set.layers) + '|' + ($('#optOaths').checked ? JSON.stringify(st.ch.oaths || {}) : '') + '|' + optDragonKey() + '|s' + optSockets() + '|' + st.skill + '|' + JSON.stringify(optExtra()) + '|' + [...allocSet()].sort().join(',') + '|' + [...(st.ban || [])].sort().join(',') + '|' + [...(st.keep || [])].sort().join(',') + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v);
+  const optKey = () => GS.set.prio + JSON.stringify(GS.set.layers) + JSON.stringify(GS.set.dmgKinds || {}) + '|' + ($('#optOaths').checked ? JSON.stringify(st.ch.oaths || {}) : '') + '|' + optDragonKey() + '|s' + optSockets() + '|' + st.skill + '|' + JSON.stringify(optExtra()) + '|' + [...allocSet()].sort().join(',') + '|' + [...(st.ban || [])].sort().join(',') + '|' + [...(st.keep || [])].sort().join(',') + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v);
   function clearOpt() {
     T.optJob = (T.optJob || 0) + 1; T.opt = null; $('#treeOpt').hidden = true;
     const b = $('#treeOptimize'); b.disabled = false; b.textContent = 'Optimize tree';
@@ -39580,7 +39647,7 @@ window.BOStartApp = function () {
 
 
     const pool = treePool();
-    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, anchors: window.BO_ANCHORS !== false, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), maxMs: OPT_MAX_MS,
+    const gen = BOTreeOpt.optimize(GD, S, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, conduitMargin: 0.01, anchors: window.BO_ANCHORS !== false, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), lineOk: gsLineOk(), maxMs: OPT_MAX_MS,
       defWeight: GS.set.prio / 100, defStats: gsDefStats(), defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
 
     let phase = 'Starting', q = 0;
@@ -40116,7 +40183,9 @@ window.BOStartApp = function () {
     custom: { name: 'Custom', set: GEAR_TIER_FIELDS, text: 'Set the boxes yourself. Every line and unique rolls at its best, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
   };
   const gsStored = store.get('gearSim', null);
-  const GS = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', set: Object.assign({ ilvl: 84, ignoreLevel: false, limited: true, vows: true, runes: true, prio: 0, maxRes: false, resTarget: 0, resPoison: false, maxVows: '', maxRiven: 0, noCore: false, rareSockets: 2, idolAffixes: '', layers: { life: true, es: true, armour: true, evasion: true, block: true } }, GEAR_TIER_FIELDS, gsStored || {}) };
+  const GS = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', set: Object.assign({ ilvl: 84, ignoreLevel: false, limited: true, vows: true, runes: true, prio: 0, maxRes: false, resTarget: 0, resPoison: false, maxVows: '', maxRiven: 0, noCore: false, rareSockets: 2, idolAffixes: '', dmgKinds: {}, layers: { life: true, es: true, armour: true, evasion: true, block: true } }, GEAR_TIER_FIELDS, gsStored || {}) };
+
+  GS.set.noLimit = false;
 
   if (+GS.set.rareSockets > 2 || GS.set.rareSockets === '' || GS.set.rareSockets == null) GS.set.rareSockets = 2;
   delete GS.set.maxLines; // a box that was on the page for one version (v255); the gear levels use rareLines
@@ -40169,7 +40238,10 @@ window.BOStartApp = function () {
       (idols ? '' : chk('basicOnly', 'Basic items only', 'Plain bases only: the search skips Core Touched, Ashen and Gnome-made bases' + (gear ? ', and one you wear now is not kept either' : '')) +
       chk('noCore', 'No Core Touched items', S_.basicOnly ? 'Already covered by Basic items only' : gear ? 'The search skips Core Touched bases, and a Core Touched item you wear now is not kept either' : 'Skip Core Touched bases', S_.basicOnly) +
       chk('runes', 'Runes in rares', 'Fill the sockets of rare items with the best runes') +
-      chk('oathsworn', 'Oathsworn rares', 'Each rare the search makes also gets its Oathsworn line (the Cube: a rare, a Tier V or better rune and 3 Core Embers): a 7th line from the item\'s own pool at the best tier its item level allows. The line is not graded, so it never makes a rare Great or Flawless. Rares you wear now are kept as they are')) + '</div></div></div>';
+      chk('oathsworn', 'Oathsworn rares', 'Each rare the search makes also gets its Oathsworn line (the Cube: a rare, a Tier V or better rune and 3 Core Embers): a 7th line from the item\'s own pool at the best tier its item level allows. The line is not graded, so it never makes a rare Great or Flawless. Rares you wear now are kept as they are')) +
+
+      '<label class="check-row gs-nolimit" title="Off: the search stops after 1 to 5 minutes and shows the best found so far. On: it tries everything, which can take several minutes on a heavy build. Stop still works"><input type="checkbox" data-gs-set="noLimit"' + (S_.noLimit ? ' checked' : '') + dis + '><span>No time limit (slow)</span></label>' +
+      '</div></div></div>';
   };
   GS.set.layers = Object.assign({ life: true, es: true, armour: true, evasion: true, block: true }, GS.set.layers || {});
 
@@ -40452,6 +40524,18 @@ window.BOStartApp = function () {
     GS_LAYERS.map(([k, n]) => '<label class="check-row"><input type="checkbox" data-gs-layer="' + k + '"' + (GS.set.layers[k] ? ' checked' : '') + (off ? ' disabled' : '') + '><span>' + n + '</span></label>').join('') +
     '<label class="check-row gs-pen" title="The Rupture resistance penalty: 10% for each Gate you broke (Gates 20 to 60), 50% at most. Taken off each resistance before the cap"><span>Res. penalty</span><select data-gs-pen' + (off ? ' disabled' : '') + '>' + [0, 10, 20, 30, 40, 50].map(v => '<option value="' + v + '"' + ((+GS.set.resPenalty || 0) === v ? ' selected' : '') + '>' + (v ? '-' + v + '%' : 'none') + '</option>').join('') + '</select></label>';
   const gsLayersHtml = off => '<span class="gs-layers">' + gsLayersInner(off) + '</span>';
+
+
+
+
+  const GS_KINDS = (window.BOGearOpt && BOGearOpt.DMG_KINDS) || [];
+  const gsKindsOn = () => GS_KINDS.filter(([k]) => (GS.set.dmgKinds || {})[k]);
+  const gsLineOk = () => window.BOGearOpt && BOGearOpt.kindFilter ? BOGearOpt.kindFilter(GS.set.dmgKinds) : null;
+  const GS_KINDS_TIP = 'Tick what your build is about: the searches then never pick a line of a kind you left unticked (a fire node on a cold build, crit lines on a build that does not crit), even where it sims a little higher today. Lines of no kind (attack speed, attributes, increased damage) are always allowed. Nothing ticked: no limit';
+  const gsKindsInner = off => '<span class="meta" title="' + GS_KINDS_TIP + '">Damage kinds</span>' +
+    GS_KINDS.map(([k, n]) => '<label class="check-row"><input type="checkbox" data-gs-kind="' + k + '"' + ((GS.set.dmgKinds || {})[k] ? ' checked' : '') + (off ? ' disabled' : '') + '><span>' + n + '</span></label>').join('');
+  const gsKindsHtml = off => '<span class="gs-layers gs-kinds">' + gsKindsInner(off) + '</span>';
+  function setGsKind(k, on) { const d = GS.set.dmgKinds = Object.assign({}, GS.set.dmgKinds || {}); if (on) d[k] = true; else delete d[k]; store.set('gearSim', GS.set); syncOptPrio(); if (T.opt) { clearOpt(); paintTree(); } }
   const gsLayerNames = () => { const n = GS_LAYERS.filter(([k]) => GS.set.layers[k]).map(x => x[1].toLowerCase()); return n[0] === 'life' ? ['life', 'resistances'].concat(n.slice(1)) : ['resistances'].concat(n); };
   const gsDefStats = () => ['Resist'].concat(GS_LAYERS.filter(([k]) => GS.set.layers[k]).map(x => x[2])).concat(GS.set.layers.armour || GS.set.layers.evasion || GS.set.layers.es ? ['Defences'] : []);
   const gsDefNote = () => 'Defence is the game\'s Toughness: life + energy shield against a typical rare\'s hit, 35% physical, 50% fire, cold and lightning, 15% poison. Counted: ' + gsLayerNames().join(', ') + ' (resistances capped at ' + gsResCap() + '%).' + (GS.set.layers.evasion ? ' Evasion counts on the physical part.' : '') + ((+GS.set.resPenalty || 0) ? ' Resistances count with a ' + GS.set.resPenalty + '% penalty.' : ' No resistance penalty (set one under the defences).');
@@ -40509,11 +40593,13 @@ window.BOStartApp = function () {
       (gsLayerLine(v.A, v.B) ? '<p class="hint">' + gsLayerLine(v.A, v.B) + '</p>' : '') + '<p class="hint">' + gsDefNote() + '</p></div>';
   }
   const syncOptPrio = () => { const p = $('#optPrio'), x = $('#optPrioText'), l = $('#optLayers'); if (p) p.value = GS.set.prio; if (x) x.textContent = gsPrioText(GS.set.prio); if (l) { l.innerHTML = gsLayersInner(false); l.classList.toggle('off', !(GS.set.prio > 0)); }
-    const ds = $('#optDefsSum'); if (ds) { const n = GS_LAYERS.filter(([k]) => GS.set.layers[k]).map(y => y[1]); ds.innerHTML = 'Defences that count <b>' + n.length + '</b>'; ds.title = (n.length ? n.join(', ') : 'None ticked') + ' (resistances always)' + ((+GS.set.resPenalty || 0) ? ' · resistance penalty ' + GS.set.resPenalty + '%' : ''); $('#optDefs').classList.toggle('off', !(GS.set.prio > 0)); } };
+    const ds = $('#optDefsSum'); if (ds) { const n = GS_LAYERS.filter(([k]) => GS.set.layers[k]).map(y => y[1]); ds.innerHTML = 'Defences that count <b>' + n.length + '</b>'; ds.title = (n.length ? n.join(', ') : 'None ticked') + ' (resistances always)' + ((+GS.set.resPenalty || 0) ? ' · resistance penalty ' + GS.set.resPenalty + '%' : ''); $('#optDefs').classList.toggle('off', !(GS.set.prio > 0)); }
+    const kl = $('#optKindList'), ks = $('#optKindsSum'); if (kl && ks) { const n = gsKindsOn().map(y => y[1]); kl.innerHTML = gsKindsInner(false); ks.innerHTML = 'Damage kinds <b>' + (n.length || 'All') + '</b>'; ks.title = n.length ? 'Only these kinds are picked: ' + n.join(', ') : 'No limit: every kind of damage node may be picked'; $('#optKinds').classList.toggle('on', n.length > 0); } };
   if ($('#optPrio')) {
     $('#optPrio').addEventListener('input', e => { $('#optPrioText').textContent = gsPrioText(+e.target.value); });
     $('#optPrio').addEventListener('change', e => { GS.set.prio = Math.max(0, Math.min(100, Math.round(+e.target.value / 10) * 10 || 0)); store.set('gearSim', GS.set); syncOptPrio(); clearOpt(); paintTree(); scoreSoon(); });
     $('#optLayers').addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.gsLayer; if (k) setGsLayer(k, e.target.checked); if (e.target.dataset && e.target.dataset.gsPen != null) setGsPenalty(e.target.value); });
+    if ($('#optKindList')) $('#optKindList').addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.gsKind; if (k) setGsKind(k, e.target.checked); });
     setTimeout(syncOptPrio, 0);
   }
   const gsPrioText = p => p <= 0 ? 'DPS only' : p >= 100 ? 'Defence only' : (100 - p) + '% DPS · ' + p + '% defence';
@@ -40746,7 +40832,7 @@ window.BOStartApp = function () {
         [1, 2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (+S_.idolAffixes === n ? ' selected' : '') + '>' + n + ' affix' + (n === 1 ? '' : 'es') + ' per idol</option>').join('') + '</select></label></div>' +
       '<p class="hint">Idols sit in the Dwarven Fossil, a 5 by 5 grid without its corners (21 cells), and they never turn. The search only picks a set of idol sizes that fits that grid, and only the lines an idol can hold: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare idol (up to 3 and 3). Red idols you wear stay and keep their cells; all other idols are chosen again.</p>' +
       '<p class="hint">Riven mods are rare-item lines one tier above the best normal tier of the same line (for example Life 146–167 instead of 120–139). They need item level 84 or more, take a normal prefix or suffix slot, and replace the normal line they match, so an item never holds both. The limit counts every Riven mod on the whole build.</p>' +
-      '<div class="gs-controls gs-goal">' + gsPrioHtml(GS.running) + gsLayersHtml(GS.running) +
+      '<div class="gs-controls gs-goal">' + gsPrioHtml(GS.running) + gsLayersHtml(GS.running) + gsKindsHtml(GS.running) +
       chk('maxRes', 'Reach max resistances', 'Brings Fire, Cold and Lightning resistance to the target with the lines, runes and uniques that cost the least, then follows the slider with what is left. Nothing is spent on resistance past the target') +
       (S_.maxRes ? '<label class="field inline" title="Resistance to reach on each element. The game caps resistances at ' + gsResCap() + '%; set it higher to cover a resistance penalty"><span>Target %</span><input type="number" min="1" max="200" id="gsResTarget" value="' + gsResTarget() + '"' + (GS.running ? ' disabled' : '') + '></label>' +
         chk('resPoison', 'Poison too', 'Bring Poison resistance to the target as well') : '') + '</div>' +
@@ -40854,7 +40940,7 @@ window.BOStartApp = function () {
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Sim by Slot</h2><p class="hint">Pick a slot: every unique, Oathword and rare that fits it is simmed with the rest of your gear as it is, best first. Both hands puts two-handers against one-handers with an off hand. The settings are the same as the Gear Set Sim\'s.</p></div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + (off ? ' disabled' : '') + '>' + cmpSkillOptions() + '</select></label>' + (off ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() + gsTopHtml(off, false) +
       cmpSlotButtons(true, SBS.both) +
-      '<div class="gs-controls gs-goal">' + gsPrioHtml(off) + gsLayersHtml(off) + '</div>' +
+      '<div class="gs-controls gs-goal">' + gsPrioHtml(off) + gsLayersHtml(off) + gsKindsHtml(off) + '</div>' +
       '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-sbs="cancel">Stop</button>' :
         '<button class="btn" type="button" data-sbs="run"' + (st.skill ? '' : ' disabled') + '>' + (SBS.both ? 'Sim weapon pairs' : 'Sim ' + esc(gsSlotName(sbsSlot()).toLowerCase()) + ' items') + '</button>') +
       '<span class="hint">' + (st.skill ? 'Takes a few seconds; the page stays usable.' : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
@@ -41210,7 +41296,7 @@ window.BOStartApp = function () {
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Idol Sim</h2><p class="hint">Finds the best idols for the selected skill, like the Gear Set Sim but for the Fossil only: every idol base and red idol, with the best lines, in a layout that fits. Your gear, tree and supports stay as they are. The settings below are the Gear Set Sim\'s.</p></div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + dis + '>' + cmpSkillOptions() + '</select></label>' + (off ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() + gsTopHtml(off, false, true) +
       '<div class="gs-controls"><div class="gs-tier"><span class="meta">Lines per idol</span><div class="cmp-modes gs-tiers ido-lines" role="radiogroup" aria-label="Lines per idol">' + [1, 2, 3, 4, 5, 6].map(n => '<button type="button" class="cmp-mode' + (n === IDO.set.n ? ' on' : '') + '" role="radio" aria-checked="' + (n === IDO.set.n) + '" data-ido-n="' + n + '"' + dis + ' title="' + (n <= 2 ? 'Magic idols' : 'Rare idols') + '"><span>' + n + '</span></button>').join('') + '</div></div></div>' +
-      '<div class="gs-controls gs-goal">' + gsPrioHtml(off) + gsLayersHtml(off) + '</div>' +
+      '<div class="gs-controls gs-goal">' + gsPrioHtml(off) + gsLayersHtml(off) + gsKindsHtml(off) + '</div>' +
       '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-ido="cancel">Stop</button>' :
         '<button class="btn" type="button" data-ido="run"' + (st.skill ? '' : ' disabled') + '>Find the best idols</button>') +
       '<span class="hint">' + (st.skill ? 'Takes a minute or two; the page stays usable.' : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
@@ -41322,8 +41408,15 @@ window.BOStartApp = function () {
       const t = e.target;
       if (t.id === 'cmpSkill') return selectSkill(t.value);
       if (t.dataset.gsLayer) { setGsLayer(t.dataset.gsLayer, t.checked); GS.msg = ''; return renderCompare(); }
+      if (t.dataset.gsKind) { setGsKind(t.dataset.gsKind, t.checked); GS.msg = ''; return renderCompare(); }
       if (t.dataset.gsPen != null) { setGsPenalty(t.value); GS.msg = ''; return renderCompare(); }
       if (t.dataset.gsLock) { setGsLock(t.dataset.gsLock, t.value); GS.msg = ''; return renderCompare(); }
+      if (t.dataset.gsSet === 'noLimit' && t.checked) {
+        t.checked = false;
+        confirmInPage('Run without a time limit?', 'The search will try every item and line instead of stopping at its time limit. On a heavy build that can take several minutes, and the page may feel slow while it runs. You can still press Stop. This setting resets when you reload the page.', 'Turn off the time limit', true)
+          .then(ok => { if (ok) { GS.set.noLimit = true; GS.msg = ''; renderCompare(); } });
+        return;
+      }
       if (t.dataset.gsSet) { GS.set[t.dataset.gsSet] = t.checked; gsTierTouch(t.dataset.gsSet); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsPrio') { GS.set.prio = Math.max(0, Math.min(100, Math.round(+t.value / 10) * 10 || 0)); store.set('gearSim', GS.set); syncOptPrio(); if (T.opt) clearOpt(); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsResTarget') { const v = Math.max(1, Math.min(200, Math.round(+t.value) || 0)); GS.set.resTarget = v === gsResCap() ? 0 : v; store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
@@ -42253,7 +42346,7 @@ window.BOStartApp = function () {
         const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
         const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
         const LIMIT = 40; // seconds; the bar is the share of it used (3 Dec 2026: it read elapsed / 100 ms and sat at 95% from 9.5 s on)
-        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { idolAffixes: '', maxRes: false, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
+        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { noLimit: false, idolAffixes: '', maxRes: false, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
           onlyItem: { key }, maxVows: vows, vows: true, ilvl: vows ? +GS.set.ilvl || 84 : ilvl || ch.level || 84, maxRiven: more0 && more0.riven ? '' : 0, lineRoll: 1, topLines: '', rareLines: '', vowLines: planner.gear.vowAffixes,
 
           runes: true, itemRunes: !!(more0 && more0.runes), oathsworn: !!(more0 && more0.oath), itemOath: !!(more0 && more0.oath),
@@ -42666,4 +42759,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '040f8f04fe4f';
+;window.BO_SIM_STAMP = '4e77eeb6412b';

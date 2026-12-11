@@ -517,6 +517,8 @@ details.report pre { white-space: pre-wrap; word-break: break-word; font-size: 1
 .opt-defs .gs-layers > .meta { display: none; }
 .opt-defs.off > summary { opacity: .6; }
 .opt-defs > summary b { color: var(--accent); }
+/* Damage kinds: two columns in the fold-out. */
+.opt-kinds .gs-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .btn.opt-stop { min-width: 0; padding-inline: 10px; font-size: 16px; line-height: 1; color: var(--bad, #e06c6c); border-color: currentColor; }
 .btn.opt-stop[hidden] { display: none; }
 .tree-bar .check-row { margin: 0; }
@@ -3065,6 +3067,9 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 /* Gear Set Sim: the Riven cap box is drawn to the eye because its default (0) hides a whole group of mods */
 .gs-controls .field.gs-attn { padding: 6px 10px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: var(--glow); }
 .gs-attn-note { align-self: center; flex: 1 1 260px; font-size: .85em; color: var(--accent); }
+/* The Gear Set Sim / Sim by Slot / Idol Sim "No time limit (slow)" box (owner, 10 Dec 2026): red, as a warning. */
+.gs-checks .check-row.gs-nolimit, .gs-checks .check-row.gs-nolimit span { color: var(--bad); font-weight: 600; }
+.gs-checks .check-row.gs-nolimit input { accent-color: var(--bad); }
 
 /* Close × on windows and panels (item, potion and Sim Supports windows, support results, tree node sheet, dragon panel):
    the purple button look (.btn, as Configure Enemy). */

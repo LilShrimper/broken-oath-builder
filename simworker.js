@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '040f8f04fe4f';
+self.BO_SIM_STAMP = '4e77eeb6412b';
 
 
 
@@ -12404,6 +12404,55 @@ self.BO_SIM_STAMP = '040f8f04fe4f';
   'use strict';
 
   const lc = s => String(s == null ? '' : s).toLowerCase();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const DMG_KINDS = [['physical', 'Physical'], ['fire', 'Fire'], ['cold', 'Cold'], ['lightning', 'Lightning'], ['holy', 'Holy'], ['poison', 'Poison'], ['bleed', 'Bleed'], ['ignite', 'Ignite'],
+    ['dot', 'Damage over time'], ['entropy', 'Entropy'], ['crit', 'Crit'], ['trap', 'Trap'], ['totem', 'Totem'], ['minion', 'Minion']];
+  const KIND_EL = { Physical: 'physical', Fire: 'fire', Cold: 'cold', Lightning: 'lightning', Poison: 'poison', Holy: 'holy', VsShocked: 'lightning', VsFrozen: 'cold', VsBurning: 'fire' };
+  const KIND_NONE = new Set(['Resist', 'MaxResist', 'PhysTakenAsElemental', 'DamageTaken', 'NeverCrit', 'MinionNeverCrit29']);
+  const KIND_AIL_EL = { bleed: 'physical', ignite: 'fire', poison: 'poison' };
+  function kindGroups(m) {
+    const stat = String((m && m.Stat) || ''), tags = (m && m.Tags) || [], out = [];
+    if (!stat || KIND_NONE.has(stat)) return out;
+    const has = t => tags.includes(t);
+    const ail = /Bleed/.test(stat) || has('Bleed') ? 'bleed' : /Ignite/.test(stat) ? 'ignite' : /Poison/.test(stat) ? 'poison' : null;
+    const el = new Set();
+    for (const t of tags) {
+      if (t === 'Elemental') { el.add('fire'); el.add('cold'); el.add('lightning'); continue; }
+      const e = KIND_EL[t] || (/^Element=/.test(t) ? KIND_EL[t.slice(8)] : null); if (e) el.add(e);
+    }
+    if (/Shock/.test(stat) || has('Shock')) el.add('lightning');
+    if (/Chill|Freeze|Shatter/.test(stat)) el.add('cold');
+    if (/AddedHoly/.test(stat)) el.add('holy');
+    if (ail) { out.push([ail, 'dot']); el.delete(KIND_AIL_EL[ail]); }
+    else if (stat === 'DotMulti' || stat === 'AilmentDuration' || stat === 'DotDamage') out.push(['dot', 'bleed', 'ignite', 'poison']);
+    if (el.size) out.push(ail ? [...el] : el.has('poison') ? [...el, 'dot'] : [...el]);
+    if (/^Entropy|^Chaos/.test(stat) || tags.some(t => /^Entropy/.test(t) || t === 'Chaos')) out.push(['entropy']);
+    if (/Crit/.test(stat) || has('Crit')) out.push(['crit']);
+    if (/Trap/.test(stat) || has('Trap')) out.push(['trap']);
+    if (/Totem|Ballista/.test(stat) || has('Totem')) out.push(['totem']);
+    if (/Minion|Golem|HolyElemental|Skeletal/.test(stat) || has('Minion') || tags.some(t => /^(skeleton_|summon_|zombie$|fire_golem$|holy_elemental$)/.test(t))) out.push(['minion']);
+    return out;
+  }
+
+  function kindFilter(on) {
+    if (!on || !DMG_KINDS.some(([k]) => on[k])) return null;
+    return m => kindGroups(m).every(g => g.some(k => on[k]));
+  }
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
@@ -12502,7 +12551,10 @@ self.BO_SIM_STAMP = '040f8f04fe4f';
     cfg = cfg || {};
     const t0 = Date.now();
     const ilvl = Math.max(1, Math.min(100, +cfg.ilvl || 84));
-    const deadline = t0 + (cfg.seconds > 0 ? cfg.seconds : 80) * 1000;
+
+
+
+    const deadline = cfg.noLimit ? Infinity : t0 + (cfg.seconds > 0 ? cfg.seconds : 80) * 1000;
     const lvOk = lv => cfg.ignoreLevel || !lv || lv <= (ch.level || 1);
     const useRunes = cfg.runes !== false, useLimited = cfg.limited !== false;
 
@@ -12734,6 +12786,9 @@ self.BO_SIM_STAMP = '040f8f04fe4f';
     };
 
 
+    const kindOk = kindFilter(cfg.dmgKinds), kindLine = af => !kindOk || !af.Mod || kindOk(af.Mod);
+
+
 
 
     const COUNT_STATS = new Set(['Chains', 'TotemCount', 'OrbitCount', 'MinionCap', 'WaveCount', 'Projectiles', 'Afterimages', 'TrapCount', 'BrandCount']);
@@ -12797,7 +12852,8 @@ self.BO_SIM_STAMP = '040f8f04fe4f';
       const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
-        .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)); // a Vow never takes one (game rule, planner.js vowAffixes)
+        .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)) // a Vow never takes one (game rule, planner.js vowAffixes)
+        .filter(kindLine);
 
       const entry = (af, ti, top) => {
         const t = af.Tiers[ti], a = { id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0 };
@@ -12932,12 +12988,12 @@ self.BO_SIM_STAMP = '040f8f04fe4f';
       const used = new Set(it.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       if (it.affixes.some(a => a.oath)) return { item: it, v };
       let best = null, bv = v;
-      if (poolOn) yield* want(affixesFor(baseOf(it)).filter(af => !(af.Kind || used.has(af.Group)) && tierFor(af) >= 0).map(af => {
+      if (poolOn) yield* want(affixesFor(baseOf(it)).filter(af => !(af.Kind || used.has(af.Group)) && tierFor(af) >= 0 && kindLine(af)).map(af => {
         const ti = tierFor(af), t = af.Tiers[ti];
         return put(items, slot, { ...it, affixes: it.affixes.concat([{ id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0, oath: true }]) });
       }));
       for (const af of affixesFor(baseOf(it))) {
-        if (af.Kind || used.has(af.Group)) continue;
+        if (af.Kind || used.has(af.Group) || !kindLine(af)) continue;
         const ti = tierFor(af); if (ti < 0) continue;
         const t = af.Tiers[ti], a = { id: af.Id, tier: ti, v: rollAt(t.Min, t.Max, lineRoll), v2: t.Max2 != null ? rollAt(t.Min2, t.Max2, lineRoll) : 0, oath: true };
         const x = V(put(items, slot, { ...it, affixes: it.affixes.concat([a]) }));
@@ -13648,7 +13704,7 @@ self.BO_SIM_STAMP = '040f8f04fe4f';
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
-  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet };
+  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter };
   root.BOGearOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

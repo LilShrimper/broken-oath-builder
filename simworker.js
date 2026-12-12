@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '540dd339d88c';
+self.BO_SIM_STAMP = 'bff2bebd78e1';
 
 
 
@@ -725,7 +725,20 @@ self.BO_SIM_STAMP = '540dd339d88c';
 
 
 
-  const guardianLife8 = (GD, rl, gate) => {
+
+
+
+
+
+
+
+
+  const ct10 = (GD, rl, gate) => {
+    const pt = GD.pace && (gate ? GD.pace.gateCT10 : GD.pace.guardCT10);
+    return Array.isArray(pt) && pt.length ? flatLine(pt, rl) : 1;
+  };
+  const guardianLife8 = (GD, rl, gate) => ct10(GD, rl, gate) * guardianLife8D8(GD, rl, gate);
+  const guardianLife8D8 = (GD, rl, gate) => {
     const pt = GD.pace && (gate ? GD.pace.gateLife : GD.pace.guardLife);
     if (Array.isArray(pt) && pt.length) return flatLine(pt, rl);
     const t = gate ? GATE_LIFE_D8 : GUARDIAN_LIFE_D8;
@@ -6321,6 +6334,42 @@ self.BO_SIM_STAMP = '540dd339d88c';
       if (orbitOn && projOnTarget > 1) res.notes.push('Orbit: all ' + projOnTarget + ' projectiles strike this enemy; each after the first deals ' + orbitLess + '% less (worth ' + projWeight.toFixed(2) + ' full hits per cast).');
     }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    let homewardNoPierce = 0;
+    if (projectiles && shape !== 'rain_support' && shape !== 'skyfall' && sk.Delivery !== 'Rain' && sk.Delivery !== 'Skyfall' && !sk.bReturnFlight) {
+      let homeward = 0; for (const m of pickMods(mods, 'Homeward', 'Flat')) if (applies(ctx, m)) { homeward = Math.max(homeward, m.v / 100); use(m, 'return hit'); }
+      if (homeward > 0) {
+        let pierce = +sk.Pierce || 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) pierce += m.v;
+        res.homeward = { share: homeward, pierce: pierce > 0 };
+        if (pierce > 0 || o._sheetPass) {
+          projWeight *= 1 + homeward;
+          res.notes.push('Homeward: each projectile pierces this enemy, flies on, comes back and strikes it again for ' + Math.round(homeward * 100) + '% (x' + (1 + homeward).toFixed(2) + ' on the hits and their ailments). Tooltip and Training Post fight, 12 Dec 2026.');
+        } else {
+          homewardNoPierce = homeward;
+          res.notes.push('Homeward: without Pierce the projectile stops on this enemy and flies home from inside it, so the return never strikes it in a fight (Training Post log, 12 Dec 2026). The game\'s tooltip counts the return anyway (x' + (1 + homeward).toFixed(2) + '), and so does this page\'s hit and panel DPS. Link Pierce to have it land.');
+        }
+      }
+    }
+
     let skyRep = 0;
 
 
@@ -6417,6 +6466,8 @@ self.BO_SIM_STAMP = '540dd339d88c';
       const per = sk.ChainScale * ruleNum(GD, 'r100.META.fChainBack100', 0);
       if (leaps > 0 && per > 0) mLone = [0, +(leaps * per * 100).toFixed(1)];
     }
+
+    if (mLone && homewardNoPierce > 0) mLone = [0, +(mLone[1] * homewardNoPierce).toFixed(2)];
 
 
 
@@ -10296,7 +10347,8 @@ self.BO_SIM_STAMP = '540dd339d88c';
 
 
 
-    if (!o.vsOnly && !o._sheetPass && !o._barProbe && !res.echoFight && res.hit && fightStates.length) {
+
+    if (!o.vsOnly && !o._sheetPass && !o._barProbe && !res.echoFight && res.hit && (fightStates.length || (res.homeward && !res.homeward.pierce))) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false, _noSparkPool: true }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };

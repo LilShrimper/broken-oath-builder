@@ -1102,10 +1102,11 @@ body.landing-view .toolbar, body.landing-view #dataOld, body.landing-view .setup
 .tab[data-tab="patch"] { --tab-ic: #e6c35a; }
 .tab[data-tab="faq"] { --tab-ic: #79a8ff; }
 .tab[data-tab="help"] { --tab-ic: #f2707f; }
-.tab[data-tab] svg { box-sizing: content-box; padding: 4px; margin: -4px; border-radius: 7px; color: var(--tab-ic); background: color-mix(in srgb, var(--tab-ic) 14%, transparent); transition: background .15s; }
-.tab[data-tab]:hover svg, .tab[data-tab].active svg { background: color-mix(in srgb, var(--tab-ic) 24%, transparent); }
-:root[data-theme="light"] .tab[data-tab] svg { color: color-mix(in srgb, var(--tab-ic) 62%, #000); background: color-mix(in srgb, var(--tab-ic) 18%, transparent); }
-:root[data-theme="light"] .tab[data-tab].active svg { color: #fff; background: rgba(255,255,255,.2); }
+.tools-tab { --tab-ic: #b5d46a; }
+.tab[data-tab] svg, .tools-tab svg:not(.tools-caret) { box-sizing: content-box; padding: 4px; margin: -4px; border-radius: 7px; color: var(--tab-ic); background: color-mix(in srgb, var(--tab-ic) 14%, transparent); transition: background .15s; }
+.tab[data-tab]:hover svg, .tab[data-tab].active svg, .tools-tab:hover svg:not(.tools-caret), .tools-tab.active svg:not(.tools-caret) { background: color-mix(in srgb, var(--tab-ic) 24%, transparent); }
+:root[data-theme="light"] .tab[data-tab] svg, :root[data-theme="light"] .tools-tab svg:not(.tools-caret) { color: color-mix(in srgb, var(--tab-ic) 62%, #000); background: color-mix(in srgb, var(--tab-ic) 18%, transparent); }
+:root[data-theme="light"] .tab[data-tab].active svg, :root[data-theme="light"] .tools-tab.active svg:not(.tools-caret) { color: #fff; background: rgba(255,255,255,.2); }
 /* The same coloured chips on the sub-tab bars (Item Simulator tools, Database / Grail / Bosses, Skill / Minion Scaling / Gem Levels) */
 .cmp-mode[data-cmpmode="item"], #skillsNav .cmp-mode[data-v="gemlevels"] { --tab-ic: #6cb6ff; }
 .cmp-mode[data-cmpmode="gear"], #skillsNav .cmp-mode[data-v="minions"] { --tab-ic: #48d08f; }
@@ -1509,6 +1510,30 @@ body.compare-page #controls { display: none; }
   .top .secondary-tabs { flex-wrap: wrap; }
   .view-bar .main-tabs .tab,
   .top .secondary-tabs .tab { flex: 1 1 calc(33.333% - 4px); min-width: 0; white-space: normal; }
+}
+/* Tools dropdown in the Tools bar (owner, 12 Dec 2026): Idol Planner, Brewmaw's Brewery and Loot Filter under one button after
+   Save Creator; the button is lit while one of them is open. Patch Notes, FAQ, New Players? and Want to Help? are the bottom row
+   (.tabs-foot): a line of their own that shrinks the labels to fit rather than wrap. */
+.tools-drop { position: relative; display: flex; }
+.view-bar .tools-tab { gap: 11px; }
+.tools-tab .tools-caret { width: 14px; height: 14px; margin-left: -4px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; transition: transform .15s; }
+.tools-tab[aria-expanded="true"] .tools-caret { transform: rotate(180deg); }
+.tools-tab[aria-expanded="true"] { background: var(--panel-2); color: var(--text); }
+.tools-tab.active { color: var(--dashboard-gold); background: color-mix(in srgb, var(--dashboard-gold) 12%, var(--panel)); box-shadow: inset 3px 0 0 var(--dashboard-gold); }
+.tools-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; display: flex; flex-direction: column; gap: 4px; min-width: 220px; padding: 5px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); box-shadow: 0 12px 30px rgba(0,0,0,.38); }
+.tools-menu[hidden] { display: none; }
+.view-bar .tools-menu .tab { width: 100%; flex: none; justify-content: flex-start; text-align: left; white-space: nowrap; }
+:root[data-theme="light"] .tools-menu { box-shadow: 0 10px 26px rgba(20,30,60,.16); }
+.view-bar .main-tabs .tabs-foot { display: flex; flex: 0 0 100%; gap: 6px; min-width: 0; }
+.view-bar .main-tabs .tabs-foot .tab { flex: 0 1 auto; min-width: 0; white-space: normal; }
+@media (max-width: 760px) {
+  .view-bar .main-tabs .tools-drop { flex: 1 1 calc(33.333% - 4px); min-width: 0; }
+  .view-bar .main-tabs .tools-drop > .tools-tab { flex: 1; }
+  .tools-tab.active { box-shadow: inset 0 -2px 0 var(--dashboard-gold); }
+  .view-bar .main-tabs .tabs-foot { gap: 4px; }
+  .view-bar .main-tabs .tabs-foot .tab { flex: 1 1 0; }
+  .tools-menu { left: auto; right: 0; }
+  .view-bar .tools-menu .tab { min-height: 40px; font-size: 13px; }
 }
 /* Item Compare: the Item Sim / Gear Set Sim switch */
 .cmp-modes { display: flex; gap: 6px; width: fit-content; max-width: 100%; margin: 0 0 14px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }

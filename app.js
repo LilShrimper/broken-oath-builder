@@ -42449,6 +42449,19 @@ window.BOStartApp = function () {
   }));
 
 
+
+  (function wireToolsMenu() {
+    const btn = $('#toolsTabBtn'), menu = $('#toolsMenu'), drop = $('#toolsDrop'); if (!btn || !menu) return;
+    const open = on => { menu.hidden = !on; btn.setAttribute('aria-expanded', on); };
+    btn.addEventListener('click', () => open(menu.hidden));
+    menu.addEventListener('click', e => { if (e.target.closest('.tab[data-tab]') && !(e.ctrlKey || e.metaKey)) open(false); });
+    document.addEventListener('click', e => { if (!menu.hidden && !drop.contains(e.target)) open(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { open(false); btn.focus(); } });
+    const lit = () => btn.classList.toggle('active', !!menu.querySelector('.tab.active'));
+    new MutationObserver(lit).observe(menu, { subtree: true, attributes: true, attributeFilter: ['class'] }); lit();
+  })();
+
+
   $('#buildSubtabs').addEventListener('click', e => { if (e.target.closest('[data-sub]') && (document.body.classList.contains('tree-page') || document.body.classList.contains('dashboard-view') || document.body.classList.contains('character-page') || document.body.classList.contains('atlas-page') || document.body.classList.contains('vows-page') || document.body.classList.contains('advanced-page'))) showTab('build'); });
 
 

@@ -53,7 +53,7 @@
   var b = new URL("../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pl.json'), langCode: 'pl' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../style.css?v=792">
+<link rel="stylesheet" href="../style.css?v=793">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -150,30 +150,43 @@
       <button class="tab" type="button" role="tab" data-tab="market" aria-selected="false" aria-label="Market">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9v1.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M3 9h18M5 13.5V20h14v-6.5M10 20v-4h4v4"/></svg><span>Market</span>
       </button>
-      <button class="tab" type="button" role="tab" data-tab="fossil" aria-selected="false" aria-label="Idol Planner">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5h5v8h-5v5H8v-5H3V8h5zM8 8h8v8H8z"/></svg><span>Idol Planner</span>
-      </button>
-      <button class="tab" type="button" role="tab" data-tab="brewery" aria-selected="false" aria-label="Brewmaw's Brewery">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4M10.5 3v5.2L5.6 17a2.6 2.6 0 0 0 2.3 4h8.2a2.6 2.6 0 0 0 2.3-4l-4.9-8.8V3M7.6 14h8.8"/></svg><span>Brewmaw's Brewery</span>
-      </button>
-      <button class="tab" type="button" role="tab" data-tab="lootfilter" aria-selected="false" aria-label="Loot Filter">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg><span>Loot Filter</span>
-      </button>
       <button class="tab" type="button" role="tab" data-tab="creator" aria-selected="false" aria-label="Save Creator">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg><span>Save Creator</span>
       </button>
-      <button class="tab" type="button" role="tab" data-tab="patch" aria-selected="false" aria-label="Patch Notes">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 2M21 3v5h-5"/></svg><span>Patch Notes</span>
-      </button>
-      <button class="tab" type="button" role="tab" data-tab="faq" aria-selected="false" aria-label="FAQ and Game Mechanics">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18"/></svg><span>FAQ / Game Mechanics</span>
-      </button>
-      <button class="tab np-tab-btn" type="button" role="tab" data-tab="newplayers" aria-selected="false" aria-label="New Players?">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 4.6 5 .4-3.8 3.2 1.2 4.8L12 13.4 7.7 16l1.2-4.8L5.1 8l5-.4zM5 21h14"/></svg><span>New Players?</span>
-      </button>
-      <button class="tab" type="button" role="tab" data-tab="help" aria-selected="false" aria-label="Want to Help?">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span>Want to Help?</span>
-      </button>
+      <!-- Tools (owner, 12 Dec 2026): Idol Planner, Brewmaw's Brewery and Loot Filter in one dropdown after Save Creator. The three stay
+           real .tab[data-tab] buttons inside it, so routing, the landing cards and middle-click work as before (wireToolsMenu in app.js). -->
+      <div class="tools-drop" id="toolsDrop">
+        <button class="tab tools-tab" id="toolsTabBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu" aria-label="Tools">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a2 2 0 0 0 2.8 2.8l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>Tools</span>
+          <svg class="tools-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="tools-menu" id="toolsMenu" hidden>
+          <button class="tab" type="button" role="tab" data-tab="fossil" aria-selected="false" aria-label="Idol Planner">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5h5v8h-5v5H8v-5H3V8h5zM8 8h8v8H8z"/></svg><span>Idol Planner</span>
+          </button>
+          <button class="tab" type="button" role="tab" data-tab="brewery" aria-selected="false" aria-label="Brewmaw's Brewery">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4M10.5 3v5.2L5.6 17a2.6 2.6 0 0 0 2.3 4h8.2a2.6 2.6 0 0 0 2.3-4l-4.9-8.8V3M7.6 14h8.8"/></svg><span>Brewmaw's Brewery</span>
+          </button>
+          <button class="tab" type="button" role="tab" data-tab="lootfilter" aria-selected="false" aria-label="Loot Filter">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg><span>Loot Filter</span>
+          </button>
+        </div>
+      </div>
+      <!-- The bottom row is always Patch Notes, FAQ, New Players?, Want to Help? (owner, 12 Dec 2026): one line of its own, never wrapped. -->
+      <div class="tabs-foot">
+        <button class="tab" type="button" role="tab" data-tab="patch" aria-selected="false" aria-label="Patch Notes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 2M21 3v5h-5"/></svg><span>Patch Notes</span>
+        </button>
+        <button class="tab" type="button" role="tab" data-tab="faq" aria-selected="false" aria-label="FAQ and Game Mechanics">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18"/></svg><span>FAQ / Game Mechanics</span>
+        </button>
+        <button class="tab np-tab-btn" type="button" role="tab" data-tab="newplayers" aria-selected="false" aria-label="New Players?">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 4.6 5 .4-3.8 3.2 1.2 4.8L12 13.4 7.7 16l1.2-4.8L5.1 8l5-.4zM5 21h14"/></svg><span>New Players?</span>
+        </button>
+        <button class="tab" type="button" role="tab" data-tab="help" aria-selected="false" aria-label="Want to Help?">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span>Want to Help?</span>
+        </button>
+      </div>
     </nav>
     <!-- Top right of the Tools bar: the account button (src/cloud.js, testers only: ?cloud=1) and the language menu (src/i18n.js, owner 13 Nov 2026). -->
     <div class="top-actions">
@@ -729,7 +742,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":792,"at":"2026-12-12T06:45:21.228Z"};
+window.SITE_VERSION = {"v":793,"at":"2026-12-12T07:14:38.947Z"};
 window.SITE_LANG = 'pl';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../", location.href).pathname.replace(/[^/]*$/, '');
@@ -749,6 +762,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../app.js?v=792"></script>
+<script src="../app.js?v=793"></script>
 </body>
 </html>

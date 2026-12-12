@@ -5960,7 +5960,7 @@ window.BOPlanner = function (ctx) {
     if (fit) h += '<span class="pl-tip-sub pl-tip-fit">' + fit + ' support gems fit this skill</span>';
     if (ok) {
       const nums = ['Tooltip DPS: ' + fmt(r.panelDps), 'Average hit: ' + fmt(r.hitAvg) + ' (with crits ' + fmt(r.hitAvgCrit) + ')'];
-      if (r.crit && !r.minion) nums.push('Crit chance: ' + fmt(r.crit.chance, 1) + '%');
+      if (r.crit && !r.minion) nums.push('Crit chance: ' + fmt(r.crit.chance, 1) + '%' + (r.crit.raw > 95.05 ? " (" + fmt(r.crit.raw, 1) + "%)" : ""));
       h += '<ul class="pl-tip-imp">' + nums.map(li).join('') + '</ul>';
     }
     return h;
@@ -15658,7 +15658,7 @@ window.BOAdvanced = function (ctx) {
     return card('Critical strikes',
       row('Base crit chance', num(cr.base, 1) + '%', { tip: textTip('Base crit chance', r.base.kind === 'attack' ? 'The weapon\'s own chance with its local crit lines.' : 'Spells: 6%, or the chance of the staff or wand you hold.') }) +
       row('Increased crit chance', pct(cr.inc, 0), { tip: srcTip('Increased crit chance', used.filter(m => m.stat === 'CritChance' && m.mode === 'Inc' && !m.local), { shown: cr.inc, note: r.base.kind === 'attack' ? "The weapon's local crit lines are in its base chance" : '' }) }) +
-      row('Crit chance', num(cr.chance, 1) + '%', { strong: true }) +
+      row('Crit chance', num(cr.chance, 1) + '%' + (cr.raw > 95.05 ? " (" + num(cr.raw, 1) + "%)" : ""), { strong: true, tip: cr.raw > 95.05 ? textTip('Crit chance', 'Capped at 95%. In brackets: your chance before the cap.') : '' }) +
       row('Crit multiplier', num(cr.multi, 0) + '%', { tip: cr.crit29 ? srcTip('Crit multiplier', [{ src: 'Base (patch 98)', v: cr.crit29.base }].concat(used.filter(m => (m.stat === 'CritMulti' && m.mode === 'Flat') || m.stat === 'CritMore29' || m.stat === 'DexCritMultiPer10')), { shown: cr.multi, note: 'Your multiplier lines (+' + num(cr.crit29.lines, 0) + '%) count 2.5x as increased damage on crits, added to the increased damage of the hit: x' + num(cr.crit29.poolK, 3) + ' on the crit' + (cr.crit29.more !== 1 ? ', crit more lines x' + num(cr.crit29.more, 2) : '') + (cr.crit29.noBonus ? '. Crits of this skill deal no extra damage' : '') }) : srcTip('Crit multiplier', [{ src: 'Base', v: 150 }].concat(used.filter(m => m.stat === 'CritMulti' && m.mode === 'Flat')), { shown: cr.multi }) }) +
       row('Crit effect on damage', times(cr.factor, 2), { strong: true }), 'crit');
   }
@@ -25201,6 +25201,8 @@ window.BOCharacter = function (ctx) {
     const cannotCrit = critMore <= 0;
     let critChance = cannotCrit ? 0 : hallowCrit ? Math.min(95, critBase + hallowCrit) : critBase;
 
+    let critRaw = cannotCrit ? 0 : Math.max(0, (baseCrit + critFlat) * (1 + critInc / 100) * critMore) + hallowCrit;
+
 
 
     const bigFoe = ['rare', 'boss', 'unique'].includes(o.enemyRarity || 'rare');
@@ -25208,6 +25210,7 @@ window.BOCharacter = function (ctx) {
       const gs = ((GD.dragon || {}).rules || {}).GroundedStorm || {};
       const before = critChance;
       critChance = bigFoe ? Math.min(95, critChance + (gs.BigCrit ?? 12)) : critChance * (1 - (gs.OtherCritLess ?? 25) / 100);
+      critRaw = bigFoe ? critRaw + (gs.BigCrit ?? 12) : critRaw * (1 - (gs.OtherCritLess ?? 25) / 100);
       res.notes.push('Grounded Storm: your Lightning hits ' + (bigFoe ? 'on a Rare or Guardian get +' + (gs.BigCrit ?? 12) + '% final critical strike chance' : 'on normal enemies have ' + (gs.OtherCritLess ?? 25) + '% less critical strike chance') + ' (' + +before.toFixed(1) + '% -> ' + +critChance.toFixed(1) + '%; from the node text, not checked).');
     }
     multi = Math.max(100, multi);
@@ -25288,7 +25291,7 @@ window.BOCharacter = function (ctx) {
 
 
     const layCritFactor = hallowedCritBonus ? (1 - critChance / 100) + critChance / 100 * (effectiveMulti * multi / (100 + (multi - 100) * ijBonus)) / 100 : critFactor;
-    res.crit = { base: baseCrit, chance: critChance, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29, sheetMulti: ascFlag('Asc71_MoonlitStance') && bigFoe ? multi : null }; // sheetMulti: without Moonlit Stance, as the game's sheet and Copy stats show it (JudgeTip40 adds it apart)
+    res.crit = { base: baseCrit, chance: critChance, raw: critRaw, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29, sheetMulti: ascFlag('Asc71_MoonlitStance') && bigFoe ? multi : null }; // sheetMulti: without Moonlit Stance, as the game's sheet and Copy stats show it (JudgeTip40 adds it apart)
     if (crit29 && critChance > 0) res.notes.push('Critical strikes (patch 98): ' + (crit29.noBonus ? 'no extra damage (100%)' : crit29.base + '% of the hit' + (crit29.lines ? ', your +' + +crit29.lines.toFixed(1) + '% multiplier lines read as ' + +(crit29.lines * 2.5).toFixed(1) + '% increased damage on crits (x' + crit29.poolK.toFixed(3) + ' on the crit)' : '') + (crit29.more !== 1 ? ', x' + crit29.more.toFixed(2) + ' from crit more lines' : '') + ' = ' + Math.round(multi) + '%') + '. Rule from the patch notes and rules.json, checked against the game log.');
 
 
@@ -36331,7 +36334,7 @@ window.BOStartApp = function () {
       if (r.entropy) sections.push(spEntropy(r, used, false));
 
       const cr = r.crit, sp = r.speed, hs = r.hits;
-      let c = spRow('Crit chance', p1(cr.chance) + '%', spTip('Crit chance', 'Capped at 95%', [['Base', p1(cr.base) + '%'], ['Increased', sgn(cr.inc)]], pick(used, ['CritChance']))) +
+      let c = spRow('Crit chance', p1(cr.chance) + '%' + (cr.raw > 95.05 ? " (" + num(cr.raw, 1) + "%)" : ""), spTip('Crit chance', 'Capped at 95%' + (cr.raw > 95.05 ? '; the number in brackets is your chance before the cap' : ''), [['Base', p1(cr.base) + '%'], ['Increased', sgn(cr.inc)]].concat(cr.raw > 95.05 ? [['Before the cap', p1(cr.raw) + '%']] : []), pick(used, ['CritChance']))) +
         spRow('Crit multiplier', num(cr.multi, 0) + '%', spTip('Crit multiplier', cr.crit29 ? 'Base ' + cr.crit29.base + '%. Since patch 98 your multiplier lines count 2.5x as increased damage on crits, added to the increased damage of the hit' : 'Base 150%', [['Damage from crits', more(cr.factor)]].concat(cr.crit29 && cr.crit29.lines ? [['Multiplier lines', '+' + num(cr.crit29.lines, 0) + '% = ' + num(cr.crit29.lines * 2.5, 0) + '% increased'], ['On the crit', more(cr.crit29.poolK)]] : []).concat(cr.crit29 && cr.crit29.more !== 1 ? [['Crit more lines', more(cr.crit29.more)]] : []), pick(used, ['CritMulti', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10']))) +
         spRow(sp.stat === 'CastSpeed' ? 'Cast speed' : 'Attack speed', sgn(sp.inc) + (sp.more && sp.more !== 1 ? ' · ' + more(sp.more) : ''), spTip(sp.stat === 'CastSpeed' ? 'Cast speed' : 'Attack speed', 'Increased lines add, more lines multiply', [['Increased', sgn(sp.inc)], ['More', more(sp.more || 1)]].concat(sp.animRate && sp.animRate !== 1 ? [['Skill\'s own clip speed', more(sp.animRate)]] : []), pick(used, ['CastSpeed', 'AttackSpeed', 'SpeedMore', 'Cooldown']))) +
         spRow('Uses per second', num(sp.usesPerSec, 2), sp.cooldown ? spTip('Uses per second', 'Cooldown ' + num(sp.cooldown, 2) + ' s') : '') +
@@ -36495,7 +36498,7 @@ window.BOStartApp = function () {
       kv('Hits per second on target', num(hs.hitsPerSec, 2), true) +
       (r.executioner ? kv('Executioner (fight average)', '×' + num(r.executioner.factor, 2) + ' (' + r.executioner.more + '% more below ' + r.executioner.below + '% life, kills below ' + r.executioner.cull + '%)') : '') +
       '</dl>' + manaBlock(r.mana) + '<h3>Critical strikes</h3><dl class="kv">' +
-      kv('Base chance', num(cr.base, 1) + '%') + kv('Increased', '+' + num(cr.inc, 0) + '%') + kv('Crit chance', num(cr.chance, 1) + '%', true) +
+      kv('Base chance', num(cr.base, 1) + '%') + kv('Increased', '+' + num(cr.inc, 0) + '%') + kv('Crit chance', num(cr.chance, 1) + '%' + (cr.raw > 95.05 ? " (" + num(cr.raw, 1) + "%)" : ""), true) +
       kv('Crit multiplier', num(cr.multi, 0) + '%') + kv('Damage from crits', '×' + num(cr.factor, 3)) +
       '</dl></div><div class="card"><h2>Ailments</h2>' +
       (po ? '<dl class="kv">' + kv('Poison chance', num(po.chance, 0) + '%') + kv('Poison duration', num(po.duration, 2) + ' s' + (po.virulence ? ' in combat' : '')) + (po.virulence ? kv('Tooltip duration', num(po.tipDuration, 2) + ' s (leaves out Virulence)') : '') + kv('Poisoning part of a hit', num(po.eligible)) +
@@ -43204,4 +43207,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '31a62ec93afd';
+;window.BO_SIM_STAMP = '62e2871e31d7';

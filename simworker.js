@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '31a62ec93afd';
+self.BO_SIM_STAMP = '62e2871e31d7';
 
 
 
@@ -4823,6 +4823,8 @@ self.BO_SIM_STAMP = '31a62ec93afd';
     const cannotCrit = critMore <= 0;
     let critChance = cannotCrit ? 0 : hallowCrit ? Math.min(95, critBase + hallowCrit) : critBase;
 
+    let critRaw = cannotCrit ? 0 : Math.max(0, (baseCrit + critFlat) * (1 + critInc / 100) * critMore) + hallowCrit;
+
 
 
     const bigFoe = ['rare', 'boss', 'unique'].includes(o.enemyRarity || 'rare');
@@ -4830,6 +4832,7 @@ self.BO_SIM_STAMP = '31a62ec93afd';
       const gs = ((GD.dragon || {}).rules || {}).GroundedStorm || {};
       const before = critChance;
       critChance = bigFoe ? Math.min(95, critChance + (gs.BigCrit ?? 12)) : critChance * (1 - (gs.OtherCritLess ?? 25) / 100);
+      critRaw = bigFoe ? critRaw + (gs.BigCrit ?? 12) : critRaw * (1 - (gs.OtherCritLess ?? 25) / 100);
       res.notes.push('Grounded Storm: your Lightning hits ' + (bigFoe ? 'on a Rare or Guardian get +' + (gs.BigCrit ?? 12) + '% final critical strike chance' : 'on normal enemies have ' + (gs.OtherCritLess ?? 25) + '% less critical strike chance') + ' (' + +before.toFixed(1) + '% -> ' + +critChance.toFixed(1) + '%; from the node text, not checked).');
     }
     multi = Math.max(100, multi);
@@ -4910,7 +4913,7 @@ self.BO_SIM_STAMP = '31a62ec93afd';
 
 
     const layCritFactor = hallowedCritBonus ? (1 - critChance / 100) + critChance / 100 * (effectiveMulti * multi / (100 + (multi - 100) * ijBonus)) / 100 : critFactor;
-    res.crit = { base: baseCrit, chance: critChance, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29, sheetMulti: ascFlag('Asc71_MoonlitStance') && bigFoe ? multi : null }; // sheetMulti: without Moonlit Stance, as the game's sheet and Copy stats show it (JudgeTip40 adds it apart)
+    res.crit = { base: baseCrit, chance: critChance, raw: critRaw, multi: effectiveMulti, factor: critFactor, inc: critInc, crit29, sheetMulti: ascFlag('Asc71_MoonlitStance') && bigFoe ? multi : null }; // sheetMulti: without Moonlit Stance, as the game's sheet and Copy stats show it (JudgeTip40 adds it apart)
     if (crit29 && critChance > 0) res.notes.push('Critical strikes (patch 98): ' + (crit29.noBonus ? 'no extra damage (100%)' : crit29.base + '% of the hit' + (crit29.lines ? ', your +' + +crit29.lines.toFixed(1) + '% multiplier lines read as ' + +(crit29.lines * 2.5).toFixed(1) + '% increased damage on crits (x' + crit29.poolK.toFixed(3) + ' on the crit)' : '') + (crit29.more !== 1 ? ', x' + crit29.more.toFixed(2) + ' from crit more lines' : '') + ' = ' + Math.round(multi) + '%') + '. Rule from the patch notes and rules.json, checked against the game log.');
 
 

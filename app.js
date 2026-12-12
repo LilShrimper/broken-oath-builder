@@ -3188,11 +3188,21 @@ window.PAGE_LANGS = {
     const basicOnly = !!cfg.basicOnly, noCore = !!cfg.noCore || basicOnly;
 
     const ctBan = b => !!b && ((noCore && (b.Tags || []).includes('CoreTouched')) || (basicOnly && (b.Tags || []).some(t => t === 'Ashen' || t === 'GnomeMade')));
-    const coreBan = it => !!it && ctBan(GD.bases[lc(it.base)]);
+
+
+
+
+    const blk = new Set((Array.isArray(cfg.block) ? cfg.block : []).map(lc));
+    const blkU = id => { if (!blk.size) return false; const u = GD.uniques[lc(id)]; return blk.has('u:' + lc(id)) || (!!u && blk.has('n:' + lc(u.Name))); }, blkW = w => blk.size > 0 && !!w && blk.has('w:' + lc(w.Id));
+    const blkB = b => blk.size > 0 && !!b && blk.has('b:' + lc(b.Id));
+    const baseBan = b => ctBan(b) || blkB(b);
+    const wordOfRunes = it => !it || it.rarity === 'Unique' || !(it.runes || []).length ? null : (GD.runewords || []).find(w => w.Runes.length === it.runes.length && w.Runes.every((r, i) => lc(r) === lc(it.runes[i]))) || null;
+    const blockedIt = it => !!it && blk.size > 0 && (it.rarity === 'Unique' ? blkU(it.unique) : blkB(GD.bases[lc(it.base)]) || blkW(wordOfRunes(it)));
+    const coreBan = it => !!it && (ctBan(GD.bases[lc(it.base)]) || blockedIt(it));
     const isAshen = b => !!b && (b.Tags || []).includes('Ashen');
 
     const kindOf = b => b.TypeName || b.Class || b.Slot;
-    const markTwins = own => !own ? [] : Object.values(GD.bases).filter(b => b !== own && (b.Tags || []).includes('CoreTouched') && b.Slot === own.Slot && kindOf(b) === kindOf(own) && !ctBan(b));
+    const markTwins = own => !own ? [] : Object.values(GD.bases).filter(b => b !== own && (b.Tags || []).includes('CoreTouched') && b.Slot === own.Slot && kindOf(b) === kindOf(own) && !baseBan(b));
     const markOk = !noCore && !(+cfg.runeTier > 0 && +cfg.runeTier < 5);
 
     const lim = (v, max) => v == null || v === '' || !isFinite(+v) ? max : Math.max(0, Math.min(max, Math.round(+v)));
@@ -3392,7 +3402,7 @@ window.PAGE_LANGS = {
 
     const kinds = ((GD.skills[lc(mainSkill)] || {}).WeaponKinds || []).map(lc).flatMap(k => k === 'twohandsword' ? [k, 'greatsword'] : [k]);
     const mainOk = b => !kinds.length || kinds.includes(lc(b.Class));
-    const wordOk = w => !w.Class || lc(w.Class) === lc(ch.classId); // some Oathwords belong to one class
+    const wordOk = w => (!w.Class || lc(w.Class) === lc(ch.classId)) && !blkW(w); // some Oathwords belong to one class; cfg.block
 
 
     const baseOf = it => it && GD.bases[lc(it.base)];
@@ -3451,7 +3461,7 @@ window.PAGE_LANGS = {
     };
 
     const baseCache = {};
-    const baseList = slot => baseCache[slot] || (baseCache[slot] = Object.values(GD.bases).filter(b => fitsSlot(b, slot) && lvOk(b.Level) && !ctBan(b)));
+    const baseList = slot => baseCache[slot] || (baseCache[slot] = Object.values(GD.bases).filter(b => fitsSlot(b, slot) && lvOk(b.Level) && !baseBan(b)));
     const sig = b => JSON.stringify([b.Class, (b.Tags || []).filter(t => !/^(Armour|Evasion|EnergyShield|Defences)$/.test(t)).sort(), b.Implicits, b.DamageMin, b.DamageMax, b.AttacksPerSecond, b.Crit, b.bTwoHanded, b.Block]);
     const distinct = list => { const m = new Map(); for (const b of list) { const k = sig(b); const o = m.get(k); if (!o || (b.Level || 0) > (o.Level || 0)) m.set(k, b); } return [...m.values()]; };
 
@@ -3717,7 +3727,7 @@ window.PAGE_LANGS = {
 
       const uniq = Object.values(GD.uniques).filter(u => {
         const b = GD.bases[lc(u.BaseId)];
-        return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b);
+        return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b) && !blkU(u.Id);
       });
       curPhase = phaseName(slot) + ': uniques';
       const scored = [];
@@ -3821,13 +3831,13 @@ window.PAGE_LANGS = {
 
 
     const idolN = cfg.idolAffixes === '' || cfg.idolAffixes == null ? 0 : Math.max(0, Math.min(6, Math.round(+cfg.idolAffixes) || 0));
-    const idolBases = idolN ? Object.values(GD.bases || {}).filter(b => b.Slot === 'Idol' && lvOk(b.Level)).map(b => ({ b, w: b.Width || 1, h: b.Height || 1 })) : [];
+    const idolBases = idolN ? Object.values(GD.bases || {}).filter(b => b.Slot === 'Idol' && lvOk(b.Level) && !blkB(b)).map(b => ({ b, w: b.Width || 1, h: b.Height || 1 })) : [];
     const IDOL_L = { type: idolN > 2 ? 3 : 1, total: idolN };
     const idolOf = b => ({ slot: 'Idol', base: b.Id, rarity: idolN > 2 ? 'Rare' : 'Magic', unique: 'None', name: '', level: ilvl, quality: 0, affixes: [], runes: [] });
 
 
 
-    const idolUniques = idolN ? Object.values(GD.uniques).map(u => ({ u, b: GD.bases[lc(u.BaseId)] })).filter(x => x.b && x.b.Slot === 'Idol' && lvOk(x.u.Level || x.b.Level) && uniqueOk(x.u) && !ctBan(x.b))
+    const idolUniques = idolN ? Object.values(GD.uniques).map(u => ({ u, b: GD.bases[lc(u.BaseId)] })).filter(x => x.b && x.b.Slot === 'Idol' && lvOk(x.u.Level || x.b.Level) && uniqueOk(x.u) && !ctBan(x.b) && !blkU(x.u.Id))
       .map(x => ({ b: x.b, u: x.u, w: x.b.Width || 1, h: x.b.Height || 1 })) : [];
     const sizeOfIdol = it => { const b = baseOf(it); return [(b && b.Width) || 1, (b && b.Height) || 1]; };
     const idolCount = list => list.filter(i => i.slot === 'Idol').length;
@@ -3835,7 +3845,7 @@ window.PAGE_LANGS = {
 
 
     function* bestIdols(items) {
-      let fixed = items.filter(i => i.slot === 'Idol' && i.rarity === 'Unique');
+      let fixed = items.filter(i => i.slot === 'Idol' && i.rarity === 'Unique' && !blockedIt(i));
       const worn = new Set(fixed.map(i => lc(i.unique)));
       if (!firstLayout(fixed.map(sizeOfIdol))) fixed = []; // the red idols worn now do not fit the grid (an odd save): leave them out
       const rest = items.filter(i => i.slot !== 'Idol');
@@ -3857,7 +3867,7 @@ window.PAGE_LANGS = {
 
 
 
-      const ownIdols = !cfg.onlyIdols ? [] : items.filter(i => i.slot === 'Idol' && i.rarity !== 'Unique').concat((Array.isArray(ch.idolShelf) ? ch.idolShelf : []).filter(i => i && i.base && !(i.rarity === 'Unique' && worn.has(lc(i.unique)))))
+      const ownIdols = !cfg.onlyIdols ? [] : items.filter(i => i.slot === 'Idol' && i.rarity !== 'Unique' && !blockedIt(i)).concat((Array.isArray(ch.idolShelf) ? ch.idolShelf : []).filter(i => i && i.base && !blockedIt(i) && !(i.rarity === 'Unique' && worn.has(lc(i.unique)))))
         .map(i => { const b = baseOf(i); if (!b || b.Slot !== 'Idol') return null; const it = Object.assign({}, i, { slot: 'Idol' }); delete it.gx; delete it.gy; return { b, u: i.rarity === 'Unique' ? GD.uniques[lc(i.unique)] || null : null, w: b.Width || 1, h: b.Height || 1, own: it }; }).filter(Boolean);
       const cand = idolBases.concat(idolUniques.filter(c => !worn.has(lc(c.u.Id))), ownIdols).map((c, n) => ({ ...c, key: c.own ? 'o:' + n : c.u ? 'u:' + c.u.Id : c.b.Id, eff: Infinity, stamp: -1, it: null, gain: 0 }));
       const candKey = c => c.key;
@@ -4150,7 +4160,7 @@ window.PAGE_LANGS = {
       const own0 = baseOf(it0), cands = [it0];
       if (cfg.itemBase && gearKey && own0) {
         const mainB = baseOf(at(items, 'MainHand')), offB = baseOf(at(items, 'OffHand'));
-        const baseOk = b => b !== own0 && lvOk(b.Level) && !ctBan(b) && (key === 'MainHand' ? mainOk(b) && offOk(b, offB) : key === 'OffHand' ? offOk(mainB, b) && (!oneHandWeapon(b) || mainOk(b)) : true);
+        const baseOk = b => b !== own0 && lvOk(b.Level) && !baseBan(b) && (key === 'MainHand' ? mainOk(b) && offOk(b, offB) : key === 'OffHand' ? offOk(mainB, b) && (!oneHandWeapon(b) || mainOk(b)) : true);
         let list;
         if (isU) { const u = GD.uniques[lc(it0.unique)], ub = u && GD.bases[lc(u.BaseId)]; list = (ub && ub !== own0 && fitsSlot(ub, key) && baseOk(ub) ? [ub] : []).concat(markOk && ub ? markGroups(ub, key, baseOk).flat() : []); }
         else { const l = baseList(key).filter(b => baseOk(b) && !isAshen(b)); list = defW > 0 ? l : distinct(l).filter(b => sig(b) !== sig(own0)); }
@@ -10626,7 +10636,7 @@ window.BOItemSearch = function (ctx) {
   const CATS = [['unique', 'Uniques'], ['oathword', 'Oathwords'], ['base', 'Item bases'], ['mod', 'Item mods'], ['rune', 'Runes & jewels'], ['skill', 'Skill gems'], ['support', 'Support gems'], ['all', 'All']];
   const CAT_NAME = { unique: 'Unique', oathword: 'Oathword', base: 'Item base', mod: 'Item mod', rune: 'Rune', skill: 'Skill gem', support: 'Support gem' };
 
-  const BLANK = { cat: 'unique', q: '', slot: '', type: '', tier: '', gtier: '', bkind: '', affix: '', ilvl: '', min: '', max: '', sort: 'level', sortBy: {}, secrets: false, craft: false, newFirst: false }; // craft: Oathwords you can make or hold; newFirst: the "New first" toggle beside Sort (all categories)
+  const BLANK = { cat: 'unique', q: '', slot: '', type: '', tier: '', gtier: '', shard: '', bkind: '', affix: '', ilvl: '', min: '', max: '', sort: 'level', sortBy: {}, secrets: false, craft: false, newFirst: false }; // craft: Oathwords you can make or hold; newFirst: the "New first" toggle beside Sort (all categories)
   let F = Object.assign({}, BLANK, { sortBy: {} }), shown = PAGE;
   try { const s = JSON.parse(localStorage.getItem('bods:itemsearch') || 'null'); if (s && typeof s === 'object') for (const k of Object.keys(BLANK)) if (s[k] != null && typeof s[k] === typeof BLANK[k]) F[k] = s[k]; } catch (e) { /* storage off */ }
 
@@ -10654,6 +10664,7 @@ window.BOItemSearch = function (ctx) {
       if (stage === 'tier') return true;
       if (F.tier && !e.tiers.includes(F.tier)) return false;
       if (F.cat === 'unique' && F.gtier && String(e.gtier) !== F.gtier) return false; // Red Tier (redTier)
+      if (F.cat === 'unique' && F.shard && (shardOf(e.u) || {}).key !== F.shard) return false; // Red Shards from (grail.js shardOf)
       if (F.bkind && e.bkind !== F.bkind) return false; // Base kind (bases, uniques; in All the rest drop out)
       if (F.cat === 'mod' && F.affix && e.affixType !== F.affix) return false;
       if (ilvlOn() && e.cat === 'mod' && !tiersAt(ctx.gd(), e.a, ilvlOn()).length) return false; // no tier in reach at this item level
@@ -10669,10 +10680,13 @@ window.BOItemSearch = function (ctx) {
   const weightOf = e => { const w = e.cat === 'unique' ? e.u.DropWeight : e.cat === 'base' ? e.b.DropWeight : e.cat === 'mod' && !e.a.Kind ? e.a.Weight : null; return w > 0 ? w : null; };
   const byWeight = dir => (a, b) => { const x = weightOf(a), y = weightOf(b); return (x == null) - (y == null) || (x != null && y != null ? dir * (x - y) : 0); };
 
+
+  const shardOf = u => window.BOGrail && window.BOGrail.shardOf ? window.BOGrail.shardOf(ctx.gd(), u) : null;
+  const shardRL = e => { const x = e.cat === 'unique' ? shardOf(e.u) : null; return x ? x.minRL : Infinity; };
   const chanceOf = e => { const rc = e.cat === 'mod' ? rollChance(ctx.gd(), e.a) : null; return rc ? rc.w / rc.hi : -1; };
   function sorted(list) {
     const path = e => (e.jewel ? 1000 : 0) + (e.r && e.r.Index != null ? e.r.Index : e.level);
-    const by = { path: (a, b) => path(a) - path(b), affix: (a, b) => (a.affixType === 'Suffix') - (b.affixType === 'Suffix') || levelOf(a) - levelOf(b), level: (a, b) => levelOf(a) - levelOf(b), leveldesc: (a, b) => levelOf(b) - levelOf(a), name: () => 0, rare: byWeight(1), common: byWeight(-1), chance: (a, b) => chanceOf(b) - chanceOf(a),
+    const by = { path: (a, b) => path(a) - path(b), affix: (a, b) => (a.affixType === 'Suffix') - (b.affixType === 'Suffix') || levelOf(a) - levelOf(b), level: (a, b) => levelOf(a) - levelOf(b), leveldesc: (a, b) => levelOf(b) - levelOf(a), name: () => 0, rare: byWeight(1), common: byWeight(-1), chance: (a, b) => chanceOf(b) - chanceOf(a), shard: (a, b) => (shardRL(a) - shardRL(b)) || 0,
       cat: (a, b) => CATS.findIndex(c => c[0] === a.cat) - CATS.findIndex(c => c[0] === b.cat) || levelOf(a) - levelOf(b) }[F.sort] || (() => 0);
 
     const lead = F.newFirst && NEWEST ? (a, b) => (b.added === NEWEST) - (a.added === NEWEST) : () => 0;
@@ -10966,21 +10980,25 @@ window.BOItemSearch = function (ctx) {
     const gtiers = F.cat === 'unique' ? [...new Set(pick('tier').map(e => e.gtier).filter(Boolean))].sort((a, b) => a - b) : [];
     if (F.cat !== 'unique' || (F.gtier && !gtiers.includes(+F.gtier))) F.gtier = '';
 
+    const shardSrc = F.cat === 'unique' && window.BOGrail && window.BOGrail.shardSources ? window.BOGrail.shardSources(ctx.gd()) : [];
+    if (!shardSrc.some(x => x.key === F.shard)) F.shard = '';
+
     const kindOk = ['base', 'unique', 'all'].includes(F.cat), BKINDS = ['Plain', 'Core Touched', 'Ashen', 'Gnome-made'];
     if (!kindOk || !BKINDS.includes(F.bkind)) F.bkind = '';
-    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes'], ['chance', 'Roll chance, likeliest first']] : F.cat === 'all' ? [['cat', 'Category']] : []);
+    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes'], ['chance', 'Roll chance, likeliest first']] : F.cat === 'all' ? [['cat', 'Category']] : [], F.shard ? [['shard', 'Shard Rupture Level, low to high']] : []);
     if (!sorts.some(s => s[0] === F.sort)) F.sort = sorts[0][0];
 
 
     const newBtn = NEWEST ? '<div class="is-newrow"><button type="button" id="isNew" class="is-cat is-newfirst' + (F.newFirst ? ' active' : '') + '" aria-pressed="' + !!F.newFirst + '" title="Items new this patch on top; the sort orders the rest"><span class="is-nf-box" aria-hidden="true">' + (F.newFirst ? '✓' : '') + '</span>New first</button></div>' : '';
 
     return '<div class="is-cats" role="group" aria-label="Category">' + CATS.map(([k, t]) => '<button type="button" class="is-cat' + (F.cat === k ? ' active' : '') + '" data-cat="' + k + '" aria-pressed="' + (F.cat === k) + '"' + (F.cat === k && k !== 'all' ? ' title="Click again for All"' : '') + '>' + esc(t) + ' <small>' + (k === 'all' ? all.length : counts[k] || 0) + '</small></button>').join('') + '</div>' + newBtn +
-      '<div class="is-filters' + (mods || kindOk ? ' with-affix' : '') + (F.cat === 'unique' || mods ? ' with-eight' : '') + '">' +
+      '<div class="is-filters' + (mods || kindOk ? ' with-affix' : '') + (F.cat === 'unique' || mods ? ' with-eight' : '') + (shardSrc.length ? ' with-nine' : '') + '">' +
       field('Search', '<input type="text" id="isQ" enterkeyhint="search" placeholder="Name or mod text, e.g. critical, life, &quot;fire damage&quot;" value="' + esc(F.q) + '" autocomplete="off">', 'grow') +
       field(L[0], '<select id="isSlot">' + opt('', L[1], !F.slot) + slots.map(s => opt(s, s, F.slot === s)).join('') + '</select>') +
       field(L[2], '<select id="isType">' + opt('', L[3], !F.type) + types.map(s => opt(s, s, F.type === s)).join('') + '</select>') +
       field(L[4], '<select id="isTier"' + (tierOk ? '' : ' disabled title="Pick a category first: each one has its own tiers"') + '>' + opt('', tierOk ? L[5] : 'Pick a category', !F.tier) + (tierOk ? tiers.map(s => opt(s, s, F.tier === s)).join('') : '') + '</select>') +
       (F.cat === 'unique' ? field('Red Tier', '<select id="isGTier" title="The red&#39;s tier in the game&#39;s Collection, by the level it drops from. The Cube&#39;s red recipes go by it">' + opt('', 'Any tier', !F.gtier) + gtiers.map(t => opt(String(t), window.BOItemSearch.redTierName(t), F.gtier === String(t))).join('') + '</select>') : '') +
+      (shardSrc.length ? field('Red Shards from', '<select id="isShard" title="Reds you can bind from Red Shards, by where the shards drop: a full set brings the plain base, Edda&#39;s Forge binds it">' + opt('', 'Anywhere', !F.shard) + shardSrc.map(x => opt(x.key, x.label + ' (' + x.count + ')', F.shard === x.key)).join('') + '</select>') : '') +
       (kindOk ? field('Base kind', '<select id="isBKind" title="Plain bases, or the special ones: Core Touched, Ashen and Gnome-made">' + opt('', 'Any base', !F.bkind) + BKINDS.map(k => opt(k, k, F.bkind === k)).join('') + '</select>') : '') +
       (mods ? field('Prefix / suffix', '<select id="isAffix">' + opt('', 'Both', !F.affix) + opt('Prefix', 'Prefixes only', F.affix === 'Prefix') + opt('Suffix', 'Suffixes only', F.affix === 'Suffix') + '</select>') : '') +
       (mods ? field('Item level', '<input type="number" id="isIlvl" min="1" max="' + ILVL_MAX + '" placeholder="any" value="' + esc(F.ilvl) + '" title="The item level of the item that rolls: lines and tiers it cannot reach drop out, and the roll chances count only what is left. Empty: every tier counted">') : '') +
@@ -11133,7 +11151,7 @@ window.BOItemSearch = function (ctx) {
     el.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('is-hist') && d.open) fillHist(d); }, true);
     el.addEventListener('click', e => {
       const c = e.target.closest('[data-cat]');
-      if (c) { const k = c.dataset.cat; if (k === F.cat && k === 'all') return; F.cat = k === F.cat ? 'all' : k; F.tier = ''; F.gtier = ''; F.type = ''; F.affix = ''; F.sort = sortFor(F.cat); shown = PAGE; return refresh(); }
+      if (c) { const k = c.dataset.cat; if (k === F.cat && k === 'all') return; F.cat = k === F.cat ? 'all' : k; F.tier = ''; F.gtier = ''; F.shard = ''; F.type = ''; F.affix = ''; F.sort = sortFor(F.cat); shown = PAGE; return refresh(); }
       const mk = e.target.closest('[data-mk]');
       if (mk && mkData && ctx.openMarket) { const v = mk.dataset.mk, top = mkData.top[v]; if (top) ctx.openMarket(top[0], v.slice(0, 1), v.slice(2)); return; }
       if (e.target.closest('#isMore')) { shown += PAGE * 2; $('#isResults').innerHTML = results(); return; }
@@ -11149,6 +11167,8 @@ window.BOItemSearch = function (ctx) {
     el.addEventListener('change', e => {
       const t = e.target, k = { isSlot: 'slot', isType: 'type', isTier: 'tier', isGTier: 'gtier', isBKind: 'bkind', isAffix: 'affix', isSort: 'sort' }[t.id];
       if (k) { F[k] = t.value; if (k === 'sort') F.sortBy[F.cat] = t.value; shown = PAGE; return refresh(); }
+
+      if (t.id === 'isShard') { F.shard = t.value; if (F.shard) F.sort = 'shard'; shown = PAGE; return refresh(); }
       if (t.id === 'isSecrets') { F.secrets = t.checked; refresh(); }
       if (t.id === 'isCraft') { F.craft = t.checked; shown = PAGE; refresh(); }
     });
@@ -11301,6 +11321,31 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
 
+  const SHARD_KIND_ORDER = ['Land', 'Guardian', 'RivenLord', 'Pinnacle', 'SiegeCore'];
+  function shardLabel(g, kind, source) {
+    const D = (g || {}).dropSources || {}, land = nice(source === 'firelands' ? 'Firelands' : source);
+    return kind === 'Land' ? 'Guardians in the ' + land : kind === 'Guardian' ? (((g.guardians || {})[source] || {}).name || nice(source))
+      : kind === 'RivenLord' ? 'Riven Lord of the ' + land : kind === 'Pinnacle' ? ((D.pinnacle || []).find(p => p.id === source) || {}).title || nice(source)
+      : kind === 'SiegeCore' ? "The Siege's Core Guardian" : nice(source);
+  }
+  function shardOf(g, u) {
+    const S = ((g || {}).dropSources || {}).shards; if (!S || !u) return null;
+    const id = lc(u.Id), k = Object.keys(S).find(x => lc(x) === id); if (!k) return null;
+    const s = S[k];
+    return { key: s.kind + ':' + s.source, kind: s.kind, source: s.source, label: shardLabel(g, s.kind, s.source), n: s.n || 0, minRL: s.minRL || 0 };
+  }
+
+  function shardSources(g) {
+    const S = ((g || {}).dropSources || {}).shards; if (!S) return [];
+    const by = {};
+    for (const s of Object.values(S)) { const k = s.kind + ':' + s.source; (by[k] = by[k] || { key: k, kind: s.kind, label: shardLabel(g, s.kind, s.source), count: 0 }).count++; }
+    const rank = k => { const i = SHARD_KIND_ORDER.indexOf(k); return i < 0 ? 99 : i; };
+    return Object.values(by).sort((a, b) => rank(a.kind) - rank(b.kind) || a.label.localeCompare(b.label));
+  }
+
+
+
+
 
   const TURN_NOTE = "Red Turning can't make it: the game keeps chase reds out of its random red pools";
   function turnNote(g, u) {
@@ -11430,7 +11475,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     function changed() { if (ctx.onChange) ctx.onChange(); const el = $('#grailPane'); if (el && !el.hidden) render(); }
 
 
-    let V = { league: '', show: 'all', q: '' };
+    let V = { league: '', show: 'all', q: '', shard: '' }; // shard: a "Red Shards from" source key (shardSources), '' = off
     try { const s = JSON.parse(localStorage.getItem(VIEW) || 'null'); if (s && typeof s === 'object') for (const k of Object.keys(V)) if (typeof s[k] === 'string') V[k] = s[k]; } catch (e) { /* storage off */ }
     const keepView = () => { try { localStorage.setItem(VIEW, JSON.stringify(V)); } catch (e) { /* storage off */ } };
 
@@ -11578,11 +11623,13 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       const words = g.runewords || [];
       const held = words.filter(w => wordStatus(w, inv).held.length).length, craft = words.filter(w => !wordStatus(w, inv).held.length && wordStatus(w, inv).craftable).length;
       const allU = Object.keys(g.uniques).length;
+      if (V.shard && !shardSources(g).some(x => x.key === V.shard)) V.shard = '';
       h += '<div class="card gr-top">';
       if (!L.length) h += '<p class="gr-empty">No saves loaded. Use <b>Load saves folder</b> in the sidebar and pick the SaveGames folder: characters and stashes are read from it. Until then everything shows as missing, with where it drops.</p>';
-      h += '<div class="gr-bar">' +
+      h += '<div class="gr-bar' + (shardSources(g).length ? ' with-shard' : '') + '">' +
         (L.length ? '<label class="field"><span>League</span><select id="grLeague">' + L.map(x => '<option value="' + esc(x) + '"' + (x === lg ? ' selected' : '') + '>' + esc(leagueName(x)) + '</option>').join('') + '</select></label>' : '') +
         '<label class="field"><span>Show</span><select id="grShow">' + [['all', 'Everything'], ['found', 'Found / held'], ['missing', 'Missing']].map(([k, t]) => '<option value="' + k + '"' + (V.show === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+        (shardSources(g).length ? '<label class="field"><span>Red Shards from</span><select id="grShard" title="Reds you can bind from Red Shards, by where the shards drop. Sorted by the Rupture Level the shards start at">' + '<option value="">Anywhere</option>' + shardSources(g).map(x => '<option value="' + esc(x.key) + '"' + (V.shard === x.key ? ' selected' : '') + '>' + esc(x.label + ' (' + x.count + ')') + '</option>').join('') + '</select></label>' : '') +
         '<label class="field grow"><span>Search</span><input type="text" id="grQ" placeholder="Name, base or where it drops" value="' + esc(V.q) + '" autocomplete="off"></label></div>' +
         '<div class="gr-stats">' +
         stat('Reds', count(redsAll), redsAll.length) + stat('The Chase', count(chaseAll), chaseAll.length) + stat('Community reds', count(G.community), G.community.length) +
@@ -11593,6 +11640,13 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     }
     const stat = (k, n, of) => '<div class="gr-stat"><span>' + esc(k) + '</span><b>' + n + '<small> / ' + of + '</small></b><i style="--p:' + (of ? Math.round(n / of * 100) : 0) + '%"></i></div>';
     function body(G, inv, words) {
+
+      if (V.shard) {
+        const g = GD(), list = Object.values(g.uniques || {}).map(u => ({ u, s: shardOf(g, u) })).filter(x => x.s && x.s.key === V.shard)
+          .sort((a, b) => a.s.minRL - b.s.minRL || a.u.Name.localeCompare(b.u.Name)).map(x => x.u);
+        const src = shardSources(g).find(x => x.key === V.shard);
+        return '<h3 class="gr-h">Red Shards</h3>' + section(src ? src.label : 'Red Shards', list, inv, 'A full set of a red\'s shards brings its plain base; bind it at Edda\'s Forge. Lowest Rupture Level first');
+      }
       let h = '<h3 class="gr-h">Reds</h3>' + G.reds.map(x => section(x.name, x.list, inv)).join('');
       h += '<h3 class="gr-h">The Chase</h3>' + G.chase.map(x => section(x.name, x.list, inv)).join('');
       h += '<h3 class="gr-h">Community reds</h3>' + section('Community reds', G.community, inv, 'Not on the game\'s Reds page');
@@ -11611,6 +11665,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       el.addEventListener('change', e => {
         if (e.target.id === 'grLeague') { V.league = e.target.value; keepView(); render(); if (ctx.onChange) ctx.onChange(); }
         if (e.target.id === 'grShow') { V.show = e.target.value; keepView(); render(); }
+        if (e.target.id === 'grShard') { V.shard = e.target.value; keepView(); render(); }
       });
       el.addEventListener('input', e => {
         if (e.target.id !== 'grQ') return;
@@ -11627,12 +11682,14 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.noKnownSource = noKnownSource;
   BOGrail.turnNote = turnNote;
   BOGrail.dropsKnown = dropsKnown;
+  BOGrail.shardOf = shardOf;
+  BOGrail.shardSources = shardSources;
   BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, shardSources, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -40681,7 +40738,7 @@ window.BOStartApp = function () {
       chk('oathsworn', 'Oathsworn rares', 'Each rare the search makes also gets its Oathsworn line (the Cube: a rare, a Tier V or better rune and 3 Core Embers): a 7th line from the item\'s own pool at the best tier its item level allows. The line is not graded, so it never makes a rare Great or Flawless. Rares you wear now are kept as they are')) +
 
       '<label class="check-row gs-nolimit" title="Off: the search stops after 1 to 5 minutes and shows the best found so far. On: it tries everything, which can take several minutes on a heavy build. Stop still works"><input type="checkbox" data-gs-set="noLimit"' + (S_.noLimit ? ' checked' : '') + dis + '><span>No time limit (slow)</span></label>' +
-      '</div></div></div>';
+      '</div></div></div>' + gsBlockHtml(off);
   };
   GS.set.layers = Object.assign({ life: true, es: true, armour: true, evasion: true, block: true }, GS.set.layers || {});
 
@@ -41056,7 +41113,7 @@ window.BOStartApp = function () {
 
   function gsKey() {
     if (!st.ch) return '';
-    const s = JSON.stringify([st.ch.id || st.ch.name, st.skill, optExtra(), st.ch.items, st.ch.passives, st.ch.level, st.supports, st.rarity, st.post, st.enemyLevel, enemyRL(), st.res, st.curses, st.charges, [...st.off], GS.set]);
+    const s = JSON.stringify([st.ch.id || st.ch.name, st.skill, optExtra(), st.ch.items, st.ch.passives, st.ch.level, st.supports, st.rarity, st.post, st.enemyLevel, enemyRL(), st.res, st.curses, st.charges, [...st.off], Object.assign({}, GS.set, { block: undefined })]);
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return s.length + ':' + h;
   }
@@ -41072,6 +41129,62 @@ window.BOStartApp = function () {
     return '<div class="warn" style="margin-bottom:12px"><b>' + bare.length + ' of your rare and magic items have no stat lines:</b> ' + names.map(n => '<span>' + esc(n) + '</span>').join(', ') + '<br>' +
       'This happens with gear from the game\'s build code, which has no rolled stats. Those items count as bare bases here, so your own gear scores low and every result looks better than it is. ' +
       'To use your real items, load the character from its save file, or add their lines on the Build tab.</div>';
+  }
+
+
+
+
+  let gsBlockPool = null, gsBlockGD = null;
+  function gsBlockAll() {
+    if (gsBlockPool && gsBlockGD === GD) return gsBlockPool;
+    const out = [], reds = new Map(), what = b => b.Slot === 'DwarvenRune' ? 'Dwarven Rune' : b.TypeName || b.Class || planner.slotName[b.Slot] || b.Slot;
+    for (const u of Object.values(GD.uniques || {})) {
+      const b = GD.bases[lc(u.BaseId)]; if (!b || b.Slot === 'Sigil') continue;
+      const k = 'n:' + lc(u.Name), r = reds.get(k);
+      if (r) { r.n++; if (r.sub !== what(b)) r.sub = 'several items'; } else reds.set(k, { k, name: u.Name, kind: 'Unique', sub: what(b), n: 1 });
+    }
+    out.push(...reds.values());
+    for (const w of GD.runewords || []) out.push({ k: 'w:' + lc(w.Id), name: w.Name, kind: 'Oathword', sub: w.Runes.length + ' runes' });
+    for (const b of Object.values(GD.bases || {})) if (b.Slot !== 'DwarvenRune' && b.Slot !== 'Sigil') out.push({ k: 'b:' + lc(b.Id), name: b.Name, kind: 'Base', sub: what(b) + (b.Level ? ' · level ' + b.Level : '') });
+    gsBlockGD = GD;
+    return (gsBlockPool = out);
+  }
+  const gsBlocked = () => Array.isArray(GS.set.block) ? GS.set.block : [];
+
+  function gsBlockKey(it) {
+    if (!it) return '';
+    if (it.rarity === 'Unique') { const u = GD.uniques[lc(it.unique)]; return 'n:' + lc(u ? u.Name : it.name || it.unique); }
+    const w = planner.oathwordForItem(it, it.slot);
+    return w ? 'w:' + lc(w.Id) : 'b:' + lc(it.base);
+  }
+  function setGsBlock(k, on) {
+    if (!k) return;
+    const now = gsBlocked().filter(x => x !== k);
+    GS.set.block = on ? now.concat([k]) : now;
+    store.set('gearSim', GS.set);
+
+    if (on && SBS.res && Array.isArray(SBS.res.rows)) SBS.res.rows = SBS.res.rows.filter(x => gsBlockKey(x.item) !== k && !(x.off && gsBlockKey(x.off) === k));
+  }
+  function gsBlockSug(q) {
+    q = lc(String(q || '').trim()); if (q.length < 2) return '';
+    const held = new Set(gsBlocked());
+    const hits = gsBlockAll().filter(x => !held.has(x.k) && lc(x.name).includes(q))
+      .sort((a, b) => (lc(b.name).startsWith(q) - lc(a.name).startsWith(q)) || a.name.localeCompare(b.name)).slice(0, 12);
+    if (!hits.length) return '<p class="hint">Nothing found.</p>';
+    return hits.map(x => '<button type="button" class="gs-block-hit" data-gs-block="' + esc(x.k) + '"><b>' + esc(x.name) + '</b> <span class="meta">' + x.kind + (x.sub ? ' · ' + esc(x.sub) : '') + '</span></button>').join('');
+  }
+  function gsBlockHtml(off) {
+    const list = gsBlocked(), n = list.length, dis = off ? ' disabled' : '';
+    const byKey = new Map(gsBlockAll().map(x => [x.k, x]));
+    return '<details class="gs-locks gs-block"' + (n ? ' open' : '') + '><summary>Blocked items' + (n ? ' <span class="meta">(' + n + ')</span>' : '') + '</summary>' +
+      '<p class="hint">Items you never want the searches to use, for example ones you do not like or that are too hard to get. A unique blocks every unique of that name, an Oathword blocks it on any base, and a base every rare, magic item and Oathword made on it (a unique on that base is still tried). A blocked item you wear now is replaced too, unless its slot is locked. The list is the same for every character.</p>' +
+      '<div class="gs-block-add"><input type="search" id="gsBlockFind" placeholder="Find a unique, Oathword or base to block" autocomplete="off" aria-label="Find an item to block"' + dis + '><div class="gs-block-sug" id="gsBlockSug"></div></div>' +
+      (n ? '<div class="gs-block-list">' + list.map(k => {
+        const x = byKey.get(k), name = x ? x.name : k.slice(2);
+        return '<span class="gs-block-chip"><b>' + esc(name) + '</b> <span class="meta">' + (x ? x.kind : 'not in this patch') + '</span>' +
+          '<button type="button" class="gs-block-x" data-gs-unblock="' + esc(k) + '" aria-label="Unblock ' + esc(name) + '"' + dis + '>×</button></span>';
+      }).join('') + '</div><button type="button" class="btn small ghost" data-gs-block-clear' + dis + '>Unblock all</button>' : '') +
+      '</details>';
   }
 
 
@@ -41374,7 +41487,7 @@ window.BOStartApp = function () {
     h += '<div class="table-wrap"><table class="tbl gs-table sbs-table"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>DPS</th>' + (score ? '<th title="' + dpsLabel + ', against ' + (both ? 'the weapons' : 'the item') + ' you wear now. The list is ranked by the score in Change, which also counts ' + why + '">DPS change</th>' : '') + '<th title="' + (score ? 'Score (DPS and defence as the slider weighs them' + (r.multi ? ', over the skills under Also count' : '') + ')' : 'DPS') + ' against ' + (both ? 'the weapons' : 'the item') + ' you wear now">Change</th><th></th></tr></thead><tbody>' +
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
-        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + '</td></tr>').join('') + '</tbody></table></div>';
+        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>';
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Vows' : 'uniques get Vows' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
@@ -41787,7 +41900,7 @@ window.BOStartApp = function () {
     const g = planner.gear, slot = cmpSlot(), ia = CMP.a.items[0] || null, ib = CMP.b.items[0] || null;
     h += '<div class="card cmp-pick"><div class="cmp-pick-head"><h2>Item slot</h2>' +
       '<span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill">' + cmpSkillOptions() + '</select></label>' + cmpMultiHtml() + enemyBtn() + '</span></div>' +
-      cmpSlotButtons() + '<div class="gs-controls gs-goal">' + gsPrioHtml(false) + '<span class="hint">The recommendation and the green mark follow this.</span>' + gsLayersHtml(false) + '</div>' + (CMP.msg ? '<p class="hint pl-status">' + esc(CMP.msg) + '</p>' : '') + '</div>';
+      cmpSlotButtons() + '<div class="gs-controls gs-goal">' + gsPrioHtml(false) + '<span class="hint">The recommendation and the green mark follow this.</span>' + gsLayersHtml(false) + '</div>' + gsBlockHtml(false) + (CMP.msg ? '<p class="hint pl-status">' + esc(CMP.msg) + '</p>' : '') + '</div>';
 
     const rows = st.skill ? cmpRows(ia, ib) : null, r0 = rows && rows[0], cb = rows && cmpCombined(rows);
     let win = '', by = 0;
@@ -41800,13 +41913,20 @@ window.BOStartApp = function () {
     h += '<div class="card cmp-side' + (win === 'a' ? ' cmp-win' : '') + '" data-side="a"><h2>Your item ' + badge('a') + (CMP.aEdited ? '<span class="hint">edited here</span> <button class="btn small ghost" type="button" data-cmp="reset-a">Back to equipped</button>' : '<span class="hint">' + (ia ? 'equipped' : 'slot empty') + '</span>') + '</h2>' +
       (ia ? '<div class="cmp-tip pl-tip">' + g.tip(ia, slot) + '</div>' : '') +
       '<div class="pl-gear-grid">' + g.editor(ia, slot, ia ? 0 : -1, true, '', CMP.ka) + '</div>' + cmpHandNote(ia) + '</div>';
-    h += '<div class="card cmp-side' + (win === 'b' ? ' cmp-win' : '') + '" data-side="b"><h2>New item ' + badge('b') + '<span class="cmp-side-acts">' + (ia ? '<button class="btn small ghost" type="button" data-cmp="from-a">Start from your item</button>' : '') + (ib ? '<button class="btn small ghost" type="button" data-cmp="clear-b">Clear</button>' : '') + '</span></h2>' +
+    h += '<div class="card cmp-side' + (win === 'b' ? ' cmp-win' : '') + '" data-side="b"><h2>New item ' + badge('b') + '<span class="cmp-side-acts">' + (ia ? '<button class="btn small ghost" type="button" data-cmp="from-a">Start from your item</button>' : '') + (ib ? '<button class="btn small ghost" type="button" data-cmp="clear-b">Clear</button>' : '') + (ib && ib.base ? cmpBlockBtn(ib) : '') + '</span></h2>' +
       cmpReadHtml() +
       (ib ? '<div class="cmp-tip pl-tip">' + g.tip(ib, slot) + '</div>' : '') +
       '<div class="pl-gear-grid">' + g.editor(ib, slot, ib ? 0 : -1, true, '', CMP.kb) + '</div>' + (cmpOff() !== undefined ? cmpOffHtml(ib) : cmpHandNote(ib, true)) + cmpEquipHtml(ib) + '</div>';
     h += '</div>';
     h += rows ? cmpResults(ia, ib, rows, verdict) : '<div class="card"><p class="hint">This plan has no damage skill yet: add one on the Build tab.</p></div>';
     el.innerHTML = h;
+  }
+
+
+  function cmpBlockBtn(it) {
+    const k = gsBlockKey(it), on = gsBlocked().includes(k);
+    const what = k.startsWith('b:') ? 'the ' + ((GD.bases[k.slice(2)] || {}).Name || 'item') + ' base' : itemName(it);
+    return '<button class="btn small ghost' + (on ? ' gs-blocked-on' : '') + '" type="button" data-cmp-block="' + esc(k) + '" title="' + esc(on ? 'Blocked: the gear searches skip ' + what + '. Click to unblock' : 'Never use ' + what + ' in the gear searches (Blocked items)') + '">' + (on ? 'Blocked' : 'Block') + '</button>';
   }
 
   async function cmpReadImage(blob) {
@@ -41881,7 +42001,14 @@ window.BOStartApp = function () {
       CMP.msg = '';
       planner.gear.change(cmpHolder(s), t, cmpKit(s), () => { if (s === 'a') CMP.aEdited = true; renderCompare(); }, renderCompare);
     });
-    el.addEventListener('input', e => { if (e.target.id === 'gsPrio') { const x = $('#gsPrioText'); if (x) x.textContent = gsPrioText(+e.target.value); } });
+    el.addEventListener('input', e => {
+      if (e.target.id === 'gsPrio') { const x = $('#gsPrioText'); if (x) x.textContent = gsPrioText(+e.target.value); }
+      if (e.target.id === 'gsBlockFind') { const x = $('#gsBlockSug'); if (x) x.innerHTML = gsBlockSug(e.target.value); }
+    });
+    el.addEventListener('keydown', e => {
+      if (e.target.id !== 'gsBlockFind' || e.key !== 'Enter') return;
+      e.preventDefault(); const first = $('#gsBlockSug [data-gs-block]'); if (first) first.click();
+    });
     el.addEventListener('click', e => {
       const mb = e.target.closest('[data-cmpmode]');
       if (mb) { if (mb.dataset.cmpmode !== CMP.mode) { CMP.mode = mb.dataset.cmpmode; renderCompare(); } return; }
@@ -41900,6 +42027,17 @@ window.BOStartApp = function () {
       const ids = e.target.closest('[data-ido-spare]');
       if (ids) { IDO.set.spare = ids.checked; store.set('idolSim', IDO.set); return; }
       if (e.target.closest('[data-sbs-both]')) { if (!SBS.both) { SBS.both = true; SBS.msg = ''; hideSlotTip(); renderCompare(); } return; }
+      const gbk = e.target.closest('[data-gs-block],[data-gs-unblock],[data-gs-block-clear],[data-sbs-block],[data-cmp-block]');
+      if (gbk) {
+        const d = gbk.dataset;
+        if (d.cmpBlock) { setGsBlock(d.cmpBlock, !gsBlocked().includes(d.cmpBlock)); return renderCompare(); }
+        if (d.sbsBlock != null) { const row = SBS.res && SBS.res.rows[+d.sbsBlock]; if (row) { const k = gsBlockKey(row.item); setGsBlock(k, true); SBS.msg = 'Blocked ' + (k.startsWith('b:') ? 'the ' + ((GD.bases[k.slice(2)] || {}).Name || itemName(row.item)) + ' base (rares and Oathwords on it)' : itemName(row.item)) + '. The searches skip it from now on; unblock it under Blocked items.'; } return renderCompare(); }
+        if (d.gsBlockClear != null) { GS.set.block = []; store.set('gearSim', GS.set); return renderCompare(); }
+        if (d.gsUnblock) { setGsBlock(d.gsUnblock, false); return renderCompare(); }
+        setGsBlock(d.gsBlock, true); renderCompare();
+        const inp = $('#gsBlockFind'); if (inp) inp.focus();
+        return;
+      }
       const sbb = e.target.closest('[data-sbs],[data-sbs-equip],[data-sbs-cmp]');
       if (sbb) { const d = sbb.dataset; if (d.sbs === 'run') sbsRun(); else if (d.sbs === 'cancel') sbsCancel(); else if (d.sbsEquip != null) sbsEquip(+d.sbsEquip); else if (d.sbsCmp != null) sbsCompare(+d.sbsCmp); return; }
       if (e.target.closest('.pl-item > summary')) { e.preventDefault(); return; } // the editors stay open here
@@ -43207,4 +43345,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '62e2871e31d7';
+;window.BO_SIM_STAMP = '62f10b077f9d';

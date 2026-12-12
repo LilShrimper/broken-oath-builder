@@ -1528,7 +1528,7 @@ body.compare-page #controls { display: none; }
 .gs-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 18px; }
 .gs-checks .check-row { margin: 0; }
 /* Gear Set Sim: Lock slots (28 Nov 2026) */
-.gs-locks { margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+.gs-locks, .gs-locks:first-of-type { margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
 .gs-locks > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .gs-lock-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 14px; margin: 4px 0 6px; }
 .gs-lock { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; }
@@ -1537,6 +1537,20 @@ body.compare-page #controls { display: none; }
 .gs-lock-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9em; }
 .gs-lock select { max-width: 140px; }
 @media (max-width: 600px) { .gs-lock-list { grid-template-columns: 1fr; } .gs-lock { grid-template-columns: 70px minmax(0, 1fr); } .gs-lock select { grid-column: 1 / -1; max-width: none; } }
+/* Item Simulator: Blocked items (11 Dec 2026) */
+.gs-block-add { position: relative; max-width: 420px; margin: 4px 0 8px; }
+#gsBlockFind { width: 100%; height: 40px; font-size: 15px; padding: 0 12px; border: 1px solid var(--dashboard-gold, var(--accent)); border-radius: 10px; background: var(--panel-2); color: var(--text); }
+#gsBlockFind:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gs-block-sug:not(:empty) { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 320px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.gs-block-sug .hint { margin: 6px 8px; }
+.gs-block-hit { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; font: inherit; }
+.gs-block-hit:hover, .gs-block-hit:focus-visible { background: var(--panel-2); }
+.gs-block-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.gs-block-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); font-size: .9em; }
+.gs-block-x { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.gs-block-x:hover { color: var(--text); background: var(--panel); }
+:root[data-theme="light"] #gsBlockFind { border-color: #8a6a1e; }
+@media (max-width: 600px) { .gs-block-add { max-width: none; } }
 .gs-opts .gs-attn-note { margin: 0 0 10px; }
 .gs-card .cmp-pick-head { align-items: start; }
 .gs-head-text { flex: 1 1 320px; min-width: 0; }
@@ -2724,6 +2738,8 @@ input.io-add::placeholder { color: var(--faint); }
 .is-filters.with-affix .grow { grid-column: span 2; }
 /* Uniques: Red Tier and Base kind make 8 fields; the search box takes one column so they fit two rows of 4 */
 @media (min-width: 1101px) { .is-filters.with-affix.with-eight .grow { grid-column: span 1; } }
+/* Uniques with "Red Shards from" (11 Dec 2026): 9 fields, two rows of 5 with the search box over two columns */
+@media (min-width: 1101px) { .is-filters.with-affix.with-eight.with-nine { grid-template-columns: repeat(5, minmax(0, 1fr)); } .is-filters.with-affix.with-eight.with-nine .grow { grid-column: span 2; } }
 .is-tiers th, .is-tiers td { text-align: left; }
 /* Rune card: what it fuses into */
 .is-upgrade { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
@@ -2739,6 +2755,11 @@ input.io-add::placeholder { color: var(--faint); }
 .gr-bar .field { margin: 0; }
 .gr-bar select, .gr-bar input { width: 100%; }
 @media (max-width: 560px) { .gr-bar { grid-template-columns: 1fr 1fr; } .gr-bar .grow { grid-column: 1 / -1; } }
+/* With the "Red Shards from" select (11 Dec 2026): 3 or 4 fields, so they wrap as a row of flexible boxes. */
+.gr-bar.with-shard { display: flex; flex-wrap: wrap; }
+.gr-bar.with-shard .field { flex: 1 1 160px; }
+.gr-bar.with-shard .field:has(#grShard) { flex: 1.4 1 210px; }
+.gr-bar.with-shard .grow { flex: 3 1 220px; }
 .gr-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
 .gr-stat { position: relative; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); overflow: hidden; }
 .gr-stat span { display: block; font-size: 11px; color: var(--muted); }
@@ -4048,3 +4069,4 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .enemy-more[open] > summary { color: inherit; }
 .fight-match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 8px; }
 #fightMatchNote { border-left: 2px solid var(--accent); padding-left: 8px; }
+.btn.gs-blocked-on { color: var(--bad, #e5484d); border-color: color-mix(in srgb, var(--bad, #e5484d) 50%, var(--line)); }

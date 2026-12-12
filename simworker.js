@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '62e2871e31d7';
+self.BO_SIM_STAMP = '62f10b077f9d';
 
 
 
@@ -12971,11 +12971,21 @@ self.BO_SIM_STAMP = '62e2871e31d7';
     const basicOnly = !!cfg.basicOnly, noCore = !!cfg.noCore || basicOnly;
 
     const ctBan = b => !!b && ((noCore && (b.Tags || []).includes('CoreTouched')) || (basicOnly && (b.Tags || []).some(t => t === 'Ashen' || t === 'GnomeMade')));
-    const coreBan = it => !!it && ctBan(GD.bases[lc(it.base)]);
+
+
+
+
+    const blk = new Set((Array.isArray(cfg.block) ? cfg.block : []).map(lc));
+    const blkU = id => { if (!blk.size) return false; const u = GD.uniques[lc(id)]; return blk.has('u:' + lc(id)) || (!!u && blk.has('n:' + lc(u.Name))); }, blkW = w => blk.size > 0 && !!w && blk.has('w:' + lc(w.Id));
+    const blkB = b => blk.size > 0 && !!b && blk.has('b:' + lc(b.Id));
+    const baseBan = b => ctBan(b) || blkB(b);
+    const wordOfRunes = it => !it || it.rarity === 'Unique' || !(it.runes || []).length ? null : (GD.runewords || []).find(w => w.Runes.length === it.runes.length && w.Runes.every((r, i) => lc(r) === lc(it.runes[i]))) || null;
+    const blockedIt = it => !!it && blk.size > 0 && (it.rarity === 'Unique' ? blkU(it.unique) : blkB(GD.bases[lc(it.base)]) || blkW(wordOfRunes(it)));
+    const coreBan = it => !!it && (ctBan(GD.bases[lc(it.base)]) || blockedIt(it));
     const isAshen = b => !!b && (b.Tags || []).includes('Ashen');
 
     const kindOf = b => b.TypeName || b.Class || b.Slot;
-    const markTwins = own => !own ? [] : Object.values(GD.bases).filter(b => b !== own && (b.Tags || []).includes('CoreTouched') && b.Slot === own.Slot && kindOf(b) === kindOf(own) && !ctBan(b));
+    const markTwins = own => !own ? [] : Object.values(GD.bases).filter(b => b !== own && (b.Tags || []).includes('CoreTouched') && b.Slot === own.Slot && kindOf(b) === kindOf(own) && !baseBan(b));
     const markOk = !noCore && !(+cfg.runeTier > 0 && +cfg.runeTier < 5);
 
     const lim = (v, max) => v == null || v === '' || !isFinite(+v) ? max : Math.max(0, Math.min(max, Math.round(+v)));
@@ -13175,7 +13185,7 @@ self.BO_SIM_STAMP = '62e2871e31d7';
 
     const kinds = ((GD.skills[lc(mainSkill)] || {}).WeaponKinds || []).map(lc).flatMap(k => k === 'twohandsword' ? [k, 'greatsword'] : [k]);
     const mainOk = b => !kinds.length || kinds.includes(lc(b.Class));
-    const wordOk = w => !w.Class || lc(w.Class) === lc(ch.classId); // some Oathwords belong to one class
+    const wordOk = w => (!w.Class || lc(w.Class) === lc(ch.classId)) && !blkW(w); // some Oathwords belong to one class; cfg.block
 
 
     const baseOf = it => it && GD.bases[lc(it.base)];
@@ -13234,7 +13244,7 @@ self.BO_SIM_STAMP = '62e2871e31d7';
     };
 
     const baseCache = {};
-    const baseList = slot => baseCache[slot] || (baseCache[slot] = Object.values(GD.bases).filter(b => fitsSlot(b, slot) && lvOk(b.Level) && !ctBan(b)));
+    const baseList = slot => baseCache[slot] || (baseCache[slot] = Object.values(GD.bases).filter(b => fitsSlot(b, slot) && lvOk(b.Level) && !baseBan(b)));
     const sig = b => JSON.stringify([b.Class, (b.Tags || []).filter(t => !/^(Armour|Evasion|EnergyShield|Defences)$/.test(t)).sort(), b.Implicits, b.DamageMin, b.DamageMax, b.AttacksPerSecond, b.Crit, b.bTwoHanded, b.Block]);
     const distinct = list => { const m = new Map(); for (const b of list) { const k = sig(b); const o = m.get(k); if (!o || (b.Level || 0) > (o.Level || 0)) m.set(k, b); } return [...m.values()]; };
 
@@ -13500,7 +13510,7 @@ self.BO_SIM_STAMP = '62e2871e31d7';
 
       const uniq = Object.values(GD.uniques).filter(u => {
         const b = GD.bases[lc(u.BaseId)];
-        return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b);
+        return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b) && !blkU(u.Id);
       });
       curPhase = phaseName(slot) + ': uniques';
       const scored = [];
@@ -13604,13 +13614,13 @@ self.BO_SIM_STAMP = '62e2871e31d7';
 
 
     const idolN = cfg.idolAffixes === '' || cfg.idolAffixes == null ? 0 : Math.max(0, Math.min(6, Math.round(+cfg.idolAffixes) || 0));
-    const idolBases = idolN ? Object.values(GD.bases || {}).filter(b => b.Slot === 'Idol' && lvOk(b.Level)).map(b => ({ b, w: b.Width || 1, h: b.Height || 1 })) : [];
+    const idolBases = idolN ? Object.values(GD.bases || {}).filter(b => b.Slot === 'Idol' && lvOk(b.Level) && !blkB(b)).map(b => ({ b, w: b.Width || 1, h: b.Height || 1 })) : [];
     const IDOL_L = { type: idolN > 2 ? 3 : 1, total: idolN };
     const idolOf = b => ({ slot: 'Idol', base: b.Id, rarity: idolN > 2 ? 'Rare' : 'Magic', unique: 'None', name: '', level: ilvl, quality: 0, affixes: [], runes: [] });
 
 
 
-    const idolUniques = idolN ? Object.values(GD.uniques).map(u => ({ u, b: GD.bases[lc(u.BaseId)] })).filter(x => x.b && x.b.Slot === 'Idol' && lvOk(x.u.Level || x.b.Level) && uniqueOk(x.u) && !ctBan(x.b))
+    const idolUniques = idolN ? Object.values(GD.uniques).map(u => ({ u, b: GD.bases[lc(u.BaseId)] })).filter(x => x.b && x.b.Slot === 'Idol' && lvOk(x.u.Level || x.b.Level) && uniqueOk(x.u) && !ctBan(x.b) && !blkU(x.u.Id))
       .map(x => ({ b: x.b, u: x.u, w: x.b.Width || 1, h: x.b.Height || 1 })) : [];
     const sizeOfIdol = it => { const b = baseOf(it); return [(b && b.Width) || 1, (b && b.Height) || 1]; };
     const idolCount = list => list.filter(i => i.slot === 'Idol').length;
@@ -13618,7 +13628,7 @@ self.BO_SIM_STAMP = '62e2871e31d7';
 
 
     function* bestIdols(items) {
-      let fixed = items.filter(i => i.slot === 'Idol' && i.rarity === 'Unique');
+      let fixed = items.filter(i => i.slot === 'Idol' && i.rarity === 'Unique' && !blockedIt(i));
       const worn = new Set(fixed.map(i => lc(i.unique)));
       if (!firstLayout(fixed.map(sizeOfIdol))) fixed = []; // the red idols worn now do not fit the grid (an odd save): leave them out
       const rest = items.filter(i => i.slot !== 'Idol');
@@ -13640,7 +13650,7 @@ self.BO_SIM_STAMP = '62e2871e31d7';
 
 
 
-      const ownIdols = !cfg.onlyIdols ? [] : items.filter(i => i.slot === 'Idol' && i.rarity !== 'Unique').concat((Array.isArray(ch.idolShelf) ? ch.idolShelf : []).filter(i => i && i.base && !(i.rarity === 'Unique' && worn.has(lc(i.unique)))))
+      const ownIdols = !cfg.onlyIdols ? [] : items.filter(i => i.slot === 'Idol' && i.rarity !== 'Unique' && !blockedIt(i)).concat((Array.isArray(ch.idolShelf) ? ch.idolShelf : []).filter(i => i && i.base && !blockedIt(i) && !(i.rarity === 'Unique' && worn.has(lc(i.unique)))))
         .map(i => { const b = baseOf(i); if (!b || b.Slot !== 'Idol') return null; const it = Object.assign({}, i, { slot: 'Idol' }); delete it.gx; delete it.gy; return { b, u: i.rarity === 'Unique' ? GD.uniques[lc(i.unique)] || null : null, w: b.Width || 1, h: b.Height || 1, own: it }; }).filter(Boolean);
       const cand = idolBases.concat(idolUniques.filter(c => !worn.has(lc(c.u.Id))), ownIdols).map((c, n) => ({ ...c, key: c.own ? 'o:' + n : c.u ? 'u:' + c.u.Id : c.b.Id, eff: Infinity, stamp: -1, it: null, gain: 0 }));
       const candKey = c => c.key;
@@ -13933,7 +13943,7 @@ self.BO_SIM_STAMP = '62e2871e31d7';
       const own0 = baseOf(it0), cands = [it0];
       if (cfg.itemBase && gearKey && own0) {
         const mainB = baseOf(at(items, 'MainHand')), offB = baseOf(at(items, 'OffHand'));
-        const baseOk = b => b !== own0 && lvOk(b.Level) && !ctBan(b) && (key === 'MainHand' ? mainOk(b) && offOk(b, offB) : key === 'OffHand' ? offOk(mainB, b) && (!oneHandWeapon(b) || mainOk(b)) : true);
+        const baseOk = b => b !== own0 && lvOk(b.Level) && !baseBan(b) && (key === 'MainHand' ? mainOk(b) && offOk(b, offB) : key === 'OffHand' ? offOk(mainB, b) && (!oneHandWeapon(b) || mainOk(b)) : true);
         let list;
         if (isU) { const u = GD.uniques[lc(it0.unique)], ub = u && GD.bases[lc(u.BaseId)]; list = (ub && ub !== own0 && fitsSlot(ub, key) && baseOk(ub) ? [ub] : []).concat(markOk && ub ? markGroups(ub, key, baseOk).flat() : []); }
         else { const l = baseList(key).filter(b => baseOk(b) && !isAshen(b)); list = defW > 0 ? l : distinct(l).filter(b => sig(b) !== sig(own0)); }

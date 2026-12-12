@@ -10576,7 +10576,9 @@ window.BOItemSearch = function (ctx) {
       const tier = window.BOItemSearch.tierOf(u);
       const lines = (u.Mods || []).map((m, i) => m.Gone ? '' : uniqueLine(GD, S.uniqueLineShown(u.Id, i, m))).filter(Boolean); // ranges as the game shows them (sim.js UNIQUE_LINE_SCALE)
       ALL.push({ cat: 'unique', id: u.Id, name: u.Name, level: u.Level || (b && b.Level) || 1, slots: b ? [slotName(b.Slot)] : [], types: b ? [baseType(b)] : [],
-        tiers: [tier], tierSort: window.BOItemSearch.TIERS.indexOf(tier), gtier: window.BOItemSearch.redTier(GD, u), icon: baseIcon(b), u, b, lines, bkind: kindOf(b),
+
+
+        tiers: [tier].concat(window.BOGrail && window.BOGrail.shardOf && window.BOGrail.shardOf(GD, u) ? [SHARD_TAG] : []), tierSort: window.BOItemSearch.TIERS.indexOf(tier), gtier: window.BOItemSearch.redTier(GD, u), icon: baseIcon(b), u, b, lines, bkind: kindOf(b),
         text: [u.Name, b && b.Name, kindOf(b) === 'Plain' ? '' : kindOf(b), b && baseType(b), ...lines].join(' ') });
     }
     for (const w of GD.runewords || []) {
@@ -10633,6 +10635,7 @@ window.BOItemSearch = function (ctx) {
   }
 
 
+  const SHARD_TAG = 'Red Shard Craftable';
   const CATS = [['unique', 'Uniques'], ['oathword', 'Oathwords'], ['base', 'Item bases'], ['mod', 'Item mods'], ['rune', 'Runes & jewels'], ['skill', 'Skill gems'], ['support', 'Support gems'], ['all', 'All']];
   const CAT_NAME = { unique: 'Unique', oathword: 'Oathword', base: 'Item base', mod: 'Item mod', rune: 'Rune', skill: 'Skill gem', support: 'Support gem' };
 
@@ -10708,6 +10711,9 @@ window.BOItemSearch = function (ctx) {
       Core: ['Dropped in the Core', ['Only drops in one Core area. The card says which one.']],
       Primal: ['A stronger copy of a normal unique', ['Same name as the normal one, but every line is at its best roll, and it often has extra lines.',
         'You can get it from any kill' + (P.PrimalFromML ? ' from monster level ' + P.PrimalFromML : '') + ' (very rare), the Core\'s jackpot' + (P.CorePrimalChance ? ' (' + pc(P.CorePrimalChance) + ')' : '') + ', a Riven Lord' + (P.LordPrimalChance ? ' (' + pc(P.LordPrimalChance) + ')' : '') + ', or by unswearing a unique, which can turn it into its Primal copy.']],
+
+      'Red Shard Craftable': ['Can be made from Red Shards', ['Its Red Shards drop in the game. A full set brings its plain base to your bag, and Edda\'s Forge binds it into this red.',
+        'The card says how many shards it takes and where they drop.']],
       Limited: ['Marked "limited" in the game data', ['We don\'t know what this means yet. Many are rare prizes from the Core areas, but not all: players have found Slimeheart Idol on a plain rare monster.']],
 
 
@@ -10801,6 +10807,7 @@ window.BOItemSearch = function (ctx) {
 
       if (e.tiers[0] === 'Primal') nameTag = tagBadge(GD, 'Primal', 'tier primal');
       else if (e.tiers[0] !== 'Standard') badges.push(tagBadge(GD, e.tiers[0], 'tier ' + lc(e.tiers[0])));
+      if (e.tiers.includes(SHARD_TAG)) badges.push(tagBadge(GD, SHARD_TAG, 'craft'));
       if (u.Limited) badges.push(tagBadge(GD, 'Limited', 'muted'));
 
 
@@ -10969,7 +10976,7 @@ window.BOItemSearch = function (ctx) {
     const types = uniqSorted(pick('type').filter(itemsOnly).flatMap(e => e.types));
     if (F.type && !types.includes(F.type)) F.type = '';
     const tierList = pick('tier'), tiers = [...new Set(tierList.flatMap(e => e.tiers))];
-    const tierRank = t => { const e = tierList.find(x => x.tiers.includes(t)); return /^T\d+$/.test(t) ? +t.slice(1) : /^Tier \d+$/.test(t) ? +t.slice(5) : e ? 50 + e.tierSort : 99; };
+    const tierRank = t => { if (t === SHARD_TAG) return 50 + window.BOItemSearch.TIERS.length; const e = tierList.find(x => x.tiers.includes(t)); return /^T\d+$/.test(t) ? +t.slice(1) : /^Tier \d+$/.test(t) ? +t.slice(5) : e ? 50 + e.tierSort : 99; };
     tiers.sort((a, b) => tierRank(a) - tierRank(b) || a.localeCompare(b));
     const tierOk = F.cat !== 'all';
     if (!tierOk || (F.tier && !tiers.includes(F.tier))) F.tier = '';
@@ -20962,10 +20969,27 @@ window.BOCharacter = function (ctx) {
 
 
   function cursesWithBanner(GD, ch, mods, o, res) {
-    const cur = o.curses || {};
+    let cur = o.curses || {};
     if (o.plantedBanner === false) return cur;
     const line = modsOf(mods, 'WarBanner').find(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'));
-    const b = line && Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
+
+
+
+
+
+
+
+
+    const bAny = Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
+    if (!line && bAny && cur[bAny.Id] && cur[bAny.Id].on && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+      const bar = (ch.hotbar || []).filter(Boolean);
+      const isBannerGem = id => ((GD.skills[lc(id)] || {}).Tags || []).includes('Banner');
+      if (bar.length && !bar.some(isBannerGem) && !(ch.sockets || []).some(s => s && isBannerGem(s.skill || ''))) {
+        if (!o._barProbe) res.notes.push((bAny.Name || 'War Banner') + ' is ticked, but its gem is not on your skill bar or in a socket and no line plants it, so the game has no banner: not counted. Take a line that plants it (Grave Standard, Standard of the Oath, Standard of the Last Legion) or put the gem on the bar.');
+        cur = Object.assign({}, cur, { [bAny.Id]: Object.assign({}, cur[bAny.Id], { on: false }) });
+      }
+    }
+    const b = line && bAny;
     if (!b || (cur[b.Id] && cur[b.Id].on)) return cur;
 
 
@@ -27999,7 +28023,18 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) : hps;
+
+
+
+
+
+
+
+
+
+
+        const skyTotem = res.strikePrice > 0 && falls > 1 && isSpell && ctx.tags.has('totem');
+        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) / (skyTotem ? falls : 1) + (skyTotem && ascFlag('Asc71_AncestralEcho') ? usesPerSec : 0) : hps;
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)
@@ -35895,8 +35930,14 @@ window.BOStartApp = function () {
       const bannerEnds = !(GD.apiBuild ? +GD.apiBuild >= 102 : String(GD.filesAt || '') >= '2026-12-04T12');
       const planters = c.Kind === 'Banner' && !onBar && bannerEnds ?[...new Set((r.mods || []).filter(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'))
         .map(m => String(m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\([^)]*\)\s*$/, '')).filter(Boolean))] : [];
+
+
+      const bannerGem = c.Kind === 'Banner' && !onBar && !bannerEnds && (st.ch.sockets || []).some(s => s && String(s.skill || '').toLowerCase() === String(curseSkill(c)).toLowerCase());
+      const plantedBy = c.Kind === 'Banner' && !onBar && !bannerEnds && !bannerGem ? [...new Set((r.mods || []).filter(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'))
+        .map(m => String(m.src || '').replace(/^[^·]*·\s*/, '').replace(/\s*\([^)]*\)\s*$/, '')).filter(Boolean))] : null;
+      const offBarNote = plantedBy ? (plantedBy.length ? ' · <span class="off-bar">gem not on your skill bar: planted by ' + esc(plantedBy.join(', ')) + '</span>' : ' · <span class="curse-warn">not counted: its gem is not on your skill bar or in a socket and nothing plants it (Grave Standard, Standard of the Oath, Standard of the Last Legion do)</span>') : null;
       const plantWarn = planters.length ? '<span class="curse-warn">' + esc(planters.join(', ')) + (planters.length > 1 ? ' do' : ' does') + ' nothing while War Banner is not on your skill bar: the game ends a planted Banner there. Put the gem on the bar to count it.</span>' : '';
-      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + half + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + ((c.Kind === 'Banner' && bannerEnds) || c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + plantWarn + (cs.on && row && r.enemy.activeCurses.indexOf(c.Id) < 0 ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
+      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + half + (cs.on && offBarNote != null ? offBarNote : cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + ((c.Kind === 'Banner' && bannerEnds) || c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + plantWarn + (cs.on && row && r.enemy.activeCurses.indexOf(c.Id) < 0 ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
         (c.Dread && c.Dread.Cap && cs.on ? (() => {
           const max = row && row.dreadCap ? row.dreadCap : c.Dread.Cap + S.bannerValourMax(GD, ch, c);
 
@@ -43501,4 +43542,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '94cfafaa697f';
+;window.BO_SIM_STAMP = '394d7415d454';

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '94cfafaa697f';
+self.BO_SIM_STAMP = '394d7415d454';
 
 
 
@@ -499,10 +499,27 @@ self.BO_SIM_STAMP = '94cfafaa697f';
 
 
   function cursesWithBanner(GD, ch, mods, o, res) {
-    const cur = o.curses || {};
+    let cur = o.curses || {};
     if (o.plantedBanner === false) return cur;
     const line = modsOf(mods, 'WarBanner').find(m => m.stat === 'WarBanner' && m.v > 0 && !String(m.key || '').startsWith('support:'));
-    const b = line && Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
+
+
+
+
+
+
+
+
+    const bAny = Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
+    if (!line && bAny && cur[bAny.Id] && cur[bAny.Id].on && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
+      const bar = (ch.hotbar || []).filter(Boolean);
+      const isBannerGem = id => ((GD.skills[lc(id)] || {}).Tags || []).includes('Banner');
+      if (bar.length && !bar.some(isBannerGem) && !(ch.sockets || []).some(s => s && isBannerGem(s.skill || ''))) {
+        if (!o._barProbe) res.notes.push((bAny.Name || 'War Banner') + ' is ticked, but its gem is not on your skill bar or in a socket and no line plants it, so the game has no banner: not counted. Take a line that plants it (Grave Standard, Standard of the Oath, Standard of the Last Legion) or put the gem on the bar.');
+        cur = Object.assign({}, cur, { [bAny.Id]: Object.assign({}, cur[bAny.Id], { on: false }) });
+      }
+    }
+    const b = line && bAny;
     if (!b || (cur[b.Id] && cur[b.Id].on)) return cur;
 
 
@@ -7536,7 +7553,18 @@ self.BO_SIM_STAMP = '94cfafaa697f';
 
 
 
-        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) : hps;
+
+
+
+
+
+
+
+
+
+
+        const skyTotem = res.strikePrice > 0 && falls > 1 && isSpell && ctx.tags.has('totem');
+        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) / (skyTotem ? falls : 1) + (skyTotem && ascFlag('Asc71_AncestralEcho') ? usesPerSec : 0) : hps;
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)

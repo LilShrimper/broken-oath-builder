@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '19b84f497f1a';
+self.BO_SIM_STAMP = '540dd339d88c';
 
 
 
@@ -960,12 +960,16 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
 
-  const curseTakenK = (rows, d, dot, one, extras) => {
+
+
+  const curseOpts = GD => apiBuildAtLeast(GD, 112, '2026-12-12T03') ? { elemAdd: true, dotMarks: true } : null;
+  const curseTakenK = (rows, d, dot, one, extras, opts) => {
 
 
 
 
-    if (dot && rows.some(r => r.kind === 'Mark')) rows = rows.filter(r => r.kind !== 'Mark');
+
+    if (dot && !(opts && opts.dotMarks) && rows.some(r => r.kind === 'Mark')) rows = rows.filter(r => r.kind !== 'Mark');
     const typedOf = r => (d ? r.elem[d] || 0 : 0) + (dot ? r.dot || 0 : 0);
     if (one === 'kinds') {
 
@@ -981,14 +985,24 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
 
-      let woe = 0, sen = 0, mk = 0, vu = 0, woeG = 0, senG = 0, dotPct = 0;
+
+
+
+
+
+
+
+
+      const elemAdd = !!(opts && opts.elemAdd);
+      let woe = 0, sen = 0, mk = 0, vu = 0, woeG = 0, senG = 0, dotPct = 0, el = 0;
       for (const r of rows) {
-        const dv = dot ? r.dot || 0 : 0, v = (r.taken || 0) + typedOf(r) - dv;
+        const dv = dot ? r.dot || 0 : 0, ty = typedOf(r) - dv, v = (r.taken || 0) + (elemAdd ? 0 : ty);
+        if (elemAdd) el += ty;
         dotPct += dv;
         if (r.kind === 'Banner' || r.kind === 'Mark') mk += v; else if (r.kind === 'Sentence') { sen += v; senG += r.taken || 0; } else { woe += v; woeG += r.taken || 0; }
       }
       for (const x of extras || []) { if (x && typeof x === 'object') { if (x.k === 'curse') { woe += x.v || 0; woeG += x.v || 0; } else mk += x.v || 0; } else vu += x || 0; }
-      const full = (1 + woe / 100) * (1 + sen / 100) * (1 + mk / 100) * (1 + vu / 100);
+      const full = (1 + woe / 100) * (1 + sen / 100) * (1 + mk / 100) * (1 + vu / 100) * (1 + el / 100);
       if (!(dotPct > 0)) return full;
       const gen = (1 + woeG / 100) * (1 + senG / 100) * (1 + mk / 100);
       return full / gen * Math.max(gen, 1 + dotPct / 100);
@@ -1295,6 +1309,10 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
   const POISON_ROOM = 256;
   const poisonCap = GD => apiBuildAtLeast(GD, 102, '2026-12-04T12') ? POISON_ROOM : (((GD.scaling || {}).Ailments || {}).PoisonMaxStacks || 40);
+
+
+
+  const userPoisonCap = (GD, o) => o && +o.poisonStacks > 0 ? Math.min(+o.poisonStacks, poisonCap(GD)) : poisonCap(GD);
   const cocAtkLess = GD => -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
 
   const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [15, 0.7174], [17, 0.870], [19, 0.966], [20, 1]];
@@ -7036,6 +7054,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
     res.unravel = Object.keys(unravel).length ? unravel : null;
     res.unravelFrom = Object.keys(unravelFrom).length ? unravelFrom : null;
     const golemTakenAll = golemTaken, markPctAll = markPct;
+    const marksOnDot = apiBuildAtLeast(GD, 112, '2026-12-12T03'); // Marks on ticks and in the Ignite's roll: see markV in takenOf
 
 
 
@@ -7045,7 +7064,8 @@ self.BO_SIM_STAMP = '19b84f497f1a';
       const onHit = !dot && !nohit;
 
       const rowsIn = activeCurses.filter(r => r.kind !== skipKind && (onHit || r.kind !== 'Unravel'));
-      const golemTaken = igRoll ? 1 : golemTakenAll, markPct = igRoll ? 0 : markPctAll;
+
+      const golemTaken = igRoll ? 1 : golemTakenAll, markPct = igRoll && !marksOnDot ? 0 : markPctAll;
 
 
 
@@ -7053,7 +7073,19 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
 
-      const markV = dot ? 0 : markPct;
+
+
+
+
+
+
+
+
+
+
+
+
+      const markV = dot && !marksOnDot ? 0 : markPct;
       const extras = [o.extraTakenPct || 0, markV]; if (phys) extras.push(maimPct);
       if (onHit && unrOf(d)) extras.push(unrOf(d));
       if (onHit && exposePct) extras.push(exposePct); // Shade Wyrm's Expose: hits only
@@ -7073,7 +7105,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
         const golemOnNohit = apiBuildAtLeast(GD, 96, '2026-11-28');
         const vuln = [o.extraTakenPct || 0].concat(phys ? [maimPct] : [], golemTaken - 1 && (!nohit || golemOnNohit) ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : [], onHit && exposePct ? [exposePct] : []);
-        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit ? unrOf(d) : 0 }].concat(vuln));
+        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
       }
       if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
 
@@ -7941,7 +7973,8 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
 
-        const cap = virulence && (rarity === 'rare' || rarity === 'boss') ? Math.max(virulence.Cap || 0, poisonCap(GD)) : poisonCap(GD);
+        const capGame = virulence && (rarity === 'rare' || rarity === 'boss') ? Math.max(virulence.Cap || 0, poisonCap(GD)) : poisonCap(GD);
+        const cap = +o.poisonStacks > 0 ? Math.min(capGame, +o.poisonStacks) : capGame; // the player's limit (userPoisonCap above)
 
 
 
@@ -7994,7 +8027,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
           if (cloudRolls > 0) groups.push([stackAvg, cloudRolls * dur]);
           let left = cap; keptDmg = 0;
           for (const [size, n] of groups.sort((a, b) => b[0] - a[0])) { const k = Math.min(left, n); keptDmg += k * size; left -= k; }
-          res.notes.push('Poison: ' + Math.round(stacksRaw) + ' stacks laid over their time, the enemy holds ' + cap + ' (game log, 11 Dec 2026); the strongest stay.');
+          res.notes.push('Poison: ' + Math.round(stacksRaw) + ' stacks laid over their time, the enemy holds ' + cap + (cap < capGame ? ' (your setting under More fight settings)' : ' (game log, 11 Dec 2026)') + '; the strongest stay.');
         }
         poisonDps = keptDmg * m;
 
@@ -8561,6 +8594,24 @@ self.BO_SIM_STAMP = '19b84f497f1a';
           pct *= 1 + (mult - 1) * up;
           Object.assign(res.freeze, { helpers, dive: { uptime: up, bars, fightSec, more: (mult - 1) * 100 } });
           res.notes.push('Hoarfrost Dive: ' + Math.round((mult - 1) * 100) + '% more while the Guardian is Frozen, Brittle or past ' + Math.round(at * 100) + '% of its freeze bar: ' + Math.round(up * 100) + '% of a fight of about ' + Math.round(fightSec) + ' s (' + bars + ' bar' + (bars === 1 ? '' : 's') + ' filled), so the dive counts at ' + +pct.toFixed(1) + '% of the hit. The freeze bar is from the game log (19 Nov 2026); the dive\'s bonus is from the node text and the game\'s rule file, not checked in game.');
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        if ((f === 'Asc71_DragonsBreath' || f === 'Asc71_PlagueWings') && apiBuildAtLeast(GD, 112, '2026-12-12T03')) {
+          pct *= 0.0143;
+          res.notes.push('Dragon\'s Heart: in the game its dive lands about 70 times smaller than its text says (game log, 12 Dec 2026, build 112: a 31,417 Fire breath dealt 1,631), so it adds almost nothing. Counted as the game deals it.');
         }
         trig.push({ m: Object.assign({}, m, { src: 'Dragonling · ' + (m.src || '').replace(/^Dragonling · /, '') }), share: 1, // nth below from dv (rule file or text)
           t: { when: dv.need === 'Crit' ? 'Crit' : 'Hit', nth: dv.nth, pct, count: 1, element: dv.element === 'Main' ? main : dv.element, cooldown: 0, perTarget: 0, state: [], conds: [], types: [] } });
@@ -9655,8 +9706,11 @@ self.BO_SIM_STAMP = '19b84f497f1a';
         if (dreadSheet && rotK > 1) res.panelRot = Math.max(1, rotK / genPool);
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
-          let woe = 0, sen = 0, cut = 0;
-          wsRows.forEach((r, i) => { const t = ((r.taken || 0) + (r.elem[d] || 0)) * ks[i]; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
+
+
+          const elemAdd = !!(curseOpts(GD) || {}).elemAdd;
+          let woe = 0, sen = 0, cut = 0, el = 0;
+          wsRows.forEach((r, i) => { const e = (r.elem[d] || 0) * ks[i], t = (r.taken || 0) * ks[i] + (elemAdd ? 0 : e); if (elemAdd) el += e; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
 
 
 
@@ -9669,7 +9723,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
           const pd = (pen[d] || 0) / 100;
-          const k = (1 + woe / 100) * (1 + sen / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
+          const k = (1 + woe / 100) * (1 + sen / 100) * (1 + el / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
 
 
 
@@ -9754,7 +9808,13 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
 
-      const avgS = size + (s.staticOn ? (s.staticPer || 0) * rateS * (tip107 ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
+
+
+
+
+
+      const hitsS = tip107 && s.chance > 0 && s.chance < 100 ? rateS / (s.chance / 100) : rateS;
+      const avgS = size + (s.staticOn ? (s.staticPer || 0) * hitsS * (tip107 ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
 
 
       let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (tip107 ? 1 + (pen[d] || 0) / 100 : 1); wSum += w * shockW(d); wAll += w; }
@@ -11377,7 +11437,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
     if ((activeCurses.length || gExtra.length) && avg > 0) {
 
       const one = takenRule(GD, isBoss);
-      curseK = Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gExtra), 0);
+      curseK = Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gExtra, curseOpts(GD)), 0);
       res.notes.push('Curses on minion blows: ' + activeCurses.map(r => r.name).join(' + ') + ' make the enemy take x' + curseK.toFixed(3) + ' on these hits. Counted in the vs-enemy DPS (the game\'s panel number takes only the Sentence; neither has the enemy\'s resistances). Checked only in direction against a Guardian fight on 11 Nov 2026.');
     }
     res.enemy = { level: o.enemyLevel || ch.level, rarity, curses: curseRows, activeCurses: activeCurses.map(r => r.id), curseEffInc: curseInc };
@@ -11426,9 +11486,9 @@ self.BO_SIM_STAMP = '19b84f497f1a';
 
 
       const panelCut = d => 1 + activeCurses.reduce((a, r) => a + ((r.resDown || {})[d] || 0), 0) / 100;
-      panelCurseK = avg > 0 ? Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gx) * panelCut(d), 0) : 1;
+      panelCurseK = avg > 0 ? Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gx, curseOpts(GD)) * panelCut(d), 0) : 1;
 
-      panelDotK = curseTakenK(activeCurses.filter(r => r.kind !== 'Banner'), 'Poison', true, one, []);
+      panelDotK = curseTakenK(activeCurses.filter(r => r.kind !== 'Banner'), 'Poison', true, one, [], curseOpts(GD));
     }
 
 
@@ -11453,7 +11513,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
         let more = 1; for (const m of pickMods(mods, 'EntropyMore')) if (!splitTags(m.tags).conds.length) { more *= 1 + m.v / 100; use(m, 'Entropy more'); }
         const rl = guardianRL(GD, o, o.enemyLevel || ch.level);
         const chaosRes = Math.max(0, (+((GD.scaling || {}).Monster || {}).ChaosResPerRL || 0) * Math.max(0, rl || 0) - pickMods(mods, 'ChaosPen', 'Flat').reduce((a, m) => a + m.v, 0));
-        const taken = curseTakenK(activeCurses, 'Chaos', false, takenRule(GD, isBoss), gExtra);
+        const taken = curseTakenK(activeCurses, 'Chaos', false, takenRule(GD, isBoss), gExtra, curseOpts(GD));
         const eDps = dps * gcK * patientK * share * Math.max(0, 1 + multi / 100) * more * taken * (1 - Math.min(90, chaosRes) / 100);
         res.hitDps *= 1 - share; res.totalDps = res.hitDps + eDps; res.entropyDps = eDps;
         res.entropy = { share, multi, more, chaosRes, taken, dps: eDps };
@@ -11484,7 +11544,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
       const size = avg * critFactor * t.pct / 100 * armyK * gcMore * patientK; // gcMore: Grave Call's 30% (pulses keep their own clock)
       const el = t.element && DT.includes(t.element) ? t.element : null;
       const one = takenRule(GD, isBoss);
-      const cK = el ? curseTakenK(activeCurses, el, false, one, gExtra) : curseK;
+      const cK = el ? curseTakenK(activeCurses, el, false, one, gExtra, curseOpts(GD)) : curseK;
       const pDps = alive * size / every * cK;
       res.pulses.push({ src: m.src, pct: t.pct, element: el, every, size, dps: pDps });
       res.hitDps += pDps; res.totalDps += pDps;
@@ -11598,7 +11658,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
       }
       const rows = [row].concat(army && !oneKind ? army.parts.map(p => p.poison).filter(p => p && p.lay > 0) : []).filter(p => p.lay > 0 && p.stack > 0);
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe) {
-        const dur = A.PoisonSeconds || 2, cap = poisonCap(GD);
+        const dur = A.PoisonSeconds || 2, cap = userPoisonCap(GD, o);
         const R = rows.reduce((a, p) => a + p.lay, 0);
         let left = cap, plain = 0, mine = 0, myStacks = 0;
         for (const p of rows.slice().sort((a, b) => b.stack - a.stack)) {
@@ -11608,7 +11668,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
         const stacks = cap - left;
         const remain = R * dur > cap ? dur - cap / R / 2 : dur / 2;
         const one = takenRule(GD, isBoss);
-        const taken = A.bPoisonTakesDamageTaken ? curseTakenK(activeCurses, 'Poison', true, one, gExtra) : 1; // true: dot lines (Sentence of Rot) count on the ticks, as dotTakenFor does for the hero
+        const taken = A.bPoisonTakesDamageTaken ? curseTakenK(activeCurses, 'Poison', true, one, gExtra, curseOpts(GD)) : 1; // true: dot lines (Sentence of Rot) count on the ticks, as dotTakenFor does for the hero
         const poisonDps = mine * taken;
         let burstPct = 0; for (const m of pickMods(mods, 'PoisonBurst76', 'Flat')) { burstPct += m.v; use(m, 'minion poison burst'); }
         const every = Math.max(1, ruleNum(GD, 'r76.UNIQUES.Every', 12));
@@ -11685,7 +11745,7 @@ self.BO_SIM_STAMP = '19b84f497f1a';
         const burningAll = (1 - Math.exp(-mu)) * top.burn, kindleAll = feeds * kPct / 100 * meanBurn;
         const one = takenRule(GD, isBoss);
         const fireTaken = bSwitch(GD, 'r113.META.bFireTaken120', false) ? ruleNum(GD, 'r113.META.fFireTakenIgnite120', 0) : 0;
-        const tickK = curseTakenK(activeCurses, null, true, one, gExtra) * (1 + fireTaken);
+        const tickK = curseTakenK(activeCurses, null, true, one, gExtra, curseOpts(GD)) * (1 + fireTaken);
         const mine = (top === irow ? burningAll : 0) + kindleAll * irow.lay / R;
         res.igniteDps = mine * tickK;
         res.totalDps += res.igniteDps;

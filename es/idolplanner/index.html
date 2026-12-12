@@ -53,7 +53,7 @@
   var b = new URL("../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/es.json'), langCode: 'es' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../style.css?v=799">
+<link rel="stylesheet" href="../../style.css?v=800">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -609,6 +609,7 @@
         <label class="field"><span>Hits per second</span><input type="number" id="hpsOverride" min="0" step="0.1" placeholder="auto"></label>
         <label class="field" id="rowLeech" title="Only matters for skills with the Life Leech support: 15% more damage only while you leech, and leech needs you below full life. Default: 40% of the fight (the sim cannot see your life). Raise it to sim higher, 100 = always on."><span>Time spent leeching (%)</span><input type="number" id="leechUptime" min="0" max="100" step="5" placeholder="40"></label>
         <label class="field" id="rowDistance" title="Far Shot and Point Blank: how far you stand from the enemy, in metres. Blank = 6 m for your own projectiles." hidden><span>Distance to the enemy (m)</span><input type="number" id="enemyDistance" min="0" max="30" step="0.5" placeholder="auto"></label>
+        <label class="field" id="rowPoisonStacks" title="The most Poison stacks the enemy holds in your fights. Blank = every stack your hits lay over the Poison's time (up to the game's 256). Set it lower when enemies die before the stacks build up: then more Poison chance, hit rate and ailment duration add nothing past this count." hidden><span>Poison stacks on the enemy</span><input type="number" id="poisonStacks" min="1" max="256" step="1" placeholder="auto"></label>
         <label class="field" id="rowWindburst" title="Windburst: every third movement skill bursts for 200% of your last Bow hit. How many movement skills you use a second in the fight (0.5 = one every 2 s). Blank = not counted." hidden><span>Movement skills a second</span><input type="number" id="windburstMoves" min="0" step="0.1" placeholder="0"></label>
         <label class="field" id="rowCorpseKind" title="Which corpse Pyre Burst and Kindled Remains burn. Their extra damage is a share of the corpse's life at this Rupture Level (counted up to 150). A Husk (Gravesown) has 60% of a normal monster's life." hidden><span>Corpse</span><select id="corpseKind"><option value="">Normal monster</option><option value="magic">Magic monster</option><option value="rare">Rare monster</option><option value="husk">Husk (Gravesown)</option><option value="none">None</option></select></label>
         <label class="field" id="rowCorpses" title="Kindled Remains: how many fresh corpses a second lie next to you or the enemy (it bursts at most 4 a second). Blank = only Gravesown's Husks, if it is linked." hidden><span>Fresh corpses a second</span><input type="number" id="corpsesPerSec" min="0" step="0.1" placeholder="auto"></label>
@@ -742,7 +743,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":799,"at":"2026-12-12T18:31:53.324Z"};
+window.SITE_VERSION = {"v":800,"at":"2026-12-12T19:15:09.911Z"};
 window.SITE_LANG = 'es';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -762,6 +763,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../app.js?v=799"></script>
+<script src="../../app.js?v=800"></script>
 </body>
 </html>

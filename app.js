@@ -13936,6 +13936,18 @@ window.BOPatches = function (ctx) {
     102: 'Crater has stated that many numbers and spells have been changed, almost feeling like a new game. Take the % buffs and nerfs lightly'
   };
   const warnBox = b => { const t = PATCH_WARN[Math.floor(b / 100) - 1000000]; return t ? '<div class="card pt-warn" role="note"><b>Heads up:</b> ' + esc(t) + '</div>' : ''; };
+
+
+
+  function ownHtml(b, fold) {
+    const own = (LOG.tldr || {})[b];
+    if (!own || !own.lines || !own.lines.length) return '';
+    const list = '<ul>' + own.lines.map(l => '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>').join('') + '</ul>';
+    const note = '<p class="hint">Written by us from the game data and the developer’s patch notes. Not an official summary.' +
+      (fold ? ' Game-wide rules (caps, monster resistance, Guardian life) are only here: the lists below show skills, items, nodes and the like.' : '') + '</p>';
+    if (!fold) return '<div class="card pt-sec pt-tl"><h2>In short</h2>' + list + note + '</div>';
+    return '<details class="card pt-sec pt-tl pt-short"' + (V.shortShut ? '' : ' open') + '><summary><h2>In short <small>' + own.lines.length + ' points</small></h2></summary>' + list + note + '</details>';
+  }
   function patchView() {
     const list = withChanges();
     if (!V.b || !buildOf(V.b)) V.b = (list[list.length - 1] || {}).b;
@@ -13952,7 +13964,7 @@ window.BOPatches = function (ctx) {
       '<div class="cmp-modes pt-tones" role="group" aria-label="Buffs and nerfs">' + [['buffs', 'Buffs only', nUp], ['both', 'Both', every.length], ['nerfs', 'Nerfs only', nDown], ['text', 'Description only', nText]]
         .map(t => '<button type="button" class="cmp-mode pt-tone-' + t[0] + (V.tone === t[0] ? ' on' : '') + '" data-pt="tone" data-v="' + t[0] + '" aria-pressed="' + (V.tone === t[0]) + '">' + t[1] + ' <small>' + t[2] + '</small></button>').join('') + '</div>' +
       '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ': ' + every.filter(c => c.kind === 'changed').length + ' changed, ' + every.filter(c => c.kind === 'added').length + ' new, ' + every.filter(c => c.kind === 'removed').length + ' removed. Old text is struck through, new text is marked. ' +
-      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); purple is a description change where no number moved. Changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>' + warnBox(V.b);
+      'Green is a buff, red a nerf: our own reading of the numbers that moved (damage, Effectiveness, costs, cooldowns and the like); purple is a description change where no number moved. Changes we cannot judge, new and removed entries are uncoloured and only show under Both.' + (cur.src === 'game' ? ' ' + SRC_TAG + ' This build’s data was read from the game’s own files at the time, not from the public API.' : '') + '</p></div>' + warnBox(V.b) + ownHtml(V.b, true);
     for (const s of LOG.sections || []) {
       if (V.sec && V.sec !== s[0]) continue;
       const rows = all.filter(c => c.sec === s[0] && match(c, q)); if (!rows.length) continue;
@@ -14075,9 +14087,7 @@ window.BOPatches = function (ctx) {
       list.slice().reverse().map(x => '<option value="' + x.b + '"' + (x.b === V.b ? ' selected' : '') + '>' + esc(x.label + ' (' + day(x.day) + ')' + (x.src === 'game' ? ' · from game files' : '')) + '</option>').join('') + '</select></label></div>' +
       '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ', in plain words. The lists are worked out from the game data of both builds, so they show what really moved, also where the patch notes did not say. Green is stronger, red is weaker; anything uncoloured we do not judge. Hover a name for what it does now.' + (cur.src === 'game' ? ' ' + SRC_TAG : '') + '</p></div>' + warnBox(V.b);
 
-    const own = (LOG.tldr || {})[V.b];
-    if (own && own.lines && own.lines.length) h += '<div class="card pt-sec pt-tl"><h2>In short</h2><ul>' + own.lines.map(l => '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>').join('') +
-      '</ul><p class="hint">Written by us from the game data and the developer’s patch notes. Not an official summary.</p></div>';
+    h += ownHtml(V.b, false);
 
     const coming = k => secs.map(s => {
       const rows = all.filter(c => c.sec === s[0] && c.kind === k); if (!rows.length) return '';
@@ -14195,6 +14205,7 @@ window.BOPatches = function (ctx) {
       if (a === 'hist' || a === 'pick') { V.view = 'history'; V.pick = b.dataset.sec + ':' + b.dataset.id; if (a === 'hist') V.hq = (LOG.changes.find(c => c.sec === b.dataset.sec && c.id === b.dataset.id) || {}).name || ''; render(); if (a === 'hist') el.scrollIntoView({ block: 'start' }); }
     });
     el.addEventListener('change', e => { if (e.target.id === 'ptBuild') { V.b = +e.target.value; render(); } });
+    el.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('pt-short')) V.shortShut = !e.target.open; }, true);
     el.addEventListener('input', e => {
       if (e.target.id === 'ptSearch') { V.q = e.target.value; keepFocus('ptSearch', render); }
       if (e.target.id === 'ptHistSearch') { V.hq = e.target.value; V.pick = null; keepFocus('ptHistSearch', render); }
@@ -26946,10 +26957,19 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
     if (!mLone && ruleNum(GD, 'r100.META.bChainBack100', 0) && String(ruleNum(GD, 'r100.META.ChainBackSkills100', '') || (GD.rules || {})['r100.META.ChainBackSkills100'] || '').split(',').map(s => lc(s.trim())).includes(lc(skillId)) && sk.ChainScale > 0) {
       let leaps = sk.Chains || 0; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) leaps += m.v;
       const per = sk.ChainScale * ruleNum(GD, 'r100.META.fChainBack100', 0);
-      if (leaps > 0 && per > 0) mLone = [0, +(leaps * per * 100).toFixed(1)];
+      let sum = 0; for (let k = 0; k < Math.floor(leaps); k++) sum += Math.pow(0.9, k);
+      if (leaps > 0 && per > 0) mLone = [0, +(sum * per * 100).toFixed(2)];
     }
 
     if (mLone && homewardNoPierce > 0) mLone = [0, +(mLone[1] * homewardNoPierce).toFixed(2)];
@@ -26973,7 +26993,9 @@ window.BOCharacter = function (ctx) {
         res.notes.push(sk.Name + ' on one enemy: its ' + chains + ' chain' + (chains === 1 ? '' : 's') + ' find no one to jump to, and each adds ' + mUnused[1] + '% of a hit to it = x' + w.toFixed(2) + ' on the hits (gem text; the game\'s skill panel counts it, tooltip 4 Dec 2026). Ailments are rolled from the hit itself.');
       }
     }
-    if (!xh && mLone) xh = { n: 2, w: 1 + mLone[1] / 100, panelOff: true, t: 'with no other enemy in reach its leaps come back into this one as an extra strike of about ' + mLone[1] + '% of the hit' };
+
+
+    if (!xh && mLone) xh = { n: 2, w: 1 + mLone[1] / 100, panelOff: !bSwitch(GD, 'r113.META.bLoneSheet247', false), t: 'with no other enemy in reach its leaps come back into this one as an extra strike of about ' + mLone[1] + '% of the hit' };
     if (xh && !(o.hitsPerSecOverride > 0)) {
       hitsPerUse *= xh.n; perHitFactor *= xh.w / xh.n; res.extraHits = { hits: xh.n, weight: xh.w };
       if (xh.panelOff) res.notes.push('The game\'s own skill panel does not count ' + sk.Name + '\'s extra strike, so its DPS reads about ' + Math.round((1 - 1 / xh.w) * 100) + '% lower than this sheet (tooltip, 11 Nov 2026).');
@@ -43704,4 +43726,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'bff2bebd78e1';
+;window.BO_SIM_STAMP = 'f63fe3b9c003';

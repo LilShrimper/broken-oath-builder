@@ -4096,3 +4096,10 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .fight-match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 8px; }
 #fightMatchNote { border-left: 2px solid var(--accent); padding-left: 8px; }
 .btn.gs-blocked-on { color: var(--bad, #e5484d); border-color: color-mix(in srgb, var(--bad, #e5484d) 50%, var(--line)); }
+/* "In short" on the Patch changes view (12 Dec 2026): a fold whose title is the card's heading */
+.pt-short > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.pt-short > summary::-webkit-details-marker { display: none; }
+.pt-short > summary::before { content: '▸'; color: var(--accent); font-size: 14px; }
+.pt-short[open] > summary::before { content: '▾'; }
+.pt-short > summary h2 { margin: 0; }
+.pt-short { border-left: 4px solid var(--accent); }

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'bff2bebd78e1';
+self.BO_SIM_STAMP = 'f63fe3b9c003';
 
 
 
@@ -6461,10 +6461,19 @@ self.BO_SIM_STAMP = 'bff2bebd78e1';
 
 
 
+
+
+
+
+
+
+
+
     if (!mLone && ruleNum(GD, 'r100.META.bChainBack100', 0) && String(ruleNum(GD, 'r100.META.ChainBackSkills100', '') || (GD.rules || {})['r100.META.ChainBackSkills100'] || '').split(',').map(s => lc(s.trim())).includes(lc(skillId)) && sk.ChainScale > 0) {
       let leaps = sk.Chains || 0; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) leaps += m.v;
       const per = sk.ChainScale * ruleNum(GD, 'r100.META.fChainBack100', 0);
-      if (leaps > 0 && per > 0) mLone = [0, +(leaps * per * 100).toFixed(1)];
+      let sum = 0; for (let k = 0; k < Math.floor(leaps); k++) sum += Math.pow(0.9, k);
+      if (leaps > 0 && per > 0) mLone = [0, +(sum * per * 100).toFixed(2)];
     }
 
     if (mLone && homewardNoPierce > 0) mLone = [0, +(mLone[1] * homewardNoPierce).toFixed(2)];
@@ -6488,7 +6497,9 @@ self.BO_SIM_STAMP = 'bff2bebd78e1';
         res.notes.push(sk.Name + ' on one enemy: its ' + chains + ' chain' + (chains === 1 ? '' : 's') + ' find no one to jump to, and each adds ' + mUnused[1] + '% of a hit to it = x' + w.toFixed(2) + ' on the hits (gem text; the game\'s skill panel counts it, tooltip 4 Dec 2026). Ailments are rolled from the hit itself.');
       }
     }
-    if (!xh && mLone) xh = { n: 2, w: 1 + mLone[1] / 100, panelOff: true, t: 'with no other enemy in reach its leaps come back into this one as an extra strike of about ' + mLone[1] + '% of the hit' };
+
+
+    if (!xh && mLone) xh = { n: 2, w: 1 + mLone[1] / 100, panelOff: !bSwitch(GD, 'r113.META.bLoneSheet247', false), t: 'with no other enemy in reach its leaps come back into this one as an extra strike of about ' + mLone[1] + '% of the hit' };
     if (xh && !(o.hitsPerSecOverride > 0)) {
       hitsPerUse *= xh.n; perHitFactor *= xh.w / xh.n; res.extraHits = { hits: xh.n, weight: xh.w };
       if (xh.panelOff) res.notes.push('The game\'s own skill panel does not count ' + sk.Name + '\'s extra strike, so its DPS reads about ' + Math.round((1 - 1 / xh.w) * 100) + '% lower than this sheet (tooltip, 11 Nov 2026).');

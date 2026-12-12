@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '394d7415d454';
+self.BO_SIM_STAMP = 'f3d25c0be4d9';
 
 
 
@@ -8976,7 +8976,18 @@ self.BO_SIM_STAMP = '394d7415d454';
 
 
 
-    if (overload) {
+
+
+
+
+
+
+
+
+
+    const overloadTotem = overload && isSpell && ctx.tags.has('totem') && res.strikePrice > 0;
+    if (overloadTotem) res.notes.push((((GD.nodes || {}).elemental_overload || {}).Name || 'Elemental Overload') + ': its more elemental damage is your own buff; your Spell Totems\' casts do not take it (Guardian Post fights, 12 Dec 2026). Your critical strike multiplier is still fixed at 100%.');
+    if (overload && !overloadTotem) {
       const u = ail.ignite && ascFlag('Asc71_Backdraft') ? ail.ignite.uptime : 0;
       const critsPerSec = hitsPerSec * (res.backdraftCrit != null && u > 0 && ((GD.dragon.rules || {}).Backdraft || {}).BigCrit != null ? res.backdraftCrit / 100 : (u + (1 - u) * critChance / 100));
       const ovMore = is0569(GD) ? (((GD.scaling || {}).Hero || {}).ElementalOverloadMore || 25) : 60; // 0.56.9 notes: 25% (was 60%); the data's Hero.ElementalOverloadMore says the same
@@ -9280,8 +9291,16 @@ self.BO_SIM_STAMP = '394d7415d454';
 
         if (ascFlag('Asc71_AncestralEcho') && isSpell && ctx.tags.has('totem')) {
           const ae = (((GD.dragon || {}).rules || {}).AncestralEcho || {}).Share ?? 30;
-          kB *= 1 + ae / 100;
-          whyB.push('Ancestral Echo: each totem cast is copied once at ' + ae + '% damage (a separate copy: its weak Ignites are not among the strongest kept, so the Ignite gets nothing; game log "AncEcho113", Copy stats 2 Dec 2026)');
+
+
+
+
+
+
+
+          const castWorth = shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0) ? repeatWeight * (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) : 1;
+          kB *= 1 + ae / 100 / Math.max(1, castWorth);
+          whyB.push('Ancestral Echo: each totem cast is copied once at ' + ae + '% damage' + (castWorth > 1 ? ', beside a cast and echoes worth ' + castWorth.toFixed(2) + ' casts' : '') + ' (a separate copy: its weak Ignites are not among the strongest kept, so the Ignite gets nothing; game log "AncEcho113", Copy stats 2 Dec 2026)');
         }
         const wb = ascFlag('Asc71_WarBringer112') && isAttack && !isSummon(sk) && !(sk.Totem && sk.Totem.Interval > 0) && !ctx.tags.has('totem') && !dealsNoHits(sk)
           ? (ch.hotbar || []).map(id => GD.skills[lc(id)]).find(k => k && (k.Delivery === 'Cry' || (k.Tags || []).includes('Cry'))) : null;

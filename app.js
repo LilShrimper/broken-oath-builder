@@ -28904,7 +28904,7 @@ window.BOCharacter = function (ctx) {
 
 
         if (String(m.key || '') === 'support:rimewake' && t.when === 'SkillUse') size /= critFactor || 1;
-        let capped = '';
+        let capped = '', pillarCritK = 1; // pillarCritK: the crit roll put into a pillar's size below (its ignite burns on the size before it)
 
 
 
@@ -28924,6 +28924,7 @@ window.BOCharacter = function (ctx) {
         if (cannotCrit && hallowCrit > 0 && t.when === 'Hit') {
           const hc = Math.min(95, hallowCrit) / 100, rollK = (1 - hc) * nonCritMult + hc * effectiveMulti / 100;
           size *= t.shape === 'DawnPillar' ? rollK : rollK / (critFactor || 1); // the pillar's size is already taken before crits above
+          if (t.shape === 'DawnPillar') pillarCritK = rollK;
           capped += ' (crits at hallowed ground\'s ' + +(hc * 100).toFixed(1) + '%, though the skill cannot)';
         }
 
@@ -29014,9 +29015,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
         if (t.shape === 'DawnPillar' && t.when === 'Hit' && t.element === 'Fire' && !(rawBy.Fire > 0) && mitig.Fire && events > 0) {
           const pdur = snap(A.IgniteSeconds * (1 + ailDur / 100)), pmu = events * A.IgniteChance / 100 * pdur;
-          const pDps = size * A.IgniteFrac / A.IgniteSeconds * mitig.Fire.k * mitig.Fire.taken * (1 - Math.exp(-pmu));
+          const pDps = size / pillarCritK * A.IgniteFrac / A.IgniteSeconds * mitig.Fire.k * mitig.Fire.taken * (1 - Math.exp(-pmu));
           if (pDps > 0) {
             igniteDps += pDps;
             res.notes.push('Dawn Pillar ignites: your skill deals no Fire, but its pillars Ignite at the base ' + A.IgniteChance + '% (' + (events * A.IgniteChance / 100).toFixed(2) + ' a second, each burning ' + pdur.toFixed(1) + ' s on the whole pillar; burning ' + Math.round((1 - Math.exp(-pmu)) * 100) + '% of the time). Your supports\' ignite lines do not reach them (Guardian Post, 11 Dec 2026).');
@@ -29655,8 +29661,13 @@ window.BOCharacter = function (ctx) {
         k *= game / own;
         res.trapSheet.strikesPerSec = game; res.trapSheet.perThrow = perThrow;
       }
+
+
+
+
+
       const g = sk.Ground;
-      if (lc(skillId) === 'caustic_arrow' && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground') {
+      if ((lc(skillId) === 'caustic_arrow' || (lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10'))) && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground') {
         const cyc = T && T.cycle > 0 ? T.cycle : useTime;
         const blow = 1 + g.Duration / g.Tick * g.TickScale * Math.min(1, cyc);
         k *= blow; res.groundSheet = { hits: g.Duration / g.Tick * g.TickScale, perUse: Math.min(1, cyc), blow };
@@ -29689,11 +29700,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const dlv = lc(sk.Delivery || '');
-      if ((dlv === 'melee' || (dlv === 'projectile' && apiBuildAtLeast(GD, 110, '2026-12-09'))) && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
+
+
+
+      const dlv = lc(sk.Delivery || ''), slam111 = dlv === 'slam' && apiBuildAtLeast(GD, 111, '2026-12-10');
+      if ((dlv === 'melee' || slam111 || (dlv === 'projectile' && apiBuildAtLeast(GD, 110, '2026-12-09'))) && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
         const ps = hit.Physical.avg / hitAvg;
-        let ruth = 0; if (dlv === 'melee') for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
-        const pk = (1 + ps * ruth / 300) * (1 + ps * maimPct / 100);
+        let ruth = 0; if (dlv === 'melee' || slam111) for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
+        const pk = (1 + ps * ruth / 300) * (1 + ps * (slam111 ? 0 : maimPct) / 100);
         if (pk > 1) { k *= pk; res.physSheet = { ruthless: ruth / 3, maim: maimPct, k: pk }; }
       }
 
@@ -30449,7 +30463,9 @@ window.BOCharacter = function (ctx) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _sheetPass: true, _noEchoAuto: true, barShock: false, _noSparkPool: true }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool']) if (p[k] !== undefined) res[k] = p[k];
+
+
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelHitPart', 'panelBleedPart']) if (p[k] !== undefined) res[k] = p[k];
       }
     }
     if (fightStates.length && !o._sheetPass) res.notes.push('Counted in the vs-enemy DPS only: ' + fightStates.join(', ') + '. The hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 29 Nov 2026).');
@@ -30476,7 +30492,19 @@ window.BOCharacter = function (ctx) {
         res.fortified = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
 
         const pf = apiBuildAtLeast(GD, 96, '2026-11-28') && p.hitDps > 0 ? calcSkill(GD, ch, skillId, Object.assign({}, o, { _noFort: true, barShock: false })) : null;
-        const fortHit = pf && pf.hitDps > 0 ? pf.hitDps / p.hitDps : 1;
+        let fortHit = pf && pf.hitDps > 0 ? pf.hitDps / p.hitDps : 1;
+
+
+
+
+
+
+
+
+        if (pf && fortHit > 1) {
+          const fe = (pf.engine || []).find(e => /^Fortified x/.test(e.src || ''));
+          if (fe && fe.v > 0) { const e1 = (pf.engine || []).reduce((a, e) => a + e.v, 0); fortHit *= (1 + fe.v / 100) * (1 + (e1 - fe.v) / 100) / (1 + e1 / 100); }
+        }
         for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelHitPart', 'panelBleedPart']) if (p[k] !== undefined) res[k] = p[k];
 
 
@@ -43107,4 +43135,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'ae797b584d48';
+;window.BO_SIM_STAMP = 'd88aa1739531';

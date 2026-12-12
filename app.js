@@ -14335,6 +14335,10 @@ window.BOScaling = function (ctx) {
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const isSummon = s => s.Delivery === 'Summon' || (!!s.Minion && !(s.Tags || []).includes('Attack'));
   const kindOf = s => isSummon(s) ? 'summon' : (s.Tags || []).includes('Attack') ? 'attack' : s.SpellMin > 0 ? 'spell' : 'other';
+
+
+
+  const minionHit = s => isSummon(s) && s.SpellMax > 0 && s.Minion;
   function effAt(sk, base, L) {
     if (window.BOSim && window.BOSim.rampEff) return window.BOSim.rampEff(ctx.gd(), sk, base, L);
     let e = base;
@@ -14358,6 +14362,7 @@ window.BOScaling = function (ctx) {
     const k = kindOf(sk);
     if (k === 'attack') { const v = effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * (1 + (G.AttackEffectivenessPerLevel || 0) * (L - 1)) * 100; return Math.round(v) + '%'; }
     if (k === 'spell') { const g = Math.pow(G.DamageGrowth || 1.19, L - 1) * effAt(sk, 1, L) * gemK(sk, L); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
+    if (k === 'summon' && minionHit(sk)) { const g = multAt(sk, G, L); return g == null ? '' : num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
     return '';
   }
 
@@ -14367,6 +14372,7 @@ window.BOScaling = function (ctx) {
     const grow = window.BOSim.gemLevelGrowth(GD, k, own, b);
     if (k === 'attack') return Math.round(effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, own + b) * grow * 100) + '%';
     if (k === 'spell') { const g = grow * effAt(sk, 1, own + b) * gemK(sk, own + b); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
+    if (k === 'summon' && minionHit(sk)) { const g = grow * effAt(sk, 1, own + b) * (sk.Minion.DamageMult || 1); return num(sk.SpellMin * g) + '–' + num(sk.SpellMax * g); }
     return '';
   }
 
@@ -14376,16 +14382,18 @@ window.BOScaling = function (ctx) {
     let grow;
     if (L <= max) grow = k === 'attack' ? 1 + (G.AttackEffectivenessPerLevel || 0) * (L - 1) : Math.pow(G.DamageGrowth || 1.19, L - 1);
     else { if (!window.BOSim || !window.BOSim.gemLevelGrowth) return null; grow = window.BOSim.gemLevelGrowth(GD, k, max, L - max); }
+    if (k === 'summon') return minionHit(sk) ? grow * effAt(sk, 1, L) * (sk.Minion.DamageMult || 1) : null;
     return k === 'attack' ? effAt(sk, sk.Effectiveness != null ? sk.Effectiveness : 1, L) * grow : grow * effAt(sk, 1, L) * gemK(sk, L);
   }
 
 
   function sortVal(sk, G, L, what, id) {
     const k = kindOf(sk);
-    if (what === 'eff' ? k !== 'attack' : k !== 'spell' && k !== 'attack') return null;
+    if (what === 'eff' ? k !== 'attack' : k !== 'spell' && k !== 'attack' && k !== 'summon') return null;
     const m = multAt(sk, G, L);
     if (m == null) return null;
     if (what === 'eff') return m * 100;
+    if (k === 'summon') return (sk.SpellMin + sk.SpellMax) / 2 * m; // the boxes do not reach minions
     if (k === 'spell') return (sk.SpellMin + sk.SpellMax) / 2 * m + addedFor('spell') * (window.BOSim && window.BOSim.addedEffOf ? window.BOSim.addedEffOf(ctx.gd(), id || sk.Id) : 1);
     const w = weaponFor(), a = addedFor('attack');
     if (!(w > 0 || a > 0)) return null;
@@ -14440,7 +14448,7 @@ window.BOScaling = function (ctx) {
   }
   const SORTS = [['name', 'Name'], ['flat', 'Flat damage'], ['eff', 'Damage effectiveness']];
   const mana = (sk, G, L) => sk.ManaCost ? num(sk.ManaCost * ((G.ManaCostAtGemLevel || [])[L - 1] || 1)) : '';
-  const unitOf = k => k === 'attack' ? '% of weapon damage' : k === 'spell' ? 'damage per hit' : '';
+  const unitOf = k => k === 'attack' ? '% of weapon damage' : k === 'spell' ? 'damage per hit' : k === 'summon' ? 'the minion\'s base hit (gem hit × its damage multiplier), before affinity, the more near you, zone level and your lines' : '';
 
 
 
@@ -14674,10 +14682,10 @@ window.BOScaling = function (ctx) {
 
     const conv = ctx.convRule ? String(ctx.convRule(id) || '').split(/(?<=\.) (?=\S)/)[0] : '';
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
-    if (k === 'summon') h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
-    else if (k === 'attack' || k === 'spell') {
+    if (k === 'summon' && !minionHit(sk)) h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
+    else if (k === 'attack' || k === 'spell' || k === 'summon') {
       h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
-      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.</p>';
+      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.' + (k === 'summon' ? ' Life and limits by level: FAQ, Minion Scaling.' : '') + '</p>';
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
@@ -14770,7 +14778,7 @@ window.BOScaling = function (ctx) {
       const byVal = (a, b) => v.get(b) - v.get(a) || a.sk.Name.localeCompare(b.sk.Name);
       const what = sort === 'flat' ? 'average hit' : 'of weapon damage', fmt = x => sort === 'flat' ? num(x) : Math.round(x) + '%';
       const groups = sort === 'flat'
-        ? [['Spells by average hit', 'spell'], ['Attacks by average hit (weapon and added damage boxes)', 'attack']]
+        ? [['Spells by average hit', 'spell'], ['Attacks by average hit (weapon and added damage boxes)', 'attack'], ['Minions by base hit (gem × damage multiplier; their own scaling, not comparable with spells)', 'summon']]
         : [['Attacks by damage effectiveness', 'attack']];
       const section = (title, list) => '<section class="sc-group"><h2 class="sc-sep"><span>' + title + ' at LV ' + sortLv + '</span></h2><div class="sc-grid">' +
         list.map((it, i) => cardOf(it, { n: i + 1, val: fmt(v.get(it)), text: what + ' at LV ' + sortLv })).join('') + '</div></section>';
@@ -14895,13 +14903,13 @@ window.BOScaling = function (ctx) {
     }
     dlgItem = { it, info };
     const col = COLOR[sk.Attribute] || 'none';
-    const lv = (k === 'attack' || k === 'spell') ? '<div class="sc-row sc-dt-lv">' + [1, 10, 20].map(L => [L, at(sk, G, L)]).concat([10, 20].map(b => [max + b, atBonus(sk, G, b)])).map(([L, v]) => '<div><span>LV ' + L + '</span><b>' + v + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (k === 'attack' ? '' : '') + '. LV 30 and 40: gem ' + max + ' plus gear levels.</p>' : '';
+    const lv = (k === 'attack' || k === 'spell' || (k === 'summon' && minionHit(sk))) ? '<div class="sc-row sc-dt-lv">' + [1, 10, 20].map(L => [L, at(sk, G, L)]).concat([10, 20].map(b => [max + b, atBonus(sk, G, b)])).map(([L, v]) => '<div><span>LV ' + L + '</span><b>' + v + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (k === 'attack' ? '' : '') + '. LV 30 and 40: gem ' + max + ' plus gear levels.</p>' : '';
     const sentences = t => t.split(/(?<=\.) (?=\S)/).map(s => '<span>' + esc(s) + '</span>').join(' ');
     const sc = scalers(sk, id);
     const tn = tickNote(sk);
     const total = info.groups.reduce((a, g) => a + g.rows.length, 0);
     let rows = '';
-    if (k === 'attack' || k === 'spell') {
+    if (k === 'attack' || k === 'spell' || (k === 'summon' && minionHit(sk))) {
       for (let L = 1; L <= max; L++) rows += '<tr><td>' + L + '</td><td>' + at(sk, G, L) + '</td><td>' + (mana(sk, G, L) || '–') + '</td></tr>';
       for (let b = 1; b <= BONUS_ALL; b++) rows += '<tr class="sc-bonus"><td>' + (max + b) + '</td><td>' + atBonus(sk, G, b) + '</td><td>–</td></tr>';
     }
@@ -21720,7 +21728,7 @@ window.BOCharacter = function (ctx) {
   const poisonCap = GD => apiBuildAtLeast(GD, 102, '2026-12-04T12') ? POISON_ROOM : (((GD.scaling || {}).Ailments || {}).PoisonMaxStacks || 40);
   const cocAtkLess = GD => -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
 
-  const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [17, 0.870], [19, 0.966], [20, 1]];
+  const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [15, 0.7174], [17, 0.870], [19, 0.966], [20, 1]];
   const linkRamp = g => { if (g <= 9) return 0; if (g >= 20) return 1; for (let i = 1; i < LINK_RAMP.length; i++) { const [g1, w1] = LINK_RAMP[i], [g0, w0] = LINK_RAMP[i - 1]; if (g <= g1) return w0 + (w1 - w0) * (g - g0) / (g1 - g0); } return 1; };
 
 
@@ -24616,6 +24624,8 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
       const w = from === 9 ? linkRamp(own) : clamp((own - from) / Math.max(1, 20 - from), 0, 1);
       const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => L >= l).length);
 
@@ -27015,6 +27025,36 @@ window.BOCharacter = function (ctx) {
     if (strikePrice > 0 && strikePrice !== 1 && (isAttack ? ((shape === 'trap_support' && !totemAttack) || shape === 'arrow_totem') : shape === 'totem_support')) {
       hitFactor *= strikePrice; res.strikePrice = strikePrice;
       res.notes.push('A ' + (shape === 'trap_support' ? 'trap' : 'totem') + ' strike of ' + sk.Name + ' deals ' + Math.round(strikePrice * 100) + '% of your own ' + (isAttack ? 'throw' : 'cast') + ' (the game\'s trap and totem price table).');
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    for (const m of modsOf(mods, 'OathkinTime')) if (m.stat === 'OathkinTime') use(m, 'how long the Oathkin stays after a use');
+    for (const m of modsOf(mods, 'OathkinPace')) if (m.stat === 'OathkinPace' && m.mode === 'Flat' && m.v > 0) {
+      const placed = !!res.totem || shape === 'trap_support' || shape === 'arrow_totem' || shape === 'totem_support';
+      if (placed || !isAttack || !(usesPerSec > 0) || o.hitsPerSecOverride > 0) { idle.add(m); continue; }
+      use(m, 'the Oathkin\'s shots, in the vs-enemy DPS only');
+      if (o._sheetPass || res.oathkin) continue;
+      const time = (modsOf(mods, 'OathkinTime').find(x => x.stat === 'OathkinTime') || {}).v || 4, up = Math.min(1, time * usesPerSec);
+      const k = 1 + m.v / 100 * up;
+      res.oathkin = { pace: m.v, time, up, shotsPerSec: usesPerSec * (k - 1), k };
+      res.notes.push('Oathkin: your own shots keep it called' + (up < 1 ? ' ' + Math.round(up * 100) + '% of the time' : '') + ', and it fires ' + sk.Name + ' ' + res.oathkin.shotsPerSec.toFixed(2) + ' times a second (' + m.v + '% of your ' + (usesPerSec).toFixed(2) + ' uses a second), each a whole use at full damage. Counted in the vs-enemy DPS only: the game\'s tooltip leaves the Oathkin out (support hover, 11 Dec 2026). Pace matched the game log (Guardian Post, 11 Dec 2026).');
+      usesPerSec *= k;
     }
     const hitsPerSec = usesPerSec * hitsPerUse;
     res.hits = { repeats, projectiles, projOnTarget, projWeight, perHitFactor, orbit: orbitOn, strikes, skyfallRepeat: skyRep, afterimages, hitsPerUse, hitsPerSec, fullHitsPerSec: hitsPerSec * perHitFactor };
@@ -30578,6 +30618,7 @@ window.BOCharacter = function (ctx) {
 
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
+    if (res.oathkin) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
     if ([...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
@@ -30694,8 +30735,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
       const cocAll = [...new Set(ch.sockets.filter(s => s.skill && (s.supports || []).some(isCocSup) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
-      const users = cocAll.filter(id => bar.has(id)), split = apiBuildAtLeast(GD, 110, '2026-12-09') ? cocAll.length : users.length;
+      const all110 = apiBuildAtLeast(GD, 110, '2026-12-09'), users = all110 ? cocAll : cocAll.filter(id => bar.has(id)), split = all110 ? cocAll.length : users.length;
       if (users.length && !users.includes(lc(skillId))) {
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;
@@ -30706,7 +30751,9 @@ window.BOCharacter = function (ctx) {
         const rows = [];
         for (const id of users) {
           let t = null;
-          try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined })); } catch (e) { t = null; }
+
+
+          try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined, supportsOverride: undefined })); } catch (e) { t = null; }
           if (!t || !isFinite(t.panelDps) || !(t.panelDps > 0)) continue;
 
 
@@ -32098,7 +32145,13 @@ window.BOCharacter = function (ctx) {
         continue;
       }
       seen.add(k);
-      const r = calcSkill(GD, ch, id, Object.assign({}, o, { armyProbe: true, barShock: false }));
+
+
+
+
+      const po = Object.assign({}, o, { armyProbe: true, barShock: false });
+      delete po.supportsOverride; delete po.gemLevel; delete po.castsPerSecOverride; delete po.hitsPerSecOverride;
+      const r = calcSkill(GD, ch, id, po);
       const n = r.minion ? r.minion.alive : (k.Minion.GolemAuras ? 1 : (k.Minion.Cap || k.Minion.Count || 1));
       parts.push({ name: k.Name, n, poison: r.minion ? r.minion.poisonRow : null, ignite: r.minion ? r.minion.igniteRow : null }); // its poisons and ignites, for the army's shared stacks / burn
     }
@@ -33188,7 +33241,8 @@ window.BOCharacter = function (ctx) {
     const G = GD.scaling.Gem;
     if (kind === 'attack' && flatBonus(GD) && G.BonusLevelAttackMore > 0) return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * Math.pow(G.BonusLevelAttackMore, bonus); // game data 102, see flatBonus
     if (kind === 'attack') { const [fullB, fadedB] = bonusSplit(bonus); return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB); }
-    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, spellFade(GD), flatBonus(GD));
+
+    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, kind === 'summon' ? minionFade(GD) : spellFade(GD), flatBonus(GD));
   }
 
 
@@ -43395,4 +43449,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '069fefdba858';
+;window.BO_SIM_STAMP = 'dab68740f7bd';

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '069fefdba858';
+self.BO_SIM_STAMP = 'dab68740f7bd';
 
 
 
@@ -1280,7 +1280,7 @@ self.BO_SIM_STAMP = '069fefdba858';
   const poisonCap = GD => apiBuildAtLeast(GD, 102, '2026-12-04T12') ? POISON_ROOM : (((GD.scaling || {}).Ailments || {}).PoisonMaxStacks || 40);
   const cocAtkLess = GD => -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
 
-  const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [17, 0.870], [19, 0.966], [20, 1]];
+  const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [15, 0.7174], [17, 0.870], [19, 0.966], [20, 1]];
   const linkRamp = g => { if (g <= 9) return 0; if (g >= 20) return 1; for (let i = 1; i < LINK_RAMP.length; i++) { const [g1, w1] = LINK_RAMP[i], [g0, w0] = LINK_RAMP[i - 1]; if (g <= g1) return w0 + (w1 - w0) * (g - g0) / (g1 - g0); } return 1; };
 
 
@@ -4176,6 +4176,8 @@ self.BO_SIM_STAMP = '069fefdba858';
 
 
 
+
+
       const w = from === 9 ? linkRamp(own) : clamp((own - from) / Math.max(1, 20 - from), 0, 1);
       const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => L >= l).length);
 
@@ -6575,6 +6577,36 @@ self.BO_SIM_STAMP = '069fefdba858';
     if (strikePrice > 0 && strikePrice !== 1 && (isAttack ? ((shape === 'trap_support' && !totemAttack) || shape === 'arrow_totem') : shape === 'totem_support')) {
       hitFactor *= strikePrice; res.strikePrice = strikePrice;
       res.notes.push('A ' + (shape === 'trap_support' ? 'trap' : 'totem') + ' strike of ' + sk.Name + ' deals ' + Math.round(strikePrice * 100) + '% of your own ' + (isAttack ? 'throw' : 'cast') + ' (the game\'s trap and totem price table).');
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    for (const m of modsOf(mods, 'OathkinTime')) if (m.stat === 'OathkinTime') use(m, 'how long the Oathkin stays after a use');
+    for (const m of modsOf(mods, 'OathkinPace')) if (m.stat === 'OathkinPace' && m.mode === 'Flat' && m.v > 0) {
+      const placed = !!res.totem || shape === 'trap_support' || shape === 'arrow_totem' || shape === 'totem_support';
+      if (placed || !isAttack || !(usesPerSec > 0) || o.hitsPerSecOverride > 0) { idle.add(m); continue; }
+      use(m, 'the Oathkin\'s shots, in the vs-enemy DPS only');
+      if (o._sheetPass || res.oathkin) continue;
+      const time = (modsOf(mods, 'OathkinTime').find(x => x.stat === 'OathkinTime') || {}).v || 4, up = Math.min(1, time * usesPerSec);
+      const k = 1 + m.v / 100 * up;
+      res.oathkin = { pace: m.v, time, up, shotsPerSec: usesPerSec * (k - 1), k };
+      res.notes.push('Oathkin: your own shots keep it called' + (up < 1 ? ' ' + Math.round(up * 100) + '% of the time' : '') + ', and it fires ' + sk.Name + ' ' + res.oathkin.shotsPerSec.toFixed(2) + ' times a second (' + m.v + '% of your ' + (usesPerSec).toFixed(2) + ' uses a second), each a whole use at full damage. Counted in the vs-enemy DPS only: the game\'s tooltip leaves the Oathkin out (support hover, 11 Dec 2026). Pace matched the game log (Guardian Post, 11 Dec 2026).');
+      usesPerSec *= k;
     }
     const hitsPerSec = usesPerSec * hitsPerUse;
     res.hits = { repeats, projectiles, projOnTarget, projWeight, perHitFactor, orbit: orbitOn, strikes, skyfallRepeat: skyRep, afterimages, hitsPerUse, hitsPerSec, fullHitsPerSec: hitsPerSec * perHitFactor };
@@ -10138,6 +10170,7 @@ self.BO_SIM_STAMP = '069fefdba858';
 
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
+    if (res.oathkin) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
     if ([...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
@@ -10254,8 +10287,12 @@ self.BO_SIM_STAMP = '069fefdba858';
 
 
 
+
+
+
+
       const cocAll = [...new Set(ch.sockets.filter(s => s.skill && (s.supports || []).some(isCocSup) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
-      const users = cocAll.filter(id => bar.has(id)), split = apiBuildAtLeast(GD, 110, '2026-12-09') ? cocAll.length : users.length;
+      const all110 = apiBuildAtLeast(GD, 110, '2026-12-09'), users = all110 ? cocAll : cocAll.filter(id => bar.has(id)), split = all110 ? cocAll.length : users.length;
       if (users.length && !users.includes(lc(skillId))) {
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;
@@ -10266,7 +10303,9 @@ self.BO_SIM_STAMP = '069fefdba858';
         const rows = [];
         for (const id of users) {
           let t = null;
-          try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined })); } catch (e) { t = null; }
+
+
+          try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined, supportsOverride: undefined })); } catch (e) { t = null; }
           if (!t || !isFinite(t.panelDps) || !(t.panelDps > 0)) continue;
 
 
@@ -11658,7 +11697,13 @@ self.BO_SIM_STAMP = '069fefdba858';
         continue;
       }
       seen.add(k);
-      const r = calcSkill(GD, ch, id, Object.assign({}, o, { armyProbe: true, barShock: false }));
+
+
+
+
+      const po = Object.assign({}, o, { armyProbe: true, barShock: false });
+      delete po.supportsOverride; delete po.gemLevel; delete po.castsPerSecOverride; delete po.hitsPerSecOverride;
+      const r = calcSkill(GD, ch, id, po);
       const n = r.minion ? r.minion.alive : (k.Minion.GolemAuras ? 1 : (k.Minion.Cap || k.Minion.Count || 1));
       parts.push({ name: k.Name, n, poison: r.minion ? r.minion.poisonRow : null, ignite: r.minion ? r.minion.igniteRow : null }); // its poisons and ignites, for the army's shared stacks / burn
     }
@@ -12748,7 +12793,8 @@ self.BO_SIM_STAMP = '069fefdba858';
     const G = GD.scaling.Gem;
     if (kind === 'attack' && flatBonus(GD) && G.BonusLevelAttackMore > 0) return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * Math.pow(G.BonusLevelAttackMore, bonus); // game data 102, see flatBonus
     if (kind === 'attack') { const [fullB, fadedB] = bonusSplit(bonus); return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB); }
-    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, spellFade(GD), flatBonus(GD));
+
+    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus, kind === 'summon' ? minionFade(GD) : spellFade(GD), flatBonus(GD));
   }
 
 

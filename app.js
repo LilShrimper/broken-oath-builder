@@ -425,10 +425,20 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
+
+
+
+
+
+
     const EXTRA_OATHS = {
       'Mastery of Fury': [
-        { Id: 'oath_long_fight', Name: 'Oath of the Long Fight', Text: '3% increased maximum Life and 6% increased Melee damage', Vow: '', Mods: [{ Stat: 'Life', Mode: 'Inc', Tags: [], Value: 3 }, { Stat: 'Damage', Mode: 'Inc', Tags: ['Melee'], Value: 6 }] },
-        { Id: 'oath_crushing_blow', Name: 'Oath of the Crushing Blow', Text: '15% increased critical strike chance with Melee skills', Vow: '', Mods: [{ Stat: 'CritChance', Mode: 'Inc', Tags: ['Melee'], Value: 15 }] },
+        { Id: 'oath_long_fight', Name: 'Oath of the Long Fight', Text: '6% increased maximum Life and 12% increased Melee damage', Vow: '', Mods: [{ Stat: 'Life', Mode: 'Inc', Tags: [], Value: 6 }, { Stat: 'Damage', Mode: 'Inc', Tags: ['Melee'], Value: 12 }] },
+        { Id: 'oath_crushing_blow', Name: 'Oath of the Crushing Blow', Text: '30% increased Critical Strike Chance with Melee skills', Vow: '', Mods: [{ Stat: 'CritChance', Mode: 'Inc', Tags: ['Melee'], Value: 30 }] },
       ],
 
       'Mastery of the Legion': [
@@ -438,8 +448,8 @@ window.PAGE_LANGS = {
 
 
       'Mastery of Dawn': [
-        { Id: 'oath_high_sun', Name: 'Oath of the High Sun', Text: '15% increased critical strike chance with Holy skills', Vow: '', Mods: [{ Stat: 'CritChance', Mode: 'Inc', Tags: ['Holy'], Value: 15 }] },
-        { Id: 'oath_dawn_guard', Name: 'Oath of the Dawn Guard', Text: '6% increased Holy damage and 3% increased maximum Life', Vow: '', Mods: [{ Stat: 'Damage', Mode: 'Inc', Tags: ['Holy'], Value: 6 }, { Stat: 'Life', Mode: 'Inc', Tags: [], Value: 3 }] },
+        { Id: 'oath_high_sun', Name: 'Oath of the High Sun', Text: '30% increased Critical Strike Chance with Holy skills', Vow: '', Mods: [{ Stat: 'CritChance', Mode: 'Inc', Tags: ['Holy'], Value: 30 }] },
+        { Id: 'oath_dawn_guard', Name: 'Oath of the Dawn Guard', Text: '12% increased Holy damage and 6% increased maximum Life', Vow: '', Mods: [{ Stat: 'Damage', Mode: 'Inc', Tags: ['Holy'], Value: 12 }, { Stat: 'Life', Mode: 'Inc', Tags: [], Value: 6 }] },
       ],
 
       'Mastery of the Snare': [
@@ -467,7 +477,7 @@ window.PAGE_LANGS = {
         { Id: 'oath_reaper_tithe', Name: 'Oath of the Reaper\'s Tithe', Text: 'While you wield a two handed weapon: 10% increased Melee damage. Your minions deal 10% increased damage', Vow: '', Mods: [{ Stat: 'Damage', Mode: 'Inc', Tags: ['Melee', 'TwoHanded'], Value: 10 }, { Stat: 'MinionDamage', Mode: 'Inc', Tags: [], Value: 10 }] },
         { Id: 'oath_grave_harvest', Name: 'Oath of the Grave Harvest', Text: '15% increased Armour and 4% increased maximum Life', Vow: '', Mods: [{ Stat: 'Armour', Mode: 'Inc', Tags: [], Value: 15 }, { Stat: 'Life', Mode: 'Inc', Tags: [], Value: 4 }] },
         { Id: 'oath_rotting_edge', Name: 'Oath of the Rotting Edge', Text: '12% increased Poison and Bleeding damage with Melee', Vow: '', Mods: [{ Stat: 'PoisonDamage', Mode: 'Inc', Tags: ['Melee'], Value: 12 }, { Stat: 'BleedDamage', Mode: 'Inc', Tags: ['Melee'], Value: 12 }] },
-        { Id: 'oath_wide_arc', Name: 'Oath of the Wide Arc', Text: 'While you wield a two handed weapon: 10% increased Melee area of effect', Vow: '', Mods: [{ Stat: 'Area', Mode: 'Inc', Tags: ['Melee', 'TwoHanded'], Value: 10 }] },
+        { Id: 'oath_wide_arc', Name: 'Oath of the Wide Arc', Text: '20% increased Melee Area of Effect with a two-handed melee weapon or Staff', Vow: '', Mods: [{ Stat: 'Area', Mode: 'Inc', Tags: ['Melee', 'TwoHanded'], Value: 20 }] },
       ],
     };
     const FRONT = new Set(['Mastery of the Reaping']);
@@ -3054,6 +3064,20 @@ window.PAGE_LANGS = {
     if (!on || !DMG_KINDS.some(([k]) => on[k])) return null;
     return m => kindGroups(m).every(g => g.some(k => on[k]));
   }
+
+
+
+
+
+  function kindsWith(on, trace) {
+    if (!on || !DMG_KINDS.some(([k]) => on[k]) || !trace || !trace.length) return on;
+    const out = Object.assign({}, on), kd = t => KIND_EL[t] || null;
+    for (let more = true; more;) {
+      more = false;
+      for (const t of trace) { const f = kd(t.from), to = kd(t.to); if (!t.extra && t.pct > 0 && f && to && f !== to && out[to] && !out[f]) { out[f] = true; more = true; } }
+    }
+    return out;
+  }
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
@@ -4305,7 +4329,7 @@ window.PAGE_LANGS = {
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
-  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter };
+  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter, kindsWith };
   root.BOGearOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -23904,7 +23928,7 @@ window.BOCharacter = function (ctx) {
     if (sbIncOnly) res.notes.push('Spellblade: your attack takes the increased and reduced Spell Damage lines only, not Spell "more" lines or Boundless Mind (developer\'s rule file, from game build 64).');
     if (spellblade) {
       for (const m of mods.slice()) if (m.stat === 'Damage' && (m.tags || []).includes('Spell') && (!sbIncOnly || m.mode === 'Inc'))
-        mods.push(Object.assign({}, m, { tags: m.tags.map(t => t === 'Spell' ? 'Attack' : t), src: m.src + ' (Spellblade)' }));
+        mods.push(Object.assign({}, m, { tags: m.tags.map(t => t === 'Spell' ? 'Attack' : t), src: m.src + ' (Spellblade)', sbCopy: true }));
     }
     res.mods = mods;
     const use = (m, why) => { res.used.set(m, why || true); };
@@ -27623,15 +27647,29 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
     let cloud = null;
     {
-      const g = sk.Ground;
-      if (lc(skillId) === 'caustic_arrow' && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('causticCloud')) {
-        const laid = Math.min(1, hitsPerSec), ticks = laid * g.Duration / g.Tick;
-        cloud = { laid, ticks, scale: g.TickScale, k: ticks * g.TickScale / (hitsPerSec * perHitFactor) };
+      const g = sk.Ground, hallow = lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10');
+      if ((lc(skillId) === 'caustic_arrow' || hallow) && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('causticCloud')) {
+        const laid = hallow ? usesPerSec / Math.max(1, Math.ceil(usesPerSec - 1e-9)) : Math.min(1, hitsPerSec), ticks = laid * g.Duration / g.Tick;
+        cloud = { laid, ticks, scale: g.TickScale, k: ticks * g.TickScale / (hitsPerSec * perHitFactor), hallow };
         for (const d of Object.keys(byType)) byType[d] *= 1 + cloud.k; hitDpsVs *= 1 + cloud.k;
         res.cloud = cloud;
-        res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
+        if (hallow) res.notes.push(sk.Name + '\'s ground: one ground a second at most (every ' + Math.max(1, Math.ceil(usesPerSec - 1e-9)) + (Math.ceil(usesPerSec - 1e-9) === 2 ? 'nd' : Math.ceil(usesPerSec - 1e-9) === 3 ? 'rd' : 'th') + ' slam), each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the slam = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own ailments (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 11 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
+        else res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
       }
     }
     res.hitDpsByType = byType;
@@ -28840,6 +28878,9 @@ window.BOCharacter = function (ctx) {
 
 
       if (woeWeaveK > 1) for (const d of Object.keys(rawBy)) rawBy[d] /= woeWeaveK;
+
+
+      if (cloud && cloud.hallow) for (const d of Object.keys(rawBy)) rawBy[d] /= 1 + cloud.k;
       const rawPerSec = Object.values(rawBy).reduce((a, v) => a + v, 0);
       const hitDpsNow = Object.values(byType).reduce((a, v) => a + v, 0);
 
@@ -30501,7 +30542,27 @@ window.BOCharacter = function (ctx) {
 
 
 
-        if (pf && fortHit > 1) {
+
+
+
+
+
+
+
+        if (pf && fortHit > 1 && apiBuildAtLeast(GD, 104, '2026-12-05T21')) {
+          const TYPES = new Set(['Physical', 'Fire', 'Cold', 'Lightning', 'Poison']), st = new Set((GD.skills[skillId] || {}).Tags || []);
+          const own = new Set(['item', 'passives', 'oaths', 'dragon']);
+          let pool = 0, finc = 0;
+          for (const m of p.used.keys()) {
+            if (m.stat !== 'Damage' || m.mode !== 'Inc' || m.sbCopy || !own.has(String(m.key || '').replace(/:.*/, ''))) continue;
+            const tg = m.tags || [], ty = tg.filter(t => TYPES.has(t));
+            if (tg.every(t => TYPES.has(t) || st.has(t)) && (!ty.length || ty.some(t => st.has(t)))) pool += m.v;
+          }
+          for (const m of pf.used.keys()) if (m.stat === 'Damage' && m.mode === 'Inc' && m.key === 'fortify') finc += m.v;
+          const fe = (pf.engine || []).find(e => /^Fortified x/.test(e.src || ''));
+          const fm = fe ? fe.v : [...pf.used.keys()].filter(m => m.stat === 'Damage' && m.mode === 'More' && m.key === 'fortify').reduce((a, m) => a + m.v, 0);
+          if (finc > 0) { fortHit = (1 + finc / (100 + pool)) * (1 + fm / 100); res.tipFortPool = pool; }
+        } else if (pf && fortHit > 1) {
           const fe = (pf.engine || []).find(e => /^Fortified x/.test(e.src || ''));
           if (fe && fe.v > 0) { const e1 = (pf.engine || []).reduce((a, e) => a + e.v, 0); fortHit *= (1 + fe.v / 100) * (1 + (e1 - fe.v) / 100) / (1 + e1 / 100); }
         }
@@ -40906,8 +40967,16 @@ window.BOStartApp = function () {
 
   const GS_KINDS = (window.BOGearOpt && BOGearOpt.DMG_KINDS) || [];
   const gsKindsOn = () => GS_KINDS.filter(([k]) => (GS.set.dmgKinds || {})[k]);
-  const gsLineOk = () => window.BOGearOpt && BOGearOpt.kindFilter ? BOGearOpt.kindFilter(GS.set.dmgKinds) : null;
-  const GS_KINDS_TIP = 'Tick what your build is about: the searches then never pick a line of a kind you left unticked (a fire node on a cold build, crit lines on a build that does not crit), even where it sims a little higher today. Lines of no kind (attack speed, attributes, increased damage) are always allowed. Nothing ticked: no limit';
+
+
+  const gsKindsEff = () => {
+    const on = GS.set.dmgKinds || {};
+    if (!window.BOGearOpt || !BOGearOpt.kindsWith || !gsKindsOn().length || !st.ch || !st.skill) return on;
+    let tr = null; try { tr = (S.calcSkill(GD, st.ch, st.skill, opts()) || {}).convTrace; } catch (e) { tr = null; }
+    return BOGearOpt.kindsWith(on, tr);
+  };
+  const gsLineOk = () => window.BOGearOpt && BOGearOpt.kindFilter ? BOGearOpt.kindFilter(gsKindsEff()) : null;
+  const GS_KINDS_TIP = 'Tick what your build is about: the searches then never pick a line of a kind you left unticked (a fire node on a cold build, crit lines on a build that does not crit), even where it sims a little higher today. Lines of no kind (attack speed, attributes, increased damage) are always allowed, and a ticked damage type also allows the types your skill converts into it. Nothing ticked: no limit';
   const gsKindsInner = off => '<span class="meta" title="' + GS_KINDS_TIP + '">Damage kinds</span>' +
     GS_KINDS.map(([k, n]) => '<label class="check-row"><input type="checkbox" data-gs-kind="' + k + '"' + ((GS.set.dmgKinds || {})[k] ? ' checked' : '') + (off ? ' disabled' : '') + '><span>' + n + '</span></label>').join('');
   const gsKindsHtml = off => '<span class="gs-layers gs-kinds">' + gsKindsInner(off) + '</span>';
@@ -41076,7 +41145,7 @@ window.BOStartApp = function () {
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
 
 
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: (more.length ? 80 + 40 * Math.min(3, more.length) : 80) + (GS.set.prio > 0 || GS.set.maxRes ? 40 : 0) + (GS.set.idolAffixes ? 60 : 0) }, GS.set, { vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), locks: gsLocks() }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: (more.length ? 80 + 40 * Math.min(3, more.length) : 80) + (GS.set.prio > 0 || GS.set.maxRes ? 40 : 0) + (GS.set.idolAffixes ? 60 : 0) }, GS.set, { dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), locks: gsLocks() }));
     renderCompare();
     const step = () => {
       if (job !== GS.job) return;
@@ -41234,7 +41303,7 @@ window.BOStartApp = function () {
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
     const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 60 + (more.length ? 30 : 0) }, GS.set, { idolAffixes: '', maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), onlySlot: slot, slotK: 8, slotRows: 40 }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 60 + (more.length ? 30 : 0) }, GS.set, { dmgKinds: gsKindsEff(), idolAffixes: '', maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), onlySlot: slot, slotK: 8, slotRows: 40 }));
     renderCompare();
     const step = () => {
       if (job !== SBS.job) return;
@@ -41564,7 +41633,7 @@ window.BOStartApp = function () {
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
     const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
-    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 100 + (more.length ? 40 : 0) + (GS.set.prio > 0 ? 20 : 0) }, GS.set, { onlyIdols: true, idolAffixes: IDO.set.n, maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget() }));
+    const gen = BOGearOpt.optimize(GD, S, st.ch, goal, o, Object.assign({ seconds: 100 + (more.length ? 40 : 0) + (GS.set.prio > 0 ? 20 : 0) }, GS.set, { dmgKinds: gsKindsEff(), onlyIdols: true, idolAffixes: IDO.set.n, maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget() }));
     renderCompare();
     const step = () => {
       if (job !== IDO.job) return;
@@ -42722,7 +42791,7 @@ window.BOStartApp = function () {
         const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
         const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
         const LIMIT = 40; // seconds; the bar is the share of it used (3 Dec 2026: it read elapsed / 100 ms and sat at 95% from 9.5 s on)
-        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { noLimit: false, idolAffixes: '', maxRes: false, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
+        const gen = BOGearOpt.optimize(GD, S, ch, goal, o, Object.assign({ seconds: LIMIT }, GS.set, { dmgKinds: gsKindsEff(), noLimit: false, idolAffixes: '', maxRes: false, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(),
           onlyItem: { key }, maxVows: vows, vows: true, ilvl: vows ? +GS.set.ilvl || 84 : ilvl || ch.level || 84, maxRiven: more0 && more0.riven ? '' : 0, lineRoll: 1, topLines: '', rareLines: '', vowLines: planner.gear.vowAffixes,
 
           runes: true, itemRunes: !!(more0 && more0.runes), oathsworn: !!(more0 && more0.oath), itemOath: !!(more0 && more0.oath),
@@ -43135,4 +43204,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd88aa1739531';
+;window.BO_SIM_STAMP = '31a62ec93afd';

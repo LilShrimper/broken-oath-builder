@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd88aa1739531';
+self.BO_SIM_STAMP = '31a62ec93afd';
 
 
 
@@ -3550,7 +3550,7 @@ self.BO_SIM_STAMP = 'd88aa1739531';
     if (sbIncOnly) res.notes.push('Spellblade: your attack takes the increased and reduced Spell Damage lines only, not Spell "more" lines or Boundless Mind (developer\'s rule file, from game build 64).');
     if (spellblade) {
       for (const m of mods.slice()) if (m.stat === 'Damage' && (m.tags || []).includes('Spell') && (!sbIncOnly || m.mode === 'Inc'))
-        mods.push(Object.assign({}, m, { tags: m.tags.map(t => t === 'Spell' ? 'Attack' : t), src: m.src + ' (Spellblade)' }));
+        mods.push(Object.assign({}, m, { tags: m.tags.map(t => t === 'Spell' ? 'Attack' : t), src: m.src + ' (Spellblade)', sbCopy: true }));
     }
     res.mods = mods;
     const use = (m, why) => { res.used.set(m, why || true); };
@@ -7269,15 +7269,29 @@ self.BO_SIM_STAMP = 'd88aa1739531';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
     let cloud = null;
     {
-      const g = sk.Ground;
-      if (lc(skillId) === 'caustic_arrow' && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('causticCloud')) {
-        const laid = Math.min(1, hitsPerSec), ticks = laid * g.Duration / g.Tick;
-        cloud = { laid, ticks, scale: g.TickScale, k: ticks * g.TickScale / (hitsPerSec * perHitFactor) };
+      const g = sk.Ground, hallow = lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10');
+      if ((lc(skillId) === 'caustic_arrow' || hallow) && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('causticCloud')) {
+        const laid = hallow ? usesPerSec / Math.max(1, Math.ceil(usesPerSec - 1e-9)) : Math.min(1, hitsPerSec), ticks = laid * g.Duration / g.Tick;
+        cloud = { laid, ticks, scale: g.TickScale, k: ticks * g.TickScale / (hitsPerSec * perHitFactor), hallow };
         for (const d of Object.keys(byType)) byType[d] *= 1 + cloud.k; hitDpsVs *= 1 + cloud.k;
         res.cloud = cloud;
-        res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
+        if (hallow) res.notes.push(sk.Name + '\'s ground: one ground a second at most (every ' + Math.max(1, Math.ceil(usesPerSec - 1e-9)) + (Math.ceil(usesPerSec - 1e-9) === 2 ? 'nd' : Math.ceil(usesPerSec - 1e-9) === 3 ? 'rd' : 'th') + ' slam), each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the slam = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own ailments (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 11 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
+        else res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
       }
     }
     res.hitDpsByType = byType;
@@ -8486,6 +8500,9 @@ self.BO_SIM_STAMP = 'd88aa1739531';
 
 
       if (woeWeaveK > 1) for (const d of Object.keys(rawBy)) rawBy[d] /= woeWeaveK;
+
+
+      if (cloud && cloud.hallow) for (const d of Object.keys(rawBy)) rawBy[d] /= 1 + cloud.k;
       const rawPerSec = Object.values(rawBy).reduce((a, v) => a + v, 0);
       const hitDpsNow = Object.values(byType).reduce((a, v) => a + v, 0);
 
@@ -10147,7 +10164,27 @@ self.BO_SIM_STAMP = 'd88aa1739531';
 
 
 
-        if (pf && fortHit > 1) {
+
+
+
+
+
+
+
+        if (pf && fortHit > 1 && apiBuildAtLeast(GD, 104, '2026-12-05T21')) {
+          const TYPES = new Set(['Physical', 'Fire', 'Cold', 'Lightning', 'Poison']), st = new Set((GD.skills[skillId] || {}).Tags || []);
+          const own = new Set(['item', 'passives', 'oaths', 'dragon']);
+          let pool = 0, finc = 0;
+          for (const m of p.used.keys()) {
+            if (m.stat !== 'Damage' || m.mode !== 'Inc' || m.sbCopy || !own.has(String(m.key || '').replace(/:.*/, ''))) continue;
+            const tg = m.tags || [], ty = tg.filter(t => TYPES.has(t));
+            if (tg.every(t => TYPES.has(t) || st.has(t)) && (!ty.length || ty.some(t => st.has(t)))) pool += m.v;
+          }
+          for (const m of pf.used.keys()) if (m.stat === 'Damage' && m.mode === 'Inc' && m.key === 'fortify') finc += m.v;
+          const fe = (pf.engine || []).find(e => /^Fortified x/.test(e.src || ''));
+          const fm = fe ? fe.v : [...pf.used.keys()].filter(m => m.stat === 'Damage' && m.mode === 'More' && m.key === 'fortify').reduce((a, m) => a + m.v, 0);
+          if (finc > 0) { fortHit = (1 + finc / (100 + pool)) * (1 + fm / 100); res.tipFortPool = pool; }
+        } else if (pf && fortHit > 1) {
           const fe = (pf.engine || []).find(e => /^Fortified x/.test(e.src || ''));
           if (fe && fe.v > 0) { const e1 = (pf.engine || []).reduce((a, e) => a + e.v, 0); fortHit *= (1 + fe.v / 100) * (1 + (e1 - fe.v) / 100) / (1 + e1 / 100); }
         }
@@ -12807,6 +12844,20 @@ self.BO_SIM_STAMP = 'd88aa1739531';
     if (!on || !DMG_KINDS.some(([k]) => on[k])) return null;
     return m => kindGroups(m).every(g => g.some(k => on[k]));
   }
+
+
+
+
+
+  function kindsWith(on, trace) {
+    if (!on || !DMG_KINDS.some(([k]) => on[k]) || !trace || !trace.length) return on;
+    const out = Object.assign({}, on), kd = t => KIND_EL[t] || null;
+    for (let more = true; more;) {
+      more = false;
+      for (const t of trace) { const f = kd(t.from), to = kd(t.to); if (!t.extra && t.pct > 0 && f && to && f !== to && out[to] && !out[f]) { out[f] = true; more = true; } }
+    }
+    return out;
+  }
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
@@ -14058,7 +14109,7 @@ self.BO_SIM_STAMP = 'd88aa1739531';
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
-  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter };
+  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter, kindsWith };
   root.BOGearOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '62f10b077f9d';
+self.BO_SIM_STAMP = 'fec163805c31';
 
 
 
@@ -690,7 +690,14 @@ self.BO_SIM_STAMP = '62f10b077f9d';
 
 
 
+
+
+
+
+
   const guardianLife8 = (GD, rl, gate) => {
+    const pt = GD.pace && (gate ? GD.pace.gateLife : GD.pace.guardLife);
+    if (Array.isArray(pt) && pt.length) return flatLine(pt, rl);
     const t = gate ? GATE_LIFE_D8 : GUARDIAN_LIFE_D8;
     return t.length && apiBuildAtLeast(GD, 108, '2026-12-09T01') ? flatLine(t, rl) : 1;
   };
@@ -11142,7 +11149,23 @@ self.BO_SIM_STAMP = '62f10b077f9d';
       gcMore = 1 + (gm.RallyBuff != null ? gm.RallyBuff : 30) / 100;
       const pace2 = paceAt(spd * 1.2);
       gcPace = pace / pace2; gcK = gcMore * gcPace;
-      res.notes.push('Grave Call (on your bar, counted as kept up): minions deal ' + Math.round((gcMore - 1) * 100) + '% more damage and have 20% more attack speed (every ' + pace2.toFixed(3) + ' s), x' + gcK.toFixed(3) + ' on the vs-enemy DPS (lasts ' + (gm.RallySeconds || 4) + ' s after each cast; the game\'s panel shows it only during those seconds, the panel number here is without it; game log, 26 Nov 2026). Untick "Grave Call active" to leave it out.');
+
+
+
+
+
+
+
+
+      const gk = GD.skills.grave_call || {}, gkt = new Set((gk.Tags || []).map(lc));
+      let gRec = 0, gCs = 0;
+      for (const m of pickMods(mods, 'CooldownRecovery', 'Inc')) if ((m.tags || []).every(t => gkt.has(lc(t)))) gRec += m.v;
+      for (const m of pickMods(mods, 'CastSpeed', 'Inc')) if ((m.tags || []).every(t => gkt.has(lc(t)))) gCs += m.v;
+      const gcCd = (+gk.Cooldown || 0) / Math.max(0.1, 1 + gRec / 100) / Math.max(0.1, 1 + gCs / 100);
+      const gcUp = gcCd > 0 ? Math.min(1, (gm.RallySeconds || 4) / gcCd) : 1;
+      if (gcUp < 1) gcK = 1 + gcUp * (gcK - 1);
+      res.graveCallUptime = gcUp;
+      res.notes.push('Grave Call (on your bar, ' + (gcUp < 1 ? 'up ' + Math.round(gcUp * 100) + '% of the time: ' + (gm.RallySeconds || 4) + ' s of every ' + gcCd.toFixed(2) + ' s cooldown' : 'counted as kept up') + '): minions deal ' + Math.round((gcMore - 1) * 100) + '% more damage and have 20% more attack speed (every ' + pace2.toFixed(3) + ' s), x' + gcK.toFixed(3) + ' on the vs-enemy DPS (lasts ' + (gm.RallySeconds || 4) + ' s after each cast; the game\'s panel shows it only during those seconds, the panel number here is without it; game log, 26 Nov 2026). Untick "Grave Call active" to leave it out.');
     }
     res.graveCall = { on: gcOn, onBar: (ch.hotbar || []).some(h => lc(h) === 'grave_call'), more: gcMore, k: gcK };
     res.attr = attr;
@@ -11548,6 +11571,15 @@ self.BO_SIM_STAMP = '62f10b077f9d';
       }
     }
     if (ruthK > 1) res.notes.push('Ruthless: every third blow deals ' + Math.round(ruthPct * 3) + '% more physical damage, averaged into the DPS (x' + ruthK.toFixed(3) + '); the hit above leaves it out, as the game\'s panel does.');
+
+
+
+
+
+    if (res.entropy && res.entropy.share > 0 && res.panelDps > 0) {
+      const e = res.entropy, shown = 1 - e.share + e.share * Math.max(0, 1 + e.multi / 100) * e.more;
+      res.panelDps *= shown; e.panelShown = shown;
+    }
     return res;
   }
 

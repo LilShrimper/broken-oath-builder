@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'f3d25c0be4d9';
+self.BO_SIM_STAMP = 'b0351abd275a';
 
 
 
@@ -9025,7 +9025,7 @@ self.BO_SIM_STAMP = 'f3d25c0be4d9';
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0, Fnoig = 0, Fmark = 0; const why = [];
+      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -9048,6 +9048,7 @@ self.BO_SIM_STAMP = 'f3d25c0be4d9';
 
         if (st === 'Feed85_IgniteStacks' || st === 'Feed85_MarkStacks') Fnoig += m.v * n;
         if (st === 'Feed85_MarkStacks') Fmark += m.v * n;
+        if (st === 'Feed85_IgniteStacks') Fign += m.v * n;
         use(m, 'engine feeder'); F += m.v * n; why.push((m.src || st).replace(/^[^·]*·\s*/, '') + ' ' + m.v + '% x ' + +n.toFixed(1) + ' ' + what);
       }
 
@@ -9084,7 +9085,7 @@ self.BO_SIM_STAMP = 'f3d25c0be4d9';
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
-        res.feeders = { F, marks: Fmark, ail: ailF, engineU, hitFactor: kh };
+        res.feeders = { F, marks: Fmark, ignites: Fign, ail: ailF, engineU, hitFactor: kh };
         res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
@@ -9486,7 +9487,11 @@ self.BO_SIM_STAMP = 'f3d25c0be4d9';
 
 
 
-      if (res.feeders && res.feeders.F - (res.feeders.marks || 0) > 0) k *= 1 + (res.feeders.F - (res.feeders.marks || 0)) / 100;
+
+
+
+
+      { const fSheet = res.feeders ? res.feeders.F - (res.feeders.marks || 0) - (res.feeders.ignites || 0) : 0; if (fSheet > 0) k *= 1 + fSheet / 100; }
 
 
 

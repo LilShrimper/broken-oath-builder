@@ -1738,9 +1738,12 @@ window.PAGE_LANGS = {
 
   const READ_FLAGS = new Set(['NeverCrit', 'MinionNeverCrit29', 'ElementCadence', 'EdgeOnMove', 'MomentumOnChannel', 'HallowStill', 'HitOnlyMore',
     'EntropySheathe', 'EntropyCrit', 'EntropySlam', 'EntropyMarks']);
+
+
+  const READ_KEY_TAGS = new Set(['ElementalOverload']);
   function uncountedLine(S, m, on) {
     if (m.Mode === 'Trigger') return !(S.trigCounted && S.trigCounted(m));
-    if (m.Mode === 'Flag') return !READ_FLAGS.has(m.Stat);
+    if (m.Mode === 'Flag') return !(READ_FLAGS.has(m.Stat) || (m.Stat === 'Keystone' && (m.Tags || []).length && m.Tags.every(t => READ_KEY_TAGS.has(t))));
     if (S.counted(m.Stat)) return false;
     const what = SHEET_STATS[m.Stat];
     return what === undefined || (what !== '' && !(on && on[what]));
@@ -1947,7 +1950,12 @@ window.PAGE_LANGS = {
     }
     for (const id of have) {
       const n = nodes[id], mods = n.Mods || [];
-      if (n.Kind === 'Keystone') why[id] = 'keystone';
+
+
+
+
+
+      if (n.Kind === 'Keystone') { if (!(mods.length && mods.every(m => !isUncounted(m) && (dmgish(m) || m.Stat === 'Keystone') && !/Armour|Evasion|Life|EnergyShield|Block|Resist|Ward/.test(m.Stat)) && V(new Set([...have].filter(x => x !== id))) >= base * (1 - 1e-9))) why[id] = 'keystone'; }
       else if (n.Kind === 'Socket' && sockWant == null) why[id] = 'never refunded';
 
       else if (mods.some(m => (m.Mode === 'Trigger' || m.Mode === 'Flag') && isUncounted(m)) || (big(n) && mods.some(isUncounted))) why[id] = 'has lines the sim does not count';
@@ -29495,7 +29503,7 @@ window.BOCharacter = function (ctx) {
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0, Fnoig = 0, Fmark = 0; const why = [];
+      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -29518,6 +29526,7 @@ window.BOCharacter = function (ctx) {
 
         if (st === 'Feed85_IgniteStacks' || st === 'Feed85_MarkStacks') Fnoig += m.v * n;
         if (st === 'Feed85_MarkStacks') Fmark += m.v * n;
+        if (st === 'Feed85_IgniteStacks') Fign += m.v * n;
         use(m, 'engine feeder'); F += m.v * n; why.push((m.src || st).replace(/^[^·]*·\s*/, '') + ' ' + m.v + '% x ' + +n.toFixed(1) + ' ' + what);
       }
 
@@ -29554,7 +29563,7 @@ window.BOCharacter = function (ctx) {
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
-        res.feeders = { F, marks: Fmark, ail: ailF, engineU, hitFactor: kh };
+        res.feeders = { F, marks: Fmark, ignites: Fign, ail: ailF, engineU, hitFactor: kh };
         res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
@@ -29956,7 +29965,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (res.feeders && res.feeders.F - (res.feeders.marks || 0) > 0) k *= 1 + (res.feeders.F - (res.feeders.marks || 0)) / 100;
+
+
+
+
+      { const fSheet = res.feeders ? res.feeders.F - (res.feeders.marks || 0) - (res.feeders.ignites || 0) : 0; if (fSheet > 0) k *= 1 + fSheet / 100; }
 
 
 
@@ -43561,4 +43574,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'f3d25c0be4d9';
+;window.BO_SIM_STAMP = 'b0351abd275a';

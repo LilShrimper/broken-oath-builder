@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'dab68740f7bd';
+self.BO_SIM_STAMP = '3a1599e788bb';
 
 
 
@@ -12529,7 +12529,9 @@ self.BO_SIM_STAMP = 'dab68740f7bd';
 
 
 
-    if (gemLevel) return byLevel;
+
+
+    if (gemLevel && gemLevel !== ch.gemLevels[skillId]) return byLevel;
     const sock = (ch.sockets || []).find(s => lc(s.skill) === lc(skillId));
     return Math.max(byLevel, sock ? sock.supports.length : 0);
   }
@@ -12687,7 +12689,10 @@ self.BO_SIM_STAMP = 'dab68740f7bd';
         if (opt.manaOk && r.mana && !r.mana.skip && !r.mana.ok) { job.manaDropped = (job.manaDropped || 0) + 1; }
         else {
           v = sc.v;
-          if (results.length < keep || v > results[results.length - 1].v) {
+
+
+
+          if (picks.length === k && (results.length < keep || v > results[results.length - 1].v)) {
             results.push({ sup, v, total: r.totalDps, panel: r.panelDps, manaPerSec: r.mana && !r.mana.skip ? r.mana.spend : null, manaGain: r.mana && !r.mana.skip ? r.mana.gain : null, mana: sup.reduce((p, id) => p * ((GD.supports[id] || {}).ManaMultiplier || 1), 1), notOwned: sup.filter(id => !owned.has(id)) });
             results.sort((a, b) => b.v - a.v); if (results.length > keep) results.pop();
           }

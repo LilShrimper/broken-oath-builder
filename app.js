@@ -14446,6 +14446,16 @@ window.BOScaling = function (ctx) {
     if (shieldLine(sk)) h += '<li>Shield: 1% increased damage per 5 defence on your shield. It counts with the increased lines that come next, not in this hit.</li>';
     return h + '<li>Increased and more damage, crit, conversion and the enemy come after this, as in the sim.</li></ul>';
   }
+
+
+
+  const CATCH_ML = 84, CATCH_HEROES = [70, 80, 90, 100];
+  function catchUp(sk, gem) {
+    const f = window.BOSim && window.BOSim.minionLevelFactor, mi = sk.Minion;
+    if (!f || !mi || !mi.LevelDamage) return '';
+    return '<div class="sc-row sc-catch">' + CATCH_HEROES.map(hl => '<div><span>Hero ' + hl + '</span><b>×' + f(ctx.gd(), sk, CATCH_ML, hl, gem).toFixed(2) + '</b></div>').join('') + '</div>' +
+      '<p class="sc-unit">Zone catch-up at monster level ' + CATCH_ML + ' (Rupture ' + CATCH_ML + ' and up), gem LV ' + gem + ': the base hit above is multiplied by this. Minions are taken halfway between the zone\'s level and yours, and a higher gem gets less of it.</p>';
+  }
   const SORTS = [['name', 'Name'], ['flat', 'Flat damage'], ['eff', 'Damage effectiveness']];
   const mana = (sk, G, L) => sk.ManaCost ? num(sk.ManaCost * ((G.ManaCostAtGemLevel || [])[L - 1] || 1)) : '';
   const unitOf = k => k === 'attack' ? '% of weapon damage' : k === 'spell' ? 'damage per hit' : k === 'summon' ? 'the minion\'s base hit (gem hit × its damage multiplier), before affinity, the more near you, zone level and your lines' : '';
@@ -14686,6 +14696,7 @@ window.BOScaling = function (ctx) {
     else if (k === 'attack' || k === 'spell' || k === 'summon') {
       h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
       h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.' + (k === 'summon' ? ' Life and limits by level: FAQ, Minion Scaling.' : '') + '</p>';
+      if (k === 'summon') h += catchUp(sk, max);
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
@@ -14903,7 +14914,7 @@ window.BOScaling = function (ctx) {
     }
     dlgItem = { it, info };
     const col = COLOR[sk.Attribute] || 'none';
-    const lv = (k === 'attack' || k === 'spell' || (k === 'summon' && minionHit(sk))) ? '<div class="sc-row sc-dt-lv">' + [1, 10, 20].map(L => [L, at(sk, G, L)]).concat([10, 20].map(b => [max + b, atBonus(sk, G, b)])).map(([L, v]) => '<div><span>LV ' + L + '</span><b>' + v + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (k === 'attack' ? '' : '') + '. LV 30 and 40: gem ' + max + ' plus gear levels.</p>' : '';
+    const lv = (k === 'attack' || k === 'spell' || (k === 'summon' && minionHit(sk))) ? '<div class="sc-row sc-dt-lv">' + [1, 10, 20].map(L => [L, at(sk, G, L)]).concat([10, 20].map(b => [max + b, atBonus(sk, G, b)])).map(([L, v]) => '<div><span>LV ' + L + '</span><b>' + v + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + (k === 'attack' ? '' : '') + '. LV 30 and 40: gem ' + max + ' plus gear levels.</p>' + (k === 'summon' ? catchUp(sk, max) : '') : '';
     const sentences = t => t.split(/(?<=\.) (?=\S)/).map(s => '<span>' + esc(s) + '</span>').join(' ');
     const sc = scalers(sk, id);
     const tn = tickNote(sk);
@@ -32977,7 +32988,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-    if (gemLevel) return byLevel;
+
+
+    if (gemLevel && gemLevel !== ch.gemLevels[skillId]) return byLevel;
     const sock = (ch.sockets || []).find(s => lc(s.skill) === lc(skillId));
     return Math.max(byLevel, sock ? sock.supports.length : 0);
   }
@@ -33135,7 +33148,10 @@ window.BOCharacter = function (ctx) {
         if (opt.manaOk && r.mana && !r.mana.skip && !r.mana.ok) { job.manaDropped = (job.manaDropped || 0) + 1; }
         else {
           v = sc.v;
-          if (results.length < keep || v > results[results.length - 1].v) {
+
+
+
+          if (picks.length === k && (results.length < keep || v > results[results.length - 1].v)) {
             results.push({ sup, v, total: r.totalDps, panel: r.panelDps, manaPerSec: r.mana && !r.mana.skip ? r.mana.spend : null, manaGain: r.mana && !r.mana.skip ? r.mana.gain : null, mana: sup.reduce((p, id) => p * ((GD.supports[id] || {}).ManaMultiplier || 1), 1), notOwned: sup.filter(id => !owned.has(id)) });
             results.sort((a, b) => b.v - a.v); if (results.length > keep) results.pop();
           }
@@ -43449,4 +43465,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'dab68740f7bd';
+;window.BO_SIM_STAMP = '3a1599e788bb';

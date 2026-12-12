@@ -13874,7 +13874,10 @@ window.BOPatches = function (ctx) {
     while ((m = re.exec(n))) {
       const x = +a[i++], y = +m[0];
       if (x === y) continue;
-      const after = (n.slice(m.index + m[0].length).match(/^\S*(?:\s+[^\s.,;:()]+){0,5}/) || [''])[0], before = (n.slice(0, m.index).match(/(?:[^\s.,;:()]+\s+){0,3}$/) || [''])[0];
+
+
+
+      const after = (n.slice(m.index + m[0].length).match(/^\S*(?:\s+[^\s.,;:()]+){0,5}/) || [''])[0].replace(/\s+(?:for (?:each|every)|per)\b.*$/i, ''), before = (n.slice(0, m.index).match(/(?:[^\s.,;:()]+\s+){0,3}$/) || [''])[0];
       const ctxt = before + ' ' + after; let d = sgn(y - x);
       if (/\byou take\b|\btaken by you\b/i.test(ctxt)) d = -d;
       s += LOW_GOOD.test(ctxt) ? -d : HIGH_GOOD.test(ctxt) ? d : 0;
@@ -13964,7 +13967,8 @@ window.BOPatches = function (ctx) {
 
 
 
-  const NUM = /\d+(?:\.\d+)?%?/g;
+
+  const NUM = /\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g;
 
   function numDiff(o, n) {
     const a = o.match(NUM) || [], b = n.match(NUM) || [];

@@ -3451,7 +3451,13 @@ window.PAGE_LANGS = {
 
 
 
-    const RARE_MAX_SOCKETS = 2;
+
+
+
+
+
+
+    const RARE_MAX_SOCKETS = 4;
     const rareCap = cfg.rareSockets === '' || cfg.rareSockets == null || !isFinite(+cfg.rareSockets) ? RARE_MAX_SOCKETS : Math.max(0, Math.min(RARE_MAX_SOCKETS, Math.round(+cfg.rareSockets)));
     const rareSockets = base => ilvl >= SOCKET_FROM_ILVL ? Math.min(rareCap, runeSlots(base)) : 0;
     const rollUnique = (it, roll) => {
@@ -4893,7 +4899,8 @@ window.BOPlanner = function (ctx) {
   }
 
 
-  const RARE_MAX_SOCKETS = 2;
+
+  const RARE_MAX_SOCKETS = 4;
 
 
 
@@ -20249,7 +20256,7 @@ window.BOCharacter = function (ctx) {
         r += section('Extra lines', body);
       }
     }
-    const rs = G.runeSockets(base, it); // at most 2 on a magic or rare (planner.js RARE_MAX_SOCKETS)
+    const rs = G.runeSockets(base, it); // the base's most, rares too (Oathmark Shards; planner.js RARE_MAX_SOCKETS)
     if (rs && !isU && !word) {
       let rb = '<div class="io-row">';
       for (let i = 0; i < rs; i++) rb += '<select data-f="rune" data-ri="' + i + '" aria-label="Rune ' + (i + 1) + '"><option value="">(no rune)</option>' + G.runeList.map(r => '<option value="' + esc(r.Id) + '"' + (lc(it.runes[i]) === lc(r.Id) ? ' selected' : '') + '>' + esc(r.Name) + '</option>').join('') + '</select>';
@@ -40891,16 +40898,19 @@ window.BOStartApp = function () {
       text: 'Gear you can expect to find while working through the Rupture. Rares are item level 70 with up to 4 lines, at most one on its best tier and the rest one tier lower, rolled mid-range. Uniques that drop often (no chase uniques), rolled mid-range, no Vows. Runes up to tier 3, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods, basic bases only (no Core Touched or Ashen).' },
     end: { name: 'Endgame', set: { ilvl: 84, limited: false, vows: true, maxVows: 3, runes: true, rareSockets: 2, maxRiven: 0, basicOnly: false, oathsworn: true, lineRoll: 0.75, topLines: 3, rareLines: 6, runeTier: 5, uniquePool: 'regular', uniqueRoll: 0.75, forged: false, quality: 30, grade: 100 },
       text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), the same as the Grail tab says (boss drops, Signature drops and uniques sold on the market count), rolled at 75%, up to 3 Vows. Runes up to tier 5, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods.' },
-    bis: { name: 'BiS', set: { ilvl: 84, limited: true, vows: true, maxVows: 4, runes: true, rareSockets: 2, maxRiven: '', basicOnly: false, oathsworn: true, lineRoll: 1, topLines: '', rareLines: 6, runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: true, quality: 30, grade: 100 },
-      text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Vows. Every rune, 4 sockets on two-handers, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
+    bis: { name: 'BiS', set: { ilvl: 84, limited: true, vows: true, maxVows: 4, runes: true, rareSockets: 4, maxRiven: '', basicOnly: false, oathsworn: true, lineRoll: 1, topLines: '', rareLines: 6, runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: true, quality: 30, grade: 100 },
+      text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Vows. Every rune, every socket the base holds (Oathmark Shards: 4 on two-handers and body armour, 3 on the rest), 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
     custom: { name: 'Custom', set: GEAR_TIER_FIELDS, text: 'Set the boxes yourself. Every line and unique rolls at its best, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
   };
   const gsStored = store.get('gearSim', null);
-  const GS = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', set: Object.assign({ ilvl: 84, ignoreLevel: false, limited: true, vows: true, runes: true, prio: 0, maxRes: false, resTarget: 0, resPoison: false, maxVows: '', maxRiven: 0, noCore: false, rareSockets: 2, idolAffixes: '', dmgKinds: {}, layers: { life: true, es: true, armour: true, evasion: true, block: true } }, GEAR_TIER_FIELDS, gsStored || {}) };
+  const GS = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', set: Object.assign({ ilvl: 84, ignoreLevel: false, limited: true, vows: true, runes: true, prio: 0, maxRes: false, resTarget: 0, resPoison: false, maxVows: '', maxRiven: 0, noCore: false, rareSockets: 4, idolAffixes: '', dmgKinds: {}, layers: { life: true, es: true, armour: true, evasion: true, block: true } }, GEAR_TIER_FIELDS, gsStored || {}) };
 
   GS.set.noLimit = false;
 
-  if (+GS.set.rareSockets > 2 || GS.set.rareSockets === '' || GS.set.rareSockets == null) GS.set.rareSockets = 2;
+
+  if (+GS.set.rareSockets > 4 || GS.set.rareSockets === '' || GS.set.rareSockets == null) GS.set.rareSockets = 4;
+  if (!GS.set.sockShard && +GS.set.rareSockets === 2 && GS.set.tier !== 'mid' && GS.set.tier !== 'end') GS.set.rareSockets = 4;
+  GS.set.sockShard = true;
   delete GS.set.maxLines; // a box that was on the page for one version (v255); the gear levels use rareLines
 
   function setGearTier(k) {
@@ -41603,8 +41613,8 @@ window.BOStartApp = function () {
     const gsIntro = '<p class="hint">Finds the best gear for the selected skill' + (optExtra().length ? ' and the ' + optExtra().length + ' ticked under Also count (weighted)' : '') + ': every unique (with Vows), every Oathword, and rare items with the best prefixes and suffixes. Your passive tree, skills and supports stay as they are' + (S_.idolAffixes ? '; so do your red idols' : ', and so do your idols unless you pick idol lines below') + '.</p>';
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Gear Set Sim</h2>' + gsIntro + '</div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + (GS.running ? ' disabled' : '') + '>' + cmpSkillOptions() + '</select></label>' + (GS.running ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() + gsTopHtml(GS.running, true) + gsLocksHtml(GS.running) +
-      '<div class="gs-controls"><label class="field inline" title="The most sockets a rare item is planned with. Rares roll at most 2 sockets; Oathwords keep their own number of sockets"><span>Sockets on rares</span><select id="gsRareSock"' + (GS.running || !S_.runes ? ' disabled' : '') + '>' +
-        [[2, 'Up to 2 (default)'], [1, 'Up to 1'], [0, 'None']].map(([n, l]) => '<option value="' + n + '"' + (+S_.rareSockets === n ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+      '<div class="gs-controls"><label class="field inline" title="The most sockets a rare item is planned with. Rares drop with at most 2 sockets; Oathmark Shards at the Forge cut more, up to all the base holds (4 on two-handers and body armour, 3 on the rest). Oathwords keep their own number of sockets"><span>Sockets on rares</span><select id="gsRareSock"' + (GS.running || !S_.runes ? ' disabled' : '') + '>' +
+        [[4, 'Most the base holds'], [3, 'Up to 3'], [2, 'Up to 2 (as dropped)'], [1, 'Up to 1'], [0, 'None']].map(([n, l]) => '<option value="' + n + '"' + (+S_.rareSockets === n ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
         '<label class="field inline" title="Also choose the idols: how many lines each idol carries. Keep my idols leaves the idols as they are"><span>Optimize idols with</span><select id="gsIdol"' + (GS.running ? ' disabled' : '') + '><option value=""' + (S_.idolAffixes === '' || S_.idolAffixes == null ? ' selected' : '') + '>Keep my idols</option>' +
         [1, 2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (+S_.idolAffixes === n ? ' selected' : '') + '>' + n + ' affix' + (n === 1 ? '' : 'es') + ' per idol</option>').join('') + '</select></label></div>' +
       '<p class="hint">Idols sit in the Dwarven Fossil, a 5 by 5 grid without its corners (21 cells), and they never turn. The search only picks a set of idol sizes that fits that grid, and only the lines an idol can hold: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare idol (up to 3 and 3). Red idols you wear stay and keep their cells; all other idols are chosen again.</p>' +
@@ -42204,7 +42214,7 @@ window.BOStartApp = function () {
       if (t.dataset.gsSet) { GS.set[t.dataset.gsSet] = t.checked; gsTierTouch(t.dataset.gsSet); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsPrio') { GS.set.prio = Math.max(0, Math.min(100, Math.round(+t.value / 10) * 10 || 0)); store.set('gearSim', GS.set); syncOptPrio(); if (T.opt) clearOpt(); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsResTarget') { const v = Math.max(1, Math.min(200, Math.round(+t.value) || 0)); GS.set.resTarget = v === gsResCap() ? 0 : v; store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
-      if (t.id === 'gsRareSock') { GS.set.rareSockets = Math.max(0, Math.min(2, Math.round(+t.value) || 0)); gsTierTouch('rareSockets'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
+      if (t.id === 'gsRareSock') { GS.set.rareSockets = Math.max(0, Math.min(4, Math.round(+t.value) || 0)); gsTierTouch('rareSockets'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'rvCount') { RV.set.n = Math.max(1, Math.min(30, Math.round(+t.value) || 1)); store.set('rivenSim', RV.set); RV.msg = ''; return renderCompare(); }
       if (t.id === 'gsIdol') { GS.set.idolAffixes = t.value === '' ? '' : Math.max(1, Math.min(6, Math.round(+t.value) || 1)); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxRiven') { const v = String(t.value).trim(); GS.set.maxRiven = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxRiven'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
@@ -43574,4 +43584,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'b0351abd275a';
+;window.BO_SIM_STAMP = '19b84f497f1a';

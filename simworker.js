@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'b0351abd275a';
+self.BO_SIM_STAMP = '19b84f497f1a';
 
 
 
@@ -13393,7 +13393,13 @@ self.BO_SIM_STAMP = 'b0351abd275a';
 
 
 
-    const RARE_MAX_SOCKETS = 2;
+
+
+
+
+
+
+    const RARE_MAX_SOCKETS = 4;
     const rareCap = cfg.rareSockets === '' || cfg.rareSockets == null || !isFinite(+cfg.rareSockets) ? RARE_MAX_SOCKETS : Math.max(0, Math.min(RARE_MAX_SOCKETS, Math.round(+cfg.rareSockets)));
     const rareSockets = base => ilvl >= SOCKET_FROM_ILVL ? Math.min(rareCap, runeSlots(base)) : 0;
     const rollUnique = (it, roll) => {

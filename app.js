@@ -14863,6 +14863,11 @@ window.BOScaling = function (ctx) {
     const list = window.BOSim && window.BOSim.classBonusOf ? window.BOSim.classBonusOf(ctx.gd(), id) : [];
     if (!list.length) return null;
     const cap = c => c.charAt(0).toUpperCase() + c.slice(1);
+    if (list[0].every) {
+      const b = list[0];
+      return { label: 'Skill bonus', value: '+' + b.more + '% more' + (b.extra ? ', and another ' + b.extra + '% more on top' : '') + ', any class',
+        tip: 'Patch 112: this ' + cap(b.cls) + ' skill deals more damage whatever class uses it (before, only a ' + cap(b.cls) + ' got it). The sim counts it on your sheets.' };
+    }
     const value = list.map(b => '+' + b.more + '% more if used as a ' + cap(b.cls) + (b.extra ? ', and another ' + b.extra + '% more on top' : '')).join('; ');
     return { label: 'Class bonus', value, tip: 'Patch 100: ' + list.map(b => cap(b.cls)).join(' and ') + ' skills deal more damage when the hero is that class. Other classes using this skill do not get it. The sim counts it on your sheets.' };
   }
@@ -20739,16 +20744,29 @@ window.BOCharacter = function (ctx) {
     samurai: new Set(['flurry', 'iaido_thrust', 'crescent_slash', 'shuriken_fan', 'blade_vortex', 'thousand_cuts', 'sheathe',
       'viper_fang', 'moonfall']),
   };
+
+
+
+
+
+
+
+
+  const classFold10 = GD => apiBuildAtLeast(GD, 112, '2026-12-12T03');
+  const kitClassOf = sid => Object.keys(SIG_KITS_104).find(c => SIG_KITS_104[c].has(sid)) || null;
   const classSkillMore = (GD, ch, sk) => {
     if (!sk || !apiBuildAtLeast(GD, 100, '2026-12-01T03')) return 0;
+    const sid = lc(sk.Id || '');
+    if (classFold10(GD)) { const c = kitClassOf(sid); return c ? SIG_MORE_100[c] : 0; }
     const cls = lc(ch.classId || ''), v = SIG_MORE_100[cls];
-    return v && SIG_KITS_104[cls].has(lc(sk.Id || '')) ? v : 0;
+    return v && SIG_KITS_104[cls].has(sid) ? v : 0;
   };
 
 
   const classBonusOf = (GD, id) => {
     if (!apiBuildAtLeast(GD, 100, '2026-12-01T03')) return [];
     const sid = lc(id || '');
+    if (classFold10(GD)) { const c = kitClassOf(sid); return c ? [{ cls: c, more: SIG_MORE_100[c], extra: sid === 'summon_holy_elemental' ? 20 : 0, every: true }] : []; }
     return Object.keys(SIG_MORE_100).filter(c => SIG_KITS_104[c].has(sid)).map(c => ({ cls: c, more: SIG_MORE_100[c], extra: sid === 'summon_holy_elemental' ? 20 : 0 }));
   };
   const is072 = GD => apiBuildAtLeast(GD, 72, '2026-11-13T01');
@@ -25173,7 +25191,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    { const cb = classSkillMore(GD, ch, sk); if (cb) { mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cb, v2: 0, local: false, src: 'Class · ' + ch.classId + ' signature skill (patch 100)', key: 'classsig' }); MOD_IX.delete(mods); } }
+    { const cb = classSkillMore(GD, ch, sk); if (cb) { mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cb, v2: 0, local: false, src: classFold10(GD) ? 'Skill · ' + kitClassOf(lc(sk.Id || '')) + ' skill bonus (Patch 112, every class)' : 'Class · ' + ch.classId + ' signature skill (patch 100)', key: 'classsig' }); MOD_IX.delete(mods); } }
     let kneeHit = 0;
 
     const dmgLines = mode => pickMods(mods, 'Damage', mode).map(m => { const { types, conds } = splitTags(m.tags); return condsOk(ctx, conds) ? { m, types } : null; }).filter(Boolean);
@@ -31132,7 +31150,7 @@ window.BOCharacter = function (ctx) {
       if (cb) {
         const extra = lc(sk.Id) === 'summon_holy_elemental' ? 20 : 0;
         minionMore *= (1 + cb / 100) * (1 + extra / 100);
-        res.notes.push(ch.classId + ' signature skill (patch 100): ' + cb + '% more damage' + (extra ? ', and Holy Elemental\'s own ' + extra + '% more on top' : '') + '.');
+        res.notes.push((classFold10(GD) ? kitClassOf(lc(sk.Id || '')) + ' skill bonus (Patch 112, every class): ' : ch.classId + ' signature skill (patch 100): ') + cb + '% more damage' + (extra ? ', and Holy Elemental\'s own ' + extra + '% more on top' : '') + '.');
       } }
 
 
@@ -43377,4 +43395,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'fec163805c31';
+;window.BO_SIM_STAMP = '069fefdba858';

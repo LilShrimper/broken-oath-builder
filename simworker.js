@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'fec163805c31';
+self.BO_SIM_STAMP = '069fefdba858';
 
 
 
@@ -304,16 +304,29 @@ self.BO_SIM_STAMP = 'fec163805c31';
     samurai: new Set(['flurry', 'iaido_thrust', 'crescent_slash', 'shuriken_fan', 'blade_vortex', 'thousand_cuts', 'sheathe',
       'viper_fang', 'moonfall']),
   };
+
+
+
+
+
+
+
+
+  const classFold10 = GD => apiBuildAtLeast(GD, 112, '2026-12-12T03');
+  const kitClassOf = sid => Object.keys(SIG_KITS_104).find(c => SIG_KITS_104[c].has(sid)) || null;
   const classSkillMore = (GD, ch, sk) => {
     if (!sk || !apiBuildAtLeast(GD, 100, '2026-12-01T03')) return 0;
+    const sid = lc(sk.Id || '');
+    if (classFold10(GD)) { const c = kitClassOf(sid); return c ? SIG_MORE_100[c] : 0; }
     const cls = lc(ch.classId || ''), v = SIG_MORE_100[cls];
-    return v && SIG_KITS_104[cls].has(lc(sk.Id || '')) ? v : 0;
+    return v && SIG_KITS_104[cls].has(sid) ? v : 0;
   };
 
 
   const classBonusOf = (GD, id) => {
     if (!apiBuildAtLeast(GD, 100, '2026-12-01T03')) return [];
     const sid = lc(id || '');
+    if (classFold10(GD)) { const c = kitClassOf(sid); return c ? [{ cls: c, more: SIG_MORE_100[c], extra: sid === 'summon_holy_elemental' ? 20 : 0, every: true }] : []; }
     return Object.keys(SIG_MORE_100).filter(c => SIG_KITS_104[c].has(sid)).map(c => ({ cls: c, more: SIG_MORE_100[c], extra: sid === 'summon_holy_elemental' ? 20 : 0 }));
   };
   const is072 = GD => apiBuildAtLeast(GD, 72, '2026-11-13T01');
@@ -4738,7 +4751,7 @@ self.BO_SIM_STAMP = 'fec163805c31';
 
 
 
-    { const cb = classSkillMore(GD, ch, sk); if (cb) { mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cb, v2: 0, local: false, src: 'Class · ' + ch.classId + ' signature skill (patch 100)', key: 'classsig' }); MOD_IX.delete(mods); } }
+    { const cb = classSkillMore(GD, ch, sk); if (cb) { mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cb, v2: 0, local: false, src: classFold10(GD) ? 'Skill · ' + kitClassOf(lc(sk.Id || '')) + ' skill bonus (Patch 112, every class)' : 'Class · ' + ch.classId + ' signature skill (patch 100)', key: 'classsig' }); MOD_IX.delete(mods); } }
     let kneeHit = 0;
 
     const dmgLines = mode => pickMods(mods, 'Damage', mode).map(m => { const { types, conds } = splitTags(m.tags); return condsOk(ctx, conds) ? { m, types } : null; }).filter(Boolean);
@@ -10697,7 +10710,7 @@ self.BO_SIM_STAMP = 'fec163805c31';
       if (cb) {
         const extra = lc(sk.Id) === 'summon_holy_elemental' ? 20 : 0;
         minionMore *= (1 + cb / 100) * (1 + extra / 100);
-        res.notes.push(ch.classId + ' signature skill (patch 100): ' + cb + '% more damage' + (extra ? ', and Holy Elemental\'s own ' + extra + '% more on top' : '') + '.');
+        res.notes.push((classFold10(GD) ? kitClassOf(lc(sk.Id || '')) + ' skill bonus (Patch 112, every class): ' : ch.classId + ' signature skill (patch 100): ') + cb + '% more damage' + (extra ? ', and Holy Elemental\'s own ' + extra + '% more on top' : '') + '.');
       } }
 
 

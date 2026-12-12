@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3a1599e788bb';
+self.BO_SIM_STAMP = '94cfafaa697f';
 
 
 
@@ -6754,7 +6754,13 @@ self.BO_SIM_STAMP = '3a1599e788bb';
 
 
 
-      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, dot: (c.DotTakenPct || 0) * eff };
+      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore,
+
+
+
+
+
+        dot: (c.DotTakenPct || 0) * eff * (c.Kind === 'Sentence' ? woeMinK : 1) };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff * (unr || 1);
 
       if (c.ChaosTakenPct) row.elem.Chaos = c.ChaosTakenPct * eff;
@@ -11257,7 +11263,19 @@ self.BO_SIM_STAMP = '3a1599e788bb';
       for (const sid of woeSups) for (const m of ((GD.supports[lc(sid)] || {}).Mods || [])) if (m.Stat === 'CurseMore' && m.Mode === 'Flat') curseMore += m.Value;
       const eff = unr ? 1 : stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1) * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1); // Resonance: see swornResonance
       const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 }; // for the page's line under the curse, as on the hero's sheet
-      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {} };
+      const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {},
+
+
+
+
+
+
+
+
+
+
+
+        dot: (c.DotTakenPct || 0) * eff * (woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1) * (c.Kind === 'Sentence' ? woeMinK : 1) }; // the Hollow Crown too: see the hero's curse rows (WoeMoreNG)
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff * (unr || 1);
       for (const [d, v] of Object.entries(c.ResistDown || {})) row.resDown[d] = v * eff; // read by the hover number only (panelCut below)
       curseRows.push(row);
@@ -11357,6 +11375,7 @@ self.BO_SIM_STAMP = '3a1599e788bb';
 
       const panelCut = d => 1 + activeCurses.reduce((a, r) => a + ((r.resDown || {})[d] || 0), 0) / 100;
       panelCurseK = avg > 0 ? Object.keys(hit).reduce((a, d) => a + hit[d].avg / hitTot * curseTakenK(activeCurses, d, false, one, gx) * panelCut(d), 0) : 1;
+
       panelDotK = curseTakenK(activeCurses.filter(r => r.kind !== 'Banner'), 'Poison', true, one, []);
     }
 
@@ -11537,7 +11556,7 @@ self.BO_SIM_STAMP = '3a1599e788bb';
         const stacks = cap - left;
         const remain = R * dur > cap ? dur - cap / R / 2 : dur / 2;
         const one = takenRule(GD, isBoss);
-        const taken = A.bPoisonTakesDamageTaken ? curseTakenK(activeCurses, 'Poison', false, one, gExtra) : 1;
+        const taken = A.bPoisonTakesDamageTaken ? curseTakenK(activeCurses, 'Poison', true, one, gExtra) : 1; // true: dot lines (Sentence of Rot) count on the ticks, as dotTakenFor does for the hero
         const poisonDps = mine * taken;
         let burstPct = 0; for (const m of pickMods(mods, 'PoisonBurst76', 'Flat')) { burstPct += m.v; use(m, 'minion poison burst'); }
         const every = Math.max(1, ruleNum(GD, 'r76.UNIQUES.Every', 12));

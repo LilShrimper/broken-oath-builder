@@ -6757,6 +6757,14 @@ window.BOCreator = function (ctx) {
 
 
 
+
+
+
+    const runeN = (it.runes || []).filter(Boolean).length, shards = (it.rarity === 'Rare' || it.rarity === 'Magic') ? Math.max(0, runeN - 2) : 0;
+    if (shards || getP(s.props, 'ShardsNG')) { let p = getP(s.props, 'ShardsNG'); if (!p) { p = field('ShardsNG', 'IntProperty'); s.props.push(p); } p.v = shards; }
+
+
+
     if (it.grade || getP(s.props, 'BaseGrade95')) { let p = getP(s.props, 'BaseGrade95'); if (!p) { p = field('BaseGrade95', 'IntProperty'); s.props.push(p); } p.v = Math.max(0, Math.min(100, Math.round(+it.grade) || 0)); }
     iset(s, 'Affixes', { items: (it.rarity === 'Normal' ? [] : it.affixes || []).map(makeAffix) });
 
@@ -6905,7 +6913,6 @@ window.BOCreator = function (ctx) {
       const ahead = quartzFor(bonus);
       if (ahead) done.push(ahead + ' Inscribed Quartz marked as claimed for the bonus points (the game takes back points without one)');
       if (bonus > QUARTZ_ALL) done.push('the game gives ' + QUARTZ_ALL + ' bonus passive points at most: it will take ' + (bonus - QUARTZ_ALL) + ' back, with the tree nodes over the total');
-      else if (bonus > QUARTZ_MAX) done.push((bonus - QUARTZ_MAX) + ' bonus points need the Quartz from Rupture Levels 80 to 200 (patch 104), which the page cannot mark yet: the game may take them back until your hero has reached those levels');
 
 
 
@@ -7754,7 +7761,14 @@ window.BOCreator = function (ctx) {
 
 
 
-  const QUARTZ_RL = [42, 45, 48, 52, 55, 58, 64, 67, 74, 77, 82, 84, 86, 89, 92, 95, 98, 105, 115, 125, 135, 145];
+
+
+
+
+
+
+
+  const QUARTZ_RL = [42, 45, 48, 52, 55, 58, 64, 67, 74, 77, 80, 82, 84, 86, 89, 90, 92, 95, 98, 100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 160, 170, 180, 190, 200];
   const QUARTZ_T = ['ArrayProperty', ['IntProperty']];
   function quartzWant() {
     const best = Math.max(mval('BestML', 0) || 0, mval('DeepBest', 0) || 0, mval('RivenOpen', 0) || 0);
@@ -7789,10 +7803,7 @@ window.BOCreator = function (ctx) {
     if (have.length > start && val(rec, 'QuartzVersion', null) == null) setV(rec, 'QuartzVersion', 1);
     return have.length - start;
   }
-  const QUARTZ_MAX = 7 + QUARTZ_RL.length; // every bonus passive point whose Quartz the page can mark as claimed
-
-
-  const QUARTZ_ALL = QUARTZ_MAX + 13;
+  const QUARTZ_ALL = 7 + QUARTZ_RL.length; // every bonus passive point the game gives (42 since Patch 104), each with its Quartz
   function setOpen(n) {
     n = Math.max(RU.riven.first, Math.round(+n) || RU.riven.first);
     mset('RivenOpen', n); mset('DeepBest', n - (RU.riven.raise || 1));
@@ -8087,7 +8098,7 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crName') { const n = t.value.trim().slice(0, 24); if (n) { setV(sumP(), 'Name', n); changed('Name: ' + n + '.'); } return render(); }
       if (t.id === 'crLevel') { const l = setLevel(t.value); changed('Level ' + l + '.'); return render(); }
       if (t.id === 'crGold') { const v = Math.max(0, Math.round(+t.value) || 0); setV(rec, 'gold', v); C.manual.gold = true; changed('Gold ' + v + '.'); return render(); }
-      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > QUARTZ_ALL ? ' The game gives ' + QUARTZ_ALL + ' at most and will take the rest back.' : v > QUARTZ_MAX ? ' Past ' + QUARTZ_MAX + ' they need the patch 104 Quartz (Rupture Levels 80 to 200), which the page cannot mark yet.' : '')); return render(); }
+      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > QUARTZ_ALL ? ' The game gives ' + QUARTZ_ALL + ' at most and will take the rest back.' : '')); return render(); }
       if (t.dataset.gem) { const l = setGemLevel(t.dataset.gem, t.value); C.manual.gems[t.dataset.gem] = l; changed(((GD.skills[lc(t.dataset.gem)] || GD.supports[lc(t.dataset.gem)] || {}).Name || t.dataset.gem) + ' gem level ' + l + '.'); return render(); }
       if (t.id === 'crBuild') { C.buildId = t.value; return render(); }
       if (t.id === 'crBarMore') { if (t.value) { (C.barSeen = C.barSeen || new Set()).add(t.value); C.barPick = t.value; } return render(); }

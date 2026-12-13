@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'fa70c2339631';
+self.BO_SIM_STAMP = '3eba2239ba6a';
 
 
 
@@ -2610,6 +2610,24 @@ self.BO_SIM_STAMP = 'fa70c2339631';
     }
     return attr;
   }
+
+
+  function slotNeeds(GD, ch, sk, mods) {
+    if (!sk || !is079(GD)) return null;
+    const home = !sk.HomeClasses || !ch.classId || sk.HomeClasses.some(c => lc(c) === lc(ch.classId));
+
+
+
+
+
+
+
+
+    const cls = GD.classes[lc(ch.classId)];
+    const grown = cls && (['Str', 'Dex', 'Int'].find(a => (cls[a + 'PerLevel'] || 0) >= 2) || ['Str', 'Dex', 'Int'].reduce((b, a) => (cls[a + 'PerLevel'] || 0) > (cls[b + 'PerLevel'] || 0) ? a : b));
+    const attr = home && grown ? grown : sk.Attribute || 'Int';
+    return { attr, home, need: home ? [110, 160] : [140, 190], have: attrsFrom(GD, ch, mods)[attr] || 0 };
+  }
   function blessingGemLevel(GD, ch, blessing, mods, opt, tryLevel) {
 
 
@@ -3376,10 +3394,8 @@ self.BO_SIM_STAMP = 'fa70c2339631';
 
 
 
-    const slotSk = (hostSk || sk), slotAttr = slotSk.Attribute || 'Int';
-    const slotHome = !slotSk.HomeClasses || !ch.classId || slotSk.HomeClasses.some(c => lc(c) === lc(ch.classId));
-    const slotNeed = is079(GD) ? (slotHome ? [110, 160] : [140, 190]) : null;
-    const slotHave = slotNeed ? attrsFrom(GD, ch, col.mods)[slotAttr] || 0 : 0;
+    const slotRule = slotNeeds(GD, ch, hostSk || sk, col.mods);
+    const slotAttr = slotRule && slotRule.attr, slotHome = slotRule && slotRule.home, slotNeed = slotRule && slotRule.need, slotHave = slotRule ? slotRule.have : 0;
 
 
 
@@ -3394,7 +3410,7 @@ self.BO_SIM_STAMP = 'fa70c2339631';
       const key = 'support:' + lc(id);
       const slot = granted ? 0 : ++slotIdx;
       if (slotNeed && slot >= 5 && slot <= 6 && slotHave < slotNeed[slot - 5]) {
-        res.supports.push({ id, key, name: (sd ? sd.Name : id) + ' (dark)', ok: false, dark: true, why: 'slot ' + slot + ' is dark: needs ' + slotNeed[slot - 5] + ' ' + slotAttr + ', you have ' + slotHave + (slotHome ? '' : ' (a gem of another class asks more)') + '. Patch 79: support slots 5 and 6 need the skill\'s attribute.', desc: sd ? sd.Description : '' });
+        res.supports.push({ id, key, name: (sd ? sd.Name : id) + ' (dark)', ok: false, dark: true, why: 'slot ' + slot + ' is dark: needs ' + slotNeed[slot - 5] + ' ' + slotAttr + ', you have ' + slotHave + (slotHome ? '' : ' (a gem of another class asks more)') + '. Patch 79: support slots 5 and 6 need an attribute (a gem of your class asks your class\'s main attribute, another class\'s gem its own).', desc: sd ? sd.Description : '' });
         continue;
       }
       if (!sd) { res.supports.push({ id, key, name: id, ok: false, why: 'unknown support' }); continue; }
@@ -4163,8 +4179,9 @@ self.BO_SIM_STAMP = 'fa70c2339631';
 
     const play = gemPlayLevel(GD, sk, ch, attr, own);
     if (play && play.level < own) {
-      res.notes.push(sk.Name + ' plays at gem level ' + play.level + ', not ' + own + ': level ' + (play.level + 1) + ' needs ' + play.need + ' ' + play.attr + ' (you have ' + play.have + ')' + (play.offClass ? '. A skill of another class asks more.' : '.'));
-      res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass };
+      res.notes.push(play.waits ? sk.Name + ' is another class\'s skill: it plays at gem level 1, not ' + own + ', until you have ' + play.need + ' ' + play.attr + ' (you have ' + play.have + '; it asks ' + Math.round(play.share * 100) + '% of your level\'s attribute curve).'
+        : sk.Name + ' plays at gem level ' + play.level + ', not ' + own + ': level ' + (play.level + 1) + ' needs ' + play.need + ' ' + play.attr + ' (you have ' + play.have + ')' + (play.offClass ? '. A skill of another class asks more.' : '.'));
+      res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass, waits: !!play.waits };
       own = play.level;
     }
     let bonus = 0, halves = 0; // halves: halved rune levels, added up and rounded once (see halfLevels, 9 Dec 2026)
@@ -6365,6 +6382,13 @@ self.BO_SIM_STAMP = 'fa70c2339631';
       if (orbitOn && projOnTarget > 1) rollShares = Array.from({ length: projOnTarget }, (_, k) => k ? 1 - orbitLess / 100 : 1);
       if (orbitOn && projOnTarget > 1) res.notes.push('Orbit: all ' + projOnTarget + ' projectiles strike this enemy; each after the first deals ' + orbitLess + '% less (worth ' + projWeight.toFixed(2) + ' full hits per cast).');
     }
+
+
+
+
+
+
+
 
 
 
@@ -12179,6 +12203,33 @@ self.BO_SIM_STAMP = 'fa70c2339631';
 
 
     if (!offClass && apiBuildAtLeast(GD, 95, '2026-11-27T23')) return { level: own, offClass };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    if (offClass && apiBuildAtLeast(GD, 95, '2026-11-27T23')) {
+      const tags = sk.Tags || [], cls = GD.classes[lc(ch.classId)] || {};
+      const grown = ['Str', 'Dex', 'Int'].find(a => (cls[a + 'PerLevel'] || 0) >= 2);
+      const util = tags.some(t => ['Movement', 'Aura', 'Cry', 'Banner'].includes(t)) || dealsNoHits(sk);
+      const share = util ? 0.35 : grown && sk.Attribute === grown ? 0.5 : 0.75;
+      const curve = (G.ReqBase || 0) + (G.ReqPerCharLevel || 0) * ((ch.level || 1) - (G.ReqLevelOffset || 0));
+      const weights = sk.Requires && Object.keys(sk.Requires).length ? sk.Requires : { [sk.Attribute || 'Int']: 100 };
+      for (const [at, w] of Object.entries(weights)) {
+        const need = Math.round(share * curve * w / 100);
+        if (need >= (G.ReqMinimum || 0) && need > (attr[at] || 0)) return { level: 1, offClass, waits: true, share, attr: at, need, have: attr[at] || 0 };
+      }
+      return { level: own, offClass, share };
+    }
     const move = (sk.Tags || []).includes('Movement');
     const floor = offClass ? (move ? (G.OffClassMoveReqFloor || 0) : (G.OffClassReqFloor || 0)) : 0;
     const weights = sk.Requires && Object.keys(sk.Requires).length ? sk.Requires : { [sk.Attribute || 'Int']: 100 };
@@ -13088,7 +13139,7 @@ self.BO_SIM_STAMP = 'fa70c2339631';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

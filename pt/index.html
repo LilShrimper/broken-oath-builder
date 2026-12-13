@@ -53,7 +53,7 @@
   var b = new URL("../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pt.json'), langCode: 'pt' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../style.css?v=806">
+<link rel="stylesheet" href="../style.css?v=807">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -502,6 +502,7 @@
           <div class="tree-sheet-body tree-tip" id="treeSheetBody"></div>
           <div class="tree-sheet-acts"><button type="button" class="btn small" id="treeSheetAct">Take</button><button type="button" class="btn small ghost" id="treeSheetKeep">Keep</button><button type="button" class="btn small ghost" id="treeSheetBan">Never take</button><button type="button" class="btn small" id="treeSheetRune" hidden>Set rune</button><button type="button" class="btn small ghost" id="treeSheetRuneOut" hidden>Take rune out</button><button type="button" class="tree-sheet-x" id="treeSheetClose" title="Close" aria-label="Close">×</button></div>
         </div>
+        <div class="tree-reqs" id="treeReqs" role="status" hidden></div>
         <button type="button" class="dragon-btn" id="dragonBtn" title="Dragonling tree" aria-label="Dragonling tree" aria-expanded="false">
           <span class="dragon-art" id="dragonTile" hidden></span>
           <svg id="dragonArt" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" class="db-ring"/>
@@ -743,7 +744,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":806,"at":"2026-12-13T00:10:22.998Z"};
+window.SITE_VERSION = {"v":807,"at":"2026-12-13T05:37:42.551Z"};
 window.SITE_LANG = 'pt';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../", location.href).pathname.replace(/[^/]*$/, '');
@@ -763,6 +764,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../app.js?v=806"></script>
+<script src="../app.js?v=807"></script>
 </body>
 </html>

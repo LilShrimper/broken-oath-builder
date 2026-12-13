@@ -18963,7 +18963,10 @@ window.BOCharacter = function (ctx) {
     return h + '</div>';
   }
 
+
+  const reqMark = (skill, k, label) => k == null ? '' : '<span class="req-mark" data-tip="req" data-id="' + esc(skill) + '" data-k="' + k + '" tabindex="0" role="img" aria-label="' + esc(label) + '">!</span>';
   function skillsCard(ch) {
+    const reqs = ctx.reqs ? ctx.reqs(ch).gems : {};
     const gd = ctx.gd(), rs = planner.rows(ch), bar = new Set(ch.hotbar.filter(x => x && x !== 'move')), test = planner.testOf(ch);
     const full = new Set(ch.hotbar.filter(x => x && x !== 'move' && x !== test)).size >= planner.BAR;
     const clip = LS.get('clip:skills', null), has = clip && Array.isArray(clip.sockets);
@@ -18987,8 +18990,9 @@ window.BOCharacter = function (ctx) {
     if (offBar) h += '<p class="hint ch-offbar">' + (showAll ? 'Showing every skill gem, ' + offBar + ' off the bar. ' : 'Showing the skills on the bar. ') + '<button class="btn small ghost" type="button" data-allskills="' + (showAll ? '0' : '1') + '">' + (showAll ? 'Only the bar' : 'Show ' + offBar + ' off the bar') + '</button></p>';
     for (const r of ordered) {
       const sk = gd.skills[lc(r.skill)], sups = r.sock ? r.sock.supports : [];
+      const rq = reqs[r.skill]; // attribute requirements it misses (app.js attrReqs): a red ! with its hover
       const canSim = sk && !(ctx.sim.dealsNoHits && ctx.sim.dealsNoHits(sk)) && ctx.supportSearch;
-      h += '<div class="ch-skill' + (lc(r.skill) === main ? ' main' : '') + '" data-skwin="' + esc(r.skill) + '" tabindex="0" role="button" aria-label="Edit ' + esc(sk ? sk.Name : r.skill) + '" title="Click to edit this skill: gem level, supports, skill bar"><div class="ch-skill-name" data-tip="skill" data-id="' + esc(r.skill) + '">' + ctx.skillDot(r.skill) + '<b>' + esc(sk ? sk.Name : r.skill) + '</b>' +
+      h += '<div class="ch-skill' + (lc(r.skill) === main ? ' main' : '') + '" data-skwin="' + esc(r.skill) + '" tabindex="0" role="button" aria-label="Edit ' + esc(sk ? sk.Name : r.skill) + '" title="Click to edit this skill: gem level, supports, skill bar"><div class="ch-skill-name" data-tip="skill" data-id="' + esc(r.skill) + '">' + ctx.skillDot(r.skill) + '<b>' + esc(sk ? sk.Name : r.skill) + '</b>' + reqMark(r.skill, rq && rq.play ? 'play' : null, 'Plays below its gem level') +
         '<span class="meta">level ' + (ch.gemLevels[r.skill] || 1) + (r.skill === test ? ' · comparing, not on the game bar' : bar.has(r.skill) ? '' : ' · off the bar') + (lc(r.skill) === main ? ' · main skill' : '') + '</span>' +
         '<span class="ch-skill-acts">' + (canSim ? '<button class="btn small ghost ch-simsup" type="button" data-simsup="' + esc(r.skill) + '" title="Opens this skill: pin or block supports, then run Sim Supports there">Sim Supports</button>' : '') +
         (r.skill === test ? '<button class="x ch-skill-x" type="button" data-testclear="1" aria-label="Stop comparing ' + esc(sk ? sk.Name : r.skill) + '">×</button>' : '<button class="x ch-skill-x" type="button" data-rmskill="' + esc(r.skill) + '" aria-label="Remove ' + esc(sk ? sk.Name : r.skill) + '">×</button>') + '</span></div>' +
@@ -18996,7 +19000,7 @@ window.BOCharacter = function (ctx) {
         (ctx.skillContribs && lc(r.skill) !== main ? '<div class="ch-skill-dps" data-contrib="' + esc(r.skill) + '"><span class="meta">Working out its DPS share…</span></div>' : '') +
 
 
-        sups.map((id, i) => '<div class="ch-sup" data-tip="sup" data-id="' + esc(id) + '" tabindex="0"><span class="ch-sup-n" aria-label="Socket ' + (i + 1) + '">' + (i + 1) + '</span>' + ctx.gemDot(id) + esc((gd.supports[lc(id)] || { Name: id }).Name) + '</div>').join('') + skillChecks(r.skill, main) + '</div>';
+        sups.map((id, i) => '<div class="ch-sup' + (rq && rq.slots[i + 1] ? ' short' : '') + '" data-tip="sup" data-id="' + esc(id) + '" tabindex="0"><span class="ch-sup-n" aria-label="Socket ' + (i + 1) + '">' + (i + 1) + '</span>' + ctx.gemDot(id) + esc((gd.supports[lc(id)] || { Name: id }).Name) + reqMark(r.skill, rq && rq.slots[i + 1] ? i + 1 : null, 'Slot ' + (i + 1) + ' is dark') + '</div>').join('') + skillChecks(r.skill, main) + '</div>';
     }
     return h + '</div>';
   }
@@ -19313,6 +19317,7 @@ window.BOCharacter = function (ctx) {
       else if (t.dataset.tip === 'item') { const it = (t.dataset.shelf ? shelfOf(ch) : ch.items)[+t.dataset.idx]; html = it ? planner.itemTip(it, t.dataset.slot) : ''; }
       else if (t.dataset.tip === 'skill') html = planner.skillTip(ch, t.dataset.id);
       else if (t.dataset.tip === 'sup') html = planner.supTip(t.dataset.id);
+      else if (t.dataset.tip === 'req') html = ctx.reqTip ? ctx.reqTip(ch, t.dataset.id, t.dataset.k === 'play' ? 'play' : +t.dataset.k) : '';
     } catch (err) { html = ''; }
     if (!html) return hide();
     if (!tip) { tip = document.createElement('div'); tip.className = 'pl-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
@@ -23106,6 +23111,24 @@ window.BOCharacter = function (ctx) {
     }
     return attr;
   }
+
+
+  function slotNeeds(GD, ch, sk, mods) {
+    if (!sk || !is079(GD)) return null;
+    const home = !sk.HomeClasses || !ch.classId || sk.HomeClasses.some(c => lc(c) === lc(ch.classId));
+
+
+
+
+
+
+
+
+    const cls = GD.classes[lc(ch.classId)];
+    const grown = cls && (['Str', 'Dex', 'Int'].find(a => (cls[a + 'PerLevel'] || 0) >= 2) || ['Str', 'Dex', 'Int'].reduce((b, a) => (cls[a + 'PerLevel'] || 0) > (cls[b + 'PerLevel'] || 0) ? a : b));
+    const attr = home && grown ? grown : sk.Attribute || 'Int';
+    return { attr, home, need: home ? [110, 160] : [140, 190], have: attrsFrom(GD, ch, mods)[attr] || 0 };
+  }
   function blessingGemLevel(GD, ch, blessing, mods, opt, tryLevel) {
 
 
@@ -23872,10 +23895,8 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const slotSk = (hostSk || sk), slotAttr = slotSk.Attribute || 'Int';
-    const slotHome = !slotSk.HomeClasses || !ch.classId || slotSk.HomeClasses.some(c => lc(c) === lc(ch.classId));
-    const slotNeed = is079(GD) ? (slotHome ? [110, 160] : [140, 190]) : null;
-    const slotHave = slotNeed ? attrsFrom(GD, ch, col.mods)[slotAttr] || 0 : 0;
+    const slotRule = slotNeeds(GD, ch, hostSk || sk, col.mods);
+    const slotAttr = slotRule && slotRule.attr, slotHome = slotRule && slotRule.home, slotNeed = slotRule && slotRule.need, slotHave = slotRule ? slotRule.have : 0;
 
 
 
@@ -23890,7 +23911,7 @@ window.BOCharacter = function (ctx) {
       const key = 'support:' + lc(id);
       const slot = granted ? 0 : ++slotIdx;
       if (slotNeed && slot >= 5 && slot <= 6 && slotHave < slotNeed[slot - 5]) {
-        res.supports.push({ id, key, name: (sd ? sd.Name : id) + ' (dark)', ok: false, dark: true, why: 'slot ' + slot + ' is dark: needs ' + slotNeed[slot - 5] + ' ' + slotAttr + ', you have ' + slotHave + (slotHome ? '' : ' (a gem of another class asks more)') + '. Patch 79: support slots 5 and 6 need the skill\'s attribute.', desc: sd ? sd.Description : '' });
+        res.supports.push({ id, key, name: (sd ? sd.Name : id) + ' (dark)', ok: false, dark: true, why: 'slot ' + slot + ' is dark: needs ' + slotNeed[slot - 5] + ' ' + slotAttr + ', you have ' + slotHave + (slotHome ? '' : ' (a gem of another class asks more)') + '. Patch 79: support slots 5 and 6 need an attribute (a gem of your class asks your class\'s main attribute, another class\'s gem its own).', desc: sd ? sd.Description : '' });
         continue;
       }
       if (!sd) { res.supports.push({ id, key, name: id, ok: false, why: 'unknown support' }); continue; }
@@ -24659,8 +24680,9 @@ window.BOCharacter = function (ctx) {
 
     const play = gemPlayLevel(GD, sk, ch, attr, own);
     if (play && play.level < own) {
-      res.notes.push(sk.Name + ' plays at gem level ' + play.level + ', not ' + own + ': level ' + (play.level + 1) + ' needs ' + play.need + ' ' + play.attr + ' (you have ' + play.have + ')' + (play.offClass ? '. A skill of another class asks more.' : '.'));
-      res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass };
+      res.notes.push(play.waits ? sk.Name + ' is another class\'s skill: it plays at gem level 1, not ' + own + ', until you have ' + play.need + ' ' + play.attr + ' (you have ' + play.have + '; it asks ' + Math.round(play.share * 100) + '% of your level\'s attribute curve).'
+        : sk.Name + ' plays at gem level ' + play.level + ', not ' + own + ': level ' + (play.level + 1) + ' needs ' + play.need + ' ' + play.attr + ' (you have ' + play.have + ')' + (play.offClass ? '. A skill of another class asks more.' : '.'));
+      res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass, waits: !!play.waits };
       own = play.level;
     }
     let bonus = 0, halves = 0; // halves: halved rune levels, added up and rounded once (see halfLevels, 9 Dec 2026)
@@ -26861,6 +26883,13 @@ window.BOCharacter = function (ctx) {
       if (orbitOn && projOnTarget > 1) rollShares = Array.from({ length: projOnTarget }, (_, k) => k ? 1 - orbitLess / 100 : 1);
       if (orbitOn && projOnTarget > 1) res.notes.push('Orbit: all ' + projOnTarget + ' projectiles strike this enemy; each after the first deals ' + orbitLess + '% less (worth ' + projWeight.toFixed(2) + ' full hits per cast).');
     }
+
+
+
+
+
+
+
 
 
 
@@ -32675,6 +32704,33 @@ window.BOCharacter = function (ctx) {
 
 
     if (!offClass && apiBuildAtLeast(GD, 95, '2026-11-27T23')) return { level: own, offClass };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    if (offClass && apiBuildAtLeast(GD, 95, '2026-11-27T23')) {
+      const tags = sk.Tags || [], cls = GD.classes[lc(ch.classId)] || {};
+      const grown = ['Str', 'Dex', 'Int'].find(a => (cls[a + 'PerLevel'] || 0) >= 2);
+      const util = tags.some(t => ['Movement', 'Aura', 'Cry', 'Banner'].includes(t)) || dealsNoHits(sk);
+      const share = util ? 0.35 : grown && sk.Attribute === grown ? 0.5 : 0.75;
+      const curve = (G.ReqBase || 0) + (G.ReqPerCharLevel || 0) * ((ch.level || 1) - (G.ReqLevelOffset || 0));
+      const weights = sk.Requires && Object.keys(sk.Requires).length ? sk.Requires : { [sk.Attribute || 'Int']: 100 };
+      for (const [at, w] of Object.entries(weights)) {
+        const need = Math.round(share * curve * w / 100);
+        if (need >= (G.ReqMinimum || 0) && need > (attr[at] || 0)) return { level: 1, offClass, waits: true, share, attr: at, need, have: attr[at] || 0 };
+      }
+      return { level: own, offClass, share };
+    }
     const move = (sk.Tags || []).includes('Movement');
     const floor = offClass ? (move ? (G.OffClassMoveReqFloor || 0) : (G.OffClassReqFloor || 0)) : 0;
     const weights = sk.Requires && Object.keys(sk.Requires).length ? sk.Requires : { [sk.Attribute || 'Int']: 100 };
@@ -33584,7 +33640,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -39839,6 +39895,7 @@ window.BOStartApp = function () {
 
   function paintTree() {
     if (!T.built) return;
+    renderTreeReqs();
     const have = allocSet(), s0 = startNode(), adj = treeAdj();
     const seats = st.ch ? S.runeSeats(GD, st.ch) : null; // which Dwarven rune sits in which socket (sim.js runeSeats)
     const next = new Set(); for (const id of [s0, ...have]) for (const v of adj[id] || []) if (!have.has(v) && !blocked(v) && !banned(v)) next.add(v);
@@ -41482,6 +41539,87 @@ window.BOStartApp = function () {
 
 
   const ATTR_NAME = { Str: 'Strength', Dex: 'Dexterity', Int: 'Intelligence' };
+
+
+
+
+
+
+  let reqMemo = { key: '', val: null };
+  const rlc = x => String(x || '').toLowerCase();
+  function attrReqs(ch) {
+    const none = { gems: {}, items: [] };
+    if (!ch || !GD || !S.slotNeeds) return none;
+    const key = JSON.stringify([ch.classId, ch.level, ch.items, ch.passives, ch.sockets, ch.gemLevels, ch.dragonNodes, ch.dragonAspect, ch.oaths, ch.bonusPoints]);
+    if (reqMemo.key === key) return reqMemo.val;
+    let val = none;
+    try {
+      const mods = S.collectMods(GD, ch, {}).mods, attr = S.attrsFrom(GD, ch, mods), gems = {}, items = [];
+      for (const s of ch.sockets || []) {
+        const sk = GD.skills[rlc(s.skill)]; if (!sk) continue;
+        const g = { name: sk.Name, slots: {}, play: null }, sn = S.slotNeeds(GD, ch, sk, mods);
+        if (sn) for (const n of [5, 6]) { const sup = (s.supports || [])[n - 1]; if (sup && sn.have < sn.need[n - 5]) g.slots[n] = { attr: sn.attr, need: sn.need[n - 5], have: sn.have, home: sn.home, sup }; }
+        const own = (ch.gemLevels || {})[s.skill];
+        const p = own > 1 && S.gemPlayLevel(GD, sk, ch, attr, own);
+        if (p && p.level < own && p.attr) {
+
+          let full = p.need;
+          for (let v = p.need; v <= p.have + 2000; v++) { const q = S.gemPlayLevel(GD, sk, ch, Object.assign({}, attr, { [p.attr]: v }), own); if (q && q.level >= own) { full = v; break; } }
+          g.play = { level: p.level, own, attr: p.attr, need: p.need, have: p.have, full, waits: !!p.waits };
+        }
+        if (Object.keys(g.slots).length || g.play) gems[s.skill] = g;
+      }
+      if (window.BOGearOpt) (ch.items || []).forEach((it, idx) => {
+        if (!it || it.slot === 'Idol') return;
+        const n = BOGearOpt.itemNeeds(GD, it); if (!n) return;
+        const have = BOGearOpt.attrsWithout(GD, ch, mods, 'item:' + it.slot);
+        const short = ['Str', 'Dex', 'Int'].filter(a => n[a] > (have[a] || 0)).map(a => ({ attr: a, need: n[a], have: have[a] || 0 }));
+        if (short.length) items.push({ idx, name: reqItemName(it), slot: it.slot, short });
+      });
+      val = { gems, items };
+    } catch (e) { val = none; }
+    reqMemo = { key, val };
+    return val;
+  }
+  function reqItemName(it) { const u = it.rarity === 'Unique' && GD.uniques[rlc(it.unique)], b = GD.bases[rlc(it.base)]; return u ? u.Name : it.name || (b ? b.Name : it.base); }
+
+  function reqTip(ch, skill, k) {
+    const g = attrReqs(ch).gems[skill]; if (!g) return '';
+    const A = a => ATTR_NAME[a] || a;
+    if (k === 'play') {
+      const p = g.play; if (!p) return '';
+      return '<b>' + esc(g.name) + '</b><span class="pl-tip-sub">Skill gem · plays at level ' + p.level + ' of ' + p.own + '</span>' +
+        '<span class="pl-tip-desc">' + (p.waits ? 'A skill of another class asks ' + p.full + ' ' + A(p.attr) + ' at your level, and you have ' + p.have + '. Short of that it plays at gem level 1. '
+          : 'This gem asks for more ' + A(p.attr) + ' than you have: level ' + (p.level + 1) + ' needs ' + p.need + ', level ' + p.own + ' needs ' + p.full + ', and you have ' + p.have + '. ') +
+        'Add ' + (p.full - p.have) + ' more ' + A(p.attr) + ' on gear or the tree to use it at full level. The sim counts it at level ' + p.level + ' until then.</span>';
+    }
+    const s = g.slots[k]; if (!s) return '';
+    const sd = GD.supports[rlc(s.sup)] || { Name: s.sup };
+    return '<b>' + esc(sd.Name) + '</b><span class="pl-tip-sub">Support gem · slot ' + k + ' is dark</span>' +
+      '<span class="pl-tip-desc">Slot ' + k + ' of ' + esc(g.name) + ' needs ' + s.need + ' ' + A(s.attr) + (s.home ? '' : ' (a gem of another class asks more)') + ', and you have ' + s.have + '. ' +
+      'Add ' + (s.need - s.have) + ' more ' + A(s.attr) + ' on gear or the tree to use it. Until then the support stays socketed and does nothing, and the sim leaves it out.</span>';
+  }
+
+
+  function renderTreeReqs() {
+    const box = $('#treeReqs'); if (!box) return;
+    const r = st.ch ? attrReqs(st.ch) : { gems: {}, items: [] }, A = a => ATTR_NAME[a] || a, groups = [];
+    if (r.items.length) {
+      const most = {}; for (const it of r.items) for (const s of it.short) most[s.attr] = Math.max(most[s.attr] || 0, s.need - s.have);
+      groups.push({ head: 'Item Requirements:', lines: Object.keys(most).map(a => most[a] + ' more ' + A(a) + ' required'),
+        tip: r.items.map(it => it.name + ': ' + it.short.map(s => 'needs ' + s.need + ' ' + A(s.attr) + ', you have ' + s.have).join('; ')).join('\n') });
+    }
+    for (const id of Object.keys(r.gems)) {
+      const g = r.gems[id], most = {}, why = [];
+      for (const n of [5, 6]) { const s = g.slots[n]; if (s) { most[s.attr] = Math.max(most[s.attr] || 0, s.need - s.have); why.push('Slot ' + n + ' (' + ((GD.supports[rlc(s.sup)] || { Name: s.sup }).Name) + ') is dark: needs ' + s.need + ' ' + A(s.attr) + ', you have ' + s.have); } }
+      if (g.play) { most[g.play.attr] = Math.max(most[g.play.attr] || 0, g.play.full - g.play.have); why.push((g.play.waits ? 'Another class\'s skill: plays at gem level 1 until ' : 'Plays at level ' + g.play.level + ' of ' + g.play.own + ': level ' + g.play.own + ' needs ') + g.play.full + ' ' + A(g.play.attr) + ', you have ' + g.play.have); }
+      groups.push({ head: g.name + ' Requirements:', lines: Object.keys(most).map(a => most[a] + ' more ' + A(a) + ' required'), tip: why.join('\n') });
+    }
+    box.hidden = !groups.length;
+    box.innerHTML = groups.map(g => '<div class="tree-req" title="' + esc(g.tip) + '"><b>' + esc(g.head) + '</b>' + g.lines.map(l => '<span>' + esc(l) + '</span>').join('') + '</div>').join('');
+
+    const lg = $('#treeLegend'); if (lg) lg.style.top = groups.length && box.offsetTop + box.offsetHeight > 70 ? (box.offsetTop + box.offsetHeight + 8) + 'px' : '';
+  }
   function cmpVerdict(ia, ib, rows, cb) {
     if (!ib || !rows) return null;
     const r0 = rows[0], w = GS.set.prio / 100;
@@ -43335,6 +43473,7 @@ window.BOStartApp = function () {
     gearLock: key => gsLocks()[key] || '', setGearLock: (key, mode) => { setGsLock(key, mode); GS.msg = ''; }, // the gear cards' lock (Gear Set Sim's Lock slots)
     beltTiles: () => brewery ? brewery.beltTiles() : '', // the potions belt as bottle tiles in the gear doll (brewery.js beltTiles)
     $, esc, planner, sim: S, gd: () => GD, gemDot, skillDot, num, pct, current: () => st.ch, defence: defenceStats, enemyBtn: () => enemyBtn(),
+    reqs: ch => attrReqs(ch), reqTip: (ch, skill, k) => reqTip(ch, skill, k), // the red ! on short gems (attrReqs)
     openIdolSim: from => openIdoWin(from), // "Sim Idols" by the Fossil: the Item Simulator's Idol Sim in a window
     supportSearch: supportSearchFor, supMarks: marksFor, temperAllHtml, simSkill: () => st.skill, // the main skill: the plan's own, or the one the Damage tab sims
 
@@ -43780,4 +43919,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'fa70c2339631';
+;window.BO_SIM_STAMP = '3eba2239ba6a';

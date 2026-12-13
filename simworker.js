@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'f63fe3b9c003';
+self.BO_SIM_STAMP = 'fa70c2339631';
 
 
 
@@ -3385,7 +3385,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
 
 
     const totemLinked = supportList.some(s => { const id = lc(s.replace('@granted', '')), sd = GD.supports[id]; if (!sd || !['totem_support', 'arrow_totem'].includes(id) || (o.off && o.off.has('support:' + id))) return false;
-      const req = sd.RequiresAnyTag || []; return (!req.length || req.some(t => ctx.tags.has(lc(t)))) && !exTagsFor(sd, sk, GD).some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk); });
+      const req = sd.RequiresAnyTag || []; return (!req.length || req.some(t => ctx.tags.has(lc(t)))) && !exTagsFor(sd, sk, GD).some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk, GD); });
     const hasReq = t => ctx.tags.has(lc(t)) || (totemLinked && lc(t) === 'totem');
     let slotIdx = 0;
     for (const raw of supportList) {
@@ -3407,7 +3407,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
       const ex = acc ? [] : exTagsFor(sd, sk, GD).filter(t => !(totemAttack && lc(t) === 'totem' && ['trap_support', 'skyfall'].includes(lc(id))));
 
       const engShare = minionEngine(GD, sd, sk) ? minionEngShare(GD) : 0;
-      const ok = (acc || !req.length || engShare > 0 || req.some(hasReq)) && !ex.some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk);
+      const ok = (acc || !req.length || engShare > 0 || req.some(hasReq)) && !ex.some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk, GD);
 
 
 
@@ -4247,7 +4247,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
             const id = lc(String(y).replace('@granted', '')), sd = GD.supports[id];
             if (!sd || id === 'cast_on_crit' || have.has(id)) continue;
             const req = sd.RequiresAnyTag || [], ex = exTagsFor(sd, sk, GD);
-            if ((!req.length || minionEngine(GD, sd, sk) || req.some(t => ctx.tags.has(lc(t)))) && !ex.some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk)) { add++; have.add(id); }
+            if ((!req.length || minionEngine(GD, sd, sk) || req.some(t => ctx.tags.has(lc(t)))) && !ex.some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk, GD)) { add++; have.add(id); }
           }
           if (add) { links += add; res.notes.push('Links: ' + add + ' of the supports in ' + hostSock.skill.replace(/_/g, ' ') + ' fit ' + sk.Name + ' and count as links here (the game tooltip, build 84).'); }
         }
@@ -6212,29 +6212,61 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
 
 
     const statue = !!(sk.Totem && sk.Totem.Kind === 'Ancestral');
-    let chanDropped = 0, statueDropped = 0, chanEcho = false;
+    let chanDropped = 0, statueDropped = 0, chanEcho = false, statueRep = 0;
     if (!noEcho && !cocNoEcho) for (const m of pickMods(mods, 'Repeats', 'Flat').concat(chanRep)) if (applies(ctx, m)) {
       if (chanNoRep && m.stat === 'Repeats' && !String(m.key || '').startsWith('support:')) { chanDropped += m.v; use(m, 'channelled skills never repeat'); continue; }
 
 
       if (chanNoRep && m.stat === 'Repeats' && m.key === 'support:spell_echo') { const v = m.v * 0.5 * 0.9; repeats += v; use(m); repSup += v; repByKey[m.key] = (repByKey[m.key] || 0) + v; chanEcho = true; continue; }
+
+
+
+
+
+
+
+      if (statue && ancRep(GD) && ['support:afterimage', 'support:multistrike'].includes(String(m.key || ''))) {
+        if (o._sheetPass) { use(m, 'the game\'s sheet counts no extra slam'); continue; }
+        statueRep += m.v; repeats += m.v; use(m); continue;
+      }
       if (statue) { statueDropped += m.v; use(m, 'the statue slams on its own timer'); continue; }
       repeats += m.v; use(m); if (String(m.key || '').startsWith('support:')) { repSup += m.v; repByKey[m.key] = (repByKey[m.key] || 0) + m.v; } else repGear += m.v; }
+    if (statueRep) { res.statueRep = statueRep; res.notes.push('Repeats: the statue\'s slam repeats ' + statueRep + ' time' + (statueRep > 1 ? 's' : '') + ' in a fight (counted in the vs-enemy DPS). The game\'s tooltip counts no extra slam, only the support\'s less damage (hovers, 12 Dec 2026); the fight side is the developer\'s rule text, not seen in a fight log yet.'); }
     if (statueDropped) res.notes.push('Repeats: ' + sk.Name + ' is slammed by its statue on its own timer, so the ' + statueDropped + ' repeat' + (statueDropped > 1 ? 's' : '') + ' from your gear or passives add' + (statueDropped > 1 ? '' : 's') + ' nothing.');
     if (chanEcho) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
     if (chanDropped) res.notes.push('Repeats: ' + sk.Name + ' is channelled, so the ' + chanDropped + ' repeat' + (chanDropped > 1 ? 's' : '') + ' from your gear or passives add' + (chanDropped > 1 ? '' : 's') + ' nothing (Way of the Blade: "Channelled skills such as Cyclone never repeat").');
 
 
 
-    const repFull = repSup > 0 && repGear > 0 && pickMods(mods, 'RepStackFull', 'Flat').some(m => m.v > 0 && (use(m, 'repeats stack in full'), true));
+
+
+
+
+
+
+
+
+
+    const aiSide = (() => {
+      if ((GD.rules || {})['r113.META.bAiStack250'] !== true || o.hitsPerSecOverride > 0 || !isAttack || !ctx.tags.has('melee') || statue || ctx.tags.has('channelling') || !(repSup > 0)) return 0;
+      const mv = ctx.tags.has('movement'); let n = 0;
+      for (const m of pickMods(mods, 'Afterimages', 'Flat')) if (applies(ctx, m) && (!mv || (m.tags || []).some(x => lc(x) === 'movement'))) n += m.v;
+      return Math.max(0, n);
+    })();
+    const repShare = ruleNum(GD, 'r91.METAALL.fRepStackShare91', 0.5), gearSide = repGear + aiSide;
+    const repFull = repSup > 0 && gearSide > 0 && pickMods(mods, 'RepStackFull', 'Flat').some(m => m.v > 0 && (use(m, 'repeats stack in full'), true));
     if (repFull) res.notes.push('The Mirror Oath: your support repeats and gear repeats stack at full damage (no 50% less on the smaller set). Best guess from the line\'s text; not checked in game.');
 
 
 
     const gearRepK = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
+
+    const supSmall = repSup < gearSide, aiStackK = aiSide > 0 && !repFull && !supSmall ? repShare : 1;
     let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !repFull
-      ? (1 + (repSup >= repGear ? repSup + 0.5 * repGear * gearRepK : repGear * gearRepK + 0.5 * repSup)) / (1 + repeats)
+      ? (1 + (!supSmall ? repSup + 0.5 * repGear * gearRepK : repGear * gearRepK + 0.5 * repSup)) / (1 + repeats)
+      : aiSide > 0 && !repFull && supSmall && !repGear ? (1 + repShare * repSup) / (1 + repeats)
       : repGear > 0 && gearRepK < 1 ? (1 + repSup + repGear * gearRepK) / (1 + repeats) : 1;
+    if (aiSide > 0 && !repFull) res.notes.push('Afterimages and a repeat support (the game\'s AiStack rule): ' + aiSide + ' Afterimage' + (aiSide > 1 ? 's' : '') + (repGear ? ' + ' + repGear + ' gear repeat' + (repGear > 1 ? 's' : '') : '') + ' against ' + repSup + ' support repeat' + (repSup > 1 ? 's' : '') + '; the ' + (supSmall ? 'support repeat' + (repSup > 1 ? 's deal' : ' deals') : (repGear ? 'Afterimages and gear repeats deal' : aiSide > 1 ? 'Afterimages deal' : 'Afterimage deals')) + ' ' + Math.round((1 - repShare) * 100) + '% less (launch log, 12 Dec 2026; not seen on a tooltip yet).');
     if (repGear > 0 && gearRepK < 1) res.notes.push('Repeats (patch 102): the ' + repGear + ' repeat' + (repGear > 1 ? 's' : '') + ' from your gear or passives deal' + (repGear > 1 ? '' : 's') + ' ' + Math.round(gearRepK * 100) + '% of the hit (patch notes; not checked in game).');
 
 
@@ -6252,7 +6284,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
         own += n * f; ownMods.forEach(m => use(m));
       }
       if (undo !== 1) {
-        const supHalf = repFull ? 1 : repSup < repGear ? 0.5 : 1, gearHalf = repFull ? 1 : supHalf === 1 ? 0.5 : 1;
+        const supHalf = repFull ? 1 : supSmall ? 0.5 : 1, gearHalf = repFull ? 1 : supHalf === 1 ? 0.5 : 1;
         repeatWeight = (1 + repGear * gearHalf * gearRepK + (own + plain) * supHalf) / (1 + repeats) / undo;
         res.notes.push('Repeats (patch 73): your gear or tree already repeats this skill, so the support\'s less damage hits only its own repeats.');
       }
@@ -6267,7 +6299,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
       repeatWeight = (1 + Math.min(repeats, 2) + 0.5 * Math.max(0, repeats - 2)) / (1 + repeats);
       if (repeats > 2 || had > repeats) res.notes.push('Ballista repeats: ' + repeats + (had > repeats ? ' (at most 8 count, you have ' + had + ')' : '') + ' a volley; the first two at full damage, each one after that at 50% (the game\'s rule for Ballistas).');
     }
-    if (repeatWeight < 1 && !ballistaRepeats) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (repSup < repGear ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
+    if (repeatWeight < 1 && !ballistaRepeats) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (supSmall ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
     if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
     let projectiles = 0;
     if (ctx.tags.has('projectile')) {
@@ -6559,15 +6591,31 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
 
 
 
+
+
+
+
+
+
+
+
+
     let afterimages = 0;
     if (!(o.hitsPerSecOverride > 0) && isAttack && ctx.tags.has('melee')) {
-      let n = 0; const ai = pickMods(mods, 'Afterimages', 'Flat').filter(m => applies(ctx, m)); for (const m of ai) n += m.v;
+      let n = 0; let ai = pickMods(mods, 'Afterimages', 'Flat').filter(m => applies(ctx, m)); for (const m of ai) n += m.v;
       const META = (GD.scaling && GD.scaling.Meta) || {};
+      let moveDropped = 0;
+      if (n > 0 && ctx.tags.has('movement') && !ctx.tags.has('channelling') && !(sk.Totem && sk.Totem.Kind === 'Ancestral')) {
+        const named = m => (m.tags || []).some(t => lc(t) === 'movement');
+        for (const m of ai) if (!named(m)) { moveDropped += m.v; use(m, 'Movement skills take only the Afterimage lines that name Movement'); }
+        ai = ai.filter(named); n = 0; for (const m of ai) n += m.v;
+        if (moveDropped) res.notes.push('Afterimages: ' + sk.Name + ' is a Movement skill, so only lines "on Movement Skills" count; the ' + moveDropped + ' from your Melee lines add' + (moveDropped > 1 ? '' : 's') + ' nothing (the game\'s texts; not checked in game).');
+      }
       if (n > 0 && sk.Totem && sk.Totem.Kind === 'Ancestral') { for (const m of ai) use(m, 'the statue slams, not your swing'); res.notes.push('Afterimages: ' + sk.Name + ' is slammed by its statue, not by your swing, so it gets none (the game\'s text).'); }
-      else if (n > 0 && (ctx.tags.has('channelling') || ctx.tags.has('movement'))) res.notes.push('Afterimages: ' + sk.Name + ' is a ' + (ctx.tags.has('movement') ? 'Movement' : 'Channelling') + ' skill, so it gets none (the game\'s rule).');
+      else if (n > 0 && ctx.tags.has('channelling')) res.notes.push('Afterimages: ' + sk.Name + ' is a Channelling skill, so it gets none (the game\'s rule).');
       else if (n > 0) {
         for (const m of ai) use(m);
-        const cap = META.AfterimageCap || 3; afterimages = Math.min(cap, n); let pct = (META.AfterimageDamagePct || 40) / 100;
+        const cap = META.AfterimageCap || 3; afterimages = Math.min(cap, n); let pct = (META.AfterimageDamagePct || 40) / 100 * aiStackK; // aiStackK: the AiStack250 rule, at the repeats above
 
 
 
@@ -10337,6 +10385,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
 
     const fightStates = [];
     if ([...res.used.keys()].some(m => m.key === 'dragon:ArcaneOverflow')) fightStates.push(dragonFlagName(GD, 'Asc71_ArcaneOverflow'));
+    if (res.statueRep) fightStates.push('the statue\'s repeated slams');
     if ([...res.used.keys()].some(m => m.key === 'channelramp')) fightStates.push('Channel ramp (on the sheet in the hits a second, not the hit)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Hurricane')) fightStates.push(dragonFlagName(GD, 'Asc71_Hurricane', 'Eye of the Hurricane'));
     if ([...res.used.keys()].some(m => m.key === 'dragon:SigilSurge')) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge'));
@@ -12662,16 +12711,21 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
 
 
 
-  const statueMiss = (sp, sk) => !!sp && !!sk && !!sk.Totem && sk.Totem.Kind === 'Ancestral' && ['multistrike', 'afterimage'].includes(lc(sp.Id));
-  function noFitWhy(sp, sk) {
+
+
+
+
+  const ancRep = GD => !!(GD && GD.rules && GD.rules['n28g.TRUST.bAncRep28'] === true);
+  const statueMiss = (sp, sk, GD) => !!sp && !!sk && !!sk.Totem && sk.Totem.Kind === 'Ancestral' && ['multistrike', 'afterimage'].includes(lc(sp.Id)) && !ancRep(GD);
+  function noFitWhy(sp, sk, GD) {
     if (acceptsSup(sp, sk)) return '';
-    if (statueMiss(sp, sk)) return lc(sp.Id) === 'afterimage' ? sk.Name + ' is slammed by its statue, not by your swing: an Afterimage has nothing to repeat' : sk.Name + ' is slammed by its statue on its own timer: ' + sp.Name + ' would change nothing';
+    if (statueMiss(sp, sk, GD)) return lc(sp.Id) === 'afterimage' ? sk.Name + ' is slammed by its statue, not by your swing: an Afterimage has nothing to repeat' : sk.Name + ' is slammed by its statue on its own timer: ' + sp.Name + ' would change nothing';
     if (meleeOnlyMiss(sp, sk)) return 'shooting minions cannot use it';
     if (brandTrapMiss(sp, sk)) return 'a Spark cannot be thrown as a trap';
     if (noHitMiss(sp, sk)) return sk.Name + ' deals no hits';
     return shapeMissWhy(sp, sk);
   }
-  const noFit = (sp, sk) => !!noFitWhy(sp, sk);
+  const noFit = (sp, sk, GD) => !!noFitWhy(sp, sk, GD);
 
 
 
@@ -12795,7 +12849,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
     const host = conduitHost(GD, ch, skillId, mods0, (o || {}).conduit);
     const base = host ? GD.skills[lc(host.skill)] || sk : sk;
     const tags = socketTags(base);
-    const fits = sp => acceptsSup(sp, base) || raiserSup(sp, base) || ((!(sp.RequiresAnyTag || []).length || minionEngine(GD, sp, base) || sp.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(sp, base, GD).some(t => tags.has(lc(t))) && !noFit(sp, base));
+    const fits = sp => acceptsSup(sp, base) || raiserSup(sp, base) || ((!(sp.RequiresAnyTag || []).length || minionEngine(GD, sp, base) || sp.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(sp, base, GD).some(t => tags.has(lc(t))) && !noFit(sp, base, GD));
     const list = Object.values(GD.supports).filter(sp => !retiredSup(sp) && fits(sp)).map(sp => ({ id: lc(sp.Id), name: sp.Name, desc: sp.Description || '', own: ownKindSup(sp, base), packOnly: raiserSup(sp, base) ? true : ownKindSup(sp, base) ? false : isSummon(sk) ? !(minionCounts(sp, sk) || furyForMinions(sp, sk, mods0)) : NO_SINGLE_TARGET.has(lc(sp.Id)) && !['cast_on_crit', 'channel_conduit'].includes(lc(sp.Id)), shape: SHAPES.includes(lc(sp.Id)), notInGame: !!sp.NotInGame }))
       .sort((a, b) => (b.own - a.own) || a.name.localeCompare(b.name));
 
@@ -12841,7 +12895,7 @@ self.BO_SIM_STAMP = 'f63fe3b9c003';
     if (host) tagSets.push(socketTags(GD.skills[lc(host.skill)]));
 
 
-    const fitsTags = (s, tags) => acceptsSup(s, host ? GD.skills[lc(host.skill)] : sk) || (!(s.RequiresAnyTag || []).length || minionEngine(GD, s, host ? GD.skills[lc(host.skill)] : sk) || s.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(s, host ? GD.skills[lc(host.skill)] : sk, GD).some(t => tags.has(lc(t))) && !noFit(s, host ? GD.skills[lc(host.skill)] : sk);
+    const fitsTags = (s, tags) => acceptsSup(s, host ? GD.skills[lc(host.skill)] : sk) || (!(s.RequiresAnyTag || []).length || minionEngine(GD, s, host ? GD.skills[lc(host.skill)] : sk) || s.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(s, host ? GD.skills[lc(host.skill)] : sk, GD).some(t => tags.has(lc(t))) && !noFit(s, host ? GD.skills[lc(host.skill)] : sk, GD);
     const owned = ownedSupports(ch);
 
     const fits = Object.values(GD.supports).filter(s => !retiredSup(s) && (host ? fitsTags(s, tagSets[1]) : fitsTags(s, tagSets[0])));

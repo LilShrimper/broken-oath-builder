@@ -6692,7 +6692,7 @@ window.BOCreator = function (ctx) {
     PassiveNodeIds: ['ArrayProperty', ['NameProperty']], PassiveFp: ['MapProperty', ['NameProperty', 'StrProperty']],
     Gems: ['ArrayProperty', ['StrProperty']], SupportGems: ['ArrayProperty', ['StrProperty']], GemLevels: ['MapProperty', ['StrProperty', 'IntProperty']], GemXp: ['MapProperty', ['StrProperty', 'FloatProperty']],
     Sockets: ['ArrayProperty', [SCRIPT('BOSkillSockets')]], Hotbar: ['ArrayProperty', ['StrProperty']],
-    DragonlingNodes: ['ArrayProperty', ['NameProperty']], DragonlingAspect: 'NameProperty', MainSkillPin: 'StrProperty', ZoneFlags: ['ArrayProperty', ['StrProperty']],
+    DragonlingNodes: ['ArrayProperty', ['NameProperty']], DragonlingAspect: 'NameProperty', DragonLineage: 'NameProperty', MainSkillPin: 'StrProperty', ZoneFlags: ['ArrayProperty', ['StrProperty']],
     Level: 'IntProperty', TreeVersion: 'IntProperty', DragonlingTreeVersion: 'IntProperty', QuartzVersion: 'IntProperty',
     OathMasteries95: ['MapProperty', ['NameProperty', 'NameProperty']], // sworn Oaths, seat id -> Oath id (every save holding it, 18 Nov 2026)
     SupportTemper126: ['MapProperty', ['StrProperty', 'IntProperty']], // Support Tempering, support id (lower case) -> level 1-5 (Playtest save, 2 Dec 2026: {"frostbreak": 4, "ice_support": 4})
@@ -7019,8 +7019,19 @@ window.BOCreator = function (ctx) {
       const asc2 = !!(GD.dragon.tree && GD.dragon.tree.asc2);
 
 
-      const saveLineage = typeof val(rec, 'DragonLineage', '') === 'string' ? val(rec, 'DragonLineage', '') : '';
-      const dIds = asc2 && window.BOSim && window.BOSim.dragonIds ? window.BOSim.dragonIds(GD, Object.assign({}, ch, { classId: ch.classId || S.ClassId, dragonLineage: saveLineage })) : (ch.dragonNodes || []);
+
+
+
+
+      const own = lc(S.ClassId), trees = GD.dragon.classes || {}, moved = GD.dragon.moved || {};
+      const holds = c => (ch.dragonNodes || []).some(id => (trees[c] || {})[id] || (moved[c] || {})[id]);
+      let lineage = asc2 ? lc(ch.dragonLineage) : '';
+      if (!trees[lineage]) lineage = !asc2 ? '' : holds(own) ? own : Object.keys(trees).find(holds) || '';
+      const was = String(val(rec, 'DragonLineage', '') || '');
+      if (lineage === own) { const i = rec.findIndex(p => p.name === 'DragonLineage'); if (i >= 0) rec.splice(i, 1); }
+      else if (lineage) setV(rec, 'DragonLineage', lineage[0].toUpperCase() + lineage.slice(1));
+      const now = String(val(rec, 'DragonLineage', '') || '');
+      const dIds = asc2 && window.BOSim && window.BOSim.dragonIds ? window.BOSim.dragonIds(GD, Object.assign({}, ch, { classId: ch.classId || S.ClassId, dragonLineage: now })) : (ch.dragonNodes || []);
       setArr(rec, 'DragonlingNodes', dIds);
 
 
@@ -7030,7 +7041,7 @@ window.BOCreator = function (ctx) {
 
       setV(rec, 'DragonlingTreeVersion', Math.max(asc2 ? GD.dragon.tree.version || 13 : 7, val(rec, 'DragonlingTreeVersion', 0)));
       const caged = getP(rec, 'bDragonlingCaged'); if (caged && caged.v && dIds.length) caged.v = false;
-      done.push('Dragonling (' + dIds.length + ' nodes)');
+      done.push('Dragonling (' + dIds.length + ' nodes' + (now ? ', ' + now + ' Lineage' : was ? ', back on your class\'s tree' : '') + ')');
     }
     if (parts.potions) {
       const n = copyPotions(ch); if (n) done.push(n + ' potions on the belt');

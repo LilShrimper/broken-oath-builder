@@ -1428,6 +1428,14 @@ b.bs-rename:hover, b.bs-rename:focus-visible { border-bottom-color: var(--dashbo
 .pl-pick-item { padding: 4px 8px; border-radius: 5px; cursor: pointer; }
 .pl-pick-item:hover { background: color-mix(in srgb, var(--dashboard-gold) 18%, transparent); }
 .pl-pick-item.on { color: var(--dashboard-gold); font-weight: 650; }
+.pl-pick-group, .pl-link-head { flex: none; }
+.pl-link-head { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; }
+.pl-link-kind { color: var(--dashboard-gold); font-size: 14px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
+.pl-link-item { display: flex; gap: 10px; align-items: center; padding: 6px 8px; }
+.pl-link-item > i { flex: none; width: 32px; height: 32px; }
+.pl-link-name { display: flex; flex-wrap: wrap; gap: 5px; }
+.pl-link-desc { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.35; }
+.pl-link-item.on { background: color-mix(in srgb, var(--dashboard-gold) 14%, transparent); }
 .pl-pick [hidden] { display: none; }
 .pl-tip-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 5px; }
 .pl-tip-tags i { font-style: normal; padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11px; }
@@ -2400,6 +2408,12 @@ body.ch-dragging, body.ch-dragging * { cursor: grabbing !important; user-select:
 .ch-skill { padding: 9px 11px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--panel) 85%, var(--bg)); }
 .ch-skill.main { border-color: color-mix(in srgb, var(--dashboard-gold) 55%, var(--line)); }
 .ch-skill-name { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ch-skill-link { margin: 5px 0 3px 28px; cursor: default; }
+.pl-link-btn { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 3px 10px 3px 6px; border: 1px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--dashboard-gold) 14%, transparent); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; text-align: left; cursor: pointer; }
+.pl-link-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dashboard-gold) 55%, transparent); }
+.pl-link-btn:disabled { cursor: default; opacity: .7; }
+.pl-link-ring { width: 12px; height: 12px; flex: none; border: 2px solid var(--dashboard-gold); border-radius: 50%; }
+.pl-link { margin: 4px 0; }
 .ch-skill-dps { margin: 2px 0 4px 28px; font-size: 13px; }
 .ch-skill-dps .good { color: var(--good); } .ch-skill-dps .bad { color: var(--bad); }
 .ch-sup { margin: 3px 0 0 14px; padding-left: 8px; border-left: 1px solid var(--line); font-size: 13px; color: var(--muted); }

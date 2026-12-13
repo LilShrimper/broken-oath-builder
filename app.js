@@ -5519,16 +5519,60 @@ window.BOPlanner = function (ctx) {
     return h;
   }
 
+
+
+
+
+
+
+  const linkable = sk => !!sk && (sk.Kind || 'Gem') === 'Gem' && (sk.Tags || []).includes('Spell') && !['Attack', 'Vow', 'Aura', 'Herald', 'Channelling', 'Minion', 'Totem'].some(t => sk.Tags.includes(t));
+  function linkField(ch, r, rs, edit, dis) {
+    const sk = GD.skills[lc(r.skill)]; if (!sk) return '';
+    const sups = (r.sock ? r.sock.supports : []).map(x => lc(x).replace('@granted', ''));
+    let granted = false;
+    if (sk.Channel) try { granted = S.collectMods(GD, ch, {}).mods.some(m => m.stat === 'GrantSupport' && (m.tags || []).some(t => lc(t) === 'channel_conduit')); } catch (e) { /* no linked spell row */ }
+    const coc = sups.includes('cast_on_crit'), conduit = granted || sups.includes('channel_conduit');
+    if (!coc && !conduit) return '';
+    const linked = (r.sock && r.sock.conduit) || '', bar = onBar(ch).map(lc);
+    const kind = coc && conduit ? 'Channel Conduit / Cast on Crit' : coc ? 'Cast on Crit' : 'Channel Conduit';
+
+    const own = new Map(rs.map(x => [lc(x.skill), x.skill]));
+    const at = x => { const n = bar.indexOf(lc(x.Id)); return n < 0 ? bar.length : n; };
+    const list = Object.values(GD.skills).filter(x => lc(x.Id) !== lc(r.skill) && (linkable(x) || lc(x.Id) === lc(linked))).sort((a, b) => at(a) - at(b));
+    const name = linked ? (GD.skills[lc(linked)] || { Name: linked }).Name : '';
+    return '<div class="pl-link"><button type="button" class="pl-link-btn" data-linkpick' + (edit && !dis ? '' : ' disabled') + ' aria-haspopup="listbox">' +
+      (linked ? ctx.skillDot(linked) + '<span>Casts ' + esc(name) + '</span>' : '<span class="pl-link-ring" aria-hidden="true"></span><span>' + kind + '</span>') + '<span aria-hidden="true">›</span></button>' +
+      '<select data-f="conduit" hidden data-kind="' + kind + '">' + opt('', 'None', !linked) +
+      list.map(x => opt(own.get(lc(x.Id)) || x.Id, x.Name, lc(x.Id) === lc(linked))).join('') + '</select></div>';
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-linkpick]'); if (!b || b.disabled) return;
+    const sel = b.parentNode.querySelector('select');
+    if (pick && pick.sel === sel) closePicker(); else openPicker(sel, b);
+  });
+
+  function linkList(sel) {
+    const ch = ctx.current(), host = (sel.closest('[data-skill]') || {}).dataset, sk = host && GD.skills[lc(host.skill)];
+    const bar = new Set(onBar(ch).map(lc)), kind = sel.dataset.kind, cur = sel.value;
+    const item = o => {
+      const sp = GD.skills[lc(o.value)];
+      return '<div class="pl-pick-item pl-link-item' + (o.value === cur ? ' on' : '') + '" role="option" tabindex="0" data-v="' + esc(o.value) + '" data-t="' + esc(o.textContent.toLowerCase()) + '">' + ctx.skillDot(o.value) +
+        '<span><span class="pl-link-name"><b>' + esc(o.textContent) + '</b>' + (o.value === cur ? '<span>· linked</span>' : '') + '</span>' +
+        (sp && sp.Description ? '<span class="pl-link-desc">' + esc(skillDesc(sp, ch.gemLevels[o.value] || GEM_NEW)) + '</span>' : '') + '</span></div>';
+    };
+    const all = [...sel.options].filter(o => o.value), on = all.filter(o => bar.has(lc(o.value))), rest = all.filter(o => !bar.has(lc(o.value)));
+    const group = (label, list) => list.length ? '<div class="pl-pick-group">' + label + '</div>' + list.map(item).join('') : '';
+    return '<div class="pl-link-head"><span class="pl-link-kind">' + kind + '</span><b>' + esc(sk ? sk.Name : '') + '</b><span class="pl-link-desc">' +
+      (kind === 'Cast on Crit' ? 'When this skill lands a critical hit, it casts the linked spell.' : "While you channel, it casts the linked spell, with the channel's supports that fit it.") + '</span></div>' +
+      '<input type="search" placeholder="Search spells" aria-label="Search spells">' +
+      (cur ? '<div class="pl-pick-item" role="option" tabindex="0" data-v="" data-t="none unlink">Unlink the spell</div>' : '') +
+      group('On your skill bar', on) + group('Other spells', rest);
+  }
+
   function skillRow(ch, r, edit, dis, rs, bar) {
       let h = '';
       const sk = GD.skills[lc(r.skill)], lvl = ch.gemLevels[r.skill] || 1;
       const sups = r.sock ? r.sock.supports : [], slots = S.socketsFor(GD, ch, r.skill, lvl);
-
-
-      let granted = false;
-      if (sk && sk.Channel) try { granted = S.collectMods(GD, ch, {}).mods.some(m => m.stat === 'GrantSupport' && (m.tags || []).some(t => lc(t) === 'channel_conduit')); } catch (e) { /* no linked spell row */ }
-      const link = granted || sups.some(x => ['cast_on_crit', 'channel_conduit'].includes(lc(x)));
-      const linked = (r.sock && r.sock.conduit) || '';
       h += '<div class="pl-skill" data-skill="' + esc(r.skill) + '"><div class="pl-row">' +
         (ctx.execState && ctx.execState(r.skill) !== null ? '<label class="check-row pl-exec" title="Executioner: 35% more damage below half life. Default: if a skill on the bar has Executioner socketed, only that skill counts it; if none has, every on-bar skill except the main one does (it fights from full life, a side skill finishes better). On the main skill it counts as a fight average; on any other skill as a finisher, the full bonus on every hit. Sim Supports only picks Executioner for a skill while this is on."><input type="checkbox" data-f="execsim"' + (ctx.execState(r.skill) ? ' checked' : '') + '><span>Sim executioner in this slot</span></label>' : '') +
         ctx.skillDot(r.skill) + '<select data-f="skill"' + dis + '>' + skillOpts(r.skill) + '</select>' +
@@ -5538,6 +5582,8 @@ window.BOPlanner = function (ctx) {
         countBox(r.skill) +
         (edit ? '<button class="x" type="button" aria-label="Remove this skill" data-act="rmskill">×</button>' : '') + '</div>' +
         (sk ? '' : '<p class="hint bad">Unknown skill ' + esc(r.skill) + '</p>') +
+
+        linkField(ch, r, rs, edit, dis) +
 
 
         (() => { const h = sk ? hostOf(ch, r.skill, r.sock && r.sock.conduit) : null; return h ? '<p class="hint pl-host">' + esc(sk.Name) + ' is cast by ' + esc(h.name) + '\'s Channel Conduit: as in the game it uses ' + esc(h.name) + '\'s supports, so only supports that fit ' + esc(h.name) + ' are listed.' + (edit && h.linked ? ' <button type="button" class="linkish" data-act="unlinkconduit" data-host="' + esc(h.skill) + '">Cast ' + esc(sk.Name) + ' by hand</button>' : '') + '</p>' : ''; })() +
@@ -5549,8 +5595,6 @@ window.BOPlanner = function (ctx) {
           const simBtn = !S.dealsNoHits(sk) ? '<button class="btn small" type="button" data-act="simbest" title="Tries the support combinations for this skill at its gem level, against the enemy set on the Damage tab, and sockets the best one">Sim best supports</button>' : '';
           return simBtn || preBtn ? '<div class="pl-row pl-simbest">' + simBtn + preBtn + '</div>' : '';
         })() +
-        (link ? '<label class="field inline"><span>Linked spell <span class="meta">Cast on Crit in an attack, or a Channel Conduit, casts this</span></span><select data-f="conduit"' + dis + '>' + opt('', 'None (Cast on Crit casts the spell it sits in)', !linked) +
-          rs.filter(x => x.skill !== r.skill && GD.skills[lc(x.skill)] && (GD.skills[lc(x.skill)].Tags || []).includes('Spell')).map(x => opt(x.skill, GD.skills[lc(x.skill)].Name, lc(x.skill) === lc(linked))).join('') + '</select></label>' : '') +
         '</div>';
       return h;
   }
@@ -6045,7 +6089,7 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const PICKER = 'select[data-f="skill"], select[data-f="addskill"], select[data-f="conduit"], select[data-f="rune"]';
+  const PICKER = 'select[data-f="skill"], select[data-f="addskill"], select[data-f="rune"]';
 
   function runeTip(r) {
     const lines = ms => (ms || []).map(m => '<li>' + esc(modLine(m)) + '</li>').join('') || '<li>No effect</li>';
@@ -6057,7 +6101,7 @@ window.BOPlanner = function (ctx) {
   function closePicker() {
     if (!pick) return;
     document.removeEventListener('mousedown', pick.out, true); document.removeEventListener('keydown', pick.key, true); window.removeEventListener('scroll', pick.out, true);
-    pick.box.remove(); const sel = pick.sel; pick = null; hideItemTip(); if (sel.isConnected) sel.focus({ preventScroll: true });
+    pick.box.remove(); const at = pick.at; pick = null; hideItemTip(); if (at.isConnected) at.focus({ preventScroll: true });
   }
   function pickerTip(box, item) {
     const id = item.dataset.v, rune = pick && pick.sel.dataset.f === 'rune' ? GD.runes[lc(id)] : null, sk = rune || GD.skills[lc(id)];
@@ -6069,26 +6113,26 @@ window.BOPlanner = function (ctx) {
     let x = b.right + 8; if (x + w > innerWidth - 8) x = Math.max(8, b.left - w - 8);
     tipEl.style.left = x + 'px'; tipEl.style.top = Math.max(8, Math.min(r.top, innerHeight - hgt - 8)) + 'px';
   }
-  function openPicker(sel) {
+  function openPicker(sel, anchor) {
     closePicker();
-    const cur = sel.value, box = document.createElement('div');
-    box.className = 'pl-pick'; box.setAttribute('role', 'listbox');
+    const cur = sel.value, box = document.createElement('div'), link = sel.dataset.f === 'conduit', at = anchor || sel;
+    box.className = 'pl-pick' + (link ? ' pl-link-pick' : ''); box.setAttribute('role', 'listbox');
     const item = o => '<div class="pl-pick-item' + (o.value === cur ? ' on' : '') + '" role="option" data-v="' + esc(o.value) + '" data-t="' + esc(o.textContent.toLowerCase()) + '">' + esc(o.textContent) + '</div>';
     const what = sel.dataset.f === 'rune' ? 'Search runes' : 'Search skills';
     let h = '<input type="search" placeholder="' + what + '" aria-label="' + what + '">';
     for (const c of sel.children) {
       if (c.tagName === 'OPTGROUP') h += '<div class="pl-pick-group">' + esc(c.label) + '</div>' + [...c.children].map(item).join('');
       else if (c.value) h += item(c);
-      else if (sel.dataset.f === 'conduit' || sel.dataset.f === 'rune') h += item(c);
+      else if (sel.dataset.f === 'rune') h += item(c);
     }
-    box.innerHTML = h; document.body.appendChild(box);
-    const s = sel.getBoundingClientRect(), bh = Math.min(box.offsetHeight, innerHeight * 0.6);
-    box.style.width = Math.min(Math.max(s.width, 240), 340) + 'px'; // narrow, so the tooltip fits beside it
+    box.innerHTML = link ? linkList(sel) : h; document.body.appendChild(box);
+    const s = at.getBoundingClientRect(), bh = Math.min(box.offsetHeight, innerHeight * 0.6);
+    box.style.width = Math.min(link ? 360 : Math.max(s.width, 240), link ? innerWidth - 16 : 340) + 'px'; // narrow, so the tooltip fits beside it
     box.style.left = Math.max(8, Math.min(s.left, innerWidth - box.offsetWidth - 8)) + 'px';
     const below = innerHeight - s.bottom - 8, up = s.top - 8, flip = below < Math.min(bh, 260) && up > below;
     box.style.maxHeight = Math.max(160, Math.min(innerHeight * 0.6, flip ? up : below)) + 'px';
     box.style.top = flip ? Math.max(8, s.top - box.offsetHeight - 4) + 'px' : s.bottom + 4 + 'px';
-    const on = box.querySelector('.on'); if (on) box.scrollTop = on.offsetTop - 60;
+    const on = box.querySelector('.on'); if (on && !link) box.scrollTop = on.offsetTop - 60; // the linked-spell list opens at its heading
     const search = box.querySelector('input');
     search.oninput = () => {
       const q = search.value.trim().toLowerCase();
@@ -6096,7 +6140,8 @@ window.BOPlanner = function (ctx) {
       box.querySelectorAll('.pl-pick-group').forEach(g => { let n = g.nextElementSibling, any = false; while (n && n.classList.contains('pl-pick-item')) { if (!n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !any; });
       hideItemTip();
     };
-    box.addEventListener('mouseover', e => { const i = e.target.closest('.pl-pick-item'); if (i) pickerTip(box, i); else hideItemTip(); });
+    if (link) box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pl-pick-item')) { e.preventDefault(); e.target.click(); } });
+    else box.addEventListener('mouseover', e => { const i = e.target.closest('.pl-pick-item'); if (i) pickerTip(box, i); else hideItemTip(); });
     box.addEventListener('mouseleave', hideItemTip);
     box.addEventListener('click', e => {
       const i = e.target.closest('.pl-pick-item'); if (!i) return;
@@ -6104,9 +6149,9 @@ window.BOPlanner = function (ctx) {
       if (v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); }
     });
     pick = {
-      sel, box,
-      out: e => { if (!box.contains(e.target) && !(e.type === 'mousedown' && e.target === sel)) closePicker(); }, // a click on the select itself toggles (see the mousedown handler)
-      key: e => { if (e.key === 'Escape') { e.preventDefault(); closePicker(); } },
+      sel, box, at,
+      out: e => { if (!box.contains(e.target) && !(e.type === 'mousedown' && at.contains(e.target))) closePicker(); }, // a click on the select itself toggles (see the mousedown handler)
+      key: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePicker(); } },
     };
     document.addEventListener('mousedown', pick.out, true); document.addEventListener('keydown', pick.key, true); window.addEventListener('scroll', pick.out, true);
     search.focus({ preventScroll: true });
@@ -6200,7 +6245,9 @@ window.BOPlanner = function (ctx) {
           const bad = s.supports.filter(id => GD.supports[lc(id)] && !fit.has(lc(id)));
           if (bad.length) { status = 'Cannot link ' + ((GD.skills[lc(v)] || {}).Name || v) + ': ' + bad.map(id => GD.supports[lc(id)].Name).join(', ') + ' would not fit. Take ' + (bad.length > 1 ? 'them' : 'it') + ' out first.'; return render(); }
         }
-        s.conduit = v; return done({ skills: true });
+        s.conduit = v;
+        if (v && !rows(ch).some(r => r.skill === v)) { newSkillSetup(ch, v); if (onBar(ch).length < BAR) ch.hotbar.push(v); }
+        return done({ skills: true });
       }
     }
     return gearChange(ch, t, K, done, render);
@@ -6617,7 +6664,7 @@ window.BOPlanner = function (ctx) {
     return status;
   }
   const classIds = () => Object.values(GD.classes).map(c => c.Id);
-  return { supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
+  return { linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
 };
 
 ;
@@ -19007,6 +19054,7 @@ window.BOCharacter = function (ctx) {
         '<span class="meta">level ' + (ch.gemLevels[r.skill] || 1) + (r.skill === test ? ' · comparing, not on the game bar' : bar.has(r.skill) ? '' : ' · off the bar') + (lc(r.skill) === main ? ' · main skill' : '') + '</span>' +
         '<span class="ch-skill-acts">' + (canSim ? '<button class="btn small ghost ch-simsup" type="button" data-simsup="' + esc(r.skill) + '" title="Opens this skill: pin or block supports, then run Sim Supports there">Sim Supports</button>' : '') +
         (r.skill === test ? '<button class="x ch-skill-x" type="button" data-testclear="1" aria-label="Stop comparing ' + esc(sk ? sk.Name : r.skill) + '">×</button>' : '<button class="x ch-skill-x" type="button" data-rmskill="' + esc(r.skill) + '" aria-label="Remove ' + esc(sk ? sk.Name : r.skill) + '">×</button>') + '</span></div>' +
+        cardLink(ch, r, rs) +
 
         (ctx.skillContribs && lc(r.skill) !== main ? '<div class="ch-skill-dps" data-contrib="' + esc(r.skill) + '"><span class="meta">Working out its DPS share…</span></div>' : '') +
 
@@ -19014,6 +19062,13 @@ window.BOCharacter = function (ctx) {
         sups.map((id, i) => '<div class="ch-sup' + (rq && rq.slots[i + 1] ? ' short' : '') + '" data-tip="sup" data-id="' + esc(id) + '" tabindex="0"><span class="ch-sup-n" aria-label="Socket ' + (i + 1) + '">' + (i + 1) + '</span>' + ctx.gemDot(id) + esc((gd.supports[lc(id)] || { Name: id }).Name) + reqMark(r.skill, rq && rq.slots[i + 1] ? i + 1 : null, 'Slot ' + (i + 1) + ' is dark') + '</div>').join('') + skillChecks(r.skill, main) + '</div>';
     }
     return h + '</div>';
+  }
+
+
+
+  function cardLink(ch, r, rs) {
+    const f = planner.linkField(ch, r, rs, !(ctx.readOnly && ctx.readOnly()), '');
+    return f ? '<div class="ch-skill-link" data-skill="' + esc(r.skill) + '">' + f + '</div>' : '';
   }
 
 
@@ -19398,7 +19453,7 @@ window.BOCharacter = function (ctx) {
       if (ab) { LS.set('ch:allSkills', ab.dataset.allskills === '1'); render(); return; }
       if (e.target.closest && e.target.closest('[data-undo]')) return doUndo();
       const c = e.target.closest && e.target.closest('[data-clip]'); if (c) return clipAct(c.dataset.clip);
-      const sw = e.target.closest && e.target.closest('[data-skwin]'); if (sw) { hide(); return openSkill(sw.dataset.skwin, sw); }
+      const sw = e.target.closest && !e.target.closest('.ch-skill-link') && e.target.closest('[data-skwin]'); if (sw) { hide(); return openSkill(sw.dataset.skwin, sw); }
       const s = e.target.closest && e.target.closest('[data-open]'); if (s && !(ctx.readOnly && ctx.readOnly())) openItem(s); // a live link's copy: hover shows the item, no edit window (app.js viewOnly)
     });
     el.addEventListener('change', e => {
@@ -19406,6 +19461,12 @@ window.BOCharacter = function (ctx) {
       if (e.target && e.target.dataset && e.target.dataset.testsel != null) return setTestSlot(e.target.value);
       const pf = e.target && e.target.dataset && e.target.dataset.plf;
       if (pf) { const s = planner.setPlanField(pf, e.target.value); if (s) note = { id: (ctx.current() || {}).id, text: s }; return render(); }
+
+      if (e.target && e.target.closest && e.target.closest('.ch-skill-link')) {
+        planner.clearStatus(); planner.skillChange(e);
+        const s = planner.status(); if (s) note = { id: (ctx.current() || {}).id, text: s };
+        return render();
+      }
       const cf = e.target && e.target.dataset && e.target.dataset.chf;
       if (cf) {
         const card = e.target.closest('[data-skwin]'), sk = card && card.dataset.skwin; if (!sk) return;

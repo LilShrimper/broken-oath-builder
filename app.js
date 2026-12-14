@@ -29792,6 +29792,15 @@ window.BOCharacter = function (ctx) {
           pct *= 0.0143;
           res.notes.push('Dragon\'s Heart: in the game its dive lands about 70 times smaller than its text says (game log, 12 Dec 2026, build 112: a 31,417 Fire breath dealt 1,631), so it adds almost nothing. Counted as the game deals it.');
         }
+
+
+
+
+
+        if (f === 'Asc71_HoarfrostDive' && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+          pct *= 0.021;
+          res.notes.push('Dragon\'s Heart, Hoarfrost Dive: in the game it lands about 48 times smaller than its text says (game log, 14 Dec 2026, build 114: a 1,729,457 Cold dive dealt 168,291 where the hit\'s own rate gives 8.1 million), so it adds almost nothing. Counted as the game deals it.');
+        }
         trig.push({ m: Object.assign({}, m, { src: 'Dragonling · ' + (m.src || '').replace(/^Dragonling · /, '') }), share: 1, // nth below from dv (rule file or text)
           t: { when: dv.need === 'Crit' ? 'Crit' : 'Hit', nth: dv.nth, pct, count: 1, element: dv.element === 'Main' ? main : dv.element, cooldown: 0, perTarget: 0, state: [], conds: [], types: [] } });
       }
@@ -44552,4 +44561,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '84bcfda5de0b';
+;window.BO_SIM_STAMP = 'd289f5ece6f6';

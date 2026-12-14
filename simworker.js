@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'e4465be2f558';
+self.BO_SIM_STAMP = 'db209a6dfa90';
 
 
 
@@ -7852,7 +7852,23 @@ self.BO_SIM_STAMP = 'e4465be2f558';
 
 
         const skyTotem = res.strikePrice > 0 && falls > 1 && isSpell && ctx.tags.has('totem');
-        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) / (skyTotem ? falls : 1) + (skyTotem && ascFlag('Asc71_AncestralEcho') ? usesPerSec : 0) : hps;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        const homeBack = !o._sheetPass && res.homeward && res.homeward.pierce ? 1 / (res.extraHits ? res.extraHits.hits : 1) : 0;
+        const wholeStatic = !o._sheetPass && !(o.hitsPerSecOverride > 0) && (homeBack > 0 || (res.extraHits && mLone));
+        const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) / (skyTotem ? falls : 1) + (skyTotem && ascFlag('Asc71_AncestralEcho') ? usesPerSec : 0) : wholeStatic ? hitsPerSec * (1 + homeBack) : hps;
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)

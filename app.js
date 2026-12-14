@@ -24164,6 +24164,12 @@ window.BOCharacter = function (ctx) {
     try { r = calcSkillRaw(GD, ch, skillId, o); } finally { CALC_DEPTH--; if (top) CALC_MEMO = null; }
     if (key !== null && CALC_MEMO) CALC_MEMO.set(key, r);
     if (k !== 1 && r && typeof r === 'object') { unitScale(r, UNIT_FIELDS, k); r.dmgUnit = k; }
+
+    if (top && r && r.farBlankK > 1 && r.hit && !r.hitShownK) {
+      const f = r.farBlankK, h = {};
+      for (const [d, v] of Object.entries(r.hit)) h[d] = v && typeof v === 'object' ? Object.assign({}, v, { min: v.min / f, max: v.max / f, avg: v.avg / f }) : v;
+      r.hit = h; if (isFinite(r.hitAvg)) r.hitAvg /= f; if (isFinite(r.hitAvgCrit)) r.hitAvgCrit /= f; r.hitShownK = 1 / f;
+    }
     return r;
   }
 
@@ -24732,6 +24738,16 @@ window.BOCharacter = function (ctx) {
         const t = clamp((dist - near) / Math.max(0.1, far - near), 0, 1);
         if (ascFlag('Asc71_FarShot')) asc('FarShot', (F.FarMore ?? 30) * t, [], 'Far Shot: the enemy is ' + dist + ' m away (set in Configure Enemy)');
         if (ascFlag('Asc71_PointBlank')) asc('PointBlank', (P.NearMore ?? 30) * (1 - t), [], 'Point Blank: the enemy is ' + dist + ' m away');
+
+
+
+
+
+
+
+
+        const fbK = !apiBuildAtLeast(GD, 113, '2026-12-13') ? 1 : (ascFlag('Asc71_FarShot') ? 1 + (F.FarMore ?? 30) * t / 100 : 1) * (ascFlag('Asc71_PointBlank') ? 1 + (P.NearMore ?? 30) * (1 - t) / 100 : 1);
+        if (fbK > 1) res.farBlankK = fbK;
       }
       if (ascFlag('Asc71_StillWater') && !o.moving) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
@@ -25167,7 +25183,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const weaponGem = sk.Kind === 'Weapon';
+
+
+
+
+      const weaponGem = sk.Kind === 'Weapon' || sk.Kind === 'Basic';
       if (condsOk(ctx, weaponGem ? conds.filter(c => lc(c) !== 'gem') : conds) && types.every(t => ctx.tags.has(lc(t)))) { if (m.halfLevel) halves += m.v; else bonus += Math.ceil(m.v - 0.5); use(m); }
     }
     bonus = Math.floor(bonus) + Math.floor(halves + 0.5 + 1e-9);
@@ -44532,4 +44552,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'db209a6dfa90';
+;window.BO_SIM_STAMP = '84bcfda5de0b';

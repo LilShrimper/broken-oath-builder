@@ -864,7 +864,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^(?:r\d+b?|n28g)\.(SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^(?:r\d+b?|n28g)\.(SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
 
@@ -21360,7 +21360,51 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const CORPSE_LIFE_RL = [[100, 409590], [125, 466000], [150, 547000], [175, 1750000], [200, 5500000]];
+  const CORPSE_FLOOR = {
+    normal: { 1: 1, 5: 2, 6: 2, 18: 10, 20: 12, 27: 115, 29: 161, 30: 186, 32: 222, 34: 260, 36: 303, 60: 1661, 80: 6016, 90: 7282 },
+    magic: { 1: 1, 18: 20, 30: 373, 34: 319, 60: 2544, 80: 13672, 90: 18025 },
+    rare: { 1: 3, 30: 932, 60: 40738, 90: 551637 },
+  };
+  const CORPSE_FLOOR_PTS = Object.fromEntries(Object.entries(CORPSE_FLOOR).map(([k, t]) => [k, tablePts(t, v => v)]));
+  const corpseLife124 = (GD, rl, kind) => {
+    const r = Math.max(1, Math.round(+rl || 1));
+    if (r >= 100) {
+      const T = CORPSE_LIFE_RL, hi = T.findIndex(p => p[0] >= r);
+      const life = hi < 0 ? T[T.length - 1][1] : hi === 0 ? T[0][1] : T[hi - 1][1] + (T[hi][1] - T[hi - 1][1]) * (r - T[hi - 1][0]) / (T[hi][0] - T[hi - 1][0]);
+
+
+
+
+
+
+
+      const unit = GD.unit && GD.unit.SizeStep > 0 ? GD.unit.SizeStep : 0.02;
+      return { life: life * unit * (CORPSE_KIND[kind] || 1), pack: 1, rl: Math.min(r, 200) };
+    }
+    const base = kind === 'magic' || kind === 'rare' ? kind : 'normal', at = Math.min(r, 90);
+    const life = CORPSE_FLOOR[base][at] || logLine(CORPSE_FLOOR_PTS[base], at);
+    return { life: life * (kind === 'husk' ? CORPSE_KIND.husk : 1), pack: 1, rl: r };
+  };
   const corpseLifeAt = (GD, rl, kind, onBoss) => {
+    if (bSwitch(GD, 'r112.CORPSE.bCorpseLife124', false)) return corpseLife124(GD, rl, kind);
     const D = GD.deep || {}, max = D.MapMaxLevel || 80, mls = (D.LadderMonsterLevels || []).length ? D.LadderMonsterLevels : [81, 82, 83, 84];
     const ML = ((GD.scaling || {}).Monster || {}).Life || {};
     const K = ML.K > 0 ? ML.K : 0.3487, P = ML.P > 0 ? ML.P : 0.6066;
@@ -21516,6 +21560,26 @@ window.BOCharacter = function (ctx) {
       DRAGON_FLAG_NAMES.set(GD, map);
     }
     return map[flag] || fallback || String(flag).replace(/^Asc71_/, '');
+  }
+
+
+  const DRAGON_FLAG_DMG = new WeakMap();
+  function dragonFlagOwnDamage(GD, flag) {
+    let set = DRAGON_FLAG_DMG.get(GD);
+    if (!set) {
+      set = new Set();
+      const walk = o => {
+        if (!o || typeof o !== 'object') return;
+        if (o.Id && o.Name && o.Kind) {
+          const lines = (o.Mods || []).concat(...Object.values(o.AspectMods || {}));
+          if (lines.some(m => m && m.Stat === 'Damage')) for (const m of lines) if (m && m.Stat === 'Dragonling') for (const t of m.Tags || []) set.add(t);
+        }
+        for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v);
+      };
+      walk(GD.dragon);
+      DRAGON_FLAG_DMG.set(GD, set);
+    }
+    return set.has(flag);
   }
   const VOW_BUILT_IN = 0.15; // every Vow gem's lines x1.15 since patch 82 (gem texts, API game data build 85; see the Vow block)
 
@@ -24379,7 +24443,12 @@ window.BOCharacter = function (ctx) {
 
 
       if (ascFlag('Asc71_Hurricane') && sk.Channel && !o._sheetPass) asc('Hurricane', (R.Hurricane || {}).Cap ?? 25, [], 'Eye of the Hurricane: your channelling hits after 10 s of channelling (counted at the cap)');
-      if (ascFlag('Asc71_EndlessHunger') && sk.Channel) asc('EndlessHunger', 20, [], 'Endless Hunger: your channelling skills');
+
+
+
+
+
+      if (ascFlag('Asc71_EndlessHunger') && sk.Channel && !dragonFlagOwnDamage(GD, 'Asc71_EndlessHunger')) asc('EndlessHunger', 20, [], 'Endless Hunger: your channelling skills');
       if (ascFlag('Asc71_HammerAndAnvil') && melee && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && (k.Delivery === 'Orbit' || (k.Tags || []).includes('Orbit')); }))
         asc('HammerAndAnvil', (R.HammerAndAnvil || {}).More ?? 30, [], 'Hammer and Anvil: your Melee hits on an enemy your Orbit skill struck in the last 2 s (an Orbit skill is on your bar, counted as always)');
 
@@ -26635,6 +26704,22 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+        if (sk.Delivery === 'CorpseBurst' && (o.enemyRarity || 'rare') === 'boss' && !(+o.corpsesPerSec > 0) && !o.corpseKind) {
+          const sown = hostSup.some(s => lc(s) === 'gravesown'), husks = sown ? 1 / (Math.max(1, Math.ceil(0.8 / tick - 1e-9)) * tick) : 0;
+          const found = Math.min(casts, husks);
+          res.conduitCorpse = { casts, husks, found, every: sown ? Math.ceil(0.8 / tick - 1e-9) : 0 };
+          res.notes.push('On a Guardian only Gravesown\'s Husks give corpses: ' + (sown ? husks.toFixed(2) + ' Husks a second (one every ' + res.conduitCorpse.every + ' ' + host.name + ' ticks)' : 'no Gravesown on ' + host.name + ', so none') + ', so ' + found.toFixed(2) + ' of the ' + casts.toFixed(2) + ' Conduit casts a second find one; the rest fizzle (game log, 13 Dec 2026). Pick a corpse or set fresh corpses a second in Configure Enemy for a fight with packs.');
+          casts = Math.max(found, 1e-6);
+        }
+
+
+
+
+
+
         usesPerSec = res.orb && res.orb.setCasts ? res.orb.setCasts(casts) : ownRate ? ownRate(casts) : casts; useTime = 1 / usesPerSec;
         if (res.brand) { res.brand.castsPerSec = casts; res.brand.sparks = res.brand.sparksFor(casts); }
         res.conduit = { host: host.skill, hostName: host.name, linked: host.linked, tick, interval, ticks, casts };
@@ -27974,6 +28059,12 @@ window.BOCharacter = function (ctx) {
 
 
         let panelTrig = 1;
+
+
+
+
+
+
 
 
 
@@ -29669,7 +29760,8 @@ window.BOCharacter = function (ctx) {
 
       {
         const kindIn = lc(o.corpseKind || ''), noCorpse = kindIn === 'none';
-        const kindSet = CORPSE_KIND[kindIn] ? kindIn : 'normal';
+
+        const kindSet = CORPSE_KIND[kindIn] ? kindIn : res.conduitCorpse ? 'husk' : 'normal';
         const kindName = { normal: 'a normal monster', magic: 'a magic monster', rare: 'a rare monster', husk: 'a Husk' };
         const rl = guardianRL(GD, o, lvl), supply = +o.corpsesPerSec > 0 ? +o.corpsesPerSec : 0;
         const fmt = n => shownN(GD, n); // corpse life and burst size, in the shown units (patch 102, dmgUnit)
@@ -29683,13 +29775,24 @@ window.BOCharacter = function (ctx) {
         if (sk.Delivery === 'CorpseBurst') {
           const s1 = ruleNum(GD, 'r85.TRUST.PyreBurstLife1', 10), s20 = ruleNum(GD, 'r85.TRUST.PyreBurstLife20', 20);
           const L = Math.max(1, Math.min(20, (res.gem || {}).total || 1)), share = s1 + (s20 - s1) * (L - 1) / 19;
+
+
+
+
+
+
+          let grow = 1;
+          if (bSwitch(GD, 'r112.CORPSE.bCorpseScale124', false)) {
+            const si = (res.scaleInfo || {}).Fire || Object.values(res.scaleInfo || {}).sort((a, b) => (b.scaledAvg || 0) - (a.scaledAvg || 0))[0];
+            if (si) grow = Math.max(0, 1 + (si.inc || 0) / 100) * (si.more || 1) / (heroDamage(GD) || 1);
+          }
           if (noCorpse) res.notes.push(sk.Name + ': every cast needs a corpse or one of your minions; the corpse is set to "none" in Configure Enemy, so the ' + +share.toFixed(1) + '% of the slain\'s life is left out.');
           else {
-            const c = corpseLifeAt(GD, rl, kindSet, isBoss), size = c.life * share / 100, dps = vs(size, 'Fire') * usesPerSec;
+            const c = corpseLifeAt(GD, rl, kindSet, isBoss), size = c.life * share / 100 * grow, dps = vs(size, 'Fire') * usesPerSec;
             byType.Fire = (byType.Fire || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
-            res.corpse = { kind: kindSet, life: c.life, rl: c.rl, pack: c.pack, share, perCast: size, dps };
-            (res.triggers = res.triggers || []).push({ src: sk.Name + ' · corpse life', when: 'Use', nth: 1, pct: share, count: 1, element: 'Fire', perSec: usesPerSec, dps });
-            res.notes.push(sk.Name + ': every cast also deals ' + +share.toFixed(1) + '% of the corpse\'s life as Fire: ' + kindName[kindSet] + ' at ' + where(c) + ' has ' + fmt(c.life) + ' life, so ' + fmt(size) + ' a cast before resistance = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage. Corpse life is from the game log (22 Nov 2026). Assumes a corpse for every cast and that your damage lines and crits do not raise this part (not checked in a fight yet). Pick the corpse in Configure Enemy.');
+            res.corpse = { kind: kindSet, life: c.life, rl: c.rl, pack: c.pack, share, grow, perCast: size, dps };
+            (res.triggers = res.triggers || []).push({ src: sk.Name + ' · corpse life', when: 'Use', nth: 1, pct: share * grow, count: 1, element: 'Fire', perSec: usesPerSec, dps });
+            res.notes.push(sk.Name + ': every cast also deals ' + +share.toFixed(1) + '% of the corpse\'s life as Fire' + (grow !== 1 ? ', x' + grow.toFixed(2) + ' from this skill\'s increased and more damage (no crit)' : '') + ': ' + kindName[kindSet] + ' at ' + where(c) + ' has ' + fmt(c.life) + ' life, so ' + fmt(size) + ' a cast before resistance = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage. Corpse life is from the game tables (game log 22 Nov 2026; from patch 112 corpse86.json, 13 Dec 2026). Assumes a corpse for every cast' + (grow !== 1 ? '; the damage lines are counted by the game\'s rule file (not checked in a fight yet)' : ' and that your damage lines and crits do not raise this part (not checked in a fight yet)') + '. Pick the corpse in Configure Enemy.');
           }
         }
         const kp = sumMod('KindlePct', 'Flat');
@@ -29704,8 +29807,16 @@ window.BOCharacter = function (ctx) {
         if (kp > 0 && trigOnly) res.notes.push('Kindled Remains' + (sumMod('Gravesown', 'Flat') > 0 ? ' and Gravesown' : '') + ': nothing counted. Casts made by Cast on Crit sow no Husks and burst no corpses (game log, 1 Dec 2026); only your own casts of this skill do, and those are not counted here.');
         else if (kp > 0) {
           const channel = !!(sk.Channel && sk.Channel.Tick), sown = sumMod('Gravesown', 'Flat') > 0;
-          const husks = sown ? (channel ? 1 / 0.7 : 0.10 * hitsPerSec) : 0;
-          const have = noCorpse ? 0 : supply > 0 ? supply : husks, kind = supply > 0 ? kindSet : 'husk';
+
+
+          const chTick = usesPerSec > 0 ? 1 / usesPerSec : 0.7;
+          const husks = sown ? (channel ? 1 / (Math.max(1, Math.ceil(0.8 / chTick - 1e-9)) * chTick) : 0.10 * hitsPerSec) : 0;
+
+
+
+          const pyreTakes = isBoss && !(supply > 0) && !kindIn && (ch.hotbar || []).some(h => lc(h || '') === 'pyre_burst');
+          const have = noCorpse || pyreTakes ? 0 : supply > 0 ? supply : husks, kind = supply > 0 ? kindSet : 'husk';
+          if (pyreTakes && husks > 0) res.notes.push('Kindled Remains: nothing counted on a Guardian. Pyre Burst on your bar takes every Husk before Kindled Remains can burst it (game log, 13 Dec 2026).');
 
 
 
@@ -29729,7 +29840,7 @@ window.BOCharacter = function (ctx) {
             if (si) grow = Math.max(0, 1 + ((si.inc || 0) + corpseInc) / 100) * (si.more || 1) / (heroDamage(GD) || 1);
             band *= grow;
           }
-          if (!(have > 0)) res.notes.push('Kindled Remains: bursts a fresh corpse next to you or the enemy for ' + +band.toFixed(1) + '% of its life (at this Rupture Level). No corpses are counted in this fight: set "Fresh corpses a second" in Configure Enemy, or link Gravesown for Husks.');
+          if (!(have > 0)) { if (!pyreTakes) res.notes.push('Kindled Remains: bursts a fresh corpse next to you or the enemy for ' + +band.toFixed(1) + '% of its life (at this Rupture Level). No corpses are counted in this fight: set "Fresh corpses a second" in Configure Enemy, or link Gravesown for Husks.'); }
           else {
             const rate = Math.min(4, (kTxt ? 3 : 1) * (channel ? usesPerSec : hitsPerSec), have);
             const d = mitig[sk.DamageType] ? sk.DamageType : 'Physical';
@@ -29737,7 +29848,7 @@ window.BOCharacter = function (ctx) {
             byType[d] = (byType[d] || 0) + dps; hitDpsVs += dps; res.hitDps = hitDpsVs;
             res.kindled = { kind, life: c.life, rl: c.rl, pct: band, perSec: rate, perBurst: size, dps };
             (res.triggers = res.triggers || []).push({ src: 'Support · Kindled Remains', when: channel ? 'Use' : 'Hit', nth: 1, pct: band, count: 1, element: d, perSec: rate, dps });
-            res.notes.push('Kindled Remains: ' + rate.toFixed(2) + ' corpse bursts a second (at most 4; ' + (supply > 0 ? supply + ' fresh corpses a second, your setting' : 'Gravesown\'s Husks, ' + husks.toFixed(2) + ' a second' + (channel ? ', one every 0.7 s taken' : '')) + '), each ' + +band.toFixed(1) + '% of the life of ' + kindName[kind] + ' at ' + where(c) + ' (' + fmt(c.life) + ') as ' + d + ' = ' + fmt(size) + ' before resistance, +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage. Corpse life is from the game log (22 Nov 2026); ' + (grown ? 'the share in the support text is ' + +(band / grow).toFixed(1) + '% grown x' + grow.toFixed(2) + ' by the increased and more damage of this skill' + (corpseInc ? ' (' + corpseInc + '% increased Corpse damage included)' : '') + ', our reading of its text since patch 91 (not checked in a fight yet).' : 'the burst is taken as not raised by your damage lines (not checked in a fight yet).'));
+            res.notes.push('Kindled Remains: ' + rate.toFixed(2) + ' corpse bursts a second (at most 4; ' + (supply > 0 ? supply + ' fresh corpses a second, your setting' : 'Gravesown\'s Husks, ' + husks.toFixed(2) + ' a second' + (channel ? ', one every ' + Math.max(1, Math.ceil(0.8 / chTick - 1e-9)) + ' channel ticks' : '')) + '), each ' + +band.toFixed(1) + '% of the life of ' + kindName[kind] + ' at ' + where(c) + ' (' + fmt(c.life) + ') as ' + d + ' = ' + fmt(size) + ' before resistance, +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage. Corpse life is from the game tables (game log 22 Nov 2026; from patch 112 corpse86.json, 13 Dec 2026); ' + (grown ? 'the share in the support text is ' + +(band / grow).toFixed(1) + '% grown x' + grow.toFixed(2) + ' by the increased and more damage of this skill' + (corpseInc ? ' (' + corpseInc + '% increased Corpse damage included)' : '') + ', our reading of its text since patch 91 (not checked in a fight yet).' : 'the burst is taken as not raised by your damage lines (not checked in a fight yet).'));
           }
         }
       }
@@ -34072,7 +34183,10 @@ if (typeof require !== 'undefined' && require.main === module) {
     const sups = b.supports.concat(b.granted.filter(g => own.has(low(g)))).filter(s => GD.supports[s]);
 
     const barCurses = {}; for (const c of Object.values(GD.curses || {})) if (c.Skill && (ch.hotbar || []).some(h => low(h || '') === low(c.Skill))) barCurses[c.Id] = { on: true, dread: 0 };
-    let r; try { r = S.calcSkill(GD, ch, b.id, { supportsOverride: sups, off: offSet, curses: barCurses }); } catch (e) { r = { error: e.message }; }
+
+
+
+    let r; try { r = S.calcSkill(GD, ch, b.id, { supportsOverride: sups, off: offSet, curses: barCurses, conduit: false }); } catch (e) { r = { error: e.message }; }
     if (!GD.skills[b.id] || r.error || r.unsupported) { console.log('\n' + b.id + ': ' + (!GD.skills[b.id] ? 'not a skill the sim knows' : b.f.dps_shown === 0 ? 'no damage of its own (game and sim)' : r.error || r.unsupported)); continue; }
     if (mana == null && r.mana && r.mana.max != null) mana = r.mana.max;
     console.log('\n' + b.id + ' | gem ' + b.gem + ' | ' + (sups.join(', ') || 'no supports') + (b.granted.length ? ' | granted: ' + b.granted.join(', ') : ''));
@@ -44002,4 +44116,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '3eba2239ba6a';
+;window.BO_SIM_STAMP = 'f5839b25fbc1';

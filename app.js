@@ -24547,10 +24547,23 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
     {
       const spend = modsOf(mods, 'FurySpender59').find(m => m.stat === 'FurySpender59' && m.v > 0);
       const fb = GD.blessings.fury;
-      const cdSkill = spend && [skillId].concat(ch.hotbar || []).map(id => GD.skills[lc(id)]).find(k => k && k.Cooldown > 0 && !dealsNoHits(k));
+      const cocSock = id => (ch.sockets || []).some(s => lc(s.skill) === lc(id) && (s.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'cast_on_crit'));
+      const handOk = id => lc(id) === lc(skillId) ? !cocSock(id) : !cocSock(id) && (!o.barHand || [...o.barHand].map(lc).includes(lc(id)));
+
+
+
+      const cdSkill = spend && [skillId].concat(ch.hotbar || []).filter(id => id && handOk(id)).map(id => GD.skills[lc(id)]).find(k => k && k.Cooldown > 0 && !dealsNoHits(k) && !isSummon(k));
       if (spend && fb && cdSkill) {
         const tx = spend.text || '', cap = +(/at most (\d+)/i.exec(tx) || [0, 3])[1], per = +(/(\d+(?:\.\d+)?)% more damage each/i.exec(tx) || [0, 15])[1];
         const n = Math.min(cap, fb.Max || 5, furyHeldN);
@@ -25087,7 +25100,15 @@ window.BOCharacter = function (ctx) {
         use(m, 'increased per totem');
         mods.push({ stat: 'Damage', mode: 'Inc', tags: [], v: m.v * n, v2: 0, local: false, src: m.src + ' (' + n + ' totems or ballistas)', key: m.key });
       }
+
+
+
+
+
       for (const m of modsOf(mods, 'ItemOath114')) if (m.stat === 'ItemOath114' && !o._sheetPass) {
+        const tg = m.tags || [];
+        if (tg.includes('Moving') && !o.moving) { use(m, 'item Oath: you fight standing, so it is broken'); continue; }
+        if (tg.includes('Still') && o.moving) { use(m, 'item Oath: you fight moving, so it is broken'); continue; }
         use(m, 'item Oath, counted held');
         engine.push({ v: m.v, types: [], src: m.src + ' (item Oath counted held at its ' + m.v + '%)' });
       }
@@ -44561,4 +44582,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd289f5ece6f6';
+;window.BO_SIM_STAMP = '91d179eb0b3d';

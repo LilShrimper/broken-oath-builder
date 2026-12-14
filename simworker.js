@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '245267df804d';
+self.BO_SIM_STAMP = 'e4465be2f558';
 
 
 
@@ -3087,6 +3087,8 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
     const hits = id => { const s = GD.skills[lc(id)]; return !!s && !isSummon(s) && !pulseNoProc(GD, id) && ((s.Tags || []).includes('Attack') || s.SpellMin > 0); };
+
+    const hitsSelf = id => { if (hits(id)) return true; const s = GD.skills[lc(id)]; return !!s && !!s.Totem && totemCocSelf(GD) && !isSummon(s) && ((s.Tags || []).includes('Attack') || s.SpellMin > 0); };
     const linkS = ch.sockets.find(s => lc(s.skill) !== lc(skillId) && s.conduit && lc(s.conduit) === lc(skillId) && s.supports.some(isCoc));
     let src = null, mode = null;
 
@@ -3116,6 +3118,8 @@ self.BO_SIM_STAMP = '245267df804d';
       return { skill: src2, name: src2 ? (GD.skills[lc(src2)] || {}).Name || src2 : null, mode: o.cocSource ? 'chosen' : 'self', why: pickWhy, attack: true, shared,
         counted: !!src2 && atk(src2) && lc(src2) !== lc(skillId) };
     }
+
+    const selfPick = !linkS && (selfSupports || []).some(isCoc);
     if (o.cocSource) { src = o.cocSource; mode = 'chosen'; }
     else if (linkS) { src = linkS.skill; mode = 'link'; }
     else if ((selfSupports || []).some(isCoc)) {
@@ -3128,7 +3132,7 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
       const anySkill = cocAnySkill(GD);
-      src = anySkill ? firstAtk(skillId, hits) : firstAtk(null); mode = 'self';
+      src = anySkill ? firstAtk(skillId, hitsSelf) : firstAtk(null); mode = 'self';
     }
     if (!mode) return null;
 
@@ -3136,7 +3140,7 @@ self.BO_SIM_STAMP = '245267df804d';
     const cocSockets = ch.sockets.filter(s => s.supports.some(isCoc));
     const selfSpells = Math.max(1, new Set(cocSockets.filter(s => !atkSelf(s.skill) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)).concat(mode === 'self' ? [lc(skillId)] : [])).size);
     const users = Math.max(1, new Set(cocSockets.map(s => lc(s.skill))).size);
-    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !cocAnySkill(GD) ? atk(src) : hits(src)), selfSpells, users };
+    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !cocAnySkill(GD) ? atk(src) : mode === 'self' || (mode === 'chosen' && selfPick) ? hitsSelf(src) : hits(src)), selfSpells, users, selfPick };
   }
 
 
@@ -3171,14 +3175,23 @@ self.BO_SIM_STAMP = '245267df804d';
     if (m.size > 50) m.clear();
     m.set(key, best); return best;
   }
+
+
+
+
+
+  const totemCocSelf = GD => apiBuildAtLeast(GD, 114, '2026-12-14T03');
   const pulseNoProc = (GD, id) => (['unholy_void', 'pyre_of_faith'].includes(lc(id)) || !!(GD.skills[lc(id)] || {}).Totem) && apiBuildAtLeast(GD, 95, '2026-11-27T23'); // AuraNoProc109 + totem skills (Rangertest test 27 Nov), see cocSource
 
 
   function cocAttacks(GD, ch, skillId) {
     const seen = new Set(skillId ? [lc(skillId)] : []), out = [];
+
+    const own = skillId && ch.sockets.find(x => lc(x.skill) === lc(skillId));
+    const totemOk = totemCocSelf(GD) && !!own && (own.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'cast_on_crit') && !(own.conduit && lc(own.conduit) !== lc(skillId)) && !ch.sockets.some(x => x.conduit && lc(x.conduit) === lc(skillId) && lc(x.skill) !== lc(skillId) && (x.supports || []).some(y => lc(String(y).replace('@granted', '')) === 'cast_on_crit'));
     for (const id of [...(ch.hotbar || []), ...ch.sockets.map(s => s.skill)]) {
       const s = id && GD.skills[lc(id)];
-      if (!s || seen.has(lc(id)) || isSummon(s) || pulseNoProc(GD, id) || ((s.Tags || []).includes('Movement') && !(s.Tags || []).includes('Attack')) || !((s.Tags || []).includes('Attack') || s.SpellMin > 0)) continue; // Movement attacks too (see cocSource), not dash spells
+      if (!s || seen.has(lc(id)) || isSummon(s) || (pulseNoProc(GD, id) && !(totemOk && s.Totem)) || ((s.Tags || []).includes('Movement') && !(s.Tags || []).includes('Attack')) || !((s.Tags || []).includes('Attack') || s.SpellMin > 0)) continue; // Movement attacks too (see cocSource), not dash spells
       seen.add(lc(id)); out.push({ id, name: s.Name, spell: !(s.Tags || []).includes('Attack') });
     }
     return out;
@@ -5482,10 +5495,14 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
 
-      const TOTEM_CHAIN_FLOOR = 0.25;
-      const fightFloor = is104(GD) && !isAttack && sk.Delivery === 'Chain' && sheetEvery < TOTEM_CHAIN_FLOOR && !o._sheetPass && !auditOff('totemChainFloor');
+
+
+
+
+      const TOTEM_CHAIN_FLOOR = 0.25, floorSheet = apiBuildAtLeast(GD, 114, '2026-12-14T03');
+      const fightFloor = is104(GD) && !isAttack && sk.Delivery === 'Chain' && sheetEvery < TOTEM_CHAIN_FLOOR && (!o._sheetPass || floorSheet) && !auditOff('totemChainFloor');
       const spellEvery = fightFloor ? TOTEM_CHAIN_FLOOR : sheetEvery;
-      if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push('Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
+      if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push(floorSheet ? 'Totem floor: these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, not every ' + sheetEvery.toFixed(2) + ' s; from game build 114 the tooltip and panel DPS count the same floor as a fight.' : 'Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
       const tLife = /\(\d+ at a time, (?:lasts )?([\d.]+) s(?:econds)?\)/i.exec((GD.supports[shape] || {}).Description || '');
       res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery };
@@ -6203,7 +6220,8 @@ self.BO_SIM_STAMP = '245267df804d';
           const cs = GD.supports.cast_on_crit || {};
           const cdLine = modsOf(mods, 'TrigCooldown').find(m => m.stat === 'TrigCooldown') || (cs.Mods || []).map(m => ({ v: m.Stat === 'TrigCooldown' ? m.Value : 0 })).find(m => m.v > 0);
           const srcSk = GD.skills[lc(coc.skill)] || {};
-          const totemSrc = !!(srcSk.Totem || hr.shape === 'totem_support');
+
+          const totemSrc = !!(srcSk.Totem || hr.shape === 'totem_support') && !(srcSk.Totem && (coc.mode === 'self' || coc.selfPick) && totemCocSelf(GD));
           let tau = coc.attack ? cocAtkGap(GD) : totemSrc ? Math.max(1, cdLine ? cdLine.v : 0.15) : (cdLine ? cdLine.v : 0.15);
 
           const coc565 = is0565(GD) && !coc.attack && !totemSrc;
@@ -8416,6 +8434,11 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
         const igRollTaken = ig100 && mitig.Fire ? takenOf('Fire', false, false, false, 'Sentence', apiBuildAtLeast(GD, 101, '2026-12-02')) : mitig.Fire ? mitig.Fire.taken : 1;
+
+
+
+
+
         const igDealtK = apiBuildAtLeast(GD, 99, '2026-11-30T15') && mitig.Fire ? mitig.Fire.k * igRollTaken * groundTaken : 1;
         if (igDealtK !== 1) res.notes.push('Ignite (game build 99): rolled from the hit as dealt, after the enemy resistance and the takes-more effects (x' + igDealtK.toFixed(2) + (ig100 ? '; from build 100 without your Sentence' : '') + '), and its ticks take the damage-over-time effects again' + (ig100 ? ', not the curses\' Fire lines (game log, 1 Dec 2026).' : ' (game log, 30 Nov 2026).'));
         const igTickTaken = ig100 ? takenOf(undefined, false, true) * dotShockF : dotTakenFor('Fire');
@@ -8932,6 +8955,8 @@ self.BO_SIM_STAMP = '245267df804d';
       const trigK = trigWant + trigOthers > TRIG_CAP ? TRIG_CAP / (trigWant + trigOthers) : 1;
       if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second' + (trigOthers > 0 ? ', and those of the other counted skills (' + trigWith.join(', ') + ') ' + trigOthers.toFixed(1) + ' more' : '') + '; the game lets a hero fire at most 6 every half second, so ' + (trigOthers > 0 ? 'the skills share ' + TRIG_CAP + ' a second and this one fires ' + (trigWant * trigK).toFixed(1) : 'they fire ' + TRIG_CAP + ' a second in all') + ' (developer\'s rule file; game logs, 29 Nov and 3 Dec 2026).' + (trigOthers > 0 ? '' : ' Other skills counted with this one share it too.'));
       let trigSheetAdd = 0; // the panel's share of trigger lines (Dawn Pillar), added to the sheet's hit DPS after the loop
+      const trigSheetParts = []; // each line's share and element, for the panel's own-element pricing (TrigElem10, see the panel pool)
+      const addSheet = (t, a) => { if (a > 0) { trigSheetAdd += a; trigSheetParts.push({ el: t.element || null, a }); } };
       for (const { m, t, share } of trig) {
 
         let events, size;
@@ -9001,7 +9026,7 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
 
-        if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) trigSheetAdd += events / hitsPerSec * t.pct / 100 * t.count;
+        if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) addSheet(t, events / hitsPerSec * t.pct / 100 * t.count);
 
 
 
@@ -9013,7 +9038,7 @@ self.BO_SIM_STAMP = '245267df804d';
 
         else if (t.shape === 'DawnPillar' && t.when === 'Crit' && hitsPerSec > 0) {
           let pe = hitsPerSec * share * critChance / 100 / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
-          trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count * (effectiveMulti / (critSpellMore || 1) / 100) / (critFactor || 1);
+          addSheet(t, pe / hitsPerSec * t.pct / 100 * t.count * (effectiveMulti / (critSpellMore || 1) / 100) / (critFactor || 1));
         }
 
 
@@ -9032,7 +9057,7 @@ self.BO_SIM_STAMP = '245267df804d';
 
         else if (t.shape === 'Nova' && t.when === 'Hit' && !t.state.length && (/Long Night/i.test(String(m.src || '')) || apiBuildAtLeast(GD, 104, '2026-12-05T21')) && hitsPerSec > 0) {
           let pe = hitsPerSec * share / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
-          trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count;
+          addSheet(t, pe / hitsPerSec * t.pct / 100 * t.count);
         }
         let dps;
         if (t.element && mitig[t.element]) {
@@ -9088,7 +9113,7 @@ self.BO_SIM_STAMP = '245267df804d';
 
         res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/^Rimewake/.test(name) ? ' The burst is the hit before crits and never crits (game log, 7 Dec 2026).' : /Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
       }
-      if (trigSheetAdd > 0) res.sheetHitDps *= 1 + trigSheetAdd;
+      if (trigSheetAdd > 0) { res.sheetHitDps *= 1 + trigSheetAdd; res.trigSheet = { add: trigSheetAdd, parts: trigSheetParts }; }
 
 
 
@@ -9775,6 +9800,16 @@ self.BO_SIM_STAMP = '245267df804d';
         const wm = (GD.supports.woeweaver || {}).Mods || [], w1 = (wm.find(m => m.Stat === 'WoeWeave103') || {}).Value || 25, wl = (wm.find(m => m.Stat === 'WoeWeaveLess103') || {}).Value || 15;
         const more = woes === 1 ? w1 : woes === 2 ? w1 - wl : 0;
         if (more) { k *= 1 + more / 100; res.woeSheet = { woes, more }; }
+
+
+
+
+
+        const ts = res.trigSheet;
+        if (more && ts && ts.add > 0 && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+          const W = 1 + more / 100; k *= (1 + ts.add / W) / (1 + ts.add);
+          for (const p of ts.parts) p.a /= W; ts.add /= W; ts.woe = W;
+        }
       }
 
 
@@ -9907,6 +9942,7 @@ self.BO_SIM_STAMP = '245267df804d';
       }
       panelPool = 1 + ((markPct || 0) + (mRow ? mRow.taken : 0) + bPct) / 100;
       const wsRows = activeCurses.filter(r => r.kind === 'Woe' || r.kind === 'Sentence');
+      let kOfW = null; // the per-type curse factor, when Woes or Sentences are on (kOf below); else every type's is 1
       if (wsRows.length) {
 
 
@@ -9971,6 +10007,15 @@ self.BO_SIM_STAMP = '245267df804d';
         wsRows.forEach((r, i) => { const t = (r.taken || 0) * ks[i]; if (r.kind === 'Woe') genWoe += t; else genSen += t; });
         const genPool = panelPool * (1 + genWoe / 100) * (1 + genSen / 100);
         if (dreadSheet && rotK > 1) res.panelRot = Math.max(1, rotK / genPool);
+
+        const kOf = d => {
+          const elemAdd = !!(curseOpts(GD) || {}).elemAdd;
+          let woe = 0, sen = 0, cut = 0, el = 0;
+          wsRows.forEach((r, i) => { const e = (r.elem[d] || 0) * ks[i], t = (r.taken || 0) * ks[i] + (elemAdd ? 0 : e); if (elemAdd) el += e; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
+          const pd = (pen[d] || 0) / 100;
+          return (1 + woe / 100) * (1 + sen / 100) * (1 + el / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
+        };
+        kOfW = kOf;
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
 
@@ -10003,6 +10048,26 @@ self.BO_SIM_STAMP = '245267df804d';
           sum += w * k; tot += w;
         }
         if (tot > 0) panelPool *= sum / tot;
+      }
+
+
+
+
+
+
+
+      res.trigElemK = 1;
+      const kOfP = d => kOfW ? kOfW(d) : 1;
+      const tsh = res.trigSheet;
+      if (tsh && tsh.parts.some(p => p.el && p.el !== 'Main') && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+        let fh = 0, th = 0;
+        for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const f = kOfP(d) * (1 + (pen[d] || 0) / 100); fh += hit[d].avg * f; th += hit[d].avg; }
+        const F = th > 0 ? fh / th : 0;
+        if (F > 0) {
+          let adj = 0;
+          for (const p of tsh.parts) if (p.el && p.el !== 'Main') adj += p.a * (kOfP(p.el) * (1 + (pen[p.el] || 0) / 100) / F - 1);
+          res.trigElemK = Math.max(0, 1 + adj / (1 + tsh.add));
+        }
       }
       if (panelPen > 0 || panelPool > 1) res.panelPool = { pen: panelPen, curses: panelPool };
     }
@@ -10104,10 +10169,10 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
 
-    let panelMoon = 0, panelHitCore = panelHitDps;
+    let panelMoon = 0, panelHitCore = panelHitDps * (res.trigElemK || 1); // trigElemK: trigger lines at their own element (TrigElem10, panel pool)
     if (moonMore > 0 && critFactor > 0 && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
       const cfNoMoon = (1 - critChance / 100) * nonCritMult + critChance / 100 * effectiveMulti / (1 + moonMore / 100) / 100;
-      panelHitCore = panelHitDps * cfNoMoon / critFactor; panelMoon = panelHitDps - panelHitCore;
+      panelHitCore = panelHitDps * cfNoMoon / critFactor; panelMoon = panelHitDps - panelHitCore; panelHitCore *= res.trigElemK || 1;
       res.sheetMoonK = cfNoMoon / critFactor; // sheetHitDps x this = the sheet's hits as Copy stats dps_hits and SheetPartsNG "hits" print them
     }
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
@@ -11866,11 +11931,28 @@ self.BO_SIM_STAMP = '245267df804d';
     {
       const A = GD.scaling.Ailments || {};
       let pChance = 0, dotMulti = 0, pRing = 0;
+      let minionAilDur = (attr && attr.Int || 0) / 10 * (H.IntAilmentDurPer10 || 0); // the hero's ailment duration (see minionPoisonSec)
+      for (const m of pickMods(mods, 'AilmentDuration', 'Inc')) if (!m.local && splitTags(m.tags).conds.every(c => tags.has(lc(c)))) minionAilDur += m.v;
 
 
 
 
-      const elig = ((hit.Poison ? hit.Poison.avg : 0) + (hit.Physical ? hit.Physical.avg : 0)) * critFactor;
+
+
+
+
+
+
+
+      const engShare74 = ruleNum(GD, 'r74.MINIONENG.Share', 0.5); // the r74 engine share the switch names (read even where the engine supports rule is off)
+      const physShare = bSwitch(GD, 'r113.META.bMinionPoisonPhys113', false) ? engShare74 : 1;
+      const elig = ((hit.Poison ? hit.Poison.avg : 0) + (hit.Physical ? hit.Physical.avg * physShare : 0)) * critFactor;
+
+
+
+
+
+      const minionPoisonSec = (A.PoisonSeconds || 2) * Math.max(0.1, 1 + engShare74 * minionAilDur / 100);
       if (A.bEnabled && A.bMinionAilments && hit.Poison && elig > 0) {
         pChance = A.PoisonChance || 0;
 
@@ -11920,14 +12002,14 @@ self.BO_SIM_STAMP = '245267df804d';
 
 
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
-        const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * (A.PoisonSeconds || 2)); // the hover: unrallied, without the Venom Golem's blessing
+        const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * minionPoisonSec); // the hover: unrallied, without the Venom Golem's blessing
         const pPanel = pStacks * row.stack / gcMore / patientK / critFactor * res.minionPanel.hubK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
         res.panelDps += pPanel * (res.minionPanel.dotK || 1);
       }
       const rows = [row].concat(army && !oneKind ? army.parts.map(p => p.poison).filter(p => p && p.lay > 0) : []).filter(p => p.lay > 0 && p.stack > 0);
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe) {
-        const dur = A.PoisonSeconds || 2, cap = userPoisonCap(GD, o);
+        const dur = minionPoisonSec, cap = userPoisonCap(GD, o);
         const R = rows.reduce((a, p) => a + p.lay, 0);
         let left = cap, plain = 0, mine = 0, myStacks = 0;
         for (const p of rows.slice().sort((a, b) => b.stack - a.stack)) {

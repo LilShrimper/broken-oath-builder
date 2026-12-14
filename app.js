@@ -12035,6 +12035,282 @@ window.BOBosses = function (ctx) {
 
 
 
+
+
+
+window.BOOdds = function (ctx) {
+  'use strict';
+  const { $, esc } = ctx;
+  const lc = s => String(s || '').toLowerCase();
+  const S = () => ctx.sim() || {};
+  const ILVL_MAX = 84; // item level stops at 84 (switches.json r92.LOOT RivenRollFromRL92; itemsearch.js ILVL_MAX)
+  const MAX_WANT = 6;
+  const NO_BASE = new Set(['Idol', 'DwarvenRune', 'Sigil']); // idols have the Idol Planner; runes and sigils roll no lines here
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } };
+  const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+
+  let st = { base: '', L: ILVL_MAX, np: 3, ns: 3, want: [] }; // want: [{ id, t }] t = worst tier index kept (0 = T1)
+  try { const s = JSON.parse(load('bo_odds') || 'null'); if (s && typeof s === 'object') st = Object.assign(st, s); } catch (e) { /* keep defaults */ }
+  const save = () => store('bo_odds', JSON.stringify(st));
+  const clampInt = (v, lo, hi, d) => { v = Math.round(+v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+
+
+  const tagsOf = b => [b.Class, b.Slot, ...(b.Tags || [])].filter(Boolean);
+  const fits = (a, t) => (a.BaseTags || []).some(y => t.includes(y)) && !(a.ExcludeTags || []).some(y => t.includes(y));
+  const bases = GD => Object.values(GD.bases || {}).filter(b => !NO_BASE.has(b.Slot) && !NO_BASE.has(b.Class));
+  const typeOf = b => b.TypeName || b.Class || b.Slot;
+
+
+  function tiersAt(GD, a, L) {
+    const ok = a.Tiers.map((t, i) => (t.ILvl || 1) <= L ? i : -1).filter(i => i >= 0);
+    const from = (GD.loot || {}).tierFloorFrom;
+    if (from && L >= from && ok.length) { const f = ok.filter(i => (a.Tiers[i].ILvl || 1) >= L / 2); return f.length ? f : ok.slice(0, 1); }
+    return ok;
+  }
+
+  function poolOf(GD, b, L) {
+    const t = tagsOf(b), out = { Prefix: [], Suffix: [] };
+    for (const a of Object.values(GD.affixes || {})) {
+      if (a.Kind || !(a.Weight > 0) || !out[a.Type] || !(a.Tiers || []).length || !fits(a, t)) continue;
+      const ok = tiersAt(GD, a, L); if (!ok.length) continue;
+      const tw = ok.map(i => +a.Tiers[i].Weight || 0), sum = tw.reduce((s, x) => s + x, 0);
+      const pt = sum > 0 ? tw.map(x => x / sum) : ok.map(() => 1 / ok.length); // no tier weights: every tier alike
+      const best = a.Tiers.findIndex(x => (x.ILvl || 1) <= L);
+      out[a.Type].push({ a, w: a.Weight, ok, pt, top: ok[0] === best ? pt[0] : 0 });
+    }
+    for (const k in out) { const tot = out[k].reduce((s, x) => s + x.w, 0); out[k].forEach(x => { x.single = x.w / tot; }); }
+    return out;
+  }
+
+  const atLeast = (x, t) => x.ok.reduce((s, i, j) => s + (i <= t ? x.pt[j] : 0), 0);
+
+
+
+
+  function drawKind(list, n, wantOf) {
+    const joint = [], wantD = [], has = new Map(), hit = new Map();
+    const add = (arr, i, p) => { arr[i] = (arr[i] || 0) + p; };
+    const grow = (d, q) => { const o = new Array(d.length + 1).fill(0); for (let i = 0; i < d.length; i++) { o[i] += d[i] * (1 - q); o[i + 1] += d[i] * q; } return o; };
+    (function rec(depth, used, groups, prob, topD, wD, chosen) {
+      let tot = 0; for (let i = 0; i < list.length; i++) if (!used[i] && !groups.has(list[i].a.Group)) tot += list[i].w;
+      if (depth === n || tot <= 0) {
+        const row = joint[depth] || (joint[depth] = []);
+        for (let k = 0; k < topD.length; k++) add(row, k, prob * topD[k]);
+        for (let k = 0; k < wD.length; k++) add(wantD, k, prob * wD[k]);
+        for (const i of chosen) { const w = wantOf(list[i]); if (w) { has.set(w, (has.get(w) || 0) + prob); hit.set(w, (hit.get(w) || 0) + prob * w.q); } }
+        return;
+      }
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i]; if (used[i] || groups.has(x.a.Group)) continue;
+        const p = prob * x.w / tot; if (p < 1e-15) continue;
+        used[i] = 1; if (x.a.Group) groups.add(x.a.Group); chosen.push(i);
+        const w = wantOf(x);
+        rec(depth + 1, used, groups, p, grow(topD, x.top), w ? grow(wD, w.q) : wD, chosen);
+        chosen.pop(); if (x.a.Group) groups.delete(x.a.Group); used[i] = 0;
+      }
+    })(0, new Uint8Array(list.length), new Set(), 1, [1], [1], []);
+    return { joint, wantD, has, hit };
+  }
+  const conv = (a, b) => { const o = new Array(a.length + b.length - 1).fill(0); a.forEach((x, i) => b.forEach((y, j) => { o[i + j] += x * y; })); return o; };
+  function odds(GD, b) {
+    const pool = poolOf(GD, b, st.L), want = [];
+    for (const w of st.want) {
+      const x = pool.Prefix.find(y => y.a.Id === w.id) || pool.Suffix.find(y => y.a.Id === w.id); if (!x) continue;
+      want.push({ x, t: w.t, q: atLeast(x, w.t) });
+    }
+    const wantOf = x => want.find(w => w.x === x);
+    const P = drawKind(pool.Prefix, st.np, wantOf), Q = drawKind(pool.Suffix, st.ns, wantOf);
+    const wantD = conv(P.wantD.length ? P.wantD : [1], Q.wantD.length ? Q.wantD : [1]);
+
+    let great = 0, flawless = 0;
+    const gTop = +((GD.rules || {})['r85.CRAFT.iGreatTop85']) || 4;
+    P.joint.forEach((pr, lp) => pr && Q.joint.forEach((qr, ls) => qr && pr.forEach((pp, tp) => qr.forEach((qq, ts) => {
+      const p = pp * qq, lines = lp + ls, top = tp + ts; if (!p) return;
+      if (lines >= 4 && top === lines) flawless += p; else if (top >= gTop) great += p;
+    }))));
+    const lines = conv(P.joint.map(r => (r || []).reduce((s, x) => s + x, 0)), Q.joint.map(r => (r || []).reduce((s, x) => s + x, 0)));
+    for (const w of want) { w.has = (P.has.get(w) || 0) + (Q.has.get(w) || 0); w.hit = (P.hit.get(w) || 0) + (Q.hit.get(w) || 0); }
+    return { pool, want, wantD, great, flawless, lines };
+  }
+
+
+  const pct = p => { const v = p * 100; return v <= 0 ? '0%' : v >= 99.95 && v < 100 ? '>99.9%' : v >= 10 ? v.toFixed(1) + '%' : v >= 1 ? v.toFixed(2) + '%' : v >= 0.01 ? v.toFixed(3) + '%' : v.toPrecision(3) + '%'; };
+
+  const oneIn = p => { if (!(p > 0)) return 'never'; if (p >= 0.95) return 'nearly always'; if (p >= 0.5) return Math.round(p * 10) + ' in 10'; const n = 1 / p; return '1 in ' + (n < 10 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n).toLocaleString('en-US')); };
+  const range = (lo, hi) => lo === hi ? String(hi) : '(' + lo + '–' + hi + ')';
+
+
+  function lineText(GD, b, a, ti) {
+    let t = a.Tiers[ti];
+    try { const x = { id: a.Id, tier: ti, v: t.Max, v2: t.Max2 || 0 }, it = { slot: b.Slot, base: lc(b.Id), level: st.L, rarity: 'Rare', affixes: [x] }; t = S().affixLineShown(GD, it, x).tier(Object.assign({}, t)); } catch (e) { /* plain */ }
+    const m = a.Mod || {}, P1 = 918273, P2 = 827364, two = t.Min2 != null && t.Max2 != null;
+    try {
+      const s = S().modText(GD, { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: P1, v2: two ? P2 : 0, keepNums: true });
+      const ck = S().critLineK ? S().critLineK(GD, m) : 1, r = (lo, hi) => range(+(lo * ck).toFixed(2), +(hi * ck).toFixed(2));
+      if (s.includes(String(P1)) && (!two || s.includes(String(P2)))) return s.replace(String(P1), r(t.Min, t.Max)).replace(String(P2), two ? r(t.Min2, t.Max2) : '');
+      return S().modText(GD, { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: t.Max, v2: t.Max2 || 0 }) + ' [' + t.Min + '–' + t.Max + ']';
+    } catch (e) { return m.Stat || a.Id; }
+  }
+  const tierName = i => 'T' + (i + 1);
+
+
+  function hashOf() {
+    if (!st.base) return '';
+    return '#odds=' + encodeURIComponent(st.base) + '&l=' + st.L + '&p=' + st.np + '&s=' + st.ns + (st.want.length ? '&w=' + st.want.map(w => encodeURIComponent(w.id) + '.' + (w.t + 1)).join(',') : '');
+  }
+  function openFromHash(hash) {
+    const m = /^#odds=([^&]*)(.*)$/.exec(hash || ''); if (!m) return false;
+    const GD = ctx.gd() || {}, base = lc(decodeURIComponent(m[1])); if (!(GD.bases || {})[base]) return false;
+    const q = {}; m[2].split('&').filter(Boolean).forEach(kv => { const i = kv.indexOf('='); q[kv.slice(0, i)] = kv.slice(i + 1); });
+    st.base = base; st.L = clampInt(q.l, 1, ILVL_MAX, ILVL_MAX); st.np = clampInt(q.p, 0, 3, 3); st.ns = clampInt(q.s, 0, 3, 3);
+    st.want = (q.w ? q.w.split(',') : []).map(x => { const j = x.lastIndexOf('.'); return { id: lc(decodeURIComponent(x.slice(0, j))), t: clampInt(+x.slice(j + 1) - 1, 0, 20, 0) }; })
+      .filter(w => (GD.affixes || {})[w.id]).map(w => ({ id: GD.affixes[w.id].Id, t: w.t })).slice(0, MAX_WANT);
+    save(); return true;
+  }
+
+
+  function controls(GD, b) {
+    const list = bases(GD), types = [...new Set(list.map(typeOf))].sort((x, y) => x.localeCompare(y));
+    const type = b ? typeOf(b) : '';
+    const typeSel = '<select id="odType"><option value="">Pick an item type</option>' + types.map(t => '<option' + (t === type ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    const inType = list.filter(x => typeOf(x) === type).sort((x, y) => (x.Level || 0) - (y.Level || 0) || x.Name.localeCompare(y.Name));
+    const baseSel = '<select id="odBase"' + (type ? '' : ' disabled') + '>' + (type ? inType.map(x => '<option value="' + esc(lc(x.Id)) + '"' + (b && x.Id === b.Id ? ' selected' : '') + '>' + esc(x.Name) + (x.Level ? ' (level ' + x.Level + ')' : '') + '</option>').join('') : '<option>Pick a type first</option>') + '</select>';
+    const num = (id, v, lo, hi) => '<input type="number" id="' + id + '" min="' + lo + '" max="' + hi + '" step="1" value="' + v + '">';
+    const preset = (label, p, s) => '<button type="button" class="cmp-mode' + (st.np === p && st.ns === s ? ' on' : '') + '" data-np="' + p + '" data-ns="' + s + '">' + label + '</button>';
+    return '<div class="card bs-controls od-controls">' +
+      '<div class="bs-ctl-row"><label class="bs-ctl"><span class="bs-lbl">Item type</span>' + typeSel + '</label>' +
+      '<label class="bs-ctl bs-grow"><span class="bs-lbl">Base</span>' + baseSel + '</label>' +
+      '<label class="bs-ctl"><span class="bs-lbl">Item level</span>' + num('odL', st.L, 1, ILVL_MAX) + '</label></div>' +
+      '<div class="bs-ctl-row"><div class="bs-ctl"><span class="bs-lbl">Lines on the drop</span><div class="cmp-modes bs-els od-presets">' + preset('Magic 1 + 1', 1, 1) + preset('Rare 2 + 2', 2, 2) + preset('Rare 3 + 2', 3, 2) + preset('Rare 3 + 3', 3, 3) + '</div></div>' +
+      '<label class="bs-ctl"><span class="bs-lbl">Prefixes</span>' + num('odP', st.np, 0, 3) + '</label>' +
+      '<label class="bs-ctl"><span class="bs-lbl">Suffixes</span>' + num('odS', st.ns, 0, 3) + '</label></div></div>';
+  }
+  function wantCard(GD, b, r) {
+    const taken = new Set(st.want.map(w => w.id)), groupsTaken = new Set(st.want.map(w => ((GD.affixes || {})[lc(w.id)] || {}).Group).filter(Boolean));
+    const opt = (x, kind) => '<option value="' + esc(x.a.Id) + '"' + (taken.has(x.a.Id) || (x.a.Group && groupsTaken.has(x.a.Group)) ? ' disabled' : '') + '>' + esc(lineText(GD, b, x.a, x.ok[0])) + ' · ' + pct(x.single) + ' of ' + kind.toLowerCase() + 'es</option>';
+    const sorted = arr => arr.slice().sort((x, y) => y.w - x.w);
+    const addSel = st.want.length >= MAX_WANT ? '' : '<select id="odAdd"><option value="">+ Add a line you want</option>' +
+      ['Prefix', 'Suffix'].map(k => '<optgroup label="' + k + 'es (' + r.pool[k].length + ')">' + sorted(r.pool[k]).map(x => opt(x, k)).join('') + '</optgroup>').join('') + '</select>';
+    const rows = r.want.map((w, i) => {
+      const a = w.x.a, tsel = '<select data-tier="' + i + '" aria-label="Lowest tier kept">' + w.x.ok.map((ti, j) => '<option value="' + ti + '"' + (ti === w.t ? ' selected' : '') + '>' + tierName(ti) + (ti === w.x.ok[w.x.ok.length - 1] ? ' (any)' : ' or better') + ' · ' + pct(atLeast(w.x, ti)) + '</option>').join('') + '</select>';
+      const short = (st.np === 0 && a.Type === 'Prefix') || (st.ns === 0 && a.Type === 'Suffix');
+      return '<tr><td><span class="bs-tag mute">' + (a.Type === 'Prefix' ? 'P' : 'S') + '</span> ' + esc(lineText(GD, b, a, w.t)) + (short ? ' <span class="bs-tag bad">no ' + lc(a.Type) + 'es rolled</span>' : '') + '</td><td>' + tsel + '</td>' +
+        '<td class="num">' + pct(w.has) + '</td><td class="num"><b>' + pct(w.hit) + '</b></td><td class="num">' + oneIn(w.hit) + '</td>' +
+        '<td><button type="button" class="od-x" data-del="' + i + '" aria-label="Remove this line">×</button></td></tr>';
+    }).join('');
+
+    const gone = st.want.filter(w => !r.want.some(x => x.x.a.Id === w.id));
+    return '<div class="card od-card"><h3>Lines you want</h3>' +
+      (rows ? '<div class="od-scroll"><table class="od-table od-want"><thead><tr><th>Line</th><th>Tier</th><th class="num">On the item</th><th class="num">At that tier</th><th class="num">Odds</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">Add the lines you hope to find. Each one can take a lowest tier you would still keep.</p>') +
+      (gone.length ? '<p class="hint">' + gone.length + ' line' + (gone.length === 1 ? '' : 's') + ' from before can\'t roll on this base at item level ' + st.L + ' and ' + (gone.length === 1 ? 'is' : 'are') + ' left out. <button type="button" class="linkish" id="odGone">Remove</button></p>' : '') +
+      addSel + '</div>';
+  }
+  function resultCard(r, b) {
+    const n = r.want.length;
+    let h = '<div class="card od-card"><h3>' + esc(b.Name) + ' · item level ' + st.L + '</h3>';
+    if (n) {
+      const rows = [];
+      for (let k = n; k >= 0; k--) rows.push('<tr' + (k === n ? ' class="od-all"' : '') + '><td>' + (k === n ? (n === 1 ? 'Your line' : 'All ' + n + ' of your lines') : k === 0 ? 'None of them' : 'Exactly ' + k) + '</td><td class="num">' + pct(r.wantD[k] || 0) + '</td><td class="num">' + oneIn(r.wantD[k] || 0) + '</td></tr>');
+      let atLeast1 = 0; for (let k = 1; k <= n; k++) atLeast1 += r.wantD[k] || 0;
+      if (n > 1) rows.push('<tr><td>At least one</td><td class="num">' + pct(atLeast1) + '</td><td class="num">' + oneIn(atLeast1) + '</td></tr>');
+      h += '<div class="od-scroll"><table class="od-table od-main"><thead><tr><th>Wanted lines at their tier</th><th class="num">Chance</th><th class="num">Odds</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+    }
+    const total = st.np + st.ns;
+    if (total >= 4) {
+      const plain = Math.max(0, 1 - r.great - r.flawless);
+      h += '<div class="od-scroll"><table class="od-table"><thead><tr><th>Rare grade</th><th class="num">Chance</th><th class="num">Odds</th></tr></thead><tbody>' +
+        '<tr><td>Flawless (every line at the best tier, ×1.30)</td><td class="num">' + pct(r.flawless) + '</td><td class="num">' + oneIn(r.flawless) + '</td></tr>' +
+        '<tr><td>Great (4 or more lines at the best tier, ×1.10)</td><td class="num">' + pct(r.great) + '</td><td class="num">' + oneIn(r.great) + '</td></tr>' +
+        '<tr><td>Plain</td><td class="num">' + pct(plain) + '</td><td class="num">' + oneIn(plain) + '</td></tr></tbody></table></div>';
+    } else h += '<p class="hint">A rare needs 4 or more lines to be Great or Flawless.</p>';
+    const short = r.lines.length - 1 < total ? 1 - (r.lines[total] || 0) : 0;
+    if (short > 1e-9) h += '<p class="hint">This base has too few lines in reach to fill ' + total + ' slots: the chances count the lines it can hold.</p>';
+    return h + '</div>';
+  }
+  function notes(GD) {
+    const from = (GD.loot || {}).tierFloorFrom;
+    return '<div class="card od-card od-notes"><h3>How this is counted</h3><ul>' +
+      '<li>Weights are the game\'s own (public API <i>affixes.json</i>): a line\'s chance is its weight over the weights of every line of its kind this base can roll; its tier is drawn by the tier weights.</li>' +
+      '<li>A tier rolls only from its item level' + (from ? '; from item level ' + from + ' a Rupture drop rolls only tiers at or above half the item level' : '') + '. "Best tier" for Great and Flawless is the best tier the item level allows.</li>' +
+      '<li><b>Not checked in game:</b> we take it that lines are drawn one at a time by weight, never twice, one per group, prefixes and suffixes apart. How many lines a drop rolls is not in the game data, so you set it.</li>' +
+      '<li>Not counted: lines that lean on your build (Poison and Minion lines), the stronger best tier from Rupture Level 85, low-level heroes\' tier cap, Riven and Mythic lines, and the Forge.</li></ul></div>';
+  }
+
+  let bound = null;
+  function bind(el) {
+    if (bound === el) return; bound = el;
+    el.addEventListener('change', e => {
+      const t = e.target, GD = ctx.gd() || {};
+      if (t.id === 'odType') { const b = bases(GD).filter(x => typeOf(x) === t.value).sort((x, y) => (x.Level || 0) - (y.Level || 0))[0]; st.base = b ? lc(b.Id) : ''; }
+      else if (t.id === 'odBase') st.base = t.value;
+      else if (t.id === 'odL') st.L = clampInt(t.value, 1, ILVL_MAX, ILVL_MAX);
+      else if (t.id === 'odP') st.np = clampInt(t.value, 0, 3, 3);
+      else if (t.id === 'odS') st.ns = clampInt(t.value, 0, 3, 3);
+      else if (t.id === 'odAdd' && t.value) { const a = (GD.affixes || {})[lc(t.value)]; if (a && st.want.length < MAX_WANT) { const b = GD.bases[st.base], x = b && [...poolOf(GD, b, st.L).Prefix, ...poolOf(GD, b, st.L).Suffix].find(y => y.a.Id === a.Id); st.want.push({ id: a.Id, t: x ? x.ok[x.ok.length - 1] : 0 }); } }
+      else if (t.dataset.tier != null) { const w = st.want[+t.dataset.tier]; if (w) w.t = +t.value; }
+      else return;
+      changed();
+    });
+    el.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.del != null) st.want.splice(+t.dataset.del, 1);
+      else if (t.dataset.np != null) { st.np = +t.dataset.np; st.ns = +t.dataset.ns; }
+      else if (t.id === 'odGone') { const GD = ctx.gd() || {}, b = GD.bases[st.base], p = b ? poolOf(GD, b, st.L) : { Prefix: [], Suffix: [] }; st.want = st.want.filter(w => [...p.Prefix, ...p.Suffix].some(x => x.a.Id === w.id)); }
+      else if (t.id === 'odCopy') { const url = location.origin + location.pathname + location.search + hashOf(); try { navigator.clipboard.writeText(url).then(() => { t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy link'; }, 1500); }); } catch (err) { /* no clipboard */ } return; }
+      else if (t.id === 'odClear') st.want = [];
+      else return;
+      changed();
+    });
+  }
+  function changed() {
+    save();
+    if (/^#odds=/.test(location.hash) || st.base) { try { history.replaceState(history.state, '', location.pathname + location.search + hashOf()); } catch (e) { /* file page */ } }
+    render();
+  }
+
+  function render() {
+    const el = $('#oddsPane'); if (!el || el.hidden) return;
+    const GD = ctx.gd() || {};
+    bind(el);
+    if (!Object.keys(GD.affixes || {}).length) { el.innerHTML = '<p class="hint">The game data has no item mods.</p>'; return; }
+    const b = (GD.bases || {})[st.base];
+    if (b && NO_BASE.has(b.Slot)) st.base = '';
+    let h = '<div class="cmp-intro"><div class="eyebrow">DATABASE</div><h2>Mod Odds</h2><p>Pick an item base and the lines you hope for: see the chance a drop rolls them at the tier you want, and the chance of a Great or Flawless rare.</p></div>' + controls(GD, b);
+    if (!b) { el.innerHTML = h + '<p class="hint">Pick an item type and base to start.</p>' + notes(GD); return; }
+    const art = ((GD.itemIcons || {}).base || {})[lc(b.Id)];
+    const r = odds(GD, b);
+    h += '<div class="od-head">' + (art && ctx.art ? '<img class="od-art" src="' + ctx.art(art) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+      '<div><b>' + esc(b.Name) + '</b><small>' + esc(typeOf(b)) + ' · ' + r.pool.Prefix.length + ' prefixes and ' + r.pool.Suffix.length + ' suffixes can roll at item level ' + st.L + '</small></div>' +
+      '<span class="od-actions"><button type="button" class="btn" id="odCopy">Copy link</button>' + (st.want.length ? '<button type="button" class="btn" id="odClear">Clear lines</button>' : '') + '</span></div>' +
+      '<div class="od-layout">' + wantCard(GD, b, r) + resultCard(r, b) + '</div>' + notes(GD);
+    const focus = document.activeElement && document.activeElement.id;
+    el.innerHTML = h;
+    if (focus && /^od[LPS]$/.test(focus)) { const f = $('#' + focus); if (f) f.focus(); }
+  }
+  return { render, openFromHash };
+};
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
   const CLASSES = ['Warrior', 'Mage', 'Necromancer', 'Paladin', 'Ranger', 'Samurai'];
@@ -16352,7 +16628,10 @@ window.BOFaq = function (ctx) {
       ]));
     h += card('How ailment damage adds and multiplies', '<p class="faq-stats faq-formula"><b>Ailment damage</b> = the hit that started it × the ailment\'s share × ' + (pool ? '(1 + the hit\'s increased damage + increased damage for that ailment) ÷ (1 + the hit\'s increased damage)' : '(1 + increased damage for that ailment)') + ' × each "more" line for that ailment × (1 + Damage over Time Multiplier)</p>' +
       table(['Group', 'What is in it', 'Lines inside the group', 'Against the other groups', 'How we know'], AIL_ROWS(GD).concat(+GD.apiBuild >= 85 ? [
-        ['<b>Hit-only "more" lines</b>', 'Ruthless, Executioner and Life Leech "more damage".', '–', 'Neither: <b>hits only</b><span class="faq-note">the ailment a Ruthless blow starts is not raised</span>', 'The gems\' own texts, build 85.'],
+        ['<b>Hit-only "more" lines</b>', 'Ruthless, Executioner and Life Leech "more damage"' + (+GD.apiBuild >= 100 ? ', Controlled Destruction, and the "cannot crit" notables (Hawk\'s Patience, Unhurried Edge, Plain Verdict)' : '') + '.', '–', 'Neither: <b>hits only</b><span class="faq-note">the ailment a Ruthless blow starts is not raised</span>', 'The gems\' and nodes\' own texts' + (+GD.apiBuild >= 114 ? '; still so on Patch 114 (game log, 13 Dec 2026)' : ', build 85') + '.'],
+
+
+        ...(+GD.apiBuild >= 114 ? [['<b>Bonuses that apply as the hit lands</b>', 'Dragonling rules such as Eye of the Hurricane\'s ramp.', '–', MUL + '<span class="faq-note">since Patch 114 they also raise the Bleed, Poison and Ignite the hit starts; before, they raised the hit only</span>', 'Patch 114 notes ("Poison, Bleeding and Ignite now carry the damage bonuses of the hit"); game log, 13 Dec 2026: the bleed grew with Eye of the Hurricane.']] : []),
       ] : []), 'faq-stack') + hint('The same rows are on <b>Damage Multipliers</b>, with the other groups.'));
 
 
@@ -16465,7 +16744,8 @@ window.BOFaq = function (ctx) {
       ['Several "increased curse effect" lines', ADD, st('curse tooltips, 17 Nov 2026.')],
       ['Deepened Woe with increased curse effect', MUL, st('curse tooltips, 17 Nov 2026. Intelligence does not raise a curse\'s damage taken.')],
       +GD.apiBuild >= 82 ? ['Fervent Vow with a Vow\'s built-in 15%', ADD + '<span class="faq-note">both are shares of the Vow\'s base value: Vow of Iron 44% × 1.30 = 57.2%, not 50.6% × 1.15</span>', 'The gem\'s own text, build 85.'] : null,
-      +GD.apiBuild >= 85 ? ['Ruthless, Executioner and Life Leech "more damage" on Bleed, Poison and Ignite', 'Neither: <b>hits only</b><span class="faq-note">the ailment a Ruthless blow starts is not raised</span>', 'The gems\' own texts, build 85.'] : null,
+      +GD.apiBuild >= 85 ? ['Ruthless, Executioner and Life Leech "more damage"' + (+GD.apiBuild >= 100 ? ', Controlled Destruction and the "cannot crit" notables' : '') + ' on Bleed, Poison and Ignite', 'Neither: <b>hits only</b><span class="faq-note">the ailment a Ruthless blow starts is not raised</span>', 'The gems\' and nodes\' own texts' + (+GD.apiBuild >= 114 ? '; still so on Patch 114 (game log, 13 Dec 2026)' : ', build 85') + '.'] : null,
+      +GD.apiBuild >= 114 ? ['Bonuses that apply as the hit lands (Eye of the Hurricane\'s ramp) on Bleed, Poison and Ignite', MUL + '<span class="faq-note">since Patch 114; before, hits only</span>', 'Patch 114 notes; game log, 13 Dec 2026.'] : null,
       ['Sentence of Rot on hits that deal Poison damage', 'Neither: <b>ailments only</b><span class="faq-note">it raises Bleed, Poison and Ignite damage over time, not Poison hits</span>', st('game log, 1 Dec 2026: pure Poison hits under Rot landed at ×1.07 to ×1.33, where Rot would give ×1.90 or more.')],
       ['"More damage per 1,000 Armour" lines for minions', ADD + '<span class="faq-note">with each other, at half value for minions</span>', 'Patch notes, Patch 78.'],
       ['Your "increased Poison (Fire, Cold, Lightning) damage" lines for minions', ADD + '<span class="faq-note">to the summon skill\'s own increased damage, which multiplies increased Minion Damage</span>', 'Skeletal Mage tooltips, build 84: three cases exact.'],
@@ -17045,6 +17325,9 @@ window.BOFaq = function (ctx) {
         'One stone adds <b>' + S.Normal + '%</b> quality to a normal (white) item, ' + S.Magic + '% to a magic one, ' + S.Rare + '% to a rare and ' + S.Unique + '% to a unique. Stones stop at <b>' + Q.Cap + '%</b>.',
         'So a white item needs ' + Math.ceil(Q.Cap / S.Normal) + ' stones to reach ' + Q.Cap + '%, a rare or unique ' + Math.ceil(Q.Cap / S.Rare) + '.',
         'On a weapon, quality counts as increased physical damage of that weapon. The sim counts weapon quality only.',
+
+
+        +GD.apiBuild >= 114 ? 'Since Patch 114, quality on a caster weapon also adds increased Spell Damage (the game\'s own rule; how much is not known yet). The sim does not count it yet.' : '',
       ]));
       if (E.stones_per_map && E.kill_mix_per_map) h += card('How long it takes', list([
         'A map with about ' + E.kill_mix_per_map.white + ' normal, ' + E.kill_mix_per_map.magic + ' magic and ' + E.kill_mix_per_map.rare + ' rare kills and ' + E.kill_mix_per_map.guardian + ' Guardian gives about <b>' + r1(E.stones_per_map) + '</b> stones.',
@@ -18130,6 +18413,7 @@ window.BONewPlayers = function (ctx) {
     ['lootfilter', 'Loot Filter', 'Make a loot filter and copy its code into the game.'],
     ['grail', 'Grail', 'Track which uniques you have found.'],
     ['bosses', 'Bosses', 'Every Guardian: life, resistances, loot, and which ones are weak to your element.'],
+    ['odds', 'Mod Odds', 'The chance an item drops with the lines you want, at the tier you want.'],
     ['brewery', "Brewmaw's Brewery", 'Potions and their recipes.'],
     ['fossil', 'Idol Planner', 'Lay out idols and see what each idol can roll.'],
     ['skillscaling', 'Skill Scaling', 'How each skill grows with level, minions, and when gems and sockets unlock.'],
@@ -23671,6 +23955,8 @@ window.BOCharacter = function (ctx) {
 
 
     const hits = id => { const s = GD.skills[lc(id)]; return !!s && !isSummon(s) && !pulseNoProc(GD, id) && ((s.Tags || []).includes('Attack') || s.SpellMin > 0); };
+
+    const hitsSelf = id => { if (hits(id)) return true; const s = GD.skills[lc(id)]; return !!s && !!s.Totem && totemCocSelf(GD) && !isSummon(s) && ((s.Tags || []).includes('Attack') || s.SpellMin > 0); };
     const linkS = ch.sockets.find(s => lc(s.skill) !== lc(skillId) && s.conduit && lc(s.conduit) === lc(skillId) && s.supports.some(isCoc));
     let src = null, mode = null;
 
@@ -23700,6 +23986,8 @@ window.BOCharacter = function (ctx) {
       return { skill: src2, name: src2 ? (GD.skills[lc(src2)] || {}).Name || src2 : null, mode: o.cocSource ? 'chosen' : 'self', why: pickWhy, attack: true, shared,
         counted: !!src2 && atk(src2) && lc(src2) !== lc(skillId) };
     }
+
+    const selfPick = !linkS && (selfSupports || []).some(isCoc);
     if (o.cocSource) { src = o.cocSource; mode = 'chosen'; }
     else if (linkS) { src = linkS.skill; mode = 'link'; }
     else if ((selfSupports || []).some(isCoc)) {
@@ -23712,7 +24000,7 @@ window.BOCharacter = function (ctx) {
 
 
       const anySkill = cocAnySkill(GD);
-      src = anySkill ? firstAtk(skillId, hits) : firstAtk(null); mode = 'self';
+      src = anySkill ? firstAtk(skillId, hitsSelf) : firstAtk(null); mode = 'self';
     }
     if (!mode) return null;
 
@@ -23720,7 +24008,7 @@ window.BOCharacter = function (ctx) {
     const cocSockets = ch.sockets.filter(s => s.supports.some(isCoc));
     const selfSpells = Math.max(1, new Set(cocSockets.filter(s => !atkSelf(s.skill) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)).concat(mode === 'self' ? [lc(skillId)] : [])).size);
     const users = Math.max(1, new Set(cocSockets.map(s => lc(s.skill))).size);
-    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !cocAnySkill(GD) ? atk(src) : hits(src)), selfSpells, users };
+    return { skill: src, name: src ? (GD.skills[lc(src)] || {}).Name || src : null, mode, why: pickWhy, counted: !!src && (mode === 'self' && !cocAnySkill(GD) ? atk(src) : mode === 'self' || (mode === 'chosen' && selfPick) ? hitsSelf(src) : hits(src)), selfSpells, users, selfPick };
   }
 
 
@@ -23755,14 +24043,23 @@ window.BOCharacter = function (ctx) {
     if (m.size > 50) m.clear();
     m.set(key, best); return best;
   }
+
+
+
+
+
+  const totemCocSelf = GD => apiBuildAtLeast(GD, 114, '2026-12-14T03');
   const pulseNoProc = (GD, id) => (['unholy_void', 'pyre_of_faith'].includes(lc(id)) || !!(GD.skills[lc(id)] || {}).Totem) && apiBuildAtLeast(GD, 95, '2026-11-27T23'); // AuraNoProc109 + totem skills (Rangertest test 27 Nov), see cocSource
 
 
   function cocAttacks(GD, ch, skillId) {
     const seen = new Set(skillId ? [lc(skillId)] : []), out = [];
+
+    const own = skillId && ch.sockets.find(x => lc(x.skill) === lc(skillId));
+    const totemOk = totemCocSelf(GD) && !!own && (own.supports || []).some(x => lc(String(x).replace('@granted', '')) === 'cast_on_crit') && !(own.conduit && lc(own.conduit) !== lc(skillId)) && !ch.sockets.some(x => x.conduit && lc(x.conduit) === lc(skillId) && lc(x.skill) !== lc(skillId) && (x.supports || []).some(y => lc(String(y).replace('@granted', '')) === 'cast_on_crit'));
     for (const id of [...(ch.hotbar || []), ...ch.sockets.map(s => s.skill)]) {
       const s = id && GD.skills[lc(id)];
-      if (!s || seen.has(lc(id)) || isSummon(s) || pulseNoProc(GD, id) || ((s.Tags || []).includes('Movement') && !(s.Tags || []).includes('Attack')) || !((s.Tags || []).includes('Attack') || s.SpellMin > 0)) continue; // Movement attacks too (see cocSource), not dash spells
+      if (!s || seen.has(lc(id)) || isSummon(s) || (pulseNoProc(GD, id) && !(totemOk && s.Totem)) || ((s.Tags || []).includes('Movement') && !(s.Tags || []).includes('Attack')) || !((s.Tags || []).includes('Attack') || s.SpellMin > 0)) continue; // Movement attacks too (see cocSource), not dash spells
       seen.add(lc(id)); out.push({ id, name: s.Name, spell: !(s.Tags || []).includes('Attack') });
     }
     return out;
@@ -26066,10 +26363,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const TOTEM_CHAIN_FLOOR = 0.25;
-      const fightFloor = is104(GD) && !isAttack && sk.Delivery === 'Chain' && sheetEvery < TOTEM_CHAIN_FLOOR && !o._sheetPass && !auditOff('totemChainFloor');
+
+
+
+
+      const TOTEM_CHAIN_FLOOR = 0.25, floorSheet = apiBuildAtLeast(GD, 114, '2026-12-14T03');
+      const fightFloor = is104(GD) && !isAttack && sk.Delivery === 'Chain' && sheetEvery < TOTEM_CHAIN_FLOOR && (!o._sheetPass || floorSheet) && !auditOff('totemChainFloor');
       const spellEvery = fightFloor ? TOTEM_CHAIN_FLOOR : sheetEvery;
-      if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push('Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
+      if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push(floorSheet ? 'Totem floor: these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, not every ' + sheetEvery.toFixed(2) + ' s; from game build 114 the tooltip and panel DPS count the same floor as a fight.' : 'Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
       const tLife = /\(\d+ at a time, (?:lasts )?([\d.]+) s(?:econds)?\)/i.exec((GD.supports[shape] || {}).Description || '');
       res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery };
@@ -26787,7 +27088,8 @@ window.BOCharacter = function (ctx) {
           const cs = GD.supports.cast_on_crit || {};
           const cdLine = modsOf(mods, 'TrigCooldown').find(m => m.stat === 'TrigCooldown') || (cs.Mods || []).map(m => ({ v: m.Stat === 'TrigCooldown' ? m.Value : 0 })).find(m => m.v > 0);
           const srcSk = GD.skills[lc(coc.skill)] || {};
-          const totemSrc = !!(srcSk.Totem || hr.shape === 'totem_support');
+
+          const totemSrc = !!(srcSk.Totem || hr.shape === 'totem_support') && !(srcSk.Totem && (coc.mode === 'self' || coc.selfPick) && totemCocSelf(GD));
           let tau = coc.attack ? cocAtkGap(GD) : totemSrc ? Math.max(1, cdLine ? cdLine.v : 0.15) : (cdLine ? cdLine.v : 0.15);
 
           const coc565 = is0565(GD) && !coc.attack && !totemSrc;
@@ -29000,6 +29302,11 @@ window.BOCharacter = function (ctx) {
 
 
         const igRollTaken = ig100 && mitig.Fire ? takenOf('Fire', false, false, false, 'Sentence', apiBuildAtLeast(GD, 101, '2026-12-02')) : mitig.Fire ? mitig.Fire.taken : 1;
+
+
+
+
+
         const igDealtK = apiBuildAtLeast(GD, 99, '2026-11-30T15') && mitig.Fire ? mitig.Fire.k * igRollTaken * groundTaken : 1;
         if (igDealtK !== 1) res.notes.push('Ignite (game build 99): rolled from the hit as dealt, after the enemy resistance and the takes-more effects (x' + igDealtK.toFixed(2) + (ig100 ? '; from build 100 without your Sentence' : '') + '), and its ticks take the damage-over-time effects again' + (ig100 ? ', not the curses\' Fire lines (game log, 1 Dec 2026).' : ' (game log, 30 Nov 2026).'));
         const igTickTaken = ig100 ? takenOf(undefined, false, true) * dotShockF : dotTakenFor('Fire');
@@ -29516,6 +29823,8 @@ window.BOCharacter = function (ctx) {
       const trigK = trigWant + trigOthers > TRIG_CAP ? TRIG_CAP / (trigWant + trigOthers) : 1;
       if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second' + (trigOthers > 0 ? ', and those of the other counted skills (' + trigWith.join(', ') + ') ' + trigOthers.toFixed(1) + ' more' : '') + '; the game lets a hero fire at most 6 every half second, so ' + (trigOthers > 0 ? 'the skills share ' + TRIG_CAP + ' a second and this one fires ' + (trigWant * trigK).toFixed(1) : 'they fire ' + TRIG_CAP + ' a second in all') + ' (developer\'s rule file; game logs, 29 Nov and 3 Dec 2026).' + (trigOthers > 0 ? '' : ' Other skills counted with this one share it too.'));
       let trigSheetAdd = 0; // the panel's share of trigger lines (Dawn Pillar), added to the sheet's hit DPS after the loop
+      const trigSheetParts = []; // each line's share and element, for the panel's own-element pricing (TrigElem10, see the panel pool)
+      const addSheet = (t, a) => { if (a > 0) { trigSheetAdd += a; trigSheetParts.push({ el: t.element || null, a }); } };
       for (const { m, t, share } of trig) {
 
         let events, size;
@@ -29585,7 +29894,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-        if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) trigSheetAdd += events / hitsPerSec * t.pct / 100 * t.count;
+        if (t.shape === 'DawnPillar' && t.when === 'Hit' && hitsPerSec > 0) addSheet(t, events / hitsPerSec * t.pct / 100 * t.count);
 
 
 
@@ -29597,7 +29906,7 @@ window.BOCharacter = function (ctx) {
 
         else if (t.shape === 'DawnPillar' && t.when === 'Crit' && hitsPerSec > 0) {
           let pe = hitsPerSec * share * critChance / 100 / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
-          trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count * (effectiveMulti / (critSpellMore || 1) / 100) / (critFactor || 1);
+          addSheet(t, pe / hitsPerSec * t.pct / 100 * t.count * (effectiveMulti / (critSpellMore || 1) / 100) / (critFactor || 1));
         }
 
 
@@ -29616,7 +29925,7 @@ window.BOCharacter = function (ctx) {
 
         else if (t.shape === 'Nova' && t.when === 'Hit' && !t.state.length && (/Long Night/i.test(String(m.src || '')) || apiBuildAtLeast(GD, 104, '2026-12-05T21')) && hitsPerSec > 0) {
           let pe = hitsPerSec * share / t.nth; if (gap > 0 && pe > 1 / gap) pe = 1 / gap;
-          trigSheetAdd += pe / hitsPerSec * t.pct / 100 * t.count;
+          addSheet(t, pe / hitsPerSec * t.pct / 100 * t.count);
         }
         let dps;
         if (t.element && mitig[t.element]) {
@@ -29672,7 +29981,7 @@ window.BOCharacter = function (ctx) {
 
         res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/^Rimewake/.test(name) ? ' The burst is the hit before crits and never crits (game log, 7 Dec 2026).' : /Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
       }
-      if (trigSheetAdd > 0) res.sheetHitDps *= 1 + trigSheetAdd;
+      if (trigSheetAdd > 0) { res.sheetHitDps *= 1 + trigSheetAdd; res.trigSheet = { add: trigSheetAdd, parts: trigSheetParts }; }
 
 
 
@@ -30359,6 +30668,16 @@ window.BOCharacter = function (ctx) {
         const wm = (GD.supports.woeweaver || {}).Mods || [], w1 = (wm.find(m => m.Stat === 'WoeWeave103') || {}).Value || 25, wl = (wm.find(m => m.Stat === 'WoeWeaveLess103') || {}).Value || 15;
         const more = woes === 1 ? w1 : woes === 2 ? w1 - wl : 0;
         if (more) { k *= 1 + more / 100; res.woeSheet = { woes, more }; }
+
+
+
+
+
+        const ts = res.trigSheet;
+        if (more && ts && ts.add > 0 && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+          const W = 1 + more / 100; k *= (1 + ts.add / W) / (1 + ts.add);
+          for (const p of ts.parts) p.a /= W; ts.add /= W; ts.woe = W;
+        }
       }
 
 
@@ -30491,6 +30810,7 @@ window.BOCharacter = function (ctx) {
       }
       panelPool = 1 + ((markPct || 0) + (mRow ? mRow.taken : 0) + bPct) / 100;
       const wsRows = activeCurses.filter(r => r.kind === 'Woe' || r.kind === 'Sentence');
+      let kOfW = null; // the per-type curse factor, when Woes or Sentences are on (kOf below); else every type's is 1
       if (wsRows.length) {
 
 
@@ -30555,6 +30875,15 @@ window.BOCharacter = function (ctx) {
         wsRows.forEach((r, i) => { const t = (r.taken || 0) * ks[i]; if (r.kind === 'Woe') genWoe += t; else genSen += t; });
         const genPool = panelPool * (1 + genWoe / 100) * (1 + genSen / 100);
         if (dreadSheet && rotK > 1) res.panelRot = Math.max(1, rotK / genPool);
+
+        const kOf = d => {
+          const elemAdd = !!(curseOpts(GD) || {}).elemAdd;
+          let woe = 0, sen = 0, cut = 0, el = 0;
+          wsRows.forEach((r, i) => { const e = (r.elem[d] || 0) * ks[i], t = (r.taken || 0) * ks[i] + (elemAdd ? 0 : e); if (elemAdd) el += e; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; });
+          const pd = (pen[d] || 0) / 100;
+          return (1 + woe / 100) * (1 + sen / 100) * (1 + el / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
+        };
+        kOfW = kOf;
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
 
@@ -30587,6 +30916,26 @@ window.BOCharacter = function (ctx) {
           sum += w * k; tot += w;
         }
         if (tot > 0) panelPool *= sum / tot;
+      }
+
+
+
+
+
+
+
+      res.trigElemK = 1;
+      const kOfP = d => kOfW ? kOfW(d) : 1;
+      const tsh = res.trigSheet;
+      if (tsh && tsh.parts.some(p => p.el && p.el !== 'Main') && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+        let fh = 0, th = 0;
+        for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const f = kOfP(d) * (1 + (pen[d] || 0) / 100); fh += hit[d].avg * f; th += hit[d].avg; }
+        const F = th > 0 ? fh / th : 0;
+        if (F > 0) {
+          let adj = 0;
+          for (const p of tsh.parts) if (p.el && p.el !== 'Main') adj += p.a * (kOfP(p.el) * (1 + (pen[p.el] || 0) / 100) / F - 1);
+          res.trigElemK = Math.max(0, 1 + adj / (1 + tsh.add));
+        }
       }
       if (panelPen > 0 || panelPool > 1) res.panelPool = { pen: panelPen, curses: panelPool };
     }
@@ -30688,10 +31037,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-    let panelMoon = 0, panelHitCore = panelHitDps;
+    let panelMoon = 0, panelHitCore = panelHitDps * (res.trigElemK || 1); // trigElemK: trigger lines at their own element (TrigElem10, panel pool)
     if (moonMore > 0 && critFactor > 0 && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
       const cfNoMoon = (1 - critChance / 100) * nonCritMult + critChance / 100 * effectiveMulti / (1 + moonMore / 100) / 100;
-      panelHitCore = panelHitDps * cfNoMoon / critFactor; panelMoon = panelHitDps - panelHitCore;
+      panelHitCore = panelHitDps * cfNoMoon / critFactor; panelMoon = panelHitDps - panelHitCore; panelHitCore *= res.trigElemK || 1;
       res.sheetMoonK = cfNoMoon / critFactor; // sheetHitDps x this = the sheet's hits as Copy stats dps_hits and SheetPartsNG "hits" print them
     }
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
@@ -32450,11 +32799,28 @@ window.BOCharacter = function (ctx) {
     {
       const A = GD.scaling.Ailments || {};
       let pChance = 0, dotMulti = 0, pRing = 0;
+      let minionAilDur = (attr && attr.Int || 0) / 10 * (H.IntAilmentDurPer10 || 0); // the hero's ailment duration (see minionPoisonSec)
+      for (const m of pickMods(mods, 'AilmentDuration', 'Inc')) if (!m.local && splitTags(m.tags).conds.every(c => tags.has(lc(c)))) minionAilDur += m.v;
 
 
 
 
-      const elig = ((hit.Poison ? hit.Poison.avg : 0) + (hit.Physical ? hit.Physical.avg : 0)) * critFactor;
+
+
+
+
+
+
+
+      const engShare74 = ruleNum(GD, 'r74.MINIONENG.Share', 0.5); // the r74 engine share the switch names (read even where the engine supports rule is off)
+      const physShare = bSwitch(GD, 'r113.META.bMinionPoisonPhys113', false) ? engShare74 : 1;
+      const elig = ((hit.Poison ? hit.Poison.avg : 0) + (hit.Physical ? hit.Physical.avg * physShare : 0)) * critFactor;
+
+
+
+
+
+      const minionPoisonSec = (A.PoisonSeconds || 2) * Math.max(0.1, 1 + engShare74 * minionAilDur / 100);
       if (A.bEnabled && A.bMinionAilments && hit.Poison && elig > 0) {
         pChance = A.PoisonChance || 0;
 
@@ -32504,14 +32870,14 @@ window.BOCharacter = function (ctx) {
 
 
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
-        const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * (A.PoisonSeconds || 2)); // the hover: unrallied, without the Venom Golem's blessing
+        const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * minionPoisonSec); // the hover: unrallied, without the Venom Golem's blessing
         const pPanel = pStacks * row.stack / gcMore / patientK / critFactor * res.minionPanel.hubK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
         res.panelDps += pPanel * (res.minionPanel.dotK || 1);
       }
       const rows = [row].concat(army && !oneKind ? army.parts.map(p => p.poison).filter(p => p && p.lay > 0) : []).filter(p => p.lay > 0 && p.stack > 0);
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe) {
-        const dur = A.PoisonSeconds || 2, cap = userPoisonCap(GD, o);
+        const dur = minionPoisonSec, cap = userPoisonCap(GD, o);
         const R = rows.reduce((a, p) => a + p.lay, 0);
         let left = cap, plain = 0, mine = 0, myStacks = 0;
         for (const p of rows.slice().sort((a, b) => b.stack - a.stack)) {
@@ -35418,6 +35784,7 @@ window.BOStartApp = function () {
   let market = null; // the Market tab (market.js): Wagon Market listings, Broken Oath public API
   let ladder = null; // the Ladder tab (ladder.js): public ladders and top builds, Broken Oath public API
   let bosses = null; // the Database tab's Bosses view (bosses.js)
+  let odds = null; // the Database tab's Mod Odds view (odds.js)
   let grail = null; // the Grail tab (grail.js): found uniques, held / craftable Oathwords, runes owned
   let brewery = null, breweryDirty = false; // the Brewery tab (brewery.js); dirty: potions changed since the last damage render
 
@@ -39174,6 +39541,7 @@ window.BOStartApp = function () {
   window.addEventListener('hashchange', () => {
     { const lid = live.idFromPath('', location.hash); if (lid) return openLive(lid); } // the #live= address stays, so a refresh fetches the newest build
     if (/^#m=/.test(location.hash) && market && market.openFromHash(location.hash)) return showTab('market');
+    if (/^#odds=/.test(location.hash) && odds && odds.openFromHash(location.hash)) return showTab('odds');
     if (/^#f=/.test(location.hash) && lootFilter && lootFilter.openFromHash(location.hash)) { history.replaceState(null, '', location.pathname + location.search); return showTab('lootfilter'); }
     const bdb = /^#b=/.test(location.hash) && brokedCode(location.hash);
     if (bdb) { history.replaceState(null, '', location.pathname + location.search); return openBroked(bdb); }
@@ -42893,10 +43261,10 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers', help: 'help',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers', help: 'help',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', help: 'Want to Help?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
@@ -42911,7 +43279,7 @@ window.BOStartApp = function () {
 
 
   function renderDbNav(tab) {
-    $('#dbNav').innerHTML = '<div class="cmp-modes" role="tablist">' + [['items', 'Database', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21'], ['grail', 'Grail', 'M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v5M8 21h8M9.5 17h5l.5 4h-6z'], ['bosses', 'Bosses', 'M5 20h14M6 20l-1-9 4 3 3-7 3 7 4-3-1 9M12 13v3']].map(v =>
+    $('#dbNav').innerHTML = '<div class="cmp-modes" role="tablist">' + [['items', 'Database', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21'], ['grail', 'Grail', 'M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v5M8 21h8M9.5 17h5l.5 4h-6z'], ['bosses', 'Bosses', 'M5 20h14M6 20l-1-9 4 3 3-7 3 7 4-3-1 9M12 13v3'], ['odds', 'Mod Odds', 'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01']].map(v =>
       '<button type="button" class="cmp-mode' + (tab === v[0] ? ' on' : '') + '" role="tab" aria-selected="' + (tab === v[0]) + '" data-v="' + v[0] + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + v[2] + '"/></svg>' + v[1] + '</button>').join('') + '</div>';
   }
   $('#dbNav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && !b.classList.contains('on')) showTab(b.dataset.v); });
@@ -43029,7 +43397,7 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
@@ -43046,9 +43414,9 @@ window.BOStartApp = function () {
     syncSettingsToViewport();
 
 
-    document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+    document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses' || tab === 'odds') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -43060,9 +43428,10 @@ window.BOStartApp = function () {
     if (tab === 'brewery') brewery.render();
     if (tab === 'lootfilter') lootFilter.render();
     if (tab === 'items') itemSearch.render();
-    if (tab === 'items' || tab === 'grail' || tab === 'bosses') renderDbNav(tab);
+    if (tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds') renderDbNav(tab);
     if (tab === 'grail') grail.render();
     if (tab === 'bosses') bosses.render();
+    if (tab === 'odds') odds.render();
     if (tab === 'ladder') ladder.render();
     if (tab === 'market') market.render();
     if (tab === 'patch') patches.render();
@@ -43472,6 +43841,8 @@ window.BOStartApp = function () {
 
   bosses = window.BOBosses({ $, esc, gd: () => GD, sim: () => window.BOSim, affixInfo: a => faq && faq.affixInfo ? faq.affixInfo(a) : null,
     uniqueTip: id => itemSearch.uniqueTip(id), uniqueIcon: u => itemSearch.uniqueIcon(u), runeIcon: r => itemSearch.runeIcon(r) });
+
+  odds = window.BOOdds({ $, esc, gd: () => GD, sim: () => window.BOSim, art: f => window.BO_ART(f) });
 
 
 
@@ -43961,7 +44332,7 @@ window.BOStartApp = function () {
 
   const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'bosses', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'bosses', 'odds', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 
@@ -43971,6 +44342,8 @@ window.BOStartApp = function () {
   if (/^#hero=/.test(location.hash) && ladder.openFromHash(location.hash)) showTab('ladder');
 
   if (/^#m=/.test(location.hash) && market.openFromHash(location.hash)) showTab('market');
+
+  if (/^#odds=/.test(location.hash) && odds.openFromHash(location.hash)) showTab('odds');
 
   if (/^#f=/.test(location.hash) && lootFilter.openFromHash(location.hash)) { history.replaceState(null, '', location.pathname + location.search); showTab('lootfilter'); }
   const sharedCode = linkCode(location.hash), sharedId = linkId(location.hash);
@@ -44138,4 +44511,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '245267df804d';
+;window.BO_SIM_STAMP = 'e4465be2f558';

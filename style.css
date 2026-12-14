@@ -4028,6 +4028,37 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .bs-res td small { color: var(--muted); }
 .bs-res tr.bs-row-good td { background: color-mix(in srgb, var(--good) 10%, transparent); }
 .bs-res tr.bs-row-bad td { background: color-mix(in srgb, var(--bad) 10%, transparent); }
+
+/* Database tab: Mod Odds view (odds.js, owner 14 Dec 2026). Controls reuse the Bosses view's .bs-ctl rows. */
+.od-controls select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; max-width: 100%; }
+.od-controls input[type="number"] { width: 80px; }
+.od-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; }
+.od-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.od-head b { color: var(--dashboard-gold); font: 600 18px/1.2 Georgia, "Times New Roman", serif; }
+.od-head small { color: var(--muted); font-size: 12px; }
+.od-art { width: 56px; height: 56px; object-fit: contain; flex: none; }
+.od-actions { display: flex; gap: 6px; margin-left: auto; }
+.od-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+@media (max-width: 1400px) { .od-layout { grid-template-columns: minmax(0, 1fr); } }
+.od-card { min-width: 0; margin-bottom: 12px; }
+.od-card h3 { margin: 0 0 10px; font-size: 14px; color: var(--dashboard-gold); }
+.od-card > select { width: 100%; margin-top: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; }
+.od-scroll { overflow-x: auto; }
+.od-scroll + .od-scroll { margin-top: 14px; }
+.od-table th, .od-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; font-size: 13px; }
+.od-table th { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.od-table td:first-child { white-space: normal; }
+.od-table th { white-space: normal; }
+.od-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.od-table select { min-width: 10.5em; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; max-width: 220px; }
+.od-main tr.od-all td { color: var(--dashboard-gold); font-weight: 600; background: color-mix(in srgb, var(--dashboard-gold) 7%, transparent); }
+.od-table td:first-child .bs-tag { padding: 0 5px; font-size: 10.5px; }
+.od-x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.od-x:hover { color: var(--bad); }
+.od-notes ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.od-notes li + li { margin-top: 4px; }
+@media (max-width: 900px) { .od-actions { margin-left: 0; } }
+@media (max-width: 600px) { .od-want th:nth-child(3), .od-want td:nth-child(3) { display: none; } .od-want select { min-width: 0; max-width: 112px; } .od-table th, .od-table td { padding: 6px 5px; } }
 .bs-res tr.bs-row-on td { background: var(--panel-2); }
 .bs-detail tr.off td, .bs-detail tr.bs-later td { opacity: .5; }
 .bs-loot-grid { padding: 0; }

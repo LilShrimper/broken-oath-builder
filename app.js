@@ -20753,7 +20753,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    'ManaMore', 'SpeedMore', 'CastSpeedMore', 'TotemCountMore', 'ItemOath114', 'ManaAsAddedLightning113', 'ArmourAsAddedHolyPermille113', 'IgniteStacks',
+    'ManaMore', 'SpeedMore', 'CastSpeedMore', 'TotemCountMore', 'ItemOath114', 'ManaAsAddedLightning113', 'ManaAsAddedCold114', 'ManaAsAddedFire114', 'ArmourAsAddedHolyPermille113', 'IgniteStacks',
 
 
 
@@ -24778,7 +24778,12 @@ window.BOCharacter = function (ctx) {
 
 
       const statAdds = [];
-      for (const m of pickMods(mods, 'ManaAsAddedLightning113', 'Flat')) { const v = m.v / 100 * heroMaxMana(H, ch, mods, attr); use(m, 'added Lightning'); statAdds.push({ stat: 'AddedDamage', mode: 'Flat', tags: ['Lightning', 'Spell'], v, v2: v, local: false, src: m.src + ' (~' + Math.round(v) + ' from max mana)', key: m.key }); }
+
+
+
+
+      for (const [stat, el] of [['ManaAsAddedLightning113', 'Lightning'], ['ManaAsAddedCold114', 'Cold'], ['ManaAsAddedFire114', 'Fire']])
+        for (const m of pickMods(mods, stat, 'Flat')) { const v = m.v / 100 * heroMaxMana(H, ch, mods, attr); use(m, 'added ' + el); statAdds.push({ stat: 'AddedDamage', mode: 'Flat', tags: [el, 'Spell'], v, v2: v, local: false, src: m.src + ' (~' + Math.round(v) + ' from max mana)', key: m.key }); }
       for (const m of pickMods(mods, 'ArmourAsAddedHolyPermille113', 'Flat')) { const v = m.v / 1000 * defenceTotal(GD, ch, mods, attr, 'Armour'); use(m, 'added Physical'); statAdds.push({ stat: 'AddedDamage', mode: 'Flat', tags: ['Physical', 'Holy', 'Spell'], v, v2: v, local: false, src: m.src + ' (~' + Math.round(v) + ' from armour)', key: m.key }); }
       if (statAdds.length) { mods.push(...statAdds); MOD_IX.delete(mods); }
       const shown = Object.keys(tot).map(s => '~' + Math.round(tot[s]).toLocaleString('en-US') + (s === 'Block' ? '' : ' ') + label[s]);
@@ -24825,6 +24830,14 @@ window.BOCharacter = function (ctx) {
       use(m, 'averaged over 3 blows');
       mods.push({ stat: 'Damage', mode: 'More', tags: ['Physical'], v: m.v / 3, v2: 0, local: false, src: m.src + ' (every 3rd blow, averaged)', key: m.key });
     }
+
+
+
+
+
+
+    if (lc(skillId) === 'cyclone' && apiBuildAtLeast(GD, 114, '2026-12-14T03'))
+      mods.push({ stat: 'Damage', mode: 'More', tags: ['Physical'], v: 15, v2: 0, local: false, src: 'Cyclone · 15% more Physical (Patch 114)', key: 'cyclonephys114' });
 
 
     let own = o.gemLevel || ch.gemLevels[skillId];
@@ -28719,6 +28732,15 @@ window.BOCharacter = function (ctx) {
     const ailIncK = (ia, type, spill) => {
       spill = spill || 0;
       const si = (res.scaleInfo || {})[type] || (res.scaleInfo || {}).Physical;
+
+
+
+
+
+
+
+
+
       const ho = si && si.hitOnly > 0 ? si.hitOnly : 1; // build 100 hit-only more lines (see the pieces loop): taken back out of the ailment
       if (!ailPool) return Math.max(0, 1 + (ia + spill) / 100) / ho;
       const I = si && si.inc != null ? si.inc : 0;
@@ -44116,4 +44138,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'f5839b25fbc1';
+;window.BO_SIM_STAMP = '245267df804d';

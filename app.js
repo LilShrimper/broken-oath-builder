@@ -16797,6 +16797,11 @@ window.BOFaq = function (ctx) {
 
 
       'Poison converts at half the share. With Brutality linked, the damage stays Physical; Melee Physical Damage does not stop conversion.',
+
+
+
+
+      '"Gain X as extra Y" adds a share of the hit after conversion on top; nothing is taken from X. The extra part scales only as Y (with the skill\'s own and generic lines), not with X\'s lines. Damage converted into X counts as X. Extras are not made from other extras, and one source with lines for several types gives each part of the hit its share once.',
     ]));
 
     const HR = (GD.loot || {}).heralds || [];

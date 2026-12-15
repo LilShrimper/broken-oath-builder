@@ -31229,11 +31229,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
       const dlv = lc(sk.Delivery || ''), slam111 = dlv === 'slam' && apiBuildAtLeast(GD, 111, '2026-12-10');
       if ((dlv === 'melee' || slam111 || (dlv === 'projectile' && apiBuildAtLeast(GD, 110, '2026-12-09'))) && apiBuildAtLeast(GD, 104, '2026-12-05T21') && hit.Physical && hitAvg > 0) {
         const ps = hit.Physical.avg / hitAvg;
-        let ruth = 0; if (dlv === 'melee' || slam111) for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') ruth += m.v;
-        const pk = (1 + ps * ruth / 300) * (1 + ps * (slam111 ? 0 : maimPct) / 100);
+        let ruth = 0, ruthK2 = 1; if (dlv === 'melee' || slam111) for (const m of modsOf(mods, 'RuthlessBlow')) if (m.stat === 'RuthlessBlow' && m.mode === 'Flat') { ruth += m.v; ruthK2 *= 1 + ps * m.v / 300; }
+        const pk = ruthK2 * (1 + ps * (slam111 ? 0 : maimPct) / 100);
         if (pk > 1) { k *= pk; res.physSheet = { ruthless: ruth / 3, maim: maimPct, k: pk }; }
       }
 
@@ -45054,4 +45058,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '6c57fed39bbd';
+;window.BO_SIM_STAMP = '7d35d34cfecb';

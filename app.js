@@ -17365,14 +17365,28 @@ window.BOFaq = function (ctx) {
     let h = intro('Custom Leagues', 'What a custom league can change, and by how much.');
     if (!L) return h + card('No data', hint('This game data has no league settings.'));
     const P = L.Protected || {};
+
+
+
+
+
+    h += card('How it works', list([
+      'Online, the main menu has Create a league. Share the league\'s code: players type it in the League code field when they make an online hero.',
+      'A league name is 3 to 32 letters long. A league runs for at least an hour and at most 120 days.',
+      'You can run up to 3 leagues at a time.',
+      'The rules are fixed for the league\'s whole life. To change them, end the league and make a new one.',
+      'Only the player who made a league can end it. Ending it closes its ladder and moves its heroes to Standard.',
+    ]));
     h += card('Limits', list([
-      L.MaxBans ? 'A league can ban up to <b>' + L.MaxBans + '</b> things in all (skill gems, supports, reds, item mods).' : '',
+
+
+      L.MaxBans ? 'Each ban list (skill gems, supports, reds, item mods) takes up to <b>' + L.MaxBans + '</b> bans.' : '',
       P.Gems ? 'Starter and tutorial skill gems cannot be banned; neither can tutorial supports.' : '',
       L.StarterDamageFloor ? 'A starter skill keeps at least <b>' + pct(L.StarterDamageFloor) + '%</b> of its damage, whatever the league sets.' : '',
       L.DifficultyLifePerStep ? 'Each <b>Monster strength</b> step gives monsters ' + pct(L.DifficultyLifePerStep) + '% more life and ' + pct(L.DifficultyDamagePerStep) + '% more damage.' : '',
       'The sim and the Ladder tab use the normal rules. A custom league\'s changes are not applied to your numbers here.',
     ]));
-    const x = v => '×' + v, range = k => k.Kind === 'ban' ? 'a list' : k.Kind === 'toggle' ? 'on or off' : k.Kind === 'count' ? k.Min + ' to ' + (k.Max > 0 ? '+' : '') + k.Max : k.Max > 3 ? k.Min + ' to ' + k.Max : x(k.Min) + ' to ' + x(k.Max);
+    const x = v => '×' + v, range = k => k.Kind === 'ban' ? 'a list' : k.Kind === 'toggle' ? 'on or off' : k.Kind === 'count' ? k.Min + ' to ' + (k.Min < 0 && k.Max > 0 ? '+' : '') + k.Max : k.Max > 3 ? k.Min + ' to ' + k.Max : x(k.Min) + ' to ' + x(k.Max);
     const normal = k => k.Kind === 'ban' ? 'none' : k.Kind === 'toggle' ? (k.Default ? 'on' : 'off') : k.Kind === 'scale_each' ? '×1' : k.Kind === 'count' || k.Max > 3 ? String(k.Default) : x(k.Default);
     for (const t of L.Tabs || []) {
       const ks = (L.Knobs || []).filter(k => k.Tab === t.Id); if (!ks.length) continue;

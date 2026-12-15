@@ -12452,6 +12452,9 @@ window.BOOdds = function (ctx) {
       const m = Math.round((Date.now() - t) / 60000);
       return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 48 * 60 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + ' days ago';
     };
+
+
+    const measuredAgo = () => !S.snap && S.version && S.version.measured_at ? ago(S.version.measured_at) : '';
     const fmt = x => x == null || !isFinite(x) ? '–' : Math.round(x).toLocaleString('en-US');
     const short = x => x == null || !isFinite(x) || !x ? '–' : x >= 1e6 ? (x / 1e6).toFixed(x >= 1e7 ? 0 : 1) + 'M' : x >= 1e4 ? Math.round(x / 1e3) + 'k' : x >= 1e3 ? (x / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(x) + '';
     const secs = s => s == null ? '–' : s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' m ' + String(Math.round(s % 60)).padStart(2, '0') + ' s';
@@ -12770,7 +12773,7 @@ window.BOOdds = function (ctx) {
 
 
         '<p class="hint">Rank order and the hero list are the public API\'s (top 200 of each class) and can differ from the in-game ladder.</p>' +
-        '<div class="lad-status"><span class="lad-dot' + (fresh && !S.snap ? ' on' : '') + '" aria-hidden="true"></span>' + (S.snap && L ? 'Snapshot ' + esc(snapName(L)) : L && L.generated_at ? 'Ladder ' + esc(ago(L.generated_at)) : S.loading ? 'Loading…' : 'Not loaded') + (build ? ' · game build ' + esc(String(build)) : '') + '</div></div>' +
+        '<div class="lad-status"><span class="lad-dot' + (fresh && !S.snap ? ' on' : '') + '" aria-hidden="true"></span>' + (S.snap && L ? 'Snapshot ' + esc(snapName(L)) : L && L.generated_at ? 'Ladder ' + esc(ago(L.generated_at)) : S.loading ? 'Loading…' : 'Not loaded') + (L && measuredAgo() ? ' · Boss DPS measured ' + esc(measuredAgo()) : '') + (build ? ' · game build ' + esc(String(build)) : '') + '</div></div>' +
         '<div class="build-summary lad-kpis">' +
         kpi('League', lg ? esc((lg.hardcore ? 'Hardcore' : 'Softcore') + ' ' + (lg.trade ? 'Trade' : SOLO)) : '–', lg ? esc(lg.season_name || lg.name) : '') +
         kpi(unranked() ? 'Heroes' : 'Heroes ranked', L ? rows.length : '–', L ? (unranked() ? 'builds seen, no ranking' : 'with a Rupture completed') : '') +
@@ -12921,7 +12924,7 @@ window.BOOdds = function (ctx) {
         '<div class="lad-stats"><div><span>Guardian DPS</span><b>' + fmt(m.guardian_dps_median) + '</b></div><div><span>Kill time</span><b>' + secs(m.guardian_kill_seconds_median) + '</b></div><div><span>Kills / losses</span><b>' + (m.guardian_kills || 0) + ' / ' + (m.guardian_losses || 0) + '</b></div></div>' +
         '<p class="hint">Measured by the game: medians over the last ' + (m.window_days || 1) + ' day' + ((m.window_days || 1) > 1 ? 's' : '') + ' of Guardian fights' + (m.at ? ', ' + esc(ago(m.at)) : '') + '.' +
           (rescaled(h.rupture_level, m) ? ' On patch 78 the game shows damage past Rupture 100 on that Rupture\'s own scale, so this number is smaller than the sim\'s and does not compare with heroes under Rupture 100.' : '') + '</p>'
-        : '<p class="hint">No Guardian fights measured yet (the game measures them every 6 hours).</p>';
+        : '<p class="hint">No Guardian fights measured yet (the game measures them every 6 hours' + (measuredAgo() ? ', last ' + esc(measuredAgo()) : '') + ').</p>';
 
 
       const row = ((S.ladder && S.ladder.heroes) || []).find(r => r.hero === h.hero) || {};

@@ -864,7 +864,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14)\.(W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14|d15)\.(IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
 
@@ -23372,11 +23372,22 @@ window.BOCharacter = function (ctx) {
     const RELIC_COUNT_STATS = new Set([...RARE_COUNT_STATS, 'OrbitCount', 'WaveCount', 'OrbCount', 'TrapCount']);
     const relicPct = redLineOf('ReliquaryEffect124'), relicRune = relicPct > 0 ? runeSeats(GD, ch).deep[0] || null : null;
     const corePct = redLineOf('CoreSplinter124');
+
+
+
+
+
+    const limitedOnce = (GD.rules || {})['d15.IDOLFIX.bLimitedIdols15'] != null ? ruleNum(GD, 'd15.IDOLFIX.bLimitedIdols15', 0) > 0 : apiBuildAtLeast(GD, 116, '2026-12-15T21'), limitedSeen = new Set();
     for (const it of ch.items) {
       const key = 'item:' + it.slot; const label = itemLabel(GD, it); const base = GD.bases[lc(it.base)];
       const rw = runewordFor(GD, it, base);
       sources.push({ key, label, group: 'Gear', detail: rw ? 'Runeword: ' + rw.Name : (it.rarity || '') });
       if (off.has(key)) continue;
+      if (limitedOnce && it.slot === 'Idol' && it.unique && (GD.uniques[lc(it.unique)] || {}).Limited) {
+        const uid = lc(it.unique);
+        if (limitedSeen.has(uid)) { notes.push(label + ': a second copy of a Limited red idol counts nothing (game build 116: Limited red idols count once).'); continue; }
+        limitedSeen.add(uid);
+      }
       const relK = it === relicRune ? 1 + relicPct / 100 : 1; // Gloomsilver Reliquary's rune: every line of it but counts and flags
       const relOn = m => relK !== 1 && m && m.Mode !== 'Flag' && !RELIC_COUNT_STATS.has(m.Stat);
       if (base) for (const m of base.Implicits || []) add(m, relOn(m) ? (m.Value || 0) * relK : m.Value, m.Value2, label + ' · implicit', key);
@@ -30775,7 +30786,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-        if (st === 'Feed85_WoeEffectMatch') {
+
+
+
+
+
+
+
+        if (st === 'Feed85_WoeEffectMatch' && !apiBuildAtLeast(GD, 115, '2026-12-15T15')) {
           use(m, 'engine feeder: nothing in a fight (game test, 1 Dec 2026)');
           res.notes.push(String(m.src || 'Brand of the Woe').replace(/^Passive · /, '') + ': counted as nothing. In a game test (Guardian Post, 1 Dec 2026) kills took the same time with the notable taken and refunded, though the game log names the bonus.');
           continue;
@@ -45058,4 +45076,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '7d35d34cfecb';
+;window.BO_SIM_STAMP = 'fdc22a1be1b0';

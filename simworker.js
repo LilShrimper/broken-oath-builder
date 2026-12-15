@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '7d35d34cfecb';
+self.BO_SIM_STAMP = 'fdc22a1be1b0';
 
 
 
@@ -2089,11 +2089,22 @@ self.BO_SIM_STAMP = '7d35d34cfecb';
     const RELIC_COUNT_STATS = new Set([...RARE_COUNT_STATS, 'OrbitCount', 'WaveCount', 'OrbCount', 'TrapCount']);
     const relicPct = redLineOf('ReliquaryEffect124'), relicRune = relicPct > 0 ? runeSeats(GD, ch).deep[0] || null : null;
     const corePct = redLineOf('CoreSplinter124');
+
+
+
+
+
+    const limitedOnce = (GD.rules || {})['d15.IDOLFIX.bLimitedIdols15'] != null ? ruleNum(GD, 'd15.IDOLFIX.bLimitedIdols15', 0) > 0 : apiBuildAtLeast(GD, 116, '2026-12-15T21'), limitedSeen = new Set();
     for (const it of ch.items) {
       const key = 'item:' + it.slot; const label = itemLabel(GD, it); const base = GD.bases[lc(it.base)];
       const rw = runewordFor(GD, it, base);
       sources.push({ key, label, group: 'Gear', detail: rw ? 'Runeword: ' + rw.Name : (it.rarity || '') });
       if (off.has(key)) continue;
+      if (limitedOnce && it.slot === 'Idol' && it.unique && (GD.uniques[lc(it.unique)] || {}).Limited) {
+        const uid = lc(it.unique);
+        if (limitedSeen.has(uid)) { notes.push(label + ': a second copy of a Limited red idol counts nothing (game build 116: Limited red idols count once).'); continue; }
+        limitedSeen.add(uid);
+      }
       const relK = it === relicRune ? 1 + relicPct / 100 : 1; // Gloomsilver Reliquary's rune: every line of it but counts and flags
       const relOn = m => relK !== 1 && m && m.Mode !== 'Flag' && !RELIC_COUNT_STATS.has(m.Stat);
       if (base) for (const m of base.Implicits || []) add(m, relOn(m) ? (m.Value || 0) * relK : m.Value, m.Value2, label + ' · implicit', key);
@@ -9492,7 +9503,14 @@ self.BO_SIM_STAMP = '7d35d34cfecb';
 
 
 
-        if (st === 'Feed85_WoeEffectMatch') {
+
+
+
+
+
+
+
+        if (st === 'Feed85_WoeEffectMatch' && !apiBuildAtLeast(GD, 115, '2026-12-15T15')) {
           use(m, 'engine feeder: nothing in a fight (game test, 1 Dec 2026)');
           res.notes.push(String(m.src || 'Brand of the Woe').replace(/^Passive · /, '') + ': counted as nothing. In a game test (Guardian Post, 1 Dec 2026) kills took the same time with the notable taken and refunded, though the game log names the bonus.');
           continue;

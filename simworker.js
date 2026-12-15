@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'fdc22a1be1b0';
+self.BO_SIM_STAMP = '62573e8f0a05';
 
 
 
@@ -9610,6 +9610,9 @@ self.BO_SIM_STAMP = 'fdc22a1be1b0';
       if (sure && sentenced && hitsPerSec > 0) { const s = Math.min(1, 1 / hitsPerSec), b4 = c2; c2 = c2 + (100 - c2) * s; why87.push('one sure crit a second on the Sentenced enemy (' + b4.toFixed(1) + '% -> ' + c2.toFixed(1) + '% of ' + hitsPerSec.toFixed(1) + ' hits a second)'); }
       const chillUp = ail.chill ? Math.min(1, ail.chill.uptime || 0) : 0;
       if (cvc && chillUp > 0) { m2 *= 1 + cvc / 100 * chillUp; why87.push('crits deal ' + cvc + '% more to the Chilled enemy (chilled ' + Math.round(chillUp * 100) + '% of the time)'); }
+
+
+      if (c2 !== critChance && res.crit) { res.crit.vsEnemy = c2; res.crit.vsWhy = why87.filter(w => /crit/.test(w) && !/deal/.test(w)); }
       let k87 = ((1 - c2 / 100) * nonCritMult + c2 / 100 * m2 / 100) / (critFactor || 1);
       if (bal && sentenced && lc(skillId) === 'summon_ballista') { k87 *= 1 + bal / 100; why87.push('Ballistas deal ' + bal + '% more to the Sentenced enemy'); }
       if (k87 !== 1 && isFinite(k87)) {

@@ -2260,6 +2260,13 @@ body.fo-drag-idol .fo-outdrop { display: block; }
 .sc-added-box small { color: var(--faint); font-size: 12px; }
 .sc-added-row { display: inline-grid; grid-template-columns: auto; min-width: 84px; margin: 10px 0 12px; }
 .sc-added-how { margin: 0 0 10px; line-height: 1.5; }
+.sc-card details.sc-added-how { margin: 0 0 10px; }
+.sc-added-how .sc-unit { margin-top: 2px; }
+/* Show detailed skill text (15 Dec 2026): the tick box beside the colour chips, the lines under the skill's own text */
+.sc-detail-tick { margin: 0; color: var(--text); font-size: 13.5px; }
+ul.sc-more-text { margin: 6px 0 0; padding: 6px 10px 6px 24px; border-left: 2px solid color-mix(in srgb, var(--dashboard-gold) 55%, var(--line)); border-radius: 0 6px 6px 0; background: var(--panel-2); font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+ul.sc-more-text li { margin: 2px 0; }
+.sc-lvrow { cursor: help; }
 .sc-row.sc-added-row .sc-addv { font-size: 11.5px; margin-top: 3px; letter-spacing: 0; }
 .sc-row.sc-added-row .sc-addsum { color: var(--text); font-size: 13px; }
 .sc-added-how b { color: var(--text); font-weight: 600; }

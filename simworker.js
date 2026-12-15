@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'f3cb35ba3e18';
+self.BO_SIM_STAMP = '1e2d8d5ae9bc';
 
 
 
@@ -9481,7 +9481,7 @@ self.BO_SIM_STAMP = 'f3cb35ba3e18';
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0; const why = [];
+      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0, Fchoir = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -9518,13 +9518,15 @@ self.BO_SIM_STAMP = 'f3cb35ba3e18';
         if (!onBar('orbiting_hammers')) { use(m, 'engine feeder: Orbiting Hammers not on your bar'); continue; }
         if (!t && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
           let ring = 0;
-          try { ring = calcSkill(GD, ch, 'orbiting_hammers', { vsOnly: true, _early: true, _col: col, off: o.off, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, hammerstorm: o.hammerstorm }).orbitRing || 0; } catch (e) { ring = 0; }
+
+
+          try { const r = calcSkill(GD, ch, 'orbiting_hammers', { vsOnly: true, _early: true, _col: col, off: o.off, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, hammerstorm: o.hammerstorm }).orbitRing; ring = typeof r === 'number' ? r : (r && r.count) || 0; } catch (e) { ring = 0; }
           if (!(ring > 0)) { use(m, 'engine feeder: no hammers worked out'); continue; }
-          use(m, 'engine feeder'); F += m.v * ring; why.push('Hammer Choir ' + m.v + '% x ' + ring + ' Orbiting Hammers');
+          use(m, 'engine feeder'); F += m.v * ring; Fchoir += m.v * ring; why.push('Hammer Choir ' + m.v + '% x ' + ring + ' Orbiting Hammers');
           continue;
         }
         const cap = t ? +t[1] : 12;
-        use(m, 'engine feeder'); F += cap; why.push('Hammer Choir ' + cap + '% (Orbiting Hammers on your bar, counted at its cap)');
+        use(m, 'engine feeder'); F += cap; Fchoir += cap; why.push('Hammer Choir ' + cap + '% (Orbiting Hammers on your bar, counted at its cap)');
       }
       const ailF = { bleed: 0, poison: 0 };
       const ailOk = m => condsOk(ctx, splitTags(m.tags).conds.filter(c => !/^(bleed|ignite)$/i.test(c))); // the ailment named is its target, not a skill tag
@@ -9541,7 +9543,7 @@ self.BO_SIM_STAMP = 'f3cb35ba3e18';
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
-        res.feeders = { F, marks: Fmark, ignites: Fign, ail: ailF, engineU, hitFactor: kh };
+        res.feeders = { F, marks: Fmark, ignites: Fign, choir: Fchoir, ail: ailF, engineU, hitFactor: kh };
         res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
@@ -9957,7 +9959,10 @@ self.BO_SIM_STAMP = 'f3cb35ba3e18';
 
 
 
-      { const fSheet = res.feeders ? res.feeders.F - (res.feeders.marks || 0) - (res.feeders.ignites || 0) : 0; if (fSheet > 0) k *= 1 + fSheet / 100; }
+
+
+
+      { const fSheet = res.feeders ? res.feeders.F - (res.feeders.marks || 0) - (res.feeders.ignites || 0) - (res.feeders.choir || 0) : 0; if (fSheet > 0) k *= 1 + fSheet / 100; }
 
 
 

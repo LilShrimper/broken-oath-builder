@@ -14686,6 +14686,357 @@ window.BOPatches = function (ctx) {
 
 
 
+
+
+
+
+
+
+(function (root) {
+  'use strict';
+  const at = (obj, path) => {
+    let v = obj;
+    for (const p of String(path).split('.')) { if (v == null || typeof v !== 'object') return undefined; v = v[p]; }
+    return v;
+  };
+  const num = v => typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : NaN;
+  const truthy = v => v === true || (Array.isArray(v) && v.length > 0) || (typeof v === 'string' ? /^(true|1)$/i.test(v.trim()) || (isFinite(+v) && +v !== 0 && v.trim() !== '') : typeof v === 'number' ? v !== 0 : false);
+  const trim = (n, d) => String(+(+n).toFixed(d));
+  function ref(r, sk, gd) {
+    const m = /^(sk|rule|gd):(.+)$/.exec(r.trim()); if (!m) return undefined;
+    if (m[1] === 'sk') return at(sk, m[2]);
+    if (m[1] === 'rule') return ((gd && gd.rules) || {})[m[2]];
+    return at(gd, m[2]);
+  }
+  function resolve(line, sk, gd) {
+    let dead = false;
+    const out = String(line).replace(/\{([^{}]+)\}/g, (all, body) => {
+      if (dead) return '';
+      const [expr, ...fmts] = body.split('|');
+      if (/^if:/.test(expr)) { if (!truthy(ref(expr.slice(3), sk, gd))) dead = true; return ''; }
+      const terms = expr.split('+').map(t => t.split('*'));
+      let v;
+      if (terms.length === 1 && terms[0].length === 1) v = ref(terms[0][0], sk, gd); // a lone ref may be text or a list
+      else {
+        v = 0;
+        for (const t of terms) { let p = 1; for (const f of t) p *= num(ref(f, sk, gd)); v += p; }
+      }
+      if (v == null || (typeof v === 'number' && !isFinite(v)) || (typeof v === 'object' && !Array.isArray(v))) { dead = true; return ''; }
+      for (const f of fmts) {
+        const n = num(v); if (isNaN(n)) { dead = true; return ''; }
+        if (f === 'abs') v = Math.abs(n); else if (f === 'pct') v = trim(n * 100, 1); else if (f === 'pctof') v = trim(n, 2); else if (f === 's') v = trim(n, 2);
+        else { dead = true; return ''; }
+      }
+      if (Array.isArray(v)) return v.join(', ');
+      if (typeof v === 'number') return trim(v, 4);
+      return String(v);
+    });
+    return dead ? null : out.replace(/\s{2,}/g, ' ').trim();
+  }
+
+
+  const vowbreak = (b, what) => 'Vowbreak: ' + what + ' {gd:blessings.' + b + '.Vowbreak.Mult} times as strong for {gd:blessings.' + b + '.Vowbreak.Seconds} seconds, then it cannot be sworn again for {gd:blessings.' + b + '.Vowbreak.Lockout} seconds.';
+  const lockout = b => 'After a Vowbreak it cannot be sworn again for {gd:blessings.' + b + '.Vowbreak.Lockout} seconds.';
+
+
+
+  const woeDread = c => 'Holding it, each enemy under it gathers Dread: +{gd:curses.' + c + '.Dread.EffectPct}% Woe effect per Dread, up to {gd:curses.' + c + '.Dread.Cap} Dread ({gd:curses.' + c + '.Dread.BossCap} on a Guardian unless the Woe is a sworn Woebringer aura).';
+  const tough = c => '{if:gd:curses.' + c + '.Tough.Holds}On a Rare, Unique or Guardian it holds until the enemy dies and gathers {gd:curses.' + c + '.Tough.DreadPerSec} Dread a second by itself, up to {gd:curses.' + c + '.Tough.Cap} (+{gd:curses.' + c + '.Tough.Cap*gd:curses.' + c + '.Dread.EffectPct}% effect).';
+
+  const twoWoes = 'An enemy carries at most two Woes at a time.';
+
+
+  const oneSentence = 'Only one enemy can be Sentenced at a time, and Sentences never stack: a new Sentence lifts the old one.';
+
+
+  const golemBless = 'Its blessing grows with your increased minion damage and minion life: {rule:r108.CURSE.GolemBlessBase|pct}% of its strength with none, full strength from 100% of the two combined.';
+  const golemMisc = 'Supports change its damage, never its form or its blessing. Use the skill again while the golem stands to send it leaping where you aim.';
+
+
+  const sparkClock = 'Each Spark strikes every {sk:BrandInterval} seconds, sooner with cast speed and Spark strike rate.';
+  const sparkLife = 'Each Spark lasts {sk:BrandDuration+rule:r87.SPARKS.DurAdd} seconds before Spark duration lines.';
+  const sparkThrow = '{if:rule:r92.SPARKTWO.bOn}Each cast throws {rule:r92.SPARKTWO.Base} Sparks a little apart, one more from gem level {rule:r92.SPARKTWO.ThreeAtGem}; at your Spark limit ({sk:BrandMax} to start, more from passives and gear) a recast replaces the oldest.';
+  const sparkMisc = 'Not a projectile: projectile bonuses do not change it. Link Cast on Crit and every critical hit from your attacks casts it for you.';
+  const sparkTrap = '{if:sk:AcceptsSupports}Fits Trap Support: thrown as a trap, it latches onto the first enemy that sets it off.';
+  const resolveCharge = 'Each Resolve charge: {gd:blessings.resolve.Mods.0.Value|abs}% reduced physical damage taken and +{gd:blessings.resolve.Mods.1.Value}% to elemental resistances.';
+  const elemHerald = 'Skills linked to Brutality gain nothing from it.'; // CLAUDE.md "Confirmed from logs": Brutality removes all fire, cold and lightning
+  const heraldKill = (el) => 'Your minions\' and totems\' kills set off the kill effect too. It is a share of the slain enemy\'s maximum life, so your ' + el + ' damage lines do not raise it.';
+  const thralls = kind => 'Up to {sk:Minion.Cap} Risen ' + kind + ' stand at once, one more at gem levels {sk:Minion.PerLevels}; a new one replaces the oldest.';
+
+  const D = {
+
+    vow_of_clarity: [
+      'Reserves a small, flat amount of mana while sworn, so it fits an early mana pool.',
+      lockout('vow_of_clarity') + ' You are then Forsworn: you take {gd:blessings.forsworn.Mods.0.Value}% increased damage.',
+    ],
+    vow_of_vigor: [
+      'The mana on hit is for attacks only.',
+      'Vowbreak also makes its regeneration {gd:blessings.vow_of_vigor.Vowbreak.Mult} times as strong for {gd:blessings.vow_of_vigor.Vowbreak.Seconds} seconds.',
+      lockout('vow_of_vigor'),
+    ],
+    woe_of_withering: [
+      'With no Dread: {gd:curses.woe_of_withering.ElementTakenPct.Poison}% more Poison damage taken and {gd:curses.woe_of_withering.Slow|pct}% slower movement.',
+      woeDread('woe_of_withering'), tough('woe_of_withering'), twoWoes,
+    ],
+    death_sentence: [
+      'It takes {gd:curses.death_sentence.TakenPct}% more damage from everything.',
+      '{if:gd:curses.death_sentence.Tough.Holds}On a Rare, Unique or Guardian the Sentence holds until it dies and grows by itself, {gd:curses.death_sentence.Tough.DreadPerSec} Dread a second up to {gd:curses.death_sentence.Tough.Cap} (+{gd:curses.death_sentence.Tough.Cap*gd:curses.death_sentence.Dread.EffectPct}% effect).',
+      oneSentence,
+    ],
+    herald_of_rot: [
+      heraldKill('Poison'),
+      vowbreak('herald_of_rot', 'the extra damage is'),
+    ],
+    sentence_of_rot: [
+      'It takes {gd:curses.sentence_of_rot.DotTakenPct}% more damage from Bleed, Poison and Ignite. Damage from hits is not raised.',
+      '{if:gd:curses.sentence_of_rot.Tough.Holds}On a Rare, Unique or Guardian the Sentence holds until it dies and grows by itself, {gd:curses.sentence_of_rot.Tough.DreadPerSec} Dread a second up to {gd:curses.sentence_of_rot.Tough.Cap} (+{gd:curses.sentence_of_rot.Tough.Cap*gd:curses.sentence_of_rot.Dread.EffectPct}% effect).',
+      oneSentence,
+    ],
+    ns103_cinder_mites: [
+      '{sk:Minion.Count} mites to start, one more from gem level {sk:Minion.PerLevels.0}; minion count supports add more.',
+      'Every {sk:Minion.AttackEvery} seconds each mite spits an ember at the nearest enemy: a hit of this gem\'s Fire damage. Supports on this gem shape the embers.',
+      'Each mite near you grants {gd:blessings.ns103_cinder_near.Mods.0.Value}% more Fire damage.',
+      'Reserves mana while one lives, much less for a {sk:Minion.ReserveHomeClass}.',
+    ],
+    ns103_rime_sprites: [
+      '{sk:Minion.Count} sprites to start, one more from gem level {sk:Minion.PerLevels.0}; minion count supports add more.',
+      'Every {sk:Minion.AttackEvery} seconds each sprite breathes frost on every enemy close around it: a hit of this gem\'s Cold damage. Supports on this gem shape the frost.',
+      'Each sprite near you grants {gd:blessings.ns103_rime_near.Mods.0.Value}% more Cold damage.',
+      'Reserves mana while one lives, much less for a {sk:Minion.ReserveHomeClass}.',
+    ],
+    ns103_brass_sentinels: [
+      '{sk:Minion.Count} sentinels to start, one more from gem level {sk:Minion.PerLevels.0}; minion count supports add more.',
+      'Every {sk:Minion.AttackEvery} seconds each sentinel arcs lightning to the nearest enemy: a hit of this gem\'s Lightning damage. Supports on this gem shape the arcs.',
+      'Each sentinel near you grants {gd:blessings.ns103_brass_near.Mods.0.Value}% more Lightning damage.',
+      'Reserves mana while one lives, much less for a {sk:Minion.ReserveHomeClass}.',
+    ],
+    summon_bone_golem: [
+      'Damage it takes for you never kills it: it always keeps its last life point.',
+      golemBless, golemMisc,
+    ],
+    summon_flame_golem: ['A slain foe\'s burst never sets off another burst.', golemBless, golemMisc],
+    summon_ice_golem: [golemBless, golemMisc],
+    summon_storm_golem: [golemBless, golemMisc],
+    summon_venom_golem: [golemBless, golemMisc],
+    unholy_void: [
+      'Enemies inside take its Poison damage every {sk:Ground.Tick} seconds, {sk:Ground.TickScale|pct}% of the damage shown each time.',
+    ],
+    grave_reap: [thralls('Thralls')],
+    marrow_lance: [thralls('Casters')],
+    pyre_burst: [
+
+      'The burst adds {rule:r85.TRUST.PyreBurstLife1}% of the slain\'s maximum life as extra Fire damage at gem level 1, {rule:r85.TRUST.PyreBurstLife20}% at gem level 20.',
+    ],
+    gravefeast: ['While you hold it, every corpse your skills burst within its reach also counts as fed.'],
+
+    jarls_roar: ['Enemies around you turn on you.', resolveCharge],
+    war_banner_skill: [
+      'Enemies near the banner take {gd:curses.war_banner_near.TakenPct}% more damage. Area supports and increased area widen its reach, counted each time you plant or move it.',
+      'Every enemy that dies near it adds a Valour: +{gd:curses.war_banner_near.Dread.EffectPct}% more damage taken each, up to {gd:curses.war_banner_near.Dread.Cap} Valour.',
+
+      'A Rare, Unique or Guardian fighting near it adds a Valour every 2 seconds, with nothing dying.',
+      'Moving the banner keeps part of its Valour. Walk away and it falls.',
+      'An enemy under both your banner and your Hunter\'s Marks takes both: they add together.',
+    ],
+    herald_of_steel: [heraldKill('Physical'), vowbreak('herald_of_steel', 'the extra damage is')],
+    sentence_of_chains: [
+      'It takes {gd:curses.sentence_of_chains.ElementTakenPct.Physical}% more Physical damage, deals {gd:curses.sentence_of_chains.DealtLessPct}% less damage and moves {gd:curses.sentence_of_chains.Slow|pct}% slower.',
+      '{if:gd:curses.sentence_of_chains.Tough.Holds}On a Rare, Unique or Guardian the Sentence holds until it dies and grows by itself, {gd:curses.sentence_of_chains.Tough.DreadPerSec} Dread a second up to {gd:curses.sentence_of_chains.Tough.Cap} (+{gd:curses.sentence_of_chains.Tough.Cap*gd:curses.sentence_of_chains.Dread.EffectPct}% effect).',
+      oneSentence,
+    ],
+    woe_of_sundering: [
+      'With no Dread: {gd:curses.woe_of_sundering.ElementTakenPct.Physical}% more Physical damage taken.',
+      woeDread('woe_of_sundering'), tough('woe_of_sundering'), twoWoes,
+    ],
+    woe_of_faltering: [
+      'With no Dread: its hits deal {gd:curses.woe_of_faltering.DealtLessPct}% less damage and it moves {gd:curses.woe_of_faltering.Slow|pct}% slower.',
+      woeDread('woe_of_faltering'), tough('woe_of_faltering'), twoWoes,
+    ],
+    vow_of_iron: [vowbreak('vow_of_iron', 'the Armour bonus is')],
+    vow_of_the_wind: [vowbreak('vow_of_the_wind', 'the Evasion bonus is')],
+    vow_of_zeal: [vowbreak('vow_of_zeal', 'the speed bonus is')],
+    ns103_oath_fallen: [
+      'Each spirit stays for a few seconds, longer at higher gem levels. Spirits add up with no limit but their time.',
+      'Vowbreak: the spirits leave you. ' + lockout('ns103_oath_fallen'),
+    ],
+    ns103_ancestral_warrior: [
+      'The statue stands for {sk:Totem.Duration} seconds and slams the ground at its feet every {sk:Totem.Interval} seconds with your weapon: an attack at this gem\'s damage on every enemy close around it. Area widens it.',
+      'While you stand near it you have {gd:blessings.ns103_ancestral_near.Mods.0.Value}% increased Attack Speed.',
+      '{sk:Totem.Max} at a time: the Multiple Totems support, the passive tree and gear add more. Slam and Melee supports on this gem change its blows.',
+    ],
+    ns103_horn_of_jarls: [
+      'The horn stands for {sk:Totem.Duration} seconds and sounds every {sk:Totem.Interval} seconds; area widens the call.',
+      resolveCharge,
+      '{sk:Totem.Max} at a time: the Multiple Totems support adds more.',
+    ],
+
+    woe_of_cinders: [
+      'With no Dread: -{gd:curses.woe_of_cinders.ResistDown.Fire}% Fire resistance and {gd:curses.woe_of_cinders.ElementTakenPct.Fire}% more Fire damage taken.',
+      woeDread('woe_of_cinders'), tough('woe_of_cinders'), twoWoes,
+    ],
+    woe_of_rime: [
+      'With no Dread: -{gd:curses.woe_of_rime.ResistDown.Cold}% Cold resistance, {gd:curses.woe_of_rime.ElementTakenPct.Cold}% more Cold damage taken and {gd:curses.woe_of_rime.Slow|pct}% slower movement.',
+      woeDread('woe_of_rime'), tough('woe_of_rime'), twoWoes,
+    ],
+    woe_of_entropy: [
+
+      'With no Dread: {gd:curses.woe_of_entropy.ChaosTakenPct}% more Chaos damage taken.',
+      woeDread('woe_of_entropy'), tough('woe_of_entropy'), twoWoes,
+    ],
+    woe_of_the_tempest: [
+      'With no Dread: -{gd:curses.woe_of_the_tempest.ResistDown.Lightning}% Lightning resistance and {gd:curses.woe_of_the_tempest.ElementTakenPct.Lightning}% more Lightning damage taken.',
+      woeDread('woe_of_the_tempest'), tough('woe_of_the_tempest'), twoWoes,
+    ],
+    herald_of_embers: [heraldKill('Fire'), elemHerald, vowbreak('herald_of_embers', 'the extra damage is')],
+    herald_of_rime: [heraldKill('Cold'), elemHerald, vowbreak('herald_of_rime', 'the extra damage is')],
+    herald_of_storms: [heraldKill('Lightning'), elemHerald, vowbreak('herald_of_storms', 'the extra damage is')],
+    vow_of_the_bulwark: ['The resistances never go past your maximum.', vowbreak('vow_of_the_bulwark', 'the resistances are')],
+    vow_of_warding: [vowbreak('vow_of_warding', 'both bonuses are')],
+    vow_of_precision: [vowbreak('vow_of_precision', 'the bonus is')],
+    vow_of_judgement: [vowbreak('vow_of_judgement', 'the penetration is')],
+    sentence_of_exposure: [
+      'Its Fire, Cold, Lightning and Poison resistances fall by {gd:curses.sentence_of_exposure.ResistDown.Fire}% and it takes {gd:curses.sentence_of_exposure.ElementTakenPct.Fire}% more Fire, Cold and Lightning damage.',
+      'A Woe that lowers the same resistance adds its cut on top: a Woe and a Sentence stack.',
+      '{if:gd:curses.sentence_of_exposure.Tough.Holds}On a Rare, Unique or Guardian the Sentence holds until it dies and grows by itself, {gd:curses.sentence_of_exposure.Tough.DreadPerSec} Dread a second up to {gd:curses.sentence_of_exposure.Tough.Cap} (+{gd:curses.sentence_of_exposure.Tough.Cap*gd:curses.sentence_of_exposure.Dread.EffectPct}% effect).',
+      oneSentence,
+    ],
+    ns103_elemental_echo: [
+      'Each echo lasts a few seconds, longer at higher gem levels, and every new kill or hit of that type renews it. Fire, Cold, Lightning, Poison and Physical each echo on their own, so a build that deals two types keeps both.',
+      lockout('ns103_elemental_echo'),
+    ],
+    storm_whirl: ['{if:sk:Channel.bStrike}Every turn also strikes one enemy for {sk:Channel.StrikeScale|pct}% of the hit.'],
+    flame_dash: [
+
+
+      'The burning path deals {sk:Dash.PathScale|pct}% of the damage shown every {sk:Dash.PathTick} seconds, for {sk:Dash.PathSeconds} seconds.',
+    ],
+    winter_orb: [
+      'A cast conjures every orb you can hold ({sk:Orb.Max} to start, more from passives and gear). Each lasts {sk:Orb.Duration} seconds and hurls an icicle every {sk:Orb.Interval} seconds, faster with cast speed and orb fire rate.',
+      'At your orb limit, casting again shatters the oldest orb at once.',
+    ],
+    storm_brand: [
+      sparkClock,
+      'Each strike\'s lightning leaps to {sk:BrandChains} more enemies.',
+      sparkLife, sparkThrow, sparkMisc,
+    ],
+    ember_spark: [sparkClock, sparkLife, sparkThrow, sparkMisc, sparkTrap],
+    rime_spark: [
+      sparkClock,
+      'Each strike\'s frost leaps to {sk:BrandChains} more enemies, chilling the pack.',
+      sparkLife, sparkThrow, sparkMisc, sparkTrap,
+    ],
+    venom_spark: [
+      sparkClock,
+      'Each strike hits its host and {sk:BrandChains} more enemies, and every strike adds a Poison: the longer it stays, the deeper they rot.',
+      sparkLife, sparkThrow, sparkMisc, sparkTrap,
+    ],
+    wayward_orb: [
+      'Every {sk:BrandInterval} seconds it strikes, sooner with cast speed and Spark strike rate.',
+      'With Flame, Ice, Lightning or Venom linked, most of its damage becomes Fire, Cold, Lightning or Poison.',
+    ],
+    thousand_sparks: [
+
+
+      '{sk:Mirage.Hops} flights to start, one more at gem levels 10 and 20 and one more for each Chain. Cast speed quickens the flights.',
+      'The last burst deals {sk:Mirage.FinalScale|pct}% of a normal burst. You end beside the last group you hit, or at once when you click to move or roll.',
+      'With Ice, Lightning or Venom linked, the orb and its bursts turn Cold, Lightning or Poison.',
+      'Only your own cast starts it: Cast on Crit and other triggers never do.',
+    ],
+
+    judgement: [
+      'One more bolt at gem levels {sk:ProjectilesAtLevels}.',
+      'The bolts are not projectiles: Projectile skill bonuses do not change them.',
+    ],
+    orbiting_hammers: [
+      '{sk:Orbit.Count} hammers to start, one more at gem levels {sk:Orbit.CountPerLevels}. From {sk:Orbit.RingSplitAt} hammers a second, outer ring turns the other way and pulses out as the inner one comes in.',
+      'It stops when your mana runs out.',
+    ],
+    hammerstorm: ['If no hammers are spinning, it calls them.'],
+    holy_charge: ['Movement skill: it cancels the end of an attack.'],
+    summon_holy_elemental: [
+      '{sk:Minion.Count} elemental to start, one more at gem level {sk:Minion.PerLevels.0}.',
+      'Its Block chance never goes past your block cap, so a build already at the cap gains nothing from it.',
+      'Shared Light: past {sk:Minion.ShareBeyond} elementals, each deals {sk:Minion.SharePerBody|pct}% less per extra elemental standing. The army never shrinks, only the blow each one lands.',
+    ],
+
+
+
+
+    pyre_of_faith: [
+
+
+      'Part of each hit comes from your maximum life. With modest life that is a small part of the hit; it grows with a large life pool.',
+      'While it is on it burns you too, but never takes the last tenth of your life.',
+    ],
+    shield_throw: ['Shield skill bonuses apply. Without a shield it keeps its full base damage.'],
+
+    arrow_rain: ['{if:rule:r91.METAPOSTS.bRainLead91}Aimed at an enemy, the volley leads it: it falls where that enemy will be when the arrows land.'],
+    wind_vault: [
+      'Vaults back, away from the cursor, when the cursor is close.',
+
+      'Each of the {sk:OnLandArrows} landing arrows deals {sk:OnLandScale|pct}% of the damage shown; the gust deals a smaller share.',
+      'The arrows are not projectiles: Projectile skill bonuses do not change them. Cancels attacks.',
+    ],
+    lightning_arrow: [
+      'The first leap deals {sk:ChainScale|pct}% of the hit. The enemy the arrow strikes takes the full damage shown.',
+
+
+      '{if:rule:r100.META.bChainBack100}With no other enemy in reach, the leaps it cannot make come back into that enemy: the first for {sk:ChainScale*rule:r100.META.fChainBack100|pct}% of the hit, each further one a tenth less.',
+    ],
+    summon_ballista: [
+      'Each bolt pierces one enemy.',
+
+      'Each Ballista or Arrow Totem past your limit gives every bow engine {rule:r107.TOTEMPOOL.fOverflow107|pct}% more damage instead.',
+    ],
+    caustic_arrow: [
+      'The cloud lingers for {sk:Ground.Duration} seconds and poisons every enemy inside for {sk:Ground.TickScale|pct}% of the hit every {sk:Ground.Tick} seconds.',
+    ],
+    hoarfrost_volley: ['Each enemy is struck by one arrow.'],
+
+    iaido_thrust: [
+      'The sheathe cut deals {sk:SheatheScale|pct}% of the dash cut.',
+      'Every enemy you cut stays marked for a few seconds: Sheathe makes them burst.',
+      'Movement skill: it cancels the end of an attack.',
+    ],
+    shuriken_fan: ['One more shuriken at gem levels {sk:ProjectilesAtLevels}.'],
+    blade_vortex: [
+      '{sk:Orbit.Count} blades join a cast; cast again to add more, up to {sk:Orbit.Max}. Each ring lasts a few seconds.',
+    ],
+    thousand_cuts: [
+      'The last cut deals {sk:Mirage.FinalScale|pct}% of a normal cut. You end beside the last group you cut.',
+
+      'Counts as a Movement skill and as a dash: movement supports, passives, items and Echo Cut apply (Echo Cut adds one more cut where you end). It is still a melee attack.',
+    ],
+    sheathe: [
+
+      'Each marked enemy bursts for {sk:Sheathe.Scale|pct}% of its mark, and {sk:Sheathe.SplashScale|pct}% of that hits everything around it.',
+      'Needs marks: cut enemies with Iaido Thrust first, a few times, before you sheathe.',
+    ],
+    moonfall: ['Movement skill: it cancels the end of an attack.'],
+    shield_charge: [
+
+      'Each enemy the blast catches gives back {sk:Dash.ManaPerHit} mana.',
+    ],
+  };
+  for (const k of Object.keys(D)) if (!D[k].length) delete D[k];
+  root.BO_SKILL_DETAILS = D;
+  root.BO_SKILL_DETAILS_RESOLVE = resolve;
+})(typeof window === 'undefined' ? module.exports : window);
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
 window.BOScaling = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -14706,6 +15057,19 @@ window.BOScaling = function (ctx) {
 
 
   let weaponOwn = null;
+
+
+
+  let detailText = false;
+  try { detailText = localStorage.getItem('bods:sc:detail') === '1'; } catch (e) {}
+  function detailLines(sk, id) {
+    const all = window.BO_SKILL_DETAILS, res = window.BO_SKILL_DETAILS_RESOLVE, key = String(sk.Id || id || '').toLowerCase();
+    const list = all && (all[key] || all[String(id || '').toLowerCase()]);
+    if (!list || !res) return [];
+    return list.map(t => res(t, sk, ctx.gd())).filter(Boolean);
+  }
+
+  const openHow = new Set();
   const charAdded = () => (ctx.added && ctx.added()) || null;
   const weaponFor = () => { if (weaponOwn != null) return weaponOwn; const c = charAdded(); return c && c.weapon > 0 ? c.weapon : 0; };
   function addedFor(k) {
@@ -14874,7 +15238,8 @@ window.BOScaling = function (ctx) {
     } else return '';
     const sh = shieldLine(sk);
     if (sh) t += '<br><b>Shield</b>: ' + esc(sh) + '.';
-    return '<p class="sc-unit sc-added-how">' + t + '</p>';
+
+    return '<details class="sc-scale sc-added-how"><summary class="sc-scale-h">How one hit is made</summary><p class="sc-unit">' + t + '</p></details>';
   }
 
 
@@ -15072,12 +15437,16 @@ window.BOScaling = function (ctx) {
     if (rank) h += '<p class="sc-rank"><b class="sc-rank-n">#' + rank.n + '</b><strong>' + esc(rank.val) + '</strong><span>' + esc(rank.text) + '</span></p>';
     if (x.desc) h += '<p class="sc-desc">' + esc(x.desc) + '</p>';
 
+    const more = detailText ? detailLines(sk, id) : [];
+    if (more.length) h += '<ul class="sc-desc sc-more-text">' + more.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+
     const conv = ctx.convRule ? String(ctx.convRule(id) || '').split(/(?<=\.) (?=\S)/)[0] : '';
     if (conv) h += '<p class="sc-meta sc-conv"><b>Conversion:</b> ' + esc(conv) + '</p>';
     if (k === 'summon' && !minionHit(sk)) h += '<p class="sc-unit">A minion skill: its minions\' life, damage and limits by level are in FAQ, Minion Scaling.</p>';
     else if (k === 'attack' || k === 'spell' || k === 'summon') {
-      h +='<div class="sc-row">' + SHOWN.filter(L => L <= max).map(L => '<div' + (L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
-      h += '<div class="sc-row sc-ext">' + BONUS.map(b => '<div' + (max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div><p class="sc-unit">' + unitOf(k) + '. Second row: levels past ' + max + ' come from gear.' + (k === 'summon' ? ' Life and limits by level: FAQ, Minion Scaling.' : '') + '</p>';
+
+      h +='<div class="sc-row sc-lvrow" data-eff="' + esc(id) + '">' + SHOWN.filter(L => L <= max).map(L => '<div' + (L === sortLv ? ' class="on"' : '') + '><span>LV ' + L + '</span><b>' + at(sk, G, L) + '</b></div>').join('') + '</div>';
+      h += '<div class="sc-row sc-ext sc-lvrow" data-eff="' + esc(id) + '">' + BONUS.map(b => '<div' + (max + b === sortLv ? ' class="on"' : '') + '><span>LV ' + (max + b) + '</span><b>' + atBonus(sk, G, b) + '</b></div>').join('') + '</div>';
       if (k === 'summon') h += catchUp(sk, max);
     }
     const tn = tickNote(sk);
@@ -15099,7 +15468,7 @@ window.BOScaling = function (ctx) {
       h += '<p class="sc-meta sc-added' + (known ? ' known' : '') + '" title="' + esc(ad.text) + '"><b>Added damage:</b> ' + adPct + '%' + (known ? '' : ' <small>(not confirmed)</small>') + (plus != null ? ' <span class="sc-added-at">(+' + num(plus) + ' at LV ' + adLv + ')</span>' : '') + '</p>';
 
       h += '<div class="sc-row sc-added-row" data-hit="' + esc(id) + '"><div class="on"><span>' + (k === 'spell' ? '' : 'One hit at ') + 'LV ' + adLv + '</span><b>' + cellAt(sk, G, adLv, id) + '</b></div></div>';
-      h += addedHow(sk, G, k, adLv, f, aAdd);
+      h += addedHow(sk, G, k, adLv, f, aAdd).replace('<details class="sc-scale sc-added-how"', '<details class="sc-scale sc-added-how" data-how="' + esc(id) + '"' + (openHow.has(id) ? ' open' : ''));
     }
 
     const tpc = trapPriceRow(sk, id, k), cbc = classBonusRow(id || sk.Id);
@@ -15152,7 +15521,8 @@ window.BOScaling = function (ctx) {
     const colour = opt.colour || '';
     let h = howto(G, max);
     const chips = [['', 'All']].concat((opt.colours || ['Red', 'Green', 'Blue']).map(c => [c, c]));
-    h += '<div class="sc-bar"><div class="sc-chips" id="scColour" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (colour === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (colour === c[0]) + '">' + c[1] + '</button>').join('') + '</div></div>' +
+    h += '<div class="sc-bar"><div class="sc-chips" id="scColour" role="group" aria-label="Gem colour">' + chips.map(c => '<button type="button" class="chip sc-chip' + (colour === c[0] ? ' active' : '') + '" data-f="' + c[0] + '" aria-pressed="' + (colour === c[0]) + '">' + c[1] + '</button>').join('') + '</div>' +
+      (window.BO_SKILL_DETAILS ? '<label class="check-row sc-detail-tick" title="Adds the rules and numbers the game\'s own skill text has left out since build 89, with today\'s numbers."><input type="checkbox" id="scDetail"' + (detailText ? ' checked' : '') + '> Show detailed skill text</label>' : '') + '</div>' +
       '<div class="sc-bar sc-tools">' + addedBox() +
       '<div class="sc-sort"><div class="sc-chips" id="scSort" role="group" aria-label="Sort">' + SORTS.map(o => '<button type="button" class="chip sc-chip' + (sort === o[0] ? ' active' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (sort === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
       '<label class="sc-lv"><span>at</span><select id="scLv" aria-label="Gem level">' + Array.from({ length: max + BONUS_ALL }, (_, i) => i + 1).map(L => '<option value="' + L + '"' + (L === sortLv ? ' selected' : '') + '>LV ' + L + (L > max ? ' (gem ' + max + ' +' + (L - max) + ')' : '') + '</option>').join('') + '</select></label></div></div>';
@@ -15183,9 +15553,14 @@ window.BOScaling = function (ctx) {
     hideTip();
     host.innerHTML = h;
     host.onmousemove = showTip; host.onmouseleave = hideTip;
-    if (!host.dataset.histBound) { host.dataset.histBound = '1'; host.addEventListener('toggle', onHistToggle, true); }
+    if (!host.dataset.histBound) {
+      host.dataset.histBound = '1'; host.addEventListener('toggle', onHistToggle, true);
+      host.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.how) { if (d.open) openHow.add(d.dataset.how); else openHow.delete(d.dataset.how); } }, true);
+    }
     host.querySelector('#scColour').onclick = e => { const b = e.target.closest('[data-f]'); if (b && b.dataset.f !== colour && opt.set) opt.set({ colour: b.dataset.f }); };
-    host.querySelector('#scSort').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== sort && opt.set) opt.set({ sort: b.dataset.s }); };
+    const dt = host.querySelector('#scDetail');
+    if (dt) dt.onchange = () => { detailText = dt.checked; try { localStorage.setItem('bods:sc:detail', detailText ? '1' : '0'); } catch (e) {} renderList.apply(null, last); };
+    host.querySelector('#scSort').onclick =e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== sort && opt.set) opt.set({ sort: b.dataset.s }); };
     host.querySelector('#scLv').onchange = e => { sortLv = +e.target.value; renderList.apply(null, last); };
 
     host.querySelectorAll('[id^="scAdd"][data-k]').forEach(el => el.oninput = e => {
@@ -15206,6 +15581,7 @@ window.BOScaling = function (ctx) {
     if (wReset) wReset.onclick = () => { weaponOwn = null; renderList.apply(null, last); };
     host.querySelector('#scGrid').onclick = e => {
       const b = e.target.closest('[data-histgo]'); if (b) { if (ctx.openHistory) ctx.openHistory(b.dataset.histgo); return; }
+      if (e.target.closest('.sc-lvrow[data-eff]')) { showTip(e); return; } // phones: a tap shows the rows' explanation
       const d = e.target.closest('[data-detail]') || e.target.closest('.sc-card > header[data-skill]'); if (!d) return;
       const key = d.dataset.detail || d.dataset.skill; hideTip(); openDetail(items.find(it => it.id === key));
     };
@@ -15341,7 +15717,24 @@ window.BOScaling = function (ctx) {
 
   let tipEl = null;
   function hideTip() { if (tipEl) { tipEl.hidden = true; tipEl.dataset.key = ''; } }
+
+  function lvTip(sk, max) {
+    const k = kindOf(sk), li = t => '<li>' + t + '</li>';
+    const head = k === 'attack' ? 'Damage effectiveness' : k === 'spell' ? 'Damage per hit' : 'Minion base hit';
+    const what = k === 'attack' ? 'The share of your weapon\'s damage one hit deals: 150% = one and a half times the weapon\'s average hit. Added damage counts at the same share, times the skill\'s Added damage share.'
+      : k === 'spell' ? 'The gem\'s own hit at each level, before your damage lines. "Adds X to Spells" lines come on top (the Added damage line).'
+      : 'The minion\'s base hit: the gem\'s hit × the minion\'s damage multiplier, before affinity, the more near you, zone level and your lines.';
+    return '<b>' + head + '</b><span class="pl-tip-sub">' + esc(sk.Name) + ' · by gem level</span><span class="pl-tip-desc">' + what + '</span><ul class="pl-tip-base">' +
+      li('Top row: gem levels 1 to ' + max + '.') + li('Dashed row: levels past ' + max + ', from gear and the passive tree.') +
+      (k === 'summon' ? li('Minion life and limits by level: FAQ, Minion Scaling.') : '') + li('The highlighted cell is the level the sort uses.') + '</ul>';
+  }
   function showTip(e) {
+    const rowEl = e.target.closest && e.target.closest('#scGrid .sc-lvrow[data-eff]');
+    if (rowEl) {
+      const it = last && last[1].find(x => x.id === rowEl.dataset.eff), G = ctx.gd().scaling.Gem;
+      if (!it) return hideTip();
+      return placeTip('eff:' + it.id, lvTip(it.sk, G.MaxLevel || 20), rowEl.getBoundingClientRect());
+    }
     const tile = e.target.closest && e.target.closest('#scGrid .sc-added-row[data-hit]');
     if (tile) {
       const it = last && last[1].find(x => x.id === tile.dataset.hit), GD = ctx.gd(), G = GD.scaling.Gem;
@@ -30368,7 +30761,7 @@ window.BOCharacter = function (ctx) {
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0; const why = [];
+      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0, Fchoir = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -30405,13 +30798,15 @@ window.BOCharacter = function (ctx) {
         if (!onBar('orbiting_hammers')) { use(m, 'engine feeder: Orbiting Hammers not on your bar'); continue; }
         if (!t && apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
           let ring = 0;
-          try { ring = calcSkill(GD, ch, 'orbiting_hammers', { vsOnly: true, _early: true, _col: col, off: o.off, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, hammerstorm: o.hammerstorm }).orbitRing || 0; } catch (e) { ring = 0; }
+
+
+          try { const r = calcSkill(GD, ch, 'orbiting_hammers', { vsOnly: true, _early: true, _col: col, off: o.off, conduit: false, barShock: false, _noBrittle: true, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, hammerstorm: o.hammerstorm }).orbitRing; ring = typeof r === 'number' ? r : (r && r.count) || 0; } catch (e) { ring = 0; }
           if (!(ring > 0)) { use(m, 'engine feeder: no hammers worked out'); continue; }
-          use(m, 'engine feeder'); F += m.v * ring; why.push('Hammer Choir ' + m.v + '% x ' + ring + ' Orbiting Hammers');
+          use(m, 'engine feeder'); F += m.v * ring; Fchoir += m.v * ring; why.push('Hammer Choir ' + m.v + '% x ' + ring + ' Orbiting Hammers');
           continue;
         }
         const cap = t ? +t[1] : 12;
-        use(m, 'engine feeder'); F += cap; why.push('Hammer Choir ' + cap + '% (Orbiting Hammers on your bar, counted at its cap)');
+        use(m, 'engine feeder'); F += cap; Fchoir += cap; why.push('Hammer Choir ' + cap + '% (Orbiting Hammers on your bar, counted at its cap)');
       }
       const ailF = { bleed: 0, poison: 0 };
       const ailOk = m => condsOk(ctx, splitTags(m.tags).conds.filter(c => !/^(bleed|ignite)$/i.test(c))); // the ailment named is its target, not a skill tag
@@ -30428,7 +30823,7 @@ window.BOCharacter = function (ctx) {
         hitDpsVs *= kh; res.hitDps = hitDpsVs;
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
-        res.feeders = { F, marks: Fmark, ignites: Fign, ail: ailF, engineU, hitFactor: kh };
+        res.feeders = { F, marks: Fmark, ignites: Fign, choir: Fchoir, ail: ailF, engineU, hitFactor: kh };
         res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
@@ -30844,7 +31239,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-      { const fSheet = res.feeders ? res.feeders.F - (res.feeders.marks || 0) - (res.feeders.ignites || 0) : 0; if (fSheet > 0) k *= 1 + fSheet / 100; }
+
+
+
+      { const fSheet = res.feeders ? res.feeders.F - (res.feeders.marks || 0) - (res.feeders.ignites || 0) - (res.feeders.choir || 0) : 0; if (fSheet > 0) k *= 1 + fSheet / 100; }
 
 
 
@@ -44650,4 +45048,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'f3cb35ba3e18';
+;window.BO_SIM_STAMP = '1e2d8d5ae9bc';

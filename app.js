@@ -864,7 +864,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^(?:r\d+b?|n28g)\.(SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14)\.(W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
 
@@ -24701,7 +24701,14 @@ window.BOCharacter = function (ctx) {
     const virulence = ascFlag('Asc71_Virulence') ? (GD.dragon.rules || {}).Virulence || { Cap: 60, DurMult: 0.75 } : null;
 
 
-    if (ascFlag('Asc71_MarkOfSiege') && sk.Totem && sk.Totem.Kind === 'Ballista' && o.markOfSiege !== false) {
+
+
+    const ascTip14 = apiBuildAtLeast(GD, 115, '2026-12-15T15') && bSwitch(GD, 'd14.BURNTRUST.bAscTip14', true);
+    const ascSheetOff = o._sheetPass && !ascTip14;
+
+
+
+    if (ascFlag('Asc71_MarkOfSiege') && ((sk.Totem && sk.Totem.Kind === 'Ballista') || (ascTip14 && shapeId === 'arrow_totem')) && o.markOfSiege !== false) {
       const ms = (GD.dragon.rules || {}).MarkOfSiege || { More: 30 };
       mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ms.More || 30, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_MarkOfSiege', 'Mark of the Siege'), key: 'dragon:mark_of_siege' });
       res.notes.push('Mark of the Siege: Ballistas deal ' + (ms.More || 30) + '% more to the enemy you last hit yourself (counted as if you keep hitting it).');
@@ -24742,7 +24749,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascFlag('Asc71_HuntersMark') && proj && own && big && !o._sheetPass) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+      if (ascFlag('Asc71_HuntersMark') && proj && own && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
 
 
 
@@ -24769,7 +24776,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host && !o._sheetPass) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
+      if (ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host && !ascSheetOff) asc('ArcaneOverflow', (R.ArcaneOverflow || {}).MaxMore ?? 30, ['Spell'], 'Arcane Overflow: your spells with half your unreserved mana or more (counted full)');
 
 
 
@@ -24794,7 +24801,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascFlag('Asc71_SigilSurge') && isSpell && own && !o._sheetPass && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))); }))
+      if (ascFlag('Asc71_SigilSurge') && isSpell && own && !ascSheetOff && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))); }))
         asc('SigilSurge', (R.SigilSurge || {}).More ?? 25, ['Spell'], 'Sigil Surge: your spells in the 4 s after you place a Totem or cast an Orb (one is on your bar, counted as always)');
       if (ascFlag('Asc71_RingingBlows') && orbitSk) {
         const G2 = R.RingingBlows || {}, n2 = (G2.Near || 200) / 100, f2 = (G2.Far || 500) / 100;
@@ -25480,6 +25487,14 @@ window.BOCharacter = function (ctx) {
 
     const addEff = isAttack || apiBuildAtLeast(GD, 101, '2026-12-02') ? addedEffOf(GD, skillId) : 1;
     if (addEff !== 1) res.notes.push(sk.Name + ': flat "Adds ..." lines on gear and the tree count x' + addEff + ' (the game\'s Damage Effectiveness for this skill, its tooltip on build 101).');
+
+
+
+
+
+    const flatSpellPow = !isAttack && !sk.Minion && apiBuildAtLeast(GD, 115, '2026-12-15T15') ? ruleNum(GD, 'd14.W14META6.fFlatSpellGrowth14', 0.6) : 0;
+    const flatSpellK = flatSpellPow > 0 && spellGrowth > 1 ? Math.pow(spellGrowth, flatSpellPow) : 1;
+    if (flatSpellK > 1 && pickMods(mods, 'AddedDamage', 'Flat').some(m => !splitTags(m.tags).gemScaled)) res.notes.push(sk.Name + ': flat added damage from gear, the tree and heralds grows with the gem on spells from Patch 115: x' + flatSpellK.toFixed(2) + ' (gem growth x' + spellGrowth.toFixed(2) + ' to the power ' + flatSpellPow + ', game launch log).');
     for (const m of pickMods(mods, 'AddedDamage', 'Flat')) {
       const { types, conds, gemScaled } = splitTags(m.tags);
 
@@ -25502,7 +25517,7 @@ window.BOCharacter = function (ctx) {
 
 
       const supK = gemScaled && apiBuildAtLeast(GD, 101, '2026-12-02') ? addedEffOf(GD, skillId) : 1;
-      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? spellGrowth * supK : addEff);
+      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? spellGrowth * supK : addEff * flatSpellK);
       addPart(types[0], m.v * k, m.v2 * k); use(m, 'adds ' + types[0]);
     }
     res.baseParts = clone(parts);
@@ -27799,12 +27814,16 @@ window.BOCharacter = function (ctx) {
     for (const m of modsOf(mods, 'OathkinPace')) if (m.stat === 'OathkinPace' && m.mode === 'Flat' && m.v > 0) {
       const placed = !!res.totem || shape === 'trap_support' || shape === 'arrow_totem' || shape === 'totem_support';
       if (placed || !isAttack || !(usesPerSec > 0) || o.hitsPerSecOverride > 0) { idle.add(m); continue; }
-      use(m, 'the Oathkin\'s shots, in the vs-enemy DPS only');
-      if (o._sheetPass || res.oathkin) continue;
+
+
+
+      const oathkinTip = apiBuildAtLeast(GD, 115, '2026-12-15T15') && bSwitch(GD, 'd14.BURNTRUST.bOathkinTip14', true);
+      use(m, oathkinTip ? 'the Oathkin\'s shots' : 'the Oathkin\'s shots, in the vs-enemy DPS only');
+      if ((o._sheetPass && !oathkinTip) || res.oathkin) continue;
       const time = (modsOf(mods, 'OathkinTime').find(x => x.stat === 'OathkinTime') || {}).v || 4, up = Math.min(1, time * usesPerSec);
       const k = 1 + m.v / 100 * up;
-      res.oathkin = { pace: m.v, time, up, shotsPerSec: usesPerSec * (k - 1), k };
-      res.notes.push('Oathkin: your own shots keep it called' + (up < 1 ? ' ' + Math.round(up * 100) + '% of the time' : '') + ', and it fires ' + sk.Name + ' ' + res.oathkin.shotsPerSec.toFixed(2) + ' times a second (' + m.v + '% of your ' + (usesPerSec).toFixed(2) + ' uses a second), each a whole use at full damage. Counted in the vs-enemy DPS only: the game\'s tooltip leaves the Oathkin out (support hover, 11 Dec 2026). Pace matched the game log (Guardian Post, 11 Dec 2026).');
+      res.oathkin = { pace: m.v, time, up, shotsPerSec: usesPerSec * (k - 1), k, sheet: oathkinTip };
+      res.notes.push('Oathkin: your own shots keep it called' + (up < 1 ? ' ' + Math.round(up * 100) + '% of the time' : '') + ', and it fires ' + sk.Name + ' ' + res.oathkin.shotsPerSec.toFixed(2) + ' times a second (' + m.v + '% of your ' + (usesPerSec).toFixed(2) + ' uses a second), each a whole use at full damage. ' + (oathkinTip ? 'The game\'s tooltip counts these shots from Patch 115 (launch log, 15 Dec 2026).' : 'Counted in the vs-enemy DPS only: the game\'s tooltip leaves the Oathkin out (support hover, 11 Dec 2026).') + ' Pace matched the game log (Guardian Post, 11 Dec 2026).');
       usesPerSec *= k;
     }
     const hitsPerSec = usesPerSec * hitsPerUse;
@@ -28319,15 +28338,23 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const effRes0 = o.penFloor ? Math.min(base, Math.max(0, base - pen[d])) : base - pen[d];
+
+
+
+
+
+      const physPenArm = d === 'Physical' && apiBuildAtLeast(GD, 115, '2026-12-15T15');
+      const effRes0 = physPenArm ? base : o.penFloor ? Math.min(base, Math.max(0, base - pen[d])) : base - pen[d];
       const effRes = Math.max(RESIST_FLOOR, effRes0);
       if (effRes0 < RESIST_FLOOR && hit[d] && hit[d].avg > 0 && !o._barProbe) res.notes.push(d + ' resistance: your curses and penetration take the enemy to ' + Math.round(effRes0) + '%, counted as ' + RESIST_FLOOR + '% (a hit doubles at most; Guardian Post fights on two builds, 3 Dec 2026).');
       let k = 1 - Math.min(H.ResistHardCap || 90, effRes) / 100;
       if (d === 'Physical') {
         const ph = hit.Physical ? hit.Physical.avg * critFactor : 0;
-        const dr = ph > 0 ? Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * ph)) : 0;
+        const dr0 = ph > 0 ? Math.min(H.ArmourMaxReduction, 100 * armour / (armour + H.ArmourFactor * ph)) : 0;
+        const dr = physPenArm ? Math.max(-100, dr0 - (pen.Physical || 0)) : dr0;
         k = (1 - dr / 100) * (1 - effRes / 100);
         mitig.armourReduction = dr;
+        if (physPenArm && pen.Physical > 0 && hit.Physical && hit.Physical.avg > 0 && !o._barProbe) res.notes.push('Physical Penetration ' + pen.Physical + '%: the enemy\'s armour reduction ' + dr0.toFixed(1) + '% becomes ' + dr.toFixed(1) + '% (game data 115: penetration lowers armour\'s reduction, to -100%).');
       }
       mitig[d] = { effRes, k, taken: takenOf(d, d === 'Physical') };
     }
@@ -29507,7 +29534,23 @@ window.BOCharacter = function (ctx) {
 
 
         let bStacks = 0; for (const m of pickMods(mods, 'BleedStacks', 'Flat')) { bStacks += m.v; use(m, 'bleed stacks'); }
-        if (bStacks > 0) {
+
+
+
+
+
+
+
+        const bleedStack14 = apiBuildAtLeast(GD, 115, '2026-12-15T15') && bSwitch(GD, 'd14.W14META2.bBleedStack14', true);
+        const onAtOf = (m, cap) => { let on = 0, p = Math.exp(-m), cum = 0; for (let k = 0; k < cap; k++) { cum += p; on += 1 - cum; p *= m / (k + 1); } return on; };
+        let bleedEach = 1;
+        if (bleedStack14) {
+          bleedEach = ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * (1 + bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10) / 100);
+          stackCap = 25;
+          const mu = rollsPerSec * dur, onAt = onAtOf(mu, stackCap), stackDps = dps1 * bleedEach * onAt;
+          res.notes.push('Bleeds stack (Patch 115): every bleed laid is its own stack at ' + Math.round(ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * 100) + '% of its hit\'s bleed' + (bStacks > 0 ? ', ' + Math.round(bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10)) + '% more from your Bleed stack lines' : '') + ': ' + onAt.toFixed(2) + ' of at most ' + stackCap + ' on the enemy on average, ' + shownN(GD, stackDps) + '/s (game launch log, 15 Dec 2026).');
+          dpsKept = stackDps / Math.max(uptime, 1e-9);
+        } else if (bStacks > 0) {
 
 
           const capB = 1 + Math.min(Math.round(bStacks), apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 24 : Infinity), mu = rollsPerSec * dur;
@@ -29548,7 +29591,11 @@ window.BOCharacter = function (ctx) {
           if (sb && sb.strong > 0 && sb.uptime > 0 && own > 0) {
             const mu = rollsPerSec * dur, muA = sb.rollsPerLife || 0;
             let add = uptime * Math.max(0, strongAlone - sb.strong * sb.uptime);
-            if (stackCap > 1) {
+            if (bleedStack14) {
+
+              const sh = mu / Math.max(1e-9, mu + muA);
+              add = bleedEach * (onAtOf(mu + muA, stackCap) * (sh * dps1 + (1 - sh) * sb.dps1) - onAtOf(muA, stackCap) * sb.dps1);
+            } else if (stackCap > 1) {
 
               const extras = m => { let on = 0, p = Math.exp(-m), cum = 0; for (let k = 0; k < stackCap; k++) { cum += p; on += 1 - cum; p *= m / (k + 1); } return on - (1 - Math.exp(-m)); };
               const sh = mu / Math.max(1e-9, mu + muA);
@@ -29634,8 +29681,8 @@ window.BOCharacter = function (ctx) {
         bleedDps = ((dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
-        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
-        res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
+        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, stack14: bleedStack14 ? bleedEach : 0, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
+        if (!bleedStack14) res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
       }
     }
 
@@ -31028,6 +31075,12 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+      if (b.stack14 > 0) {
+        const wound = Math.min(b.dps1 * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
+        return b.dps1 * b.stack14 * Math.min(b.cap, Math.max(u, b.uptime)) + wound * Math.min(1, u);
+      }
       if (b.cap > 1) {
         const wound = Math.min(b.dps1 * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
         return (b.dps1 * b.uptime * (1 + 0.35 * Math.min(b.cap - 1, Math.max(0, u - 1))) + wound * Math.min(1, u)) * heroDamage(GD);
@@ -31545,11 +31598,12 @@ window.BOCharacter = function (ctx) {
 
 
     const fightStates = [];
-    if ([...res.used.keys()].some(m => m.key === 'dragon:ArcaneOverflow')) fightStates.push(dragonFlagName(GD, 'Asc71_ArcaneOverflow'));
+    const ascTip14s = apiBuildAtLeast(GD, 115, '2026-12-15T15') && bSwitch(GD, 'd14.BURNTRUST.bAscTip14', true); // Patch 115: on the sheet (AscTip14, see Mark of the Siege)
+    if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:ArcaneOverflow')) fightStates.push(dragonFlagName(GD, 'Asc71_ArcaneOverflow'));
     if (res.statueRep) fightStates.push('the statue\'s repeated slams');
     if ([...res.used.keys()].some(m => m.key === 'channelramp')) fightStates.push('Channel ramp (on the sheet in the hits a second, not the hit)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Hurricane')) fightStates.push(dragonFlagName(GD, 'Asc71_Hurricane', 'Eye of the Hurricane'));
-    if ([...res.used.keys()].some(m => m.key === 'dragon:SigilSurge')) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge'));
+    if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:SigilSurge')) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge'));
     if ([...res.used.keys()].some(m => m.key === 'charge:fury' && /Gather Fury|Defiant Roar|kept up/.test(m.src || ''))) fightStates.push('Fury you build in a fight');
     if ([...res.used.keys()].some(m => m.stat === 'ElementCadence' && /counting/.test(String(res.used.get(m) || '')))) fightStates.push(((GD.nodes || {}).r113_persona_mage_cadence || {}).Name || 'Elemental Cadence');
     if ([...res.used.keys()].some(m => m.stat === 'ItemOath114')) fightStates.push('your item Oath');
@@ -31560,9 +31614,9 @@ window.BOCharacter = function (ctx) {
 
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
-    if (res.oathkin) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
+    if (res.oathkin && !res.oathkin.sheet) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
-    if ([...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
+    if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
 
 
@@ -44582,4 +44636,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '91d179eb0b3d';
+;window.BO_SIM_STAMP = 'f3cb35ba3e18';

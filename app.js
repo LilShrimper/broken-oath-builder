@@ -23017,6 +23017,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
   const KEEP_OWNED_ROLL = { community_wild_trogs_thunderchord: { 4: 180 } };
 
 
@@ -45051,4 +45054,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '1e2d8d5ae9bc';
+;window.BO_SIM_STAMP = '6c57fed39bbd';

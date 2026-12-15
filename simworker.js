@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '1e2d8d5ae9bc';
+self.BO_SIM_STAMP = '6c57fed39bbd';
 
 
 
@@ -1724,6 +1724,9 @@ self.BO_SIM_STAMP = '1e2d8d5ae9bc';
 
   function vowLevelShare(GD) { return is085(GD) ? 1 : is056(GD) ? ruleNum(GD, 'r83.VOWS.VowSkillLevelShare', 0.5) : 1; }
   function vowShare(GD, n) { const s = GD.vowShares || []; return s.length ? s[Math.min(n, s.length - 1)] : 1; }
+
+
+
 
 
 

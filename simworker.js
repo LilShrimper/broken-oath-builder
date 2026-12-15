@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '62573e8f0a05';
+self.BO_SIM_STAMP = 'b7af72d0e407';
 
 
 
@@ -6299,7 +6299,9 @@ self.BO_SIM_STAMP = '62573e8f0a05';
           if (coc565 && coc.mode === 'self') tau = Math.max(tau, 0.3);
           const per = Math.max(1, hr.hits.projOnTarget || 1);
           const volleys = (hr.hits.hitsPerSec || 0) / per;
-          const c = clamp(hr.crit.chance / 100, 0, 1);
+
+          const srcCrit = hr.crit.vsEnemy != null ? hr.crit.vsEnemy : hr.crit.chance;
+          const c = clamp(srcCrit / 100, 0, 1);
           const p = c;
           const lam = volleys * p, T = volleys > 0 ? 1 / volleys : Infinity;
           let rate = lam / (1 + lam * Math.max(0, tau - T));
@@ -6367,11 +6369,11 @@ self.BO_SIM_STAMP = '62573e8f0a05';
             const ringCycle = 1, strikes = res.orbitRing.count * res.orbitRing.turnsPerSec * (res.orbitRing.passStrikes || 1);
             usesPerSec = rate * strikes * ringCycle; useTime = 1 / usesPerSec;
           }
-          res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: hr.crit.chance, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
-          if (cocRing) res.notes.push('Cast on Crit with nothing linked: ' + sk.Name + ' opens a whole ring each time ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one every ' + tau + ' s = ' + rate.toFixed(2) + ' rings a second, each worth one second of the ring (' + usesPerSec.toFixed(1) + ' strikes a second), with no further less (game log and skill panel, build 104). Using it by hand is not counted.');
-          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
+          res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: srcCrit, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
+          if (cocRing) res.notes.push('Cast on Crit with nothing linked: ' + sk.Name + ' opens a whole ring each time ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit, at most one every ' + tau + ' s = ' + rate.toFixed(2) + ' rings a second, each worth one second of the ring (' + usesPerSec.toFixed(1) + ' strikes a second), with no further less (game log and skill panel, build 104). Using it by hand is not counted.');
+          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
           else
-          res.notes.push('Cast on Crit from ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : coc.mode === 'chosen' ? ' (picked on the page)' : ' (its link)') + ': ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit (one roll per volley, so ' + Math.round(p * 100) + '% of volleys crit); at most one cast per ' + tau + ' s' + (cooldown > 0 ? ' (the spell\'s ' + cooldown.toFixed(2) + ' s cooldown does not apply to triggered casts)' : '') + ' = ' + rate.toFixed(2) + ' casts a second' + (res.conduit ? ' on top of the Conduit casts' : '') + '. Each triggered cast deals 25% less. Rate matched the 1 Nov log (Ember Bolt from Split Shot).');
+          res.notes.push('Cast on Crit from ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : coc.mode === 'chosen' ? ' (picked on the page)' : ' (its link)') + ': ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit (one roll per volley, so ' + Math.round(p * 100) + '% of volleys crit); at most one cast per ' + tau + ' s' + (cooldown > 0 ? ' (the spell\'s ' + cooldown.toFixed(2) + ' s cooldown does not apply to triggered casts)' : '') + ' = ' + rate.toFixed(2) + ' casts a second' + (res.conduit ? ' on top of the Conduit casts' : '') + '. Each triggered cast deals 25% less. Rate matched the 1 Nov log (Ember Bolt from Split Shot).');
         }
       }
     }
@@ -7188,6 +7190,16 @@ self.BO_SIM_STAMP = '62573e8f0a05';
       if (markRow.taken >= markPct) { markPct = 0; markHeld = markRow.dread; markAll = markRow.dreadCap; } else activeCurses = activeCurses.filter(r => r !== markRow);
     } else if (markRow) { markHeld = markRow.dread; markAll = markRow.dreadCap; }
     res.marks = markPct ? { pct: markPct } : null;
+
+
+
+
+
+
+    if (res.crit && isSpell && critChance > 0 && activeCurses.some(r => lc(r.id) === 'woe_of_faltering')) {
+      let fal = 0; for (const m of pickMods(mods, 'SpellCritVsFaltering113')) if (applies(ctx, m)) fal += m.v;
+      if (fal) res.crit.vsEnemy = Math.min(95, critChance + fal * (1 + critInc / 100) * critMore);
+    }
 
 
 

@@ -12320,6 +12320,21 @@ window.BOOdds = function (ctx) {
   const isHidden = id => String(id || '').toLowerCase() === HIDDEN;
 
 
+
+
+
+
+  function lineageOf(classId, nodes) {
+    const own = String(classId || '').toLowerCase(), n = {};
+    for (const id of nodes || []) {
+      const c = String(id || '').toLowerCase().split('_')[0];
+      if (CLASSES.some(k => k.toLowerCase() === c)) n[c] = (n[c] || 0) + 1;
+    }
+    const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+    return best && best !== own ? CLASSES.find(k => k.toLowerCase() === best) : '';
+  }
+
+
   function charFromApi(h) {
     const b = h.build || {}, l = h.level || 1;
     const items = (b.items || []).map(it => ({
@@ -12346,6 +12361,7 @@ window.BOOdds = function (ctx) {
       bonusPoints: b.bonus_passive_points || 0, gems, gemLevels, sockets, hotbar, weaponId: '',
       rupture: +h.rupture_level || 0, // the Dragonling's points on the Ascension 2.0 tree (Dragon Ruptures reached), planner.js dEarned
       dragonNodes: (asc.nodes || []).filter(x => x && !isHidden(x)), dragonAspect: asc.aspect && asc.aspect !== 'None' ? asc.aspect : '',
+      dragonLineage: lineageOf(h.class, asc.nodes),
 
 
       oaths: Object.fromEntries(Object.entries(b.oaths || {}).filter(([m, o]) => m && typeof o === 'string' && !isHidden(m) && !isHidden(o))),
@@ -12919,7 +12935,7 @@ window.BOOdds = function (ctx) {
       const big = nodes.filter(id => !isHidden(id)).map(id => (GD().nodes || {})[nodeId(id)]).filter(n => n && (n.Kind === 'Keystone' || n.Kind === 'Notable'));
       const keys = big.filter(n => n.Kind === 'Keystone').map(n => n.Name), notables = big.filter(n => n.Kind === 'Notable').map(n => n.Name);
       const items = (b.items || []).slice().sort((x, y) => (SLOT_ORDER.indexOf(x.slot) + 99) % 99 - (SLOT_ORDER.indexOf(y.slot) + 99) % 99);
-      const asc = b.ascendancy || {};
+      const asc = b.ascendancy || {}, lin = lineageOf(h.class, asc.nodes);
       const measured = m.guardian_kills || m.guardian_losses ?
         '<div class="lad-stats"><div><span>Guardian DPS</span><b>' + fmt(m.guardian_dps_median) + '</b></div><div><span>Kill time</span><b>' + secs(m.guardian_kill_seconds_median) + '</b></div><div><span>Kills / losses</span><b>' + (m.guardian_kills || 0) + ' / ' + (m.guardian_losses || 0) + '</b></div></div>' +
         '<p class="hint">Measured by the game: medians over the last ' + (m.window_days || 1) + ' day' + ((m.window_days || 1) > 1 ? 's' : '') + ' of Guardian fights' + (m.at ? ', ' + esc(ago(m.at)) : '') + '.' +
@@ -12942,7 +12958,7 @@ window.BOOdds = function (ctx) {
         '<h3>Skills</h3>' + (coc.length ? '<p class="hint lad-coc">Cast on Crit casts: ' + coc.map(n => '<b>' + esc(n) + '</b>').join(', ') + '</p>' : '') + '<ul class="lad-skills">' + (skills || '<li class="meta">None listed</li>') + '</ul>' +
         '<h3>Passives</h3><p>' + nodes.length + ' points' + (b.bonus_passive_points ? ' (' + b.bonus_passive_points + ' bonus)' : '') + (hiddenNodes ? ', ' + hiddenNodes + ' undiscovered' : '') + '.' +
         (keys.length ? '<br><b>Keystones:</b> ' + esc(keys.join(', ')) : '') + (notables.length ? '<br><b>Notables:</b> ' + esc(notables.join(', ')) : '') + '</p>' +
-        (asc.aspect && asc.aspect !== 'None' ? '<h3>Dragonling</h3><p>' + esc(asc.aspect) + ' aspect, ' + (asc.nodes || []).length + ' nodes.</p>' : '') +
+        ((asc.aspect && asc.aspect !== 'None') || lin ? '<h3>Dragonling</h3><p>' + (lin ? '<b>' + esc(lin) + ' Lineage</b> (grows the ' + esc(lin) + ' Dragonling tree). ' : '') + (asc.aspect && asc.aspect !== 'None' ? esc(asc.aspect) + ' aspect, ' : '') + (asc.nodes || []).length + ' nodes.</p>' : '') +
         '<h3>Gear</h3><div class="lad-items">' + (items.map(it => itemCard(it, h.class)).join('') || '<p class="meta">No gear.</p>') + '</div>' +
         '<p class="hint">Open in Build Planner to see the passive tree and run the damage sim on this build. Undiscovered items, nodes and supports stay hidden until the community finds them.</p></div>');
     }
@@ -13047,7 +13063,7 @@ window.BOOdds = function (ctx) {
     return { render, charFromApi, openFromHash, filterTo };
   };
   root.BOLadderChar = charFromApi;
-  if (typeof module !== 'undefined') module.exports = { charFromApi, ehpOf, evadeOf };
+  if (typeof module !== 'undefined') module.exports = { charFromApi, ehpOf, evadeOf, lineageOf };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -14034,7 +14050,14 @@ window.BOPatches = function (ctx) {
 
   const day = d => { const t = Date.parse(/^\d{4}-\d\d-\d\d$/.test(d || '') ? d + 'T12:00:00' : d || ''); return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : d || ''; };
 
-  const withChanges = () => LOG.builds.filter(x => LOG.changes.some(c => c.b === x.b));
+
+
+
+  const ownLines = b => { const o = (LOG.tldr || {})[b]; return !!(o && o.lines && o.lines.length); };
+  const withChanges = () => LOG.builds.filter((x, i) => LOG.changes.some(c => c.b === x.b) || ownLines(x.b) || (i === LOG.builds.length - 1 && x.src !== 'game'));
+
+  const rulesOnly = b => '<div class="card pt-sec"><h2>Game rules only</h2><p class="hint">No skill, support, item, rune, passive tree, Dragonling or potion numbers changed in this build. Only the game\'s rules changed: how some things are counted, not their numbers. ' +
+    (ownLines(b) ? 'What that means in play is under In short.' : 'We have not written up what it means yet.') + '</p></div>';
 
   const fromGame = b => { const x = buildOf(b); return !!x && x.src === 'game'; };
   const SRC_TAG = '<span class="pt-src" title="This build&#39;s game data was read from the game&#39;s own files (before 12 Nov 2026), not from the Broken Oath public API">from game files</span>';
@@ -14302,6 +14325,9 @@ window.BOPatches = function (ctx) {
     const cur = buildOf(V.b), prev = prevOf(V.b);
     if (!cur) return '<div class="card"><p class="hint">No patch history yet.</p></div>';
     const every = LOG.changes.filter(c => c.b === V.b), all = every.filter(toneOk), q = lc(V.q.trim());
+    if (!every.length) return '<div class="card pt-controls"><div class="pt-row"><label class="field inline"><span>Patch</span><select id="ptBuild">' +
+      list.slice().reverse().map(x => { const p = prevOf(x.b); return '<option value="' + x.b + '"' + (x.b === V.b ? ' selected' : '') + '>' + esc(x.label + ' (' + day(x.day) + ')' + (p ? ' vs ' + p.label : '') + (x.src === 'game' ? ' · from game files' : '')) + '</option>'; }).join('') + '</select></label></div></div>' +
+      warnBox(V.b) + ownHtml(V.b, false) + rulesOnly(V.b);
     const counts = {}; for (const c of all) counts[c.sec] = (counts[c.sec] || 0) + 1;
     const nUp = every.filter(c => judge(c) > 0).length, nDown = every.filter(c => judge(c) < 0).length, nText = every.filter(textOnly).length;
     let h = '<div class="card pt-controls"><div class="pt-row"><label class="field inline"><span>Patch</span><select id="ptBuild">' +
@@ -14436,6 +14462,7 @@ window.BOPatches = function (ctx) {
       '<p class="hint">' + esc(cur.label) + ' against ' + esc(prev ? prev.label : 'the build before') + ', in plain words. The lists are worked out from the game data of both builds, so they show what really moved, also where the patch notes did not say. Green is stronger, red is weaker; anything uncoloured we do not judge. Hover a name for what it does now.' + (cur.src === 'game' ? ' ' + SRC_TAG : '') + '</p></div>' + warnBox(V.b);
 
     h += ownHtml(V.b, false);
+    if (!all.length) return h + rulesOnly(V.b);
 
     const coming = k => secs.map(s => {
       const rows = all.filter(c => c.sec === s[0] && c.kind === k); if (!rows.length) return '';
@@ -27583,7 +27610,9 @@ window.BOCharacter = function (ctx) {
           if (coc565 && coc.mode === 'self') tau = Math.max(tau, 0.3);
           const per = Math.max(1, hr.hits.projOnTarget || 1);
           const volleys = (hr.hits.hitsPerSec || 0) / per;
-          const c = clamp(hr.crit.chance / 100, 0, 1);
+
+          const srcCrit = hr.crit.vsEnemy != null ? hr.crit.vsEnemy : hr.crit.chance;
+          const c = clamp(srcCrit / 100, 0, 1);
           const p = c;
           const lam = volleys * p, T = volleys > 0 ? 1 / volleys : Infinity;
           let rate = lam / (1 + lam * Math.max(0, tau - T));
@@ -27651,11 +27680,11 @@ window.BOCharacter = function (ctx) {
             const ringCycle = 1, strikes = res.orbitRing.count * res.orbitRing.turnsPerSec * (res.orbitRing.passStrikes || 1);
             usesPerSec = rate * strikes * ringCycle; useTime = 1 / usesPerSec;
           }
-          res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: hr.crit.chance, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
-          if (cocRing) res.notes.push('Cast on Crit with nothing linked: ' + sk.Name + ' opens a whole ring each time ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one every ' + tau + ' s = ' + rate.toFixed(2) + ' rings a second, each worth one second of the ring (' + usesPerSec.toFixed(1) + ' strikes a second), with no further less (game log and skill panel, build 104). Using it by hand is not counted.');
-          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
+          res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: srcCrit, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
+          if (cocRing) res.notes.push('Cast on Crit with nothing linked: ' + sk.Name + ' opens a whole ring each time ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit, at most one every ' + tau + ' s = ' + rate.toFixed(2) + ' rings a second, each worth one second of the ring (' + usesPerSec.toFixed(1) + ' strikes a second), with no further less (game log and skill panel, build 104). Using it by hand is not counted.');
+          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
           else
-          res.notes.push('Cast on Crit from ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : coc.mode === 'chosen' ? ' (picked on the page)' : ' (its link)') + ': ' + volleys.toFixed(2) + ' volleys a second at ' + hr.crit.chance.toFixed(1) + '% crit (one roll per volley, so ' + Math.round(p * 100) + '% of volleys crit); at most one cast per ' + tau + ' s' + (cooldown > 0 ? ' (the spell\'s ' + cooldown.toFixed(2) + ' s cooldown does not apply to triggered casts)' : '') + ' = ' + rate.toFixed(2) + ' casts a second' + (res.conduit ? ' on top of the Conduit casts' : '') + '. Each triggered cast deals 25% less. Rate matched the 1 Nov log (Ember Bolt from Split Shot).');
+          res.notes.push('Cast on Crit from ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : coc.mode === 'chosen' ? ' (picked on the page)' : ' (its link)') + ': ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit (one roll per volley, so ' + Math.round(p * 100) + '% of volleys crit); at most one cast per ' + tau + ' s' + (cooldown > 0 ? ' (the spell\'s ' + cooldown.toFixed(2) + ' s cooldown does not apply to triggered casts)' : '') + ' = ' + rate.toFixed(2) + ' casts a second' + (res.conduit ? ' on top of the Conduit casts' : '') + '. Each triggered cast deals 25% less. Rate matched the 1 Nov log (Ember Bolt from Split Shot).');
         }
       }
     }
@@ -28472,6 +28501,16 @@ window.BOCharacter = function (ctx) {
       if (markRow.taken >= markPct) { markPct = 0; markHeld = markRow.dread; markAll = markRow.dreadCap; } else activeCurses = activeCurses.filter(r => r !== markRow);
     } else if (markRow) { markHeld = markRow.dread; markAll = markRow.dreadCap; }
     res.marks = markPct ? { pct: markPct } : null;
+
+
+
+
+
+
+    if (res.crit && isSpell && critChance > 0 && activeCurses.some(r => lc(r.id) === 'woe_of_faltering')) {
+      let fal = 0; for (const m of pickMods(mods, 'SpellCritVsFaltering113')) if (applies(ctx, m)) fal += m.v;
+      if (fal) res.crit.vsEnemy = Math.min(95, critChance + fal * (1 + critInc / 100) * critMore);
+    }
 
 
 
@@ -45097,4 +45136,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '62573e8f0a05';
+;window.BO_SIM_STAMP = 'b7af72d0e407';

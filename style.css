@@ -126,7 +126,7 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 /* A live link is read only (livelink.js): viewers see no edit controls. app.js liveBar() sets body.live-view.
    Copy buttons, the Damage tab's skill pick and the tree view controls stay. */
 body.live-view :is(input[data-vwon], input[data-vw]) { pointer-events: none; }
-body.live-view :is(.ch-item-x, [data-barclear], .x[data-vwoff], .ch-skill-x,.ch-simsup, .ch-shelf-add, #chAddSkillBtn, #chAddSkill, [data-clip="pastegear"], [data-clip="pasteskills"], [data-testslot], [data-simidols], [data-goto-brewery], .ch-skill .check-row, #runUpgradeOptimizer,
+body.live-view :is(.ch-item-x, [data-barclear], .x[data-vwoff], .ch-skill-x,.ch-simsup, .ch-shelf-add, #chAddSkillBtn, #chAddSkill, [data-clip="pastegear"], [data-clip="pasteskills"], [data-testslot], [data-simidols], [data-goto-brewery], .ch-skill .check-row:not(.ch-mainpick), #runUpgradeOptimizer,
   .tree-tab-act, #treeUndo, #treeRedo, #treeReset, .opt-bar, #saveBuildBtn) { display: none !important; }
 body.live-view :is(.ch-slot, .cr-bar-put, .fo-cell, .bw-belt-slot, .ch-pot, .ch-bar-sel) { cursor: default; }
 body.live-view :is(.ch-slot.empty, .bw-belt-slot.empty) .meta, body.live-view .ch-slot.empty small { visibility: hidden; }

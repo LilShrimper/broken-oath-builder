@@ -7753,7 +7753,7 @@ window.BOCreator = function (ctx) {
     return h;
   }
 
-  const CODE_ROW = '<div class="cr-import"><label class="field grow"><span>Build code or link</span><input type="text" id="crCode" placeholder="Paste an ItemDatabase link (/b/… or #b=), share link, BOP1. plan code or BO1. tree code" autocomplete="off" spellcheck="false"></label>' +
+  const CODE_ROW = '<div class="cr-import"><label class="field grow"><span>Build code or link</span><input type="text" id="crCode" placeholder="Paste an ItemDatabase link (/b/… or #b=), share link, live link, BOP1. plan code or BO1. tree code" autocomplete="off" spellcheck="false"></label>' +
       '<button class="btn" type="button" data-cr="import">Copy</button></div>';
   function buildHtml(S) {
     const list = ctx.chars().filter(c => lc(c.classId) === lc(S.ClassId));
@@ -8096,7 +8096,7 @@ window.BOCreator = function (ctx) {
     const lvl = summary().Level || 1;
     C.edit = { level: lvl, items: i >= 0 ? [toItem(items()[i])] : [] };
   }
-  const codeKind = t => /broked-db\.(?:vercel\.app|pages\.dev)|#b=|^[zj][A-Za-z0-9_-]{40,}$/.test(t) ? 'ItemDatabase link' : /#s=|#build=|lilshrimper\.dev\/(?:[a-z]{2}\/)?b\//.test(t) ? 'share link'
+  const codeKind = t => /\/live\/[A-Za-z0-9]{10}|#live=/.test(t) ? 'live link' : /broked-db\.(?:vercel\.app|pages\.dev)|#b=|^[zj][A-Za-z0-9_-]{40,}$/.test(t) ? 'ItemDatabase link' : /#s=|#build=|lilshrimper\.dev\/(?:[a-z]{2}\/)?b\//.test(t) ? 'share link'
     : /^BO[PS]1\./.test(t) ? 'plan code' : /^BO1\./i.test(t) ? 'tree code' : 'code';
   async function doImport() {
     const box = $('#crCode'), text = box ? box.value.trim() : '';
@@ -19826,15 +19826,15 @@ window.BOCharacter = function (ctx) {
     const isMain = lc(skill) === main, can = ctx.countable && ctx.countable(skill);
 
     const off = !isMain && !(ctx.current().hotbar || []).some(h => lc(h) === lc(skill));
-    if (off) return '<div class="ch-skill-checks"><span class="meta">Off the bar: not counted in the sim. Put it on the bar to count it.</span><label class="check-row" title="The skill the Damage tab sims"><input type="checkbox" data-chf="main"><span>Mark as Main</span></label></div>';
+    if (off) return '<div class="ch-skill-checks"><span class="meta">Off the bar: not counted in the sim. Put it on the bar to count it.</span><label class="check-row ch-mainpick" title="The skill the Damage tab sims"><input type="checkbox" data-chf="main"><span>Mark as Main</span></label></div>';
     if (!can && !isMain) return '';
     const w = (ctx.optWeights ? ctx.optWeights() : {})[skill], inc = isMain || w > 0;
 
     if (!inc && ctx.autoCounted && ctx.autoCounted(skill)) return '<div class="ch-skill-checks"><label class="check-row" title="Cast on Crit: fires by itself on crits, so it always counts while on the bar"><input type="checkbox" checked disabled><span>Include in Sim (Cast on Crit)</span></label>' +
-      '<label class="check-row" title="The skill the Damage tab sims"><input type="checkbox" data-chf="main"><span>Mark as Main</span></label></div>';
+      '<label class="check-row ch-mainpick" title="The skill the Damage tab sims"><input type="checkbox" data-chf="main"><span>Mark as Main</span></label></div>';
     return '<div class="ch-skill-checks">' +
       (can ? '<label class="check-row" title="' + (isMain ? 'The main skill always counts' : 'The tree optimizer, Plan, node values, Item Compare and Gear Set Sim weigh this skill too') + '"><input type="checkbox" data-chf="count"' + (inc ? ' checked' : '') + (isMain ? ' disabled' : '') + '><span>Include in Sim</span></label>' : '') +
-      '<label class="check-row" title="The skill the Damage tab sims"><input type="checkbox" data-chf="main"' + (isMain ? ' checked disabled' : '') + '><span>Mark as Main</span></label></div>';
+      '<label class="check-row ch-mainpick" title="The skill the Damage tab sims"><input type="checkbox" data-chf="main"' + (isMain ? ' checked disabled' : '') + '><span>Mark as Main</span></label></div>';
   }
 
 
@@ -20220,7 +20220,7 @@ window.BOCharacter = function (ctx) {
       if (cf) {
         const card = e.target.closest('[data-skwin]'), sk = card && card.dataset.skwin; if (!sk) return;
         if (cf === 'count') { if (ctx.setOptWeight) ctx.setOptWeight(sk, e.target.checked ? 1 : 0); return render(); }
-        if (cf === 'main' && e.target.checked) { const ch = ctx.editable(); if (!ch) return render(); ch.mainSkill = sk; ctx.commit(ch, { select: sk }); return render(); }
+        if (cf === 'main' && e.target.checked) { if (ctx.viewSkill && ctx.viewSkill(sk)) return render(); const ch = ctx.editable(); if (!ch) return render(); ch.mainSkill = sk; ctx.commit(ch, { select: sk }); return render(); }
         return;
       }
       if (!e.target || e.target.id !== 'chAddSkill') return;
@@ -25238,8 +25238,20 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
       const arrowTotemArrow = !own && !isSummon(sk) && !host && !(sk.Totem && sk.Totem.Interval > 0) && supportList.some(s => lc(s.replace('@granted', '')) === 'arrow_totem');
-      if (ascFlag('Asc71_HuntersMark') && proj && (own || arrowTotemArrow) && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+      if (ascFlag('Asc71_HuntersMark') && proj && (own || (arrowTotemArrow && o._sheetPass)) && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+      if (ascFlag('Asc71_HuntersMark') && proj && arrowTotemArrow && big && ascTip14 && !o._sheetPass) res.totemAscFight = true;
+
+
+
+
+
 
 
 
@@ -29186,8 +29198,19 @@ window.BOCharacter = function (ctx) {
 
     const dteOn = o.dotElementTaken !== false;
     const dotTakenFor = d => (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf(d, false, true) : dteOn ? mitig[d].taken * takenOf(undefined, false, true) / takenOf(undefined, false) : takenOf(undefined, false, true)) * dotShockF;
-    let dotMulti = 0;
-    for (const m of pickMods(mods, 'DotMulti', 'Flat')) { dotMulti += m.v; use(m); }
+
+
+
+
+
+
+    let dotMulti = 0; const dotTagged = {};
+    for (const m of pickMods(mods, 'DotMulti', 'Flat')) {
+      const t = (m.tags || []).find(x => /^(Poison|Bleed|Ignite)$/.test(x));
+      if (t) dotTagged[t] = (dotTagged[t] || 0) + m.v; else dotMulti += m.v;
+      use(m);
+    }
+    const dotMultiOf = kind => dotMulti + (dotTagged[kind] || 0);
     const sumMod = (stat, mode) => { let s = mode === 'More' ? 1 : 0; const pools = {}; for (const m of pickMods(mods, stat, mode)) if (applies(ctx, m)) { if (mode === 'More' && m.stackPool) pools[m.stackPool] = (pools[m.stackPool] || 0) + m.v; else s = mode === 'More' ? s * (1 + m.v / 100) : s + m.v; use(m); } if (mode === 'More') for (const p of Object.values(pools)) s *= Math.max(0, 1 + p / 100); return s; }; // AilPool9: notable ailment more lines add (stackPoolOf)
     const ail = { dotMulti, durationInc: ailDur };
     res.ailments = ail;
@@ -29785,7 +29808,7 @@ window.BOCharacter = function (ctx) {
 
         let poisonRateK = 1;
         if (apiBuildAtLeast(GD, 100, '2026-12-01T03')) { const pr = sumMod('PoisonRate', 'Inc'); if (pr) poisonRateK = Math.max(0, 1 + pr / 100); }
-        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMulti / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMultiOf('Poison') / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
 
 
 
@@ -29857,7 +29880,7 @@ window.BOCharacter = function (ctx) {
       if (hit.Fire && igChance > 0) {
         const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + dotInc() + iSpill, iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
-        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
+        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMultiOf('Ignite') / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
 
 
 
@@ -30054,7 +30077,7 @@ window.BOCharacter = function (ctx) {
         let baseDur = A.BleedSeconds > 0 ? +A.BleedSeconds : 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
-        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's bleed is the body strike's
+        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMultiOf('Bleed') / 100); // sparkAilK: a Spark's bleed is the body strike's
         const dps1 = hit.Physical.avg / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
@@ -31088,7 +31111,7 @@ window.BOCharacter = function (ctx) {
         res.notes.push('Ignite: ' + igu + '% ' + (big ? 'more against a Unique or Guardian' : 'less against this enemy (more only against Uniques and Guardians)') + ' (patch 87 unique line, from its text).');
       }
       if (bds && sentenced && bleedDps > 0) {
-        const k = (1 + (dotMulti + bds) / 100) / (1 + dotMulti / 100);
+        const k = (1 + (dotMultiOf('Bleed') + bds) / 100) / (1 + dotMultiOf('Bleed') / 100);
         bleedDps *= k; if (ail.bleed) ail.bleed.dps = bleedDps;
         res.notes.push('Bleeding: +' + bds + '% Damage over Time Multiplier on the Sentenced enemy, x' + k.toFixed(3) + ' (patch 87 unique line, from its text).');
       }
@@ -32255,6 +32278,7 @@ window.BOCharacter = function (ctx) {
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
     if (res.oathkin && !res.oathkin.sheet) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
+    if (res.totemAscFight) fightStates.push('Arrow Totem arrows: no ' + dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (the arrows neither lay nor take it)');
     if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
 
@@ -35339,6 +35363,11 @@ if (typeof require !== 'undefined' && require.main === module) {
 
 
 
+    const banner = Object.values(GD.curses || {}).find(c => c.Kind === 'Banner');
+    if (banner && !barCurses[banner.Id] && (ch.hotbar || []).some(h => ((GD.skills[low(h || '')] || {}).Tags || []).includes('Banner'))) barCurses[banner.Id] = { on: true, dread: 0 };
+
+
+
     let r; try { r = S.calcSkill(GD, ch, b.id, { supportsOverride: sups, off: offSet, curses: barCurses, conduit: false }); } catch (e) { r = { error: e.message }; }
     if (!GD.skills[b.id] || r.error || r.unsupported) { console.log('\n' + b.id + ': ' + (!GD.skills[b.id] ? 'not a skill the sim knows' : b.f.dps_shown === 0 ? 'no damage of its own (game and sim)' : r.error || r.unsupported)); continue; }
     if (mana == null && r.mana && r.mana.max != null) mana = r.mana.max;
@@ -36751,7 +36780,12 @@ window.BOStartApp = function () {
     $('#treeReset').hidden = !!ch.plan; // a plan's tree is the plan itself
     const { skills, pickable } = fillSkills(ch);
     const remembered = store.get('skill:' + ch.id, null);
-    const first = [ch.mainSkill, remembered].find(id => id && skills.some(s => s.id === id)) || (pickable[0] || skills[0] || {}).id;
+
+
+
+    const linked = id => ((ch.sockets || []).find(s => s.skill === id) || { supports: [] }).supports.filter(Boolean).length;
+    const best = pickable.filter(s => (ch.hotbar || []).some(h => h && String(h).toLowerCase() === String(s.id).toLowerCase())).reduce((b, s) => !b || linked(s.id) > linked(b.id) ? s : b, null);
+    const first = [ch.mainSkill, remembered].find(id => id && skills.some(s => s.id === id)) || (best || pickable[0] || skills[0] || {}).id;
     selectSkill(first);
     if (planner) planner.render();
   }
@@ -37801,7 +37835,7 @@ window.BOStartApp = function () {
 
 
   const liveStop = sel => e => {
-    if (!viewOnly() || !e.target.closest) return;
+    if (!viewOnly() || !e.target.closest || e.target.closest('.ch-mainpick')) return; // Mark as Main stays (ctx.viewSkill)
     if (e.target.closest(sel) && !e.target.closest('a')) { e.preventDefault(); e.stopPropagation(); }
   };
   document.addEventListener('click', liveStop('.cr-bar-put, .fo-cell, .bw-belt-slot, .ch-pot, .ch-slot.empty, .ch-idol, .ch-skill, input[data-vwon], input[data-vw]'), true);
@@ -40128,6 +40162,18 @@ window.BOStartApp = function () {
   async function importAnyCode(text, o) {
     text = String(text || '').trim();
     const add = !(o && o.add === false);
+
+
+
+    const lm = text.match(/\/live\/([A-Za-z0-9]{10})(?![A-Za-z0-9])|#live=([A-Za-z0-9]{10})(?![A-Za-z0-9])/), lid = lm && (lm[1] || lm[2]);
+    if (lid) {
+      if (add) { await openLive(lid); return st.ch && st.ch.liveId === lid ? st.ch : null; }
+      const j = await live.read(lid);
+      let p = keepSharedTabs(await planner.fromCode(j.code));
+      if (j.ladder) p = live.withLadder(p, j.ladder);
+      if (j.name) p.name = j.name;
+      return p;
+    }
     const bdb = brokedCode(text), bShort = brokedShort(text), shared = linkCode(text), id = linkId(text);
     let ch, from = 'code';
     if (bdb || bShort) ch = characterFromBroked(await decodeBroked(bdb || await fetchBroked(bShort)));
@@ -44915,6 +44961,9 @@ window.BOStartApp = function () {
     openIdolSim: from => openIdoWin(from), // "Sim Idols" by the Fossil: the Item Simulator's Idol Sim in a window
     supportSearch: supportSearchFor, supMarks: marksFor, temperAllHtml, simSkill: () => st.skill, // the main skill: the plan's own, or the one the Damage tab sims
 
+
+    viewSkill: id => { if (!viewOnly() || !(st.pickable || []).some(s => s.id === id)) return false; selectSkill(id); return true; },
+
     countable: id => onBarNow(id) && (st.pickable || []).some(s => s.id === id), autoCounted: id => cocAuto(id), optWeights: () => st.optW || {}, setOptWeight: (id, w) => { setOptWeight(id, w); if (planner && !$('#buildPane').hidden) planner.render(); }, execState: sk => execState(st.ch, sk), setExecOn: (id, on) => { setExecOn(id, on); if (planner && !$('#buildPane').hidden) planner.render(); },
 
     skillContribs: withOff => skillContribs(st.ch, withOff), skillContribSteps: withOff => contribSteps(st.ch, withOff),
@@ -45359,4 +45408,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '1c6599618be8';
+;window.BO_SIM_STAMP = '35beb2e59b78';

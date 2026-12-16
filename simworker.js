@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '1c6599618be8';
+self.BO_SIM_STAMP = '35beb2e59b78';
 
 
 
@@ -3916,8 +3916,20 @@ self.BO_SIM_STAMP = '1c6599618be8';
 
 
 
+
+
+
+
+
+
       const arrowTotemArrow = !own && !isSummon(sk) && !host && !(sk.Totem && sk.Totem.Interval > 0) && supportList.some(s => lc(s.replace('@granted', '')) === 'arrow_totem');
-      if (ascFlag('Asc71_HuntersMark') && proj && (own || arrowTotemArrow) && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+      if (ascFlag('Asc71_HuntersMark') && proj && (own || (arrowTotemArrow && o._sheetPass)) && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+      if (ascFlag('Asc71_HuntersMark') && proj && arrowTotemArrow && big && ascTip14 && !o._sheetPass) res.totemAscFight = true;
+
+
+
+
+
 
 
 
@@ -7864,8 +7876,19 @@ self.BO_SIM_STAMP = '1c6599618be8';
 
     const dteOn = o.dotElementTaken !== false;
     const dotTakenFor = d => (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf(d, false, true) : dteOn ? mitig[d].taken * takenOf(undefined, false, true) / takenOf(undefined, false) : takenOf(undefined, false, true)) * dotShockF;
-    let dotMulti = 0;
-    for (const m of pickMods(mods, 'DotMulti', 'Flat')) { dotMulti += m.v; use(m); }
+
+
+
+
+
+
+    let dotMulti = 0; const dotTagged = {};
+    for (const m of pickMods(mods, 'DotMulti', 'Flat')) {
+      const t = (m.tags || []).find(x => /^(Poison|Bleed|Ignite)$/.test(x));
+      if (t) dotTagged[t] = (dotTagged[t] || 0) + m.v; else dotMulti += m.v;
+      use(m);
+    }
+    const dotMultiOf = kind => dotMulti + (dotTagged[kind] || 0);
     const sumMod = (stat, mode) => { let s = mode === 'More' ? 1 : 0; const pools = {}; for (const m of pickMods(mods, stat, mode)) if (applies(ctx, m)) { if (mode === 'More' && m.stackPool) pools[m.stackPool] = (pools[m.stackPool] || 0) + m.v; else s = mode === 'More' ? s * (1 + m.v / 100) : s + m.v; use(m); } if (mode === 'More') for (const p of Object.values(pools)) s *= Math.max(0, 1 + p / 100); return s; }; // AilPool9: notable ailment more lines add (stackPoolOf)
     const ail = { dotMulti, durationInc: ailDur };
     res.ailments = ail;
@@ -8463,7 +8486,7 @@ self.BO_SIM_STAMP = '1c6599618be8';
 
         let poisonRateK = 1;
         if (apiBuildAtLeast(GD, 100, '2026-12-01T03')) { const pr = sumMod('PoisonRate', 'Inc'); if (pr) poisonRateK = Math.max(0, 1 + pr / 100); }
-        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMulti / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMultiOf('Poison') / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
 
 
 
@@ -8535,7 +8558,7 @@ self.BO_SIM_STAMP = '1c6599618be8';
       if (hit.Fire && igChance > 0) {
         const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + dotInc() + iSpill, iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
-        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
+        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMultiOf('Ignite') / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
 
 
 
@@ -8732,7 +8755,7 @@ self.BO_SIM_STAMP = '1c6599618be8';
         let baseDur = A.BleedSeconds > 0 ? +A.BleedSeconds : 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
-        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMulti / 100); // sparkAilK: a Spark's bleed is the body strike's
+        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMultiOf('Bleed') / 100); // sparkAilK: a Spark's bleed is the body strike's
         const dps1 = hit.Physical.avg / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
@@ -9766,7 +9789,7 @@ self.BO_SIM_STAMP = '1c6599618be8';
         res.notes.push('Ignite: ' + igu + '% ' + (big ? 'more against a Unique or Guardian' : 'less against this enemy (more only against Uniques and Guardians)') + ' (patch 87 unique line, from its text).');
       }
       if (bds && sentenced && bleedDps > 0) {
-        const k = (1 + (dotMulti + bds) / 100) / (1 + dotMulti / 100);
+        const k = (1 + (dotMultiOf('Bleed') + bds) / 100) / (1 + dotMultiOf('Bleed') / 100);
         bleedDps *= k; if (ail.bleed) ail.bleed.dps = bleedDps;
         res.notes.push('Bleeding: +' + bds + '% Damage over Time Multiplier on the Sentenced enemy, x' + k.toFixed(3) + ' (patch 87 unique line, from its text).');
       }
@@ -10933,6 +10956,7 @@ self.BO_SIM_STAMP = '1c6599618be8';
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
     if (res.oathkin && !res.oathkin.sheet) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
+    if (res.totemAscFight) fightStates.push('Arrow Totem arrows: no ' + dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (the arrows neither lay nor take it)');
     if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Shaper112' && m.stat === 'Damage')) fightStates.push(dragonFlagName(GD, 'Asc71_Shaper112', 'Shaper of Flames') + ' (more damage to Ignited enemies)');
 

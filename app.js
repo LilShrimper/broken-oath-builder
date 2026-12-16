@@ -21698,9 +21698,21 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+  const woeAuraLit = (GD, ch, c, s, o) => {
+    const i = (s.supports || []).findIndex(x => lc(x) === 'woebringer');
+    if (i < 4) return true;
+    const rule = slotNeeds(GD, ch, GD.skills[lc(c.Skill)], colMemo(GD, ch, o || {}).mods);
+    return !rule || rule.have >= rule.need[i - 4];
+  };
   const woeAuraOn = (GD, ch, c, o) => !!c && c.Kind === 'Woe' && !!c.Skill && !(o && o.off && o.off.has('vow:woebringer_aura'))
     && (ch.hotbar || []).some(h => lc(h) === lc(c.Skill))
-    && (ch.sockets || []).some(s => lc(s.skill) === lc(c.Skill) && (s.supports || []).some(x => lc(x) === 'woebringer'));
+    && (ch.sockets || []).some(s => lc(s.skill) === lc(c.Skill) && (s.supports || []).some(x => lc(x) === 'woebringer') && woeAuraLit(GD, ch, c, s, o));
 
 
 
@@ -24804,6 +24816,14 @@ window.BOCharacter = function (ctx) {
         res.notes.push('Skyfall (granted) is lost: this skill already has a socketed shape (game log "lost to a socketed transform").');
         continue;
       }
+
+
+
+
+      if (lc(sid) === 'rain_support' && supportList.some(s => lc(s) === 'arrow_totem')) {
+        res.notes.push('Rain (granted) is lost: Arrow Totem is socketed on this skill (game log "lost to a socketed transform").');
+        continue;
+      }
       supportList.push(sid + '@granted');
     }
     res.supports = [];
@@ -25212,7 +25232,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascFlag('Asc71_HuntersMark') && proj && own && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+
+
+
+
+
+
+      const arrowTotemArrow = !own && !isSummon(sk) && !host && !(sk.Totem && sk.Totem.Interval > 0) && supportList.some(s => lc(s.replace('@granted', '')) === 'arrow_totem');
+      if (ascFlag('Asc71_HuntersMark') && proj && (own || arrowTotemArrow) && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
 
 
 
@@ -26912,8 +26939,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
       const TOTEM_CHAIN_FLOOR = 0.25, floorSheet = apiBuildAtLeast(GD, 114, '2026-12-14T03');
-      const fightFloor = is104(GD) && !isAttack && (sk.Delivery === 'Chain' || floorSheet) && sheetEvery < TOTEM_CHAIN_FLOOR && (!o._sheetPass || floorSheet) && !auditOff('totemChainFloor');
+      const fightFloor = is104(GD) && (!isAttack && sk.Delivery === 'Chain' || floorSheet && (!isAttack || bowEngine)) && sheetEvery < TOTEM_CHAIN_FLOOR && (!o._sheetPass || floorSheet) && !auditOff('totemChainFloor');
       const spellEvery = fightFloor ? TOTEM_CHAIN_FLOOR : sheetEvery;
       if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push(floorSheet ? 'Totem floor: these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, not every ' + sheetEvery.toFixed(2) + ' s; from game build 114 the tooltip and panel DPS count the same floor as a fight.' : 'Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
@@ -45325,4 +45359,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '21120cf09a8c';
+;window.BO_SIM_STAMP = '1c6599618be8';

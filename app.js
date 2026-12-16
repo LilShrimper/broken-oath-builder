@@ -25232,6 +25232,8 @@ window.BOCharacter = function (ctx) {
         const fbK = !apiBuildAtLeast(GD, 113, '2026-12-13') ? 1 : (ascFlag('Asc71_FarShot') ? 1 + (F.FarMore ?? 30) * t / 100 : 1) * (ascFlag('Asc71_PointBlank') ? 1 + (P.NearMore ?? 30) * (1 - t) / 100 : 1);
         if (fbK > 1) res.farBlankK = fbK;
       }
+
+
       if (ascFlag('Asc71_StillWater') && !o.moving) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
 
@@ -34988,9 +34990,10 @@ window.BOCharacter = function (ctx) {
       if (m.ctx) { ctxs.set(m.ctx.id, m.ctx.v); if (ctxs.size > 4) ctxs.delete(ctxs.keys().next().value); return; }
       if (m.jobs) {
         const ctx = ctxs.get(m.cid), out = [];
+        if (ctx) { ctxs.delete(m.cid); ctxs.set(m.cid, ctx); } // the one in use stays: the tree's node values make new ones while a search runs
         if (m.wipe) store.clear();
         const items = p => p.map(e => { if (typeof e === 'number') return store.get(e); store.set(e[0], e[1]); return e[1]; });
-        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk) : evalTree(S, GD, ctx, p, m.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
+        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk) : Array.isArray(p) ? evalTree(S, GD, ctx, p, m.oaths, m.dragon) : evalTree(S, GD, ctx, p.passives, p.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
         post({ id: m.id, out });
       }
     };
@@ -35049,7 +35052,7 @@ window.BOCharacter = function (ctx) {
         if (!w.sent.has(cid)) { try { w.post({ ctx: { id: cid, v: req.ctx } }); } catch (e) { fail(); return; } w.sent.add(cid); }
         while (at < n && !dead) {
           const from = at, to = at = Math.min(n, at + share), id = nextId++;
-          const out = await new Promise(res => { calls.set(id, res); try { const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j, msg) : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
+          const out = await new Promise(res => { calls.set(id, res); try { const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j, msg) : j.oaths ? { passives: j.passives, oaths: j.oaths } : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
           if (!out) return;
           for (let i = 0; i < out.length; i++) got[from + i] = out[i];
         }
@@ -41407,6 +41410,8 @@ window.BOStartApp = function () {
     const sh = $('#treeSheet'); sh.hidden = false;
     $('#treeView').classList.add('sheet-open');
     $('#treeView').style.setProperty('--sheet-h', sh.offsetHeight + 'px');
+
+    if (!s) setTimeout(() => { if (T.sel === id && !sh.hidden && hoverScore(id)) showSheet(id); }, 30);
   }
 
 
@@ -41658,6 +41663,53 @@ window.BOStartApp = function () {
   function scoreSoon() { clearTimeout(T.timer); T.timer = setTimeout(() => { scoreTree(); dragonScore(); }, 250); } // dragonScore: the open Dragonling panel follows the Prioritize slider too
 
   const scoreKey = () => JSON.stringify([st.skill, optExtra(), st.ch, opts(), comboOpts(), [...(st.ban || [])].sort(), GS.set.prio > 0 ? [GS.set.prio, GS.set.layers, GS.set.resPenalty, GS.set.resTarget, GS.set.resPoison] : 0, GD.steamBuild, GD.apiBuild, GD.apiHash, GD.filesAt], (k, v) => v instanceof Set ? [...v].sort() : v);
+
+
+  function nodeValuer() {
+    const o = opts(), base = S.calcSkill(GD, st.ch, st.skill, o);
+    if (base.error || base.unsupported || !(base.totalDps > 0)) return { base };
+
+    const co = comboOpts(), more = optExtra().map(g => ({ id: g.id, w: g.w, withMain: !!g.auto, b: S.calcSkill(GD, st.ch, g.id, co).totalDps })).filter(g => g.b > 0);
+    const b = base.totalDps, have = allocSet();
+
+
+    const mix = (d, lost) => !more.length ? d[0] / b - 1
+      : mixRatio([{ w: 1, a: b, b: lost[0] ? 0 : d[0] }].concat(more.map((g, i) => ({ w: g.w, withMain: g.withMain, a: g.b, b: lost[i + 1] ? 0 : d[i + 1] })))) - 1;
+    const relDps = c => {
+      const r0 = S.calcSkill(GD, c, st.skill, o);
+      if (!more.length) return r0.totalDps / b - 1;
+      const rs = [r0].concat(more.map(g => S.calcSkill(GD, c, g.id, co)));
+      return mix(rs.map(r => r.totalDps), S.oneKindLost(rs));
+    };
+
+
+    const dw = Math.max(0, Math.min(1, GS.set.prio / 100)), def0 = dw > 0 ? Math.max(1, gsDefence(st.ch).ehp) : 0;
+    const val = (c, dps = relDps(c)) => {
+      if (!(dw > 0)) return { d: dps };
+      const def = Math.max(1, gsDefence(c).ehp) / def0 - 1;
+      return { d: 1 + dps > 0 ? Math.pow(1 + dps, 1 - dw) * Math.pow(1 + def, dw) - 1 : -1, dps, def };
+    };
+    const withList = list => Object.assign({}, st.ch, { passives: list });
+
+    const job = id => {
+      if (have.has(id)) { const rem = refundList(have, id); const r = new Set(rem); return { id, list: [...have].filter(x => !r.has(x)), cost: -rem.length, swapped: null }; }
+      const pl = planTake(have, id); return pl && { id, list: pl.list, cost: pl.cost, swapped: pl.swapped };
+    };
+
+
+    const value = (t, dps) => Object.assign(val(withList(t.list), dps), { cost: t.cost, swapped: t.swapped, via: t.cost > 1 ? t.list.filter(x => x !== t.id && !have.has(x) && GD.nodes[x]) : null });
+    return { base, o, co, more, b, have, dw, mix, val, withList, job, value };
+  }
+
+  function hoverScore(id) {
+    const n = GD.nodes[id];
+    if (!st.ch || !st.skill || !n || n.Kind === 'Start' || T.scores.has(id)) return false;
+    if (!allocSet().has(id) && (blocked(id) || banned(id))) return false;
+    const v = T.scores.v || (T.scores.v = nodeValuer()), t = v.job && v.job(id);
+    if (!t) return false;
+    T.scores.w = v.dw; T.scores.set(id, v.value(t));
+    return true;
+  }
   function scoreTree() {
 
 
@@ -41666,7 +41718,7 @@ window.BOStartApp = function () {
 
     if (T.heat === false) {
       T.job++; T.scores = new Map(); T.scoreMap = T.scores; T.scoreKey = ''; T.resume = null;
-      if (st.ch) $('#treeStatus').textContent = 'Node values are off. Turn on the Heat map (top right of the tree) to value every node for ' + (st.skill ? optLabel() : 'your skill') + '.';
+      if (st.ch) $('#treeStatus').textContent = 'Hover a node for its value. Turn on the Heat map (top right of the tree) to value every node for ' + (st.skill ? optLabel() : 'your skill') + '.';
       bestList(); return;
     }
     if (st.ch && st.skill && T.visible) {
@@ -41677,8 +41729,7 @@ window.BOStartApp = function () {
     const job = ++T.job; T.scores = new Map(); T.scoreMap = T.scores; T.scoreJob = job; T.resume = null;
     T.scores.oath = new Map(); // best Oath per empty seat, for the heat map (on the scores map, so every reset drops it too)
     if (!st.ch || !st.skill) return;
-    const o = opts();
-    const base = S.calcSkill(GD, st.ch, st.skill, o);
+    const v = T.scores.v = nodeValuer(), base = v.base;
     const skillName = optLabel();
 
 
@@ -41700,29 +41751,12 @@ window.BOStartApp = function () {
       $('#treeStatus').append(' ', b);
     };
     if (base.error || base.unsupported || !(base.totalDps > 0)) { $('#treeStatus').textContent = 'Node DPS values need a damage skill: pick one in the Skill box.'; paintTree(); bestList(); return; }
-
-    const co = comboOpts(), more = optExtra().map(g => ({ id: g.id, w: g.w, withMain: !!g.auto, b: S.calcSkill(GD, st.ch, g.id, co).totalDps })).filter(g => g.b > 0);
-    const b = base.totalDps, have = allocSet();
-
-    const relDps = c => {
-      const r0 = S.calcSkill(GD, c, st.skill, o);
-      if (!more.length) return r0.totalDps / b - 1;
-      const rs = [r0].concat(more.map(g => S.calcSkill(GD, c, g.id, co))), lost = S.oneKindLost(rs);
-      return mixRatio([{ w: 1, a: b, b: lost[0] ? 0 : r0.totalDps }].concat(more.map((g, i) => ({ w: g.w, withMain: g.withMain, a: g.b, b: lost[i + 1] ? 0 : rs[i + 1].totalDps })))) - 1;
-    };
-
-
-    const dw = Math.max(0, Math.min(1, GS.set.prio / 100)), def0 = dw > 0 ? Math.max(1, gsDefence(st.ch).ehp) : 0;
+    const { o, co, more, b, have, dw, val } = v;
     T.scores.w = dw;
-    const val = c => {
-      const dps = relDps(c); if (!(dw > 0)) return { d: dps };
-      const def = Math.max(1, gsDefence(c).ehp) / def0 - 1;
-      return { d: 1 + dps > 0 ? Math.pow(1 + dps, 1 - dw) * Math.pow(1 + def, dw) - 1 : -1, dps, def };
-    };
-    const rel = list => val(Object.assign({}, st.ch, { passives: list }));
 
     const mids = Object.keys(GD.masteries || {}), sw = swornNow(), swornIds = new Set([...sw.values()].map(x => x.Id)); let j = 0;
-    const oathScore = m => {
+
+    const oathTries = m => {
       if (sw.has(m.Id) || !classOk(m)) return;
       let list = null, cost = 0;
       if (!masteryOpen(m, have)) {
@@ -41734,34 +41768,61 @@ window.BOStartApp = function () {
         }
         if (!list) return;
       }
-      let top = null;
-      for (const oid of m.Oaths) {
-        if (!GD.oaths[oid] || (OATH_ONCE && swornIds.has(oid))) continue;
-        const v = val(Object.assign({}, st.ch, list ? { passives: list } : null, { oaths: Object.assign({}, st.ch.oaths || {}, { [m.Id]: oid }) }));
-        if (!top || v.d > top.d) top = Object.assign(v, { oid, cost });
-      }
-      if (top) T.scores.oath.set(m.Id, top);
+      return m.Oaths.filter(oid => GD.oaths[oid] && !(OATH_ONCE && swornIds.has(oid))).map(oid => ({ mid: m.Id, oid, cost, list: list || st.ch.passives, oaths: Object.assign({}, st.ch.oaths || {}, { [m.Id]: oid }) }));
+    };
+    const oathKeep = (t, dps) => {
+      const x = val(Object.assign({}, st.ch, { passives: t.list, oaths: t.oaths }), dps), top = T.scores.oath.get(t.mid);
+      if (!top || x.d > top.d) T.scores.oath.set(t.mid, Object.assign(x, { oid: t.oid, cost: t.cost }));
     };
     const ids = Object.keys(GD.nodes).filter(id => !blocked(id) && !banned(id) && GD.nodes[id].Kind !== 'Start');
     let i = 0;
+    const stale = () => job !== T.job || T.scores !== T.scoreMap; // an edit made a new scores map: scoreTree starts again
+    const progress = (at, paint) => { $('#treeStatus').textContent = 'Scoring nodes for ' + skillName + '… ' + Math.round(at / ids.length * 100) + '%'; if (paint) paintTree(); };
+    const finish = () => { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (postNow() ? postNow().name : rarityNow() || 'rare') + ' (level ' + enemyLevelNow() + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; cocBtn(); paintTree(); bestList(); };
+
     const step = () => {
-      if (job !== T.job || T.scores !== T.scoreMap) return; // an edit made a new scores map (no .oath): scoreTree starts again
+      if (stale()) return;
       if (!T.visible) { T.resume = step; return; } // another tab is shown: go on when the tree is back (scoreTree)
       const t0 = performance.now();
       while (i < ids.length && performance.now() - t0 < 25) {
-        const id = ids[i++]; let list, cost;
-        let swapped = null;
-        if (have.has(id)) { const rem = refundList(have, id); const r = new Set(rem); list = [...have].filter(x => !r.has(x)); cost = -rem.length; }
-        else { const pl = planTake(have, id); if (!pl) continue; list = pl.list; cost = pl.cost; swapped = pl.swapped; }
-
-        const via = cost > 1 ? list.filter(x => x !== id && !have.has(x) && GD.nodes[x]) : null;
-        T.scores.set(id, Object.assign(rel(list), { cost, swapped, via }));
+        const id = ids[i++]; if (T.scores.has(id)) continue; // a worker or the tooltip has it
+        const t = v.job(id); if (t) T.scores.set(id, v.value(t));
       }
-      while (i >= ids.length && j < mids.length && performance.now() - t0 < 25) oathScore(GD.masteries[mids[j++]]);
-      if (i < ids.length || j < mids.length) { $('#treeStatus').textContent = 'Scoring nodes for ' + skillName + '… ' + Math.round(i / ids.length * 100) + '%'; if (i < ids.length && i % 200 < 30) paintTree(); soon(step); }
-      else { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (postNow() ? postNow().name : rarityNow() || 'rare') + ' (level ' + enemyLevelNow() + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; cocBtn(); paintTree(); bestList(); }
+      while (i >= ids.length && j < mids.length && performance.now() - t0 < 25) { const m = GD.masteries[mids[j++]]; for (const t of oathTries(m) || []) oathKeep(t); }
+      if (i < ids.length || j < mids.length) { progress(i, i < ids.length && i % 200 < 30); soon(step); }
+      else finish();
     };
-    step();
+
+
+    const goals = [{ id: st.skill, opt: o }].concat(more.map(g => ({ id: g.id, opt: co })));
+    const ctx = { ch: st.ch, goals, conduitMargin: 0 };
+    const pooled = async pool => {
+      const size = pool.threads * (dw > 0 ? 3 : 8);
+      let at = 0, batches = 0;
+      const next = async () => {
+        if (stale()) return;
+        if (!T.visible) { T.resume = next; return; }
+        if (at >= ids.length) return oathRun();
+        const jobs = ids.slice(at, at += size).filter(id => !T.scores.has(id)).map(v.job).filter(Boolean);
+        const got = jobs.length ? await pool.run({ need: jobs.map(t => ({ passives: t.list })), oaths: st.ch.oaths, ctx }) : [];
+        if (stale()) return;
+        if (!got) return step();
+        jobs.forEach((t, k) => { const a = got[k]; T.scores.set(t.id, v.value(t, a ? v.mix(a.d, a.lost) : undefined)); });
+        progress(Math.min(at, ids.length), ++batches % 4 === 0);
+        soon(next); // not a timer: a hidden tab holds those to one a second
+      };
+      const oathRun = async () => {
+        const tries = mids.flatMap(mid => oathTries(GD.masteries[mid]) || []);
+        const got = tries.length ? await pool.run({ need: tries.map(t => ({ passives: t.list, oaths: t.oaths })), ctx }) : [];
+        if (stale()) return;
+        if (!got) { i = ids.length; return step(); }
+        tries.forEach((t, k) => oathKeep(t, got[k] ? v.mix(got[k].d, got[k].lost) : undefined));
+        finish();
+      };
+      return next();
+    };
+    const pool = treePool();
+    if (pool) { progress(0); pooled(pool).catch(() => { if (!stale()) step(); }); } else step();
   }
   function bestList() {
     if (T.heat === false) {
@@ -44221,6 +44282,13 @@ window.BOStartApp = function () {
     if (pts.size > 2) return;
     T.drag = { x: e.clientX, y: e.clientY, vb: T.vb.slice(), moved: false, touch: e.pointerType !== 'mouse', shift: e.shiftKey, id: e.target.dataset && e.target.dataset.id, mid: e.target.dataset && e.target.dataset.mid };
   });
+
+  let hoverId = null, hoverTimer = 0;
+  const hoverWant = id => {
+    if (id === hoverId) return;
+    hoverId = id; clearTimeout(hoverTimer);
+    if (id && !T.scores.has(id)) hoverTimer = setTimeout(() => { if (!tip.hidden && hoverScore(id)) tip.innerHTML = tipHtml(id); hoverId = null; }, 60);
+  };
   view.addEventListener('pointermove', e => {
     if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (T.pinch) {
@@ -44239,8 +44307,9 @@ window.BOStartApp = function () {
     const el = document.elementFromPoint(e.clientX, e.clientY);
     const id = el && el.classList && el.classList.contains('tn') ? el.dataset.id : null;
     const mid = el && el.classList && el.classList.contains('tm') ? el.dataset.mid : null;
-    if (!id && !mid) { tip.hidden = true; return; }
+    if (!id && !mid) { tip.hidden = true; hoverWant(null); return; }
     tip.innerHTML = mid ? masteryHtml(mid, false) : tipHtml(id); tip.hidden = false;
+    hoverWant(mid ? null : id);
     const r = view.getBoundingClientRect(); let x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
     if (x + tip.offsetWidth > r.width - 6) x = e.clientX - r.left - tip.offsetWidth - 14;
     if (y + tip.offsetHeight > r.height - 6) y = Math.max(6, r.height - tip.offsetHeight - 6);
@@ -45235,4 +45304,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '375121e84905';
+;window.BO_SIM_STAMP = '23b2932070e9';

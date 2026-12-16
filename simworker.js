@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '375121e84905';
+self.BO_SIM_STAMP = '23b2932070e9';
 
 
 
@@ -3910,6 +3910,8 @@ self.BO_SIM_STAMP = '375121e84905';
         const fbK = !apiBuildAtLeast(GD, 113, '2026-12-13') ? 1 : (ascFlag('Asc71_FarShot') ? 1 + (F.FarMore ?? 30) * t / 100 : 1) * (ascFlag('Asc71_PointBlank') ? 1 + (P.NearMore ?? 30) * (1 - t) / 100 : 1);
         if (fbK > 1) res.farBlankK = fbK;
       }
+
+
       if (ascFlag('Asc71_StillWater') && !o.moving) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
 
@@ -15048,9 +15050,10 @@ self.BO_SIM_STAMP = '375121e84905';
       if (m.ctx) { ctxs.set(m.ctx.id, m.ctx.v); if (ctxs.size > 4) ctxs.delete(ctxs.keys().next().value); return; }
       if (m.jobs) {
         const ctx = ctxs.get(m.cid), out = [];
+        if (ctx) { ctxs.delete(m.cid); ctxs.set(m.cid, ctx); } // the one in use stays: the tree's node values make new ones while a search runs
         if (m.wipe) store.clear();
         const items = p => p.map(e => { if (typeof e === 'number') return store.get(e); store.set(e[0], e[1]); return e[1]; });
-        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk) : evalTree(S, GD, ctx, p, m.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
+        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk) : Array.isArray(p) ? evalTree(S, GD, ctx, p, m.oaths, m.dragon) : evalTree(S, GD, ctx, p.passives, p.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
         post({ id: m.id, out });
       }
     };
@@ -15109,7 +15112,7 @@ self.BO_SIM_STAMP = '375121e84905';
         if (!w.sent.has(cid)) { try { w.post({ ctx: { id: cid, v: req.ctx } }); } catch (e) { fail(); return; } w.sent.add(cid); }
         while (at < n && !dead) {
           const from = at, to = at = Math.min(n, at + share), id = nextId++;
-          const out = await new Promise(res => { calls.set(id, res); try { const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j, msg) : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
+          const out = await new Promise(res => { calls.set(id, res); try { const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j, msg) : j.oaths ? { passives: j.passives, oaths: j.oaths } : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
           if (!out) return;
           for (let i = 0; i < out.length; i++) got[from + i] = out[i];
         }

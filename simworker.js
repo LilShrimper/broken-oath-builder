@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'c54146b1b29d';
+self.BO_SIM_STAMP = 'c0ab180fca2e';
 
 
 
@@ -1232,6 +1232,19 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
+
+
+
+
+
+  const spellEff = (GD, sk, lvl) => {
+    const E = sk.Effectiveness > 0 && apiBuildAtLeast(GD, 117, '2026-12-16T19') ? sk.Effectiveness : 0;
+    return E ? rampEff(GD, sk, E, lvl) / E : rampEff(GD, sk, 1, lvl);
+  };
+
+
+
+
   function lifeBaseK(GD, sk, lvl) {
     const id = lc(sk.Id || ''), row = (GD.late2 || {})[id];
     let gemK = 1, lifeK = 1 / late2K(GD, id, lvl);
@@ -1489,14 +1502,25 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
-  const CLIP_SETS = {"dual_melee":[[0.574,0.287,1],[0.602,0.301,1],[0.574,0.287,1],[0.609,0.3045,1]],"mage_arc":[[0.7833,0.4833,1],[0.6333,0.3927,1]],"mage_bolt":[[0.94,0.58,1],[1.3067,0.686,1]],"mage_leap":[[1.35,0.837,0.7]],"mage_melee":[[0.8657,0.3757,0.85],[0.9583,0.3143,0.85]],"mage_nova":[[1.0133,0.02,1],[0.9333,0.02,1]],"mage_slam":[[1.4667,0.88,0.72]],"martial_both":[[0.42,0.2683,1.1],[0.5447,0.387,1.1],[0.5733,0.3297,1]],"martial_combo":[[0.4533,0.2833,1.1],[0.42,0.2683,1.1],[0.5447,0.387,1.1],[0.77,0.56,1]],"martial_flurry":[[0.3967,0.2683,1.25],[0.516,0.387,1.25],[0.504,0.396,1.25]],"necro_channel":[[1.1667,1.05,1],[0.9,0.45,1],[0.9,0.36,1]],"necro_melee":[[1.0417,0.5,1],[1.3433,0.91,1.1]],"necro_rally":[[0.88,0.4533,1.15]],"necro_reap":[[1.3433,0.52,1.15],[1.2953,0.4578,1.1]],"necro_summon_mage":[[1.5467,1.12,1.15]],"onehand_melee":[[0.525,0.245,1],[0.525,0.245,1],[0.825,0.525,1]],"paladin_buff":[[0.8,0.36,1]],"paladin_cast":[[0.4417,0.1943,1]],"paladin_charge":[[0.9808,0.4458,1]],"paladin_consecrate":[[0.9208,0.7258,1.2]],"paladin_hammer_blow":[[0.5833,0.245,1],[0.4858,0.1943,1],[0.9,0.375,1],[0.8,0.3333,1]],"paladin_holy_slash":[[0.9167,0.35,1.35]],"paladin_judgement":[[0.9333,0.4,1.1]],"paladin_melee":[[0.6417,0.35,1],[0.6508,0.355,1],[0.55,0.3,1],[0.7333,0.4,1]],"paladin_slam":[[1.15,0.7973,1.1]],"raise_ground":[[2.0267,1.3933,1.2]],"ranger_cast":[[0.615,0.369,1]],"ranger_lightning":[[0.6667,0.3067,1.15]],"ranger_nova":[[0.775,0.5,1]],"ranger_place":[[0.8333,0.125,1.3]],"ranger_power":[[0.8983,0.5063,1.2]],"ranger_quick":[[0.56,0.24,1],[0.574,0.2733,1],[0.6017,0.2533,1],[0.6333,0.285,1]],"ranger_rain":[[1.1573,0.504,1.25]],"ranger_split":[[1.4,0.9333,1.35]],"ranger_vault":[[0.9333,0.6417,1.25]],"samurai_chain":[[0.645,0.301,1]],"samurai_charge":[[0.97,0.4042,1]],"samurai_crescent":[[0.72,0.464,1.2]],"samurai_flurry":[[1.1,0.2383,1]],"samurai_iaido":[[0.5542,0.3208,1]],"samurai_melee":[[0.7,0.336,1],[0.775,0.372,1],[0.7667,0.368,1],[0.675,0.324,1]],"samurai_mirage":[[0.42,0.07,1]],"samurai_nova":[[0.6,0.23,1]],"samurai_slam":[[1.36,0.864,1.2]],"samurai_spin":[[0.31,0.21,1],[0.2,0.1,1],[0.56,0.28,1]],"samurai_throw":[[0.56,0.294,1]],"samurai_twin_cuts":[[0.615,0.287,1],[0.645,0.301,1],[0.6225,0.2905,1],[0.6525,0.3045,1]],"shield_melee":[[0.5833,0.245,1],[0.6508,0.4733,1],[0.45,0.23,1],[0.7333,0.44,1]],"unarmed_punch":[[0.5667,0.2607,1],[0.5833,0.2683,1],[0.78,0.52,1]],"warrior_bolt":[[0.7833,0.3603,1]],"warrior_chain":[[0.9,0.46,1]],"warrior_leap":[[1.612,1.092,0.62]],"warrior_nova":[[1,0.58,1]],"warrior_slam":[[1.4667,0.02,0.72],[1.3933,0.02,0.72]],"warrior_slash":[[0.66,0.345,1],[0.658,0.3603,1],[0.66,0.345,1]],"warrior_strike":[[0.8657,0.3757,1],[0.9583,0.3143,1]]};
-  const CLIP_PICK = {"cls":{"warrior":[{"punch":"unarmed_punch","slash":"warrior_slash"},{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"warrior_bolt","nova":"warrior_nova","chain":"warrior_chain"}],"mage":[{"punch":"unarmed_punch","slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"necromancer":[{"punch":"unarmed_punch","slash":"warrior_slash","reap":"necro_reap","summon_skeletal_mage":"necro_summon_mage","summon_bone_golem":"necro_summon_mage","grave_call":"necro_rally","grave_reap":"necro_reap","soul_rend":"necro_melee","pyre_burst":"necro_summon_mage","marrow_lance":"necro_melee","summon_flame_golem":"necro_summon_mage","summon_ice_golem":"necro_summon_mage","summon_storm_golem":"necro_summon_mage","summon_venom_golem":"necro_summon_mage"},{"melee":"necro_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","summon":"raise_ground","beam":"necro_channel"}],"paladin":[{"punch":"unarmed_punch","hammer_blow":"paladin_hammer_blow","holy_slash":"paladin_holy_slash","judgement":"paladin_judgement","consecrated_ground":"paladin_consecrate","holy_charge":"paladin_charge","orbiting_hammers":"paladin_buff","hammerstorm":"paladin_buff","cyclone":"samurai_spin"},{"melee":"paladin_melee","slam":"paladin_slam","leap":"warrior_leap","projectile":"paladin_cast","nova":"paladin_buff","chain":"paladin_cast","charge":"paladin_charge","orbit":"paladin_buff","skyfall":"paladin_judgement","ground":"paladin_consecrate","summon":"paladin_buff","totem":"paladin_buff","blink":"paladin_cast","rain":"paladin_buff"}],"ranger":[{"punch":"unarmed_punch","quick_shot":"ranger_quick","power_shot":"ranger_power","split_shot":"ranger_split","arrow_rain":"ranger_rain","wind_vault":"ranger_vault","lightning_arrow":"ranger_lightning","summon_ballista":"ranger_place","caustic_arrow":"ranger_lightning","fuse_arrow":"ranger_power","hoarfrost_volley":"ranger_split"},{"projectile":"ranger_cast","chain":"ranger_cast","nova":"ranger_nova","rain":"ranger_rain","dash":"ranger_vault","totem":"ranger_nova","summon":"ranger_nova"}],"samurai":[{"punch":"unarmed_punch","twin_cuts":"samurai_twin_cuts","flurry":"samurai_flurry","iaido_thrust":"samurai_iaido","crescent_slash":"samurai_crescent","thousand_cuts":"samurai_mirage","sheathe":"samurai_nova"},{"melee":"samurai_melee","slam":"samurai_slam","leap":"warrior_leap","projectile":"samurai_throw","nova":"samurai_nova","chain":"samurai_chain","spin":"samurai_spin","charge":"samurai_charge","orbit":"samurai_nova"}]},"style":{"SwordShield":[["paladin"],{"hammer_blow":"paladin_hammer_blow","holy_slash":"paladin_holy_slash","judgement":"paladin_judgement","consecrated_ground":"paladin_consecrate","holy_charge":"paladin_charge","orbiting_hammers":"paladin_buff","hammerstorm":"paladin_buff","cyclone":"samurai_spin"},{"melee":"shield_melee","slam":"paladin_slam","leap":"warrior_leap","projectile":"paladin_cast","nova":"paladin_buff","chain":"paladin_cast","charge":"paladin_charge","orbit":"paladin_buff","skyfall":"paladin_judgement","ground":"paladin_consecrate","summon":"paladin_buff","totem":"paladin_buff","blink":"paladin_cast","rain":"paladin_buff"}],"DualWield":[[],{"twin_cuts":"samurai_twin_cuts","flurry":"samurai_flurry","iaido_thrust":"samurai_iaido","crescent_slash":"samurai_crescent","thousand_cuts":"samurai_mirage","sheathe":"samurai_nova"},{"melee":"dual_melee","slam":"samurai_slam","leap":"warrior_leap","projectile":"samurai_throw","nova":"samurai_nova","chain":"samurai_chain","spin":"samurai_spin","charge":"samurai_charge","orbit":"samurai_nova"}],"Martial":[[],{"punch":"martial_combo","twin_cuts":"martial_both","flurry":"martial_flurry","cyclone":"samurai_spin"},{"melee":"martial_combo"}],"OneHand":[[],{"slash":"onehand_melee","strike":"onehand_melee","flurry":"onehand_melee","cyclone":"samurai_spin"},{"melee":"onehand_melee"}],"Wield_Bow":[["ranger"],{"quick_shot":"ranger_quick","power_shot":"ranger_power","split_shot":"ranger_split","arrow_rain":"ranger_rain","wind_vault":"ranger_vault","lightning_arrow":"ranger_lightning","summon_ballista":"ranger_place","caustic_arrow":"ranger_lightning","fuse_arrow":"ranger_power"},{"projectile":"ranger_cast","chain":"ranger_cast","nova":"ranger_nova","rain":"ranger_rain","dash":"ranger_vault","totem":"ranger_nova","summon":"ranger_nova"}],"Wield_Staff":[["mage"],{"slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"Wield_Scythe":[["necromancer"],{"slash":"warrior_slash","reap":"necro_reap","summon_skeletal_mage":"necro_summon_mage","summon_bone_golem":"necro_summon_mage","grave_call":"necro_rally","grave_reap":"necro_reap","soul_rend":"necro_melee","pyre_burst":"necro_summon_mage","summon_flame_golem":"necro_summon_mage","summon_ice_golem":"necro_summon_mage","summon_storm_golem":"necro_summon_mage","summon_venom_golem":"necro_summon_mage"},{"melee":"necro_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","summon":"raise_ground","beam":"necro_channel"}],"Wield_TwoHandSword":[["warrior"],{"slash":"warrior_slash"},{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"warrior_bolt","nova":"warrior_nova","chain":"warrior_chain"}],"Wield_Wand":[["mage","necromancer"],{"slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"Default":[[],{},{}]},"def":{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}};
+  const CLIP_SETS = {"bomb_bow_lob":[[1.0267,0.6533,1]],"bomb_lob":[[1.4227,1.0023,1]],"dual_melee":[[0.574,0.287,1],[0.602,0.301,1],[0.574,0.287,1],[0.609,0.3045,1]],"mage_arc":[[0.7833,0.4833,1],[0.6333,0.3927,1]],"mage_bolt":[[0.94,0.58,1],[1.3067,0.686,1]],"mage_leap":[[1.35,0.837,0.7]],"mage_melee":[[0.8657,0.3757,0.85],[0.9583,0.3143,0.85]],"mage_nova":[[1.0133,0.02,1],[0.9333,0.02,1]],"mage_slam":[[1.4667,0.88,0.72]],"martial_both":[[0.42,0.2683,1.1],[0.5447,0.387,1.1],[0.5733,0.3297,1]],"martial_combo":[[0.4533,0.2833,1.1],[0.42,0.2683,1.1],[0.5447,0.387,1.1],[0.77,0.56,1]],"martial_flurry":[[0.3967,0.2683,1.25],[0.516,0.387,1.25],[0.504,0.396,1.25]],"necro_channel":[[1.1667,1.05,1],[0.9,0.45,1],[0.9,0.36,1]],"necro_melee":[[1.0417,0.5,1],[1.3433,0.91,1.1]],"necro_rally":[[0.88,0.4533,1.15]],"necro_reap":[[1.3433,0.52,1.15],[1.2953,0.4578,1.1]],"necro_summon_mage":[[1.5467,1.12,1.15]],"onehand_melee":[[0.525,0.245,1],[0.525,0.245,1],[0.825,0.525,1]],"paladin_buff":[[0.8,0.36,1]],"paladin_cast":[[0.4417,0.1943,1]],"paladin_charge":[[0.9808,0.4458,1]],"paladin_consecrate":[[0.9208,0.7258,1.2]],"paladin_hammer_blow":[[0.5833,0.245,1],[0.4858,0.1943,1],[0.9,0.375,1],[0.8,0.3333,1]],"paladin_holy_slash":[[0.9167,0.35,1.35]],"paladin_judgement":[[0.9333,0.4,1.1]],"paladin_melee":[[0.6417,0.35,1],[0.6508,0.355,1],[0.55,0.3,1],[0.7333,0.4,1]],"paladin_slam":[[1.15,0.7973,1.1]],"raise_ground":[[2.0267,1.3933,1.2]],"ranger_cast":[[0.615,0.369,1]],"ranger_caustic":[[0.84,0.54,1.15]],"ranger_fuse":[[1.45,1.1,1.2]],"ranger_hoarfrost":[[0.75,0.51,1.35]],"ranger_lightning":[[0.6667,0.3067,1.15]],"ranger_nova":[[0.775,0.5,1]],"ranger_place":[[0.8333,0.125,1.3]],"ranger_power":[[0.8983,0.5063,1.2]],"ranger_quick":[[0.56,0.24,1],[0.574,0.2733,1],[0.6017,0.2533,1],[0.6333,0.285,1]],"ranger_rain":[[1.1573,0.504,1.25]],"ranger_split":[[1.4,0.9333,1.35]],"ranger_vault":[[0.9333,0.6417,1.25]],"samurai_chain":[[0.645,0.301,1]],"samurai_charge":[[0.97,0.4042,1]],"samurai_crescent":[[0.72,0.464,1.2]],"samurai_flurry":[[1.1,0.2383,1]],"samurai_iaido":[[0.5542,0.3208,1]],"samurai_melee":[[0.7,0.336,1],[0.775,0.372,1],[0.7667,0.368,1],[0.675,0.324,1]],"samurai_mirage":[[0.42,0.07,1]],"samurai_nova":[[0.6,0.23,1]],"samurai_slam":[[1.36,0.864,1.2]],"samurai_spin":[[0.31,0.21,1],[0.2,0.1,1],[0.56,0.28,1]],"samurai_throw":[[0.56,0.294,1]],"samurai_twin_cuts":[[0.615,0.287,1],[0.645,0.301,1],[0.6225,0.2905,1],[0.6525,0.3045,1]],"shield_melee":[[0.5833,0.245,1],[0.6508,0.4733,1],[0.45,0.23,1],[0.7333,0.44,1]],"spin_dr85":[[0.4,0.3,1.3],[2.0717,1.0359,1],[0.7,0.35,1]],"unarmed_punch":[[0.5667,0.2607,1],[0.5833,0.2683,1],[0.78,0.52,1]],"warrior_bolt":[[0.7833,0.3603,1]],"warrior_chain":[[0.9,0.46,1]],"warrior_leap":[[1.612,1.092,0.62]],"warrior_nova":[[1,0.58,1]],"warrior_slam":[[1.4667,0.02,0.72],[1.3933,0.02,0.72]],"warrior_slash":[[0.66,0.345,1],[0.658,0.3603,1],[0.66,0.345,1]],"warrior_strike":[[0.8657,0.3757,1],[0.9583,0.3143,1]]};
+  const CLIP_PICK = {"cls":{"warrior":[{"punch":"unarmed_punch","slash":"warrior_slash"},{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"warrior_bolt","nova":"warrior_nova","chain":"warrior_chain"}],"mage":[{"punch":"unarmed_punch","slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"necromancer":[{"punch":"unarmed_punch","slash":"warrior_slash","reap":"necro_reap","summon_skeletal_mage":"necro_summon_mage","summon_bone_golem":"necro_summon_mage","grave_call":"necro_rally","grave_reap":"necro_reap","soul_rend":"necro_melee","pyre_burst":"necro_summon_mage","marrow_lance":"necro_melee","summon_flame_golem":"necro_summon_mage","summon_ice_golem":"necro_summon_mage","summon_storm_golem":"necro_summon_mage","summon_venom_golem":"necro_summon_mage"},{"melee":"necro_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","summon":"raise_ground","beam":"necro_channel"}],"paladin":[{"punch":"unarmed_punch","hammer_blow":"paladin_hammer_blow","holy_slash":"paladin_holy_slash","judgement":"paladin_judgement","consecrated_ground":"paladin_consecrate","holy_charge":"paladin_charge","orbiting_hammers":"paladin_buff","hammerstorm":"paladin_buff","cyclone":"samurai_spin"},{"melee":"paladin_melee","slam":"paladin_slam","leap":"warrior_leap","projectile":"paladin_cast","nova":"paladin_buff","chain":"paladin_cast","charge":"paladin_charge","orbit":"paladin_buff","skyfall":"paladin_judgement","ground":"paladin_consecrate","summon":"paladin_buff","totem":"paladin_buff","blink":"paladin_cast","rain":"paladin_buff"}],"ranger":[{"punch":"unarmed_punch","quick_shot":"ranger_quick","power_shot":"ranger_power","split_shot":"ranger_split","arrow_rain":"ranger_rain","wind_vault":"ranger_vault","lightning_arrow":"ranger_lightning","summon_ballista":"ranger_place","caustic_arrow":"ranger_caustic","fuse_arrow":"ranger_fuse","hoarfrost_volley":"ranger_hoarfrost"},{"projectile":"ranger_cast","chain":"ranger_cast","nova":"ranger_nova","rain":"ranger_rain","dash":"ranger_vault","totem":"ranger_nova","summon":"ranger_nova"}],"samurai":[{"punch":"unarmed_punch","twin_cuts":"samurai_twin_cuts","flurry":"samurai_flurry","iaido_thrust":"samurai_iaido","crescent_slash":"samurai_crescent","thousand_cuts":"samurai_mirage","sheathe":"samurai_nova"},{"melee":"samurai_melee","slam":"samurai_slam","leap":"warrior_leap","projectile":"samurai_throw","nova":"samurai_nova","chain":"samurai_chain","spin":"samurai_spin","charge":"samurai_charge","orbit":"samurai_nova"}]},"style":{"SwordShield":[["paladin"],{"hammer_blow":"paladin_hammer_blow","holy_slash":"paladin_holy_slash","judgement":"paladin_judgement","consecrated_ground":"paladin_consecrate","holy_charge":"paladin_charge","orbiting_hammers":"paladin_buff","hammerstorm":"paladin_buff","cyclone":"samurai_spin"},{"melee":"shield_melee","slam":"paladin_slam","leap":"warrior_leap","projectile":"paladin_cast","nova":"paladin_buff","chain":"paladin_cast","charge":"paladin_charge","orbit":"paladin_buff","skyfall":"paladin_judgement","ground":"paladin_consecrate","summon":"paladin_buff","totem":"paladin_buff","blink":"paladin_cast","rain":"paladin_buff"}],"DualWield":[[],{"twin_cuts":"samurai_twin_cuts","flurry":"samurai_flurry","iaido_thrust":"samurai_iaido","crescent_slash":"samurai_crescent","thousand_cuts":"samurai_mirage","sheathe":"samurai_nova"},{"melee":"dual_melee","slam":"samurai_slam","leap":"warrior_leap","projectile":"samurai_throw","nova":"samurai_nova","chain":"samurai_chain","spin":"samurai_spin","charge":"samurai_charge","orbit":"samurai_nova"}],"Martial":[[],{"punch":"martial_combo","twin_cuts":"martial_both","flurry":"martial_flurry","cyclone":"samurai_spin"},{"melee":"martial_combo"}],"OneHand":[[],{"slash":"onehand_melee","strike":"onehand_melee","flurry":"onehand_melee","cyclone":"samurai_spin"},{"melee":"onehand_melee"}],"Wield_Bow":[["ranger"],{"quick_shot":"ranger_quick","power_shot":"ranger_power","split_shot":"ranger_split","arrow_rain":"ranger_rain","wind_vault":"ranger_vault","lightning_arrow":"ranger_lightning","summon_ballista":"ranger_place","caustic_arrow":"ranger_caustic","fuse_arrow":"ranger_fuse","hoarfrost_volley":"ranger_hoarfrost"},{"projectile":"ranger_cast","chain":"ranger_cast","nova":"ranger_nova","rain":"ranger_rain","dash":"ranger_vault","totem":"ranger_nova","summon":"ranger_nova"}],"Wield_Staff":[["mage"],{"slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"Wield_Scythe":[["necromancer"],{"slash":"warrior_slash","reap":"necro_reap","summon_skeletal_mage":"necro_summon_mage","summon_bone_golem":"necro_summon_mage","grave_call":"necro_rally","grave_reap":"necro_reap","soul_rend":"necro_melee","pyre_burst":"necro_summon_mage","summon_flame_golem":"necro_summon_mage","summon_ice_golem":"necro_summon_mage","summon_storm_golem":"necro_summon_mage","summon_venom_golem":"necro_summon_mage"},{"melee":"necro_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","summon":"raise_ground","beam":"necro_channel"}],"Wield_TwoHandSword":[["warrior"],{"slash":"warrior_slash"},{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"warrior_bolt","nova":"warrior_nova","chain":"warrior_chain"}],"Wield_Wand":[["mage","necromancer"],{"slash":"warrior_slash"},{"melee":"mage_melee","slam":"mage_slam","leap":"mage_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc"}],"Default":[[],{},{}]},"def":{"melee":"warrior_strike","slam":"warrior_slam","leap":"warrior_leap","projectile":"mage_bolt","nova":"mage_nova","chain":"mage_arc","skill:skipshell":"bomb_bow_lob","skill:cyclone":"spin_dr85","bomb":"bomb_lob"}};
 
 
 
 
 
-  const CLIP_SHAPES = new Set(['Melee', 'Slam', 'Leap', 'Projectile', 'Nova', 'Chain', 'Skyfall', 'Rain']);
+
+
+
+
+
+  const CLIP_SHAPES = new Set(['Melee', 'Slam', 'Leap', 'Projectile', 'Nova', 'Chain', 'Skyfall', 'Rain', 'Bomb']);
+
+
+
+
+
+  const CLIP_BEFORE_117 = { ranger_fuse: ['ranger_power', 'ranger_power'], ranger_caustic: ['ranger_lightning', 'ranger_lightning'], ranger_hoarfrost: ['ranger_split', ''] };
 
 
 
@@ -1514,7 +1538,17 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
   };
   const clipSetFor = (GD, ch, skillId, sk) => {
     const id = lc(skillId), dv = lc(sk.Delivery || ''), st = weaponStance(GD, ch), s = st && CLIP_PICK.style[st], c = CLIP_PICK.cls[lc(ch.classId)];
-    const set = (s && !s[0].includes(lc(ch.classId)) && (s[1][id] || s[2][dv])) || (c && (c[0][id] || c[1][dv])) || CLIP_PICK.def[dv];
+    const old = !apiBuildAtLeast(GD, 117, '2026-12-16T19'), was = (v, i) => v && old && CLIP_BEFORE_117[v] ? CLIP_BEFORE_117[v][i] : v;
+
+
+    const set = (s && !s[0].includes(lc(ch.classId)) && (was(s[1][id], 1) || s[2][dv])) || (c && (was(c[0][id], 0) || c[1][dv])) || CLIP_PICK.def['skill:' + id] || CLIP_PICK.def[dv]
+
+
+
+
+
+
+      || (dv === 'skyfall' ? CLIP_PICK.def.nova : undefined);
     return set && CLIP_SETS[set] ? { set, stance: st, clips: CLIP_SETS[set] } : null;
   };
 
@@ -1869,6 +1903,11 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
     'idol_cold_damage_': 1.3, 'idol_lightning_damage_': 1.3, 'idol_minion_': 1.0, 'idol_minion_life_': 1.3, 'idol_ballista_': 1.3, 'idol_channel_': 1.3, 'idol_bow_area_': 1.3,
     'idol_trap_damage_': 1.3, 'idol_shield_damage_': 1.3, 'idol_bleed_damage_': 1.3 };
   const IDOL_SCALE_EXACT = { idol_grand_life_inc: 1.0 };
+
+
+
+
+
 
 
 
@@ -2476,6 +2515,12 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
           const n = dcls[id]; if (!n) { notes.push('Dragonling node not found: ' + id); continue; }
           const a = ascOn && n.Ascend;
           let list = (a ? a.Mods : n.Mods) || [];
+
+
+
+
+
+          if (!a && n.AspectMods && n.AspectMods[aspId]) { const twins = new Set(Object.values(n.AspectMods).flat().map(m => JSON.stringify(m))); list = list.filter(m => !twins.has(JSON.stringify(m))); }
 
 
 
@@ -3409,7 +3454,10 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
       const kinds = sk.WeaponKinds.map(lc).flatMap(k => k === 'twohandsword' ? [k, 'greatsword'] : [k]), held = mainBase ? lc(mainBase.Class) : '';
       const kindName = k => k === 'twohandsword' ? 'two-handed sword, axe, mace or spear' : k === 'maceshield' ? 'mace and shield' : k === 'dualblades' ? 'dual blades' : k === 'fist' ? 'fist weapon' : k.replace(/^onehand(\w+)/, 'one-handed $1').replace(/^twohand(\w+)/, 'two-handed $1');
       if (kinds.length === 1 && kinds[0] === 'bow' && held !== 'bow') res.weaponMiss = sk.Name + ' needs a bow', res.notes.push(sk.Name + ' needs a bow (patch 93: skills need their own weapon type again), and your main hand holds ' + (mainBase ? mainBase.Name : 'nothing') + ': in the game it will not work.');
-      else if (held && !kinds.includes(held)) res.weaponMiss = sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon'), res.notes.push(sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon') + ' since patch 93 (skills need their own weapon type again; it takes: ' + sk.WeaponKinds.map(k => kindName(lc(k))).join(', ') + '), and your main hand holds ' + mainBase.Name + ': in the game it will not work.');
+
+
+
+      else if (held && !kinds.includes(held) && !(held === 'onehandmace' && kinds.includes('maceshield') && offBase && offBase.Class === 'Shield')) res.weaponMiss = sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon'), res.notes.push(sk.Name + ' cannot be used with ' + (mainBase.TypeName ? 'a ' + lc(mainBase.TypeName) : 'this weapon') + ' since patch 93 (skills need their own weapon type again; it takes: ' + sk.WeaponKinds.map(k => kindName(lc(k))).join(', ') + '), and your main hand holds ' + mainBase.Name + ': in the game it will not work.');
     }
 
 
@@ -3996,6 +4044,12 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
+
+
+      if (ascTip14 && ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host) res.farBlankK = (res.farBlankK || 1) * (1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100);
+
+
+
       if (ascFlag('Asc71_Hurricane') && sk.Channel && !o._sheetPass) asc('Hurricane', (R.Hurricane || {}).Cap ?? 25, [], 'Eye of the Hurricane: your channelling hits after 10 s of channelling (counted at the cap)');
 
 
@@ -4415,7 +4469,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
     if (play && play.level < own) {
       res.notes.push(play.waits ? sk.Name + ' is another class\'s skill: it plays at gem level 1, not ' + own + ', until you have ' + play.need + ' ' + play.attr + ' (you have ' + play.have + '; it asks ' + Math.round(play.share * 100) + '% of your level\'s attribute curve).'
         : sk.Name + ' plays at gem level ' + play.level + ', not ' + own + ': level ' + (play.level + 1) + ' needs ' + play.need + ' ' + play.attr + ' (you have ' + play.have + ')' + (play.offClass ? '. A skill of another class asks more.' : '.'));
-      res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass, waits: !!play.waits };
+      res.gemPlay = { level: play.level, own, attr: play.attr, need: play.need, have: play.have, offClass: play.offClass, waits: !!play.waits, held: !!play.held };
       own = play.level;
     }
     let bonus = 0, halves = 0; // halves: halved rune levels, added up and rounded once (see halfLevels, 9 Dec 2026)
@@ -4442,6 +4496,8 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
     }
     bonus = Math.floor(bonus) + Math.floor(halves + 0.5 + 1e-9);
     const L = own + bonus;
+
+    const linkOwn = res.gemPlay && res.gemPlay.held ? res.gemPlay.own : own, linkL = linkOwn + bonus;
     res.gem = { own, bonus, total: L };
 
     if (o._gemOnly) return res;
@@ -4481,8 +4537,8 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
-      const w = from === 9 ? linkRamp(own) : clamp((own - from) / Math.max(1, 20 - from), 0, 1);
-      const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => L >= l).length);
+      const w = from === 9 ? linkRamp(linkOwn) : clamp((linkOwn - from) / Math.max(1, 20 - from), 0, 1);
+      const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => linkL >= l).length);
 
 
 
@@ -4625,7 +4681,15 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
-      if (offItem && offBase && offBase.DamageMin && ctx.gear.has('dualwielding') && (!ctx.gear.has('bothhands') || lc(sk.Id) === 'thousand_cuts')) {
+
+
+
+
+
+
+      const offKinds = apiBuildAtLeast(GD, 117) && (sk.WeaponKinds || []).length ? sk.WeaponKinds.map(lc).flatMap(k => k === 'twohandsword' ? [k, 'greatsword'] : [k]) : null;
+      const offMiss = !!(offKinds && offBase && offBase.Class && !offKinds.includes(lc(offBase.Class)));
+      if (offItem && offBase && offBase.DamageMin && ctx.gear.has('dualwielding') && !offMiss && (!ctx.gear.has('bothhands') || lc(sk.Id) === 'thousand_cuts')) {
         const ow = weaponStats(GD, offItem, offBase, mods, use, lifeBase, ch.level), mw = weapon, dm = {};
         for (const d of DT) dm[d] = [(mw.dmg[d][0] + ow.dmg[d][0]) / 2, (mw.dmg[d][1] + ow.dmg[d][1]) / 2];
         weapon = Object.assign({}, mw, { name: mw.name + ' / ' + ow.name, dmg: dm, aps: (mw.aps + ow.aps) / 2, crit: (mw.crit + ow.crit) / 2, dual: { main: mw, off: ow } });
@@ -4644,7 +4708,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
       spellGrowth = spellLevelGrowth(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), own, bonus, spellFade(GD), flatBonus(GD));
       if (isG117(GD, sk)) { const g0 = G.DamageGrowth || (1 + (sk.SpellGrowth || 0)); spellGrowth = spellGrowth / Math.pow(g0, own - 1) * g117At(sk, 'Spell', own); } // G117: the curve for the own levels, the bonus law above them
-      const eff = effAt(1);
+      const eff = spellEff(GD, sk, o._lateOwn ? own : L); // effAt(1) until 16 Dec 2026
       const d = DT.includes(sk.DamageType) ? sk.DamageType : 'Physical';
 
 
@@ -4716,7 +4780,11 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
-    const flatSpellPow = !isAttack && !sk.Minion && apiBuildAtLeast(GD, 115, '2026-12-15T15') ? ruleNum(GD, 'd14.W14META6.fFlatSpellGrowth14', 0.6) : 0;
+
+
+
+
+    const flatSpellPow = !isAttack && !sk.Minion && !isG117(GD, sk) && apiBuildAtLeast(GD, 115, '2026-12-15T15') ? ruleNum(GD, 'd14.W14META6.fFlatSpellGrowth14', 0.6) : 0;
     const flatSpellK = flatSpellPow > 0 && spellGrowth > 1 ? Math.pow(spellGrowth, flatSpellPow) : 1;
     if (flatSpellK > 1 && pickMods(mods, 'AddedDamage', 'Flat').some(m => !splitTags(m.tags).gemScaled)) res.notes.push(sk.Name + ': flat added damage from gear, the tree and heralds grows with the gem on spells from Patch 115: x' + flatSpellK.toFixed(2) + ' (gem growth x' + spellGrowth.toFixed(2) + ' to the power ' + flatSpellPow + ', game launch log).');
     for (const m of pickMods(mods, 'AddedDamage', 'Flat')) {
@@ -4772,7 +4840,12 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
     let ownRule = null;
     if (isAttack && sk.DamageType && sk.DamageType !== 'Physical' && DT.includes(sk.DamageType)) {
-      const share = sk.ConvertShare != null ? (sk.ConvertShare > 1 ? sk.ConvertShare / 100 : sk.ConvertShare) : 1;
+
+
+
+
+
+      const share = sk.ConvertShare != null ? (sk.ConvertShare > 1 ? sk.ConvertShare / 100 : sk.ConvertShare) : (apiBuildAtLeast(GD, 117, '2026-12-16T19') ? 0 : 1);
       if (share > 0) ownRule = { to: sk.DamageType, pct: share * 100, from: () => 1, src: sk.Name + ' (skill)', own: true };
 
 
@@ -5046,7 +5119,11 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
     let shieldInc = 0;
-    if (is0563(GD) && sk.Id === 'shield_throw' && offBase && offBase.Class === 'Shield') {
+
+
+
+
+    if (is0563(GD) && (sk.Id === 'shield_throw' || sk.Id === 'shieldglare') && offBase && offBase.Class === 'Shield') {
       const loc = mods.filter(m => m.local && m.key === 'item:OffHand');
       let total = 0;
       for (const st of ['Armour', 'Evasion', 'EnergyShield']) {
@@ -5060,7 +5137,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
       shieldInc = total / (+((GD.scaling || {}).Hero || {}).ShieldSkillDefencePerPct || 5);
-      res.notes.push('Shield Throw: +' + Math.round(shieldInc) + '% increased damage from ' + Math.round(total) + ' armour, evasion and energy shield on your shield (patch 0.56.3).');
+      res.notes.push(sk.Name + ': +' + Math.round(shieldInc) + '% increased damage from ' + Math.round(total) + ' armour, evasion and energy shield on your shield (patch 0.56.3).');
     }
 
 
@@ -5434,7 +5511,11 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
     const channelOver = is084(GD) && !!(sk.Channel && sk.Channel.Tick) && !isAttack;
-    const floor = clipFloor || (!mirage && !flight && sk.Delivery !== 'Summon' ? 0.12 : 0);
+
+
+
+
+    const floor = clipFloor || (!mirage && !flight && sk.Delivery !== 'Summon' ? (channelOver ? 0.1 : 0.12) : 0);
     if (clip) {
 
 
@@ -5450,7 +5531,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
       if (over > 1.0005) {
         const pays = ['Melee', 'Projectile', 'Chain', 'Nova'].includes(sk.Delivery) || (!isAttack && sk.Delivery === 'Skyfall');
         res.speedCapped = true;
-        res.notes.push('Speed cap: ' + sk.Name + '\'s animation plays at most ' + (H.ActionRateMax || 4) + 'x its own speed, so a use takes at least ' + useTime.toFixed(3) + ' s (' + usesPerSec.toFixed(2) + ' a second; the game\'s clip times; Copy stats agree for melee, leap, projectile, chain and skyfall skills). ' + (pays ? 'The speed past the cap becomes damage: x' + Math.sqrt(over).toFixed(3) + ' (the square root of the overshoot; game log, 12 Nov 2026).' : 'More ' + (isAttack ? 'attack' : 'cast') + ' speed adds nothing to this skill (the game\'s own tooltip and log for Leap Slam and Ground Slam, 6 Dec 2026).'));
+        res.notes.push('Speed cap: ' + sk.Name + '\'s animation plays at most ' + (H.ActionRateMax || 4) + 'x its own speed, so a use takes at least ' + useTime.toFixed(3) + ' s (' + usesPerSec.toFixed(2) + ' a second; the game\'s clip times; Copy stats agree for melee, leap, projectile, chain and skyfall skills). ' + (pays ? 'The speed past the cap becomes damage: x' + Math.sqrt(over).toFixed(3) + ' (the square root of the overshoot; game log, 12 Nov 2026).' : 'More ' + (isAttack ? 'attack' : 'cast') + ' speed adds nothing to this skill (the game\'s own tooltip and log for Leap Slam and Ground Slam, 6 Dec 2026' + (sk.Delivery === 'Bomb' ? ', and for Skipshell, 16 Dec 2026' : '') + ').'));
         if (pays) { speedOverK *= Math.sqrt(over); res.speedOver = { over, damage: speedOverK }; speedCapNote = res.notes.length - 1; }
       }
     } else if (floor && (channelOver || !(sk.Channel && sk.Channel.Tick)) && useTime < floor) {
@@ -11088,7 +11169,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
     if (CALC_DEPTH === 1 && !o.vsOnly && !o._noTrigPanel && !o._barProbe && !o.armyProbe && apiBuildAtLeast(GD, 103, '2026-12-05T12') && res.crit && res.crit.chance > 0 && isFinite(res.panelDps)
-      && sk.Delivery !== 'Aura' && !sk.Totem && shape !== 'totem_support' && !(sk.Tags || []).includes('Ground') && sk.Delivery !== 'Ground'
+      && sk.Delivery !== 'Aura' && !sk.Totem && shape !== 'totem_support' && sk.Delivery !== 'Ground' // the Ground TAG does not stop it: Cindertide (Spray, tags Channelling, Wave, Ground) reads "Triggered: Rime Orb +46,441,300 DPS" on the owner's Magetest hover, 16 Dec 2026, build 117 = Stormflock's +33,985,756 x 1.3665, the formula below at a hit gap of 0.100 s (its tick at the cap) and 57.5% crit
       && !res.supports.some(s => s.ok && lc(s.id) === 'cast_on_crit') && res.speed && res.speed.useTime > 0 && isFinite(res.speed.useTime)) {
       const isCocSup = x => lc(String(x).replace('@granted', '')) === 'cast_on_crit';
       const bar = new Set(((ch.hotbar || []).filter(Boolean).length ? ch.hotbar.filter(Boolean) : ch.sockets.map(s => s.skill).filter(Boolean)).map(lc));
@@ -11112,7 +11193,10 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;
         const clock = Math.max(...users.map(id => ((GD.skills[id].Tags || []).includes('Attack') ? Math.max(cocAtkGap(GD), trigCd) : Math.max(trigCd, 0.3))));
-        const gap = Math.max(res.speed.useTime, res.speed.cooldown > 0 ? res.speed.cooldown : 0) / (1 + ((res.hits && res.hits.repeats) || 0)); // the cycle: Iaido Thrust's is its cooldown (Copy stats cycle_s 0.460856 = cooldown_s)
+
+
+
+        const gap = sk.Delivery === 'Orb' && apiBuildAtLeast(GD, 117, '2026-12-16T19') ? 1 : Math.max(res.speed.useTime, res.speed.cooldown > 0 ? res.speed.cooldown : 0) / (1 + ((res.hits && res.hits.repeats) || 0)); // the cycle: Iaido Thrust's is its cooldown (Copy stats cycle_s 0.460856 = cooldown_s)
         const c = Math.min(100, res.crit.chance);
         const each = 1 / ((100 / c - 0.5) * gap + clock) / split;
         const rows = [];
@@ -12780,7 +12864,19 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
 
-    if (!offClass && apiBuildAtLeast(GD, 95, '2026-11-27T23')) return { level: own, offClass };
+
+
+
+
+
+
+
+
+
+
+    const util117 = (sk.Tags || []).some(t => ['Movement', 'Aura', 'Cry', 'Banner'].includes(t)) || dealsNoHits(sk);
+    const held117 = !offClass && isG117(GD, sk) && !util117;
+    if (!offClass && !held117 && apiBuildAtLeast(GD, 95, '2026-11-27T23')) return { level: own, offClass };
 
 
 
@@ -12818,7 +12914,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
       if (miss) { short = { attr: miss[0], need: Math.round(need(L, miss[1])), have: attr[miss[0]] || 0 }; break; }
       level = L;
     }
-    return short ? Object.assign({ level, offClass }, short) : { level: own, offClass };
+    return short ? Object.assign({ level, offClass }, held117 ? { held: true } : {}, short) : { level: own, offClass };
   }
 
 
@@ -13719,7 +13815,7 @@ self.BO_SIM_STAMP = 'c54146b1b29d';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

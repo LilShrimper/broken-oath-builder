@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '9d48e305e1cc';
+self.BO_SIM_STAMP = '21120cf09a8c';
 
 
 
@@ -5584,8 +5584,14 @@ self.BO_SIM_STAMP = '9d48e305e1cc';
 
 
 
+
+
+
+
+
+
       const TOTEM_CHAIN_FLOOR = 0.25, floorSheet = apiBuildAtLeast(GD, 114, '2026-12-14T03');
-      const fightFloor = is104(GD) && !isAttack && sk.Delivery === 'Chain' && sheetEvery < TOTEM_CHAIN_FLOOR && (!o._sheetPass || floorSheet) && !auditOff('totemChainFloor');
+      const fightFloor = is104(GD) && !isAttack && (sk.Delivery === 'Chain' || floorSheet) && sheetEvery < TOTEM_CHAIN_FLOOR && (!o._sheetPass || floorSheet) && !auditOff('totemChainFloor');
       const spellEvery = fightFloor ? TOTEM_CHAIN_FLOOR : sheetEvery;
       if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push(floorSheet ? 'Totem floor: these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, not every ' + sheetEvery.toFixed(2) + ' s; from game build 114 the tooltip and panel DPS count the same floor as a fight.' : 'Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;

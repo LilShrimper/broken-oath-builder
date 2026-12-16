@@ -281,6 +281,9 @@ window.PAGE_LANGS = {
       if (s.Dash && typeof s.Dash === 'object' && s.Dash.OnLandArrows > 0) { o.OnLandArrows = s.Dash.OnLandArrows; o.OnLandScale = s.Dash.OnLandScale; }
 
       if (s.Mirage) o.Mirage = pick(s.Mirage, ['Hops', 'Interval', 'HopTime', 'FinalScale']);
+
+      if (s.Winds117 && typeof s.Winds117 === 'object') o.Winds117 = pick(s.Winds117, ['LineShare', 'MaxLines', 'LineLife']);
+      if (s.Needle117 && typeof s.Needle117 === 'object') o.Needle117 = pick(s.Needle117, ['StorePct', 'Fuse', 'SplashPct']);
       if (s.Orbit) o.Orbit = typeof s.Orbit === 'object' ? pick(s.Orbit, ['Count', 'CountPerLevels', 'Max', 'AngularSpeed', 'SweepPeriod', 'HitInterval', 'RingSplitAt', 'EmpowerSpeed', 'EmpowerMore', 'EmpowerExtra', 'Radius', 'RadiusMin', 'HitRadius', 'BodyLock', 'OuterRadiusMult', 'EmpowerReach']) : true; // Empower*: Hammerstorm (sim.js orbit ring)
       skills[s.Id.toLowerCase()] = Object.assign(skills[s.Id.toLowerCase()] || {}, o);
     }
@@ -11191,7 +11194,7 @@ window.BOItemSearch = function (ctx) {
       else if (e.cat === 'oathword' && !e.secret) [...(e.w.Mods || []), ...(e.w.PowerMods || [])].forEach(mm => push(mm.Mod, wordLine(GD, mm), 'Oathword · ' + e.name));
       else if (e.cat === 'rune') { (e.r.Weapon || []).forEach(m => push(m, plain(GD, m), (e.jewel ? 'Jewel · ' : 'Rune · ') + e.name + ' in a weapon')); (e.r.Armour || []).forEach(m => push(m, plain(GD, m), (e.jewel ? 'Jewel · ' : 'Rune · ') + e.name + ' in armour')); }
     }
-    for (const n of Object.values(GD.nodes || {})) for (const m of n.Mods || []) push(m, modLine(m), 'Passive tree · ' + (n.Name || n.Id) + (n.Kind && n.Kind !== 'Small' ? ' (' + n.Kind + ')' : ''));
+    for (const n of Object.values(GD.nodes || {})) for (const m of n.Mods || []) push(m, n.Text && !S.hasStatText(GD, m) ? n.Text : modLine(m), 'Passive tree · ' + (n.Name || n.Id) + (n.Kind && n.Kind !== 'Small' ? ' (' + n.Kind + ')' : ''));
     for (const o of Object.values(GD.oaths || {})) for (const m of o.Mods || []) push(m, modLine(m), 'Oath · ' + (o.Name || o.Id));
     return lineIx;
   }
@@ -25371,7 +25374,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const stillOffSheet = ['thousand_cuts', 'blade_vortex'].includes(lc(skillId));
+
+
+
+
+
+
+      const stillOffSheet = ['thousand_cuts', 'blade_vortex', 'four_winds'].includes(lc(skillId));
       if (ascFlag('Asc71_StillWater') && !o.moving && stillOffSheet) res.stillSheetOut = true;
       if (ascFlag('Asc71_StillWater') && !o.moving && !(stillOffSheet && o._noStill)) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
@@ -28115,8 +28124,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+    const fallsFromAbove = activeSup.includes('skyfall') || activeSup.includes('rain_support');
     let homewardNoPierce = 0;
-    if (projectiles && shape !== 'rain_support' && shape !== 'skyfall' && sk.Delivery !== 'Rain' && sk.Delivery !== 'Skyfall' && !sk.bReturnFlight) {
+    if (projectiles && fallsFromAbove && sk.Delivery !== 'Rain' && sk.Delivery !== 'Skyfall' && !sk.bReturnFlight && pickMods(mods, 'Homeward', 'Flat').some(m => applies(ctx, m)))
+      res.notes.push('Homeward adds nothing here: ' + sk.Name + ' falls from above with Rain or Skyfall, so nothing flies out to come home (the game\'s own message, 16 Dec 2026).');
+    if (projectiles && !fallsFromAbove && shape !== 'rain_support' && shape !== 'skyfall' && sk.Delivery !== 'Rain' && sk.Delivery !== 'Skyfall' && !sk.bReturnFlight) {
       let homeward = 0; for (const m of pickMods(mods, 'Homeward', 'Flat')) if (applies(ctx, m)) { homeward = Math.max(homeward, m.v / 100); use(m, 'return hit'); }
       if (homeward > 0) {
         let pierce = +sk.Pierce || 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) pierce += m.v;
@@ -28261,6 +28276,28 @@ window.BOCharacter = function (ctx) {
 
 
     if (!xh && mLone) xh = { n: 2, w: 1 + mLone[1] / 100, panelOff: !bSwitch(GD, 'r113.META.bLoneSheet247', false), t: 'with no other enemy in reach its leaps come back into this one as an extra strike of about ' + mLone[1] + '% of the hit' };
+
+
+
+
+
+
+
+
+
+
+
+    if (!xh && sk.Winds117 && sk.Winds117.LineShare > 0 && sk.Winds117.MaxLines > 0 && !o._sheetPass && !auditOff('windsLines')) {
+      const hand = o.barHand ? new Set([...o.barHand].map(lc)) : null;
+      const movers = (ch.hotbar || []).filter(id => { const k = id && lc(id) !== lc(skillId) && GD.skills[lc(id)]; return k && ((k.Tags || []).includes('Movement') || k.Mirage) && (!hand || hand.has(lc(id))); });
+      const life = sk.Winds117.LineLife > 0 ? sk.Winds117.LineLife : 4;
+      const kept = movers.reduce((a, id) => { const cd = GD.skills[lc(id)].Cooldown; return a + (cd > 0 ? life / cd : sk.Winds117.MaxLines); }, 0);
+      const lines = +Math.min(sk.Winds117.MaxLines, o.windsLines >= 0 ? o.windsLines : kept).toFixed(2);
+      if (lines > 0) {
+        res.windsLines = { lines, share: sk.Winds117.LineShare, from: movers.map(id => GD.skills[lc(id)].Name) };
+        xh = { n: 1 + lines, w: 1 + lines * sk.Winds117.LineShare, t: 'it also cuts along the hanging paths of your Movement skills, ' + lines + ' up at a time (' + (res.windsLines.from.join(', ') || 'set by hand') + ' kept up), each at ' + Math.round(sk.Winds117.LineShare * 100) + '% of the hit; in the vs-enemy DPS only' };
+      } else if (!o._barProbe) res.notes.push(sk.Name + ': no hanging paths counted (they come from your last ' + sk.Winds117.MaxLines + ' Movement skill uses within ' + sk.Winds117.LineLife + ' s' + (hand ? '; tick a Movement skill under the bar skills you cast by hand to count them' : ': no Movement skill on the bar') + ').');
+    }
     if (xh && !(o.hitsPerSecOverride > 0)) {
       hitsPerUse *= xh.n; perHitFactor *= xh.w / xh.n; res.extraHits = { hits: xh.n, weight: xh.w };
       if (xh.panelOff) res.notes.push('The game\'s own skill panel does not count ' + sk.Name + '\'s extra strike, so its DPS reads about ' + Math.round((1 - 1 / xh.w) * 100) + '% lower than this sheet (tooltip, 11 Nov 2026).');
@@ -29048,8 +29085,20 @@ window.BOCharacter = function (ctx) {
         res.notes.push('The Final Draw: the first hit of each use is a sure critical strike (game log, 15 Dec 2026: one per use on the Guardian Post): 1 of ' + full.toFixed(1) + ' full hits a use, x' + finalDrawK.toFixed(3) + ' on the hits.');
       }
     }
+
+
+
+
+
+
+
+    let needleK = 1;
+    if (sk.Needle117 && sk.Needle117.StorePct > 0 && !o._sheetPass && !auditOff('needleBurst')) {
+      needleK = 1 + sk.Needle117.StorePct / 100; res.needleBurst = { pct: sk.Needle117.StorePct, fuse: sk.Needle117.Fuse };
+      if (!o._barProbe) res.notes.push(sk.Name + ': each needle bursts ' + sk.Needle117.Fuse + ' s later for ' + sk.Needle117.StorePct + '% of its damage: x' + needleK.toFixed(2) + ' on the hits in the vs-enemy DPS (game data and launch log, 16 Dec 2026; not checked on a fight). The game\'s skill panel does not show it this way.');
+    }
     for (const d of Object.keys(hit)) {
-      const v = hit[d].avg * critFactor * finalDrawK * hitsPerSec * perHitFactor * unusedK * mitig[d].k * mitig[d].taken * groundTaken;
+      const v = hit[d].avg * critFactor * finalDrawK * needleK * hitsPerSec * perHitFactor * unusedK * mitig[d].k * mitig[d].taken * groundTaken;
       byType[d] = v; hitDpsVs += v;
     }
 
@@ -32391,6 +32440,7 @@ window.BOCharacter = function (ctx) {
     const ascTip14s = apiBuildAtLeast(GD, 115, '2026-12-15T15') && bSwitch(GD, 'd14.BURNTRUST.bAscTip14', true); // Patch 115: on the sheet (AscTip14, see Mark of the Siege)
     if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:ArcaneOverflow')) fightStates.push(dragonFlagName(GD, 'Asc71_ArcaneOverflow'));
     if (res.statueRep) fightStates.push('the statue\'s repeated slams');
+    if (res.windsLines) fightStates.push('Four Winds\' hanging paths (' + res.windsLines.lines + ' at ' + Math.round(res.windsLines.share * 100) + '% each)');
     if ([...res.used.keys()].some(m => m.key === 'channelramp')) fightStates.push('Channel ramp (on the sheet in the hits a second, not the hit)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Hurricane')) fightStates.push(dragonFlagName(GD, 'Asc71_Hurricane', 'Eye of the Hurricane'));
     if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:SigilSurge')) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge'));
@@ -34503,7 +34553,9 @@ window.BOCharacter = function (ctx) {
   }
 
 
-  const hasStatText = (GD, m) => { const sm = (m.Stat || m.stat) + '.' + (m.Mode || m.mode); return (m.Stat || m.stat) === 'Trigger' ? false : !!GD.statText[sm] || Object.keys(GD.statText).some(k => k.startsWith(sm + '+')); };
+
+
+  const hasStatText = (GD, m) => { const sm = (m.Stat || m.stat) + '.' + (m.Mode || m.mode); return (m.Stat || m.stat) === 'Trigger' ? false : !!GD.statText[sm] || Object.keys(GD.statText).some(k => k.startsWith(sm + '+') && GD.statText[k]); };
   function fallbackText(m, fmt) {
     if (m.stat === 'Trigger') return triggerText(m, fmt);
     const kinds = m.tags.filter(t => !/[_=]/.test(String(t))).map(camelWords), tagNote = kinds.length ? ' (' + kinds.join(', ') + ')' : '';
@@ -45553,4 +45605,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c0ab180fca2e';
+;window.BO_SIM_STAMP = '60ea82a7ab6f';

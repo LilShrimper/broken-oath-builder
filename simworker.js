@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '35beb2e59b78';
+self.BO_SIM_STAMP = 'd7a0081618de';
 
 
 
@@ -139,7 +139,7 @@ self.BO_SIM_STAMP = '35beb2e59b78';
     'ChainJumpMore', 'DeathBurst', 'PyreChain', 'PyreChainShare', 'ShockArc103', 'ShockArcCount103', 'IgniteLeap103', 'IgniteLeapCount103', 'IgniteSpreadTick', 'TrapSeed76', 'DamageVsFullLife',
     'FlaskLeech_SR29']);
 
-  const HANDLED = new Set(['HitOnlyMore1', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
+  const HANDLED = new Set(['HitOnlyMore1', 'HitOnlyMore', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
     'DotMulti', 'AilmentDuration', 'CurseEffect', 'Str', 'Dex', 'Int', 'Attributes', 'GrantSupport', 'SkyfallRepeat', 'OrbitCount',
     'ShockChance', 'ShockEffect', 'ShockStacks', 'ArmourMore', 'LowLifeMore', 'CullingStrike', 'Keystone', 'BrandCount', 'IntSpellMore',
@@ -2356,7 +2356,12 @@ self.BO_SIM_STAMP = '35beb2e59b78';
 
 
         const ncHit = nevercritHitOnly && (n.Mods || []).some(m => m.Stat === 'NeverCrit')
-          || apiBuildAtLeast(GD, 102, '2026-12-04T12') && /\bfor hits only\b/i.test(n.Text || '');
+          || apiBuildAtLeast(GD, 102, '2026-12-04T12') && /\bfor hits only\b/i.test(n.Text || '')
+
+
+
+
+          || (n.Mods || []).some(m => m.Stat === 'HitOnlyMore' && m.Mode === 'Flag');
         for (const m of n.Mods || []) { const hx = ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null; add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, hx) : hx); }
       }
 

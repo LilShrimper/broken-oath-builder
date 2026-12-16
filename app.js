@@ -330,6 +330,18 @@ window.PAGE_LANGS = {
 
 
 
+
+
+    const offGems = [];
+    try {
+      const offKeys = new Set(((J('Gameplay/switches.json') || {}).switches || []).filter(x => /\.NEWSKILLS$/.test(x.section) && x.value === 'False')
+        .map(x => String(x.key).replace(/^b/, '').replace(/\d+$/, '').toLowerCase()));
+      for (const m of [skills, supports]) for (const id of Object.keys(m)) if (offKeys.has(id.replace(/_/g, ''))) { delete m[id]; offGems.push(id); }
+    } catch (e) { /* no switches file: nothing is known to be off */ }
+
+
+
+
     const tree = J('Gameplay/passive_tree.json');
     const nodes = {};
     for (const n of tree.nodes) nodes[n.Id] = pick(n, ['Id', 'Name', 'Kind', 'Mods', 'Text', 'Region', 'X', 'Y', 'Links', 'ClassStart', 'Price', 'Choice', 'Group', 'Fp']); // Fp: the save's PassiveFp per node (the Creator tab writes it, as tools/offline-clone.js does)
@@ -21461,7 +21473,7 @@ window.BOCharacter = function (ctx) {
     'ChainJumpMore', 'DeathBurst', 'PyreChain', 'PyreChainShare', 'ShockArc103', 'ShockArcCount103', 'IgniteLeap103', 'IgniteLeapCount103', 'IgniteSpreadTick', 'TrapSeed76', 'DamageVsFullLife',
     'FlaskLeech_SR29']);
 
-  const HANDLED = new Set(['HitOnlyMore1', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
+  const HANDLED = new Set(['HitOnlyMore1', 'HitOnlyMore', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
     'DotMulti', 'AilmentDuration', 'CurseEffect', 'Str', 'Dex', 'Int', 'Attributes', 'GrantSupport', 'SkyfallRepeat', 'OrbitCount',
     'ShockChance', 'ShockEffect', 'ShockStacks', 'ArmourMore', 'LowLifeMore', 'CullingStrike', 'Keystone', 'BrandCount', 'IntSpellMore',
@@ -23678,7 +23690,12 @@ window.BOCharacter = function (ctx) {
 
 
         const ncHit = nevercritHitOnly && (n.Mods || []).some(m => m.Stat === 'NeverCrit')
-          || apiBuildAtLeast(GD, 102, '2026-12-04T12') && /\bfor hits only\b/i.test(n.Text || '');
+          || apiBuildAtLeast(GD, 102, '2026-12-04T12') && /\bfor hits only\b/i.test(n.Text || '')
+
+
+
+
+          || (n.Mods || []).some(m => m.Stat === 'HitOnlyMore' && m.Mode === 'Flag');
         for (const m of n.Mods || []) { const hx = ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null; add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, hx) : hx); }
       }
 
@@ -45408,4 +45425,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '35beb2e59b78';
+;window.BO_SIM_STAMP = 'd7a0081618de';

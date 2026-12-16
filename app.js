@@ -11406,6 +11406,17 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
         : s.kind === 'RivenLord' ? 'the Riven Lord of ' + land(s.source) : s.kind === 'Pinnacle' ? pin(s.source) : s.kind === 'SiegeCore' ? "the Core's Guardian (The Siege)" : nice(s.source);
       out.push('Red Shards: ' + s.n + ' bind it, from ' + from + (s.minRL ? ' at Rupture Level ' + s.minRL + '+' : ''));
     }
+
+
+
+
+
+    const F = D.redForge;
+    if (s && F) {
+      const base = ((g.bases || {})[lc(u.BaseId)] || {}).Name;
+      out.push('Red Forge: a white ' + (base || nice(u.BaseId)) + (u.Level ? ', item level ' + u.Level + '+' : '') + ', ' + F.heart + ' Forgeheart, ' + F.gloom + ' Gloomsilver, ' +
+        F.steel + ' Oathsteel and ' + Number(F.gold).toLocaleString('en-US') + ' gold (each Red Forge in a league costs ' + F.grow + 'x more)');
+    }
     return out;
   }
 

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '23b2932070e9';
+self.BO_SIM_STAMP = '9d48e305e1cc';
 
 
 
@@ -3912,7 +3912,14 @@ self.BO_SIM_STAMP = '23b2932070e9';
       }
 
 
-      if (ascFlag('Asc71_StillWater') && !o.moving) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
+
+
+
+
+
+      const stillOffSheet = ['thousand_cuts', 'blade_vortex'].includes(lc(skillId));
+      if (ascFlag('Asc71_StillWater') && !o.moving && stillOffSheet) res.stillSheetOut = true;
+      if (ascFlag('Asc71_StillWater') && !o.moving && !(stillOffSheet && o._noStill)) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
       if (ascFlag('Asc71_GaleMomentum') && o.moving) asc('GaleMomentum', (R.GaleMomentum || {}).MoveMore ?? 25, [], 'Gale Momentum: your hits while you move');
 
 
@@ -8902,7 +8909,15 @@ self.BO_SIM_STAMP = '23b2932070e9';
 
 
 
-        const tickTaken = dotTakenFor('Physical'), burstTaken = Math.min(tickTaken, (dteOn && (rule === 'add' || rule === 'kinds') ? takenOf('Physical', false) : dteOn ? mitig.Physical.taken : takenOf(undefined, false)) * dotShockF);
+
+
+
+
+
+
+
+
+        const tickTaken = dotTakenFor('Physical'), burstTaken = Math.min(tickTaken, takenOf(undefined, false) * dotShockF);
 
         bleedDps = (Math.max(0, dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
@@ -10843,7 +10858,7 @@ self.BO_SIM_STAMP = '23b2932070e9';
       const p = echoSheet || calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.echoFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
       }
     }
 
@@ -10891,7 +10906,7 @@ self.BO_SIM_STAMP = '23b2932070e9';
         res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
 
 
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelHitPart', 'panelBleedPart']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool'].concat(['panelHitPart', 'panelBleedPart'])) if (p[k] !== undefined) res[k] = p[k];
       }
     }
     if (fightStates.length && !o._sheetPass) res.notes.push('Counted in the vs-enemy DPS only: ' + fightStates.join(', ') + '. The hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 29 Nov 2026).');
@@ -10901,11 +10916,11 @@ self.BO_SIM_STAMP = '23b2932070e9';
 
 
 
-    if (!o.vsOnly && !o.moving && !o._noStill && !o._barProbe && res.hit && mods.some(m => (m.tags || []).includes('StandingStill') && m.mode !== 'Flag' && res.used.has(m))) {
+    if (!o.vsOnly && !o.moving && !o._noStill && !o._barProbe && res.hit && (res.stillSheetOut || mods.some(m => (m.tags || []).includes('StandingStill') && m.mode !== 'Flag' && res.used.has(m)))) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noStill: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.stillFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool']) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
         res.notes.push('Standing still lines are counted in the vs-enemy DPS only (you fight standing); the hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 27 Nov 2026).');
       }
     }

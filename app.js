@@ -25524,9 +25524,15 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const speedLine = pickMods(mods, 'SpeedMore', 'Flat').find(m => applies(ctx, m));
-      for (const m of pickMods(mods, 'SpeedMore', 'Flat')) if (m !== speedLine) use(m, 'counted once');
-      if (speedLine) {
+
+
+
+
+      const speedSrc = new Set();
+      for (const speedLine of pickMods(mods, 'SpeedMore', 'Flat')) {
+        if (!applies(ctx, speedLine)) continue;
+        if (speedSrc.has(speedLine.src)) { use(speedLine, 'counted once'); continue; }
+        speedSrc.add(speedLine.src);
         const atkCtx = Object.assign({}, ctx, { tags: new Set([...ctx.tags, 'attack']), isAttack: true });
         let asInc = dexSpeed();
         for (const m of pickMods(mods, 'AttackSpeed', 'Inc')) if (applies(atkCtx, m)) asInc += m.v;
@@ -45229,4 +45235,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c92c813eede7';
+;window.BO_SIM_STAMP = '375121e84905';

@@ -253,7 +253,7 @@ window.PAGE_LANGS = {
 
   const OPTIONAL = ['Gameplay/trap_price95.json', 'Rifts/deep_wound93.json', 'Items/affixes_riven95.json', 'Items/mythic_lines.json', 'Gameplay/guardian_resist95.json', 'Items/quality_stones.json', 'Gameplay/league_rules.json', 'Gameplay/new_gems85.json', 'Items/base_implicits95.json', 'Gameplay/late2_98.json', 'Gameplay/archetypes.json', 'Gameplay/stacking.json'];
 
-  const SCHEMA = 34; // 34: the game's negative-value line wording (stat_text.json Negative; every line text); 33: Red Tier levels (cube_recipes.json RedTierLevels; Database, Market, tooltips); 32: Guardian signature runes (Grail, Item Search tabs); 31: armour / shield / axe family lines (base_implicits95.json; Damage tab); 30: per-gem base poison chance (new_gems85.json; Damage tab); 29: the game's rule numbers (rules.json, switches.json; Damage tab); 28: quality stones and custom league settings (FAQ tab); 27: Riven mods and Mythic lines (planner, Item Search), Guardian strong / weak element (FAQ tab); 26: Tundra Desert wave arena (FAQ tab); 25: trap / totem strike prices, Winter Orb, Storm Whirl strike, Wheeling Axe return (Damage tab); 24: Oath Masteries (Skill tree tab); 23: minion monster stats (Skills & Minions reference, FAQ tab); 22: Guardian signature and chase drops (Grail tab); 21: rune upgrade path and fuse cost (Item Search tab); 20: item levels, flavour, rarity flags, rune glyphs (Item Search tab); 19: Guardian fight rules, the Deep, XP penalty (FAQ tab); 18: monster affixes + Guardian mod counts (FAQ tab); 17: Dragonling class Aspect (Creator copy); 16: Riven Lord levels (Creator Rupture level); 15: forge recipes, cube recipes and sigil parts (Creator fill); 14: Vow shares (cube_recipes.json); 13: Brewmaw's potions (Brewery tab); 12: rune tier and level (Creator rune search); 11: passive tree version (Creator tab); 10: Rupture map rules (Creator tab); 9: item sizes, node Fp and the XP table (Creator tab); 8: Mirage hops (Thousand Cuts); 7: affix tiers and item tags, rune sockets (build planner); 3: runeword power bands (item level 56/70/84); 4: orbit ring timing, Guardian element variants and Ward; 5: animation speed (Rate) per skill; 6: Rain waves, totem fire interval, Meta59 rules
+  const SCHEMA = 35; // 35: skill base area (skills.json Radius, Range, Angle and the sub-areas; display only); 34: the game's negative-value line wording (stat_text.json Negative; every line text); 33: Red Tier levels (cube_recipes.json RedTierLevels; Database, Market, tooltips); 32: Guardian signature runes (Grail, Item Search tabs); 31: armour / shield / axe family lines (base_implicits95.json; Damage tab); 30: per-gem base poison chance (new_gems85.json; Damage tab); 29: the game's rule numbers (rules.json, switches.json; Damage tab); 28: quality stones and custom league settings (FAQ tab); 27: Riven mods and Mythic lines (planner, Item Search), Guardian strong / weak element (FAQ tab); 26: Tundra Desert wave arena (FAQ tab); 25: trap / totem strike prices, Winter Orb, Storm Whirl strike, Wheeling Axe return (Damage tab); 24: Oath Masteries (Skill tree tab); 23: minion monster stats (Skills & Minions reference, FAQ tab); 22: Guardian signature and chase drops (Grail tab); 21: rune upgrade path and fuse cost (Item Search tab); 20: item levels, flavour, rarity flags, rune glyphs (Item Search tab); 19: Guardian fight rules, the Deep, XP penalty (FAQ tab); 18: monster affixes + Guardian mod counts (FAQ tab); 17: Dragonling class Aspect (Creator copy); 16: Riven Lord levels (Creator Rupture level); 15: forge recipes, cube recipes and sigil parts (Creator fill); 14: Vow shares (cube_recipes.json); 13: Brewmaw's potions (Brewery tab); 12: rune tier and level (Creator rune search); 11: passive tree version (Creator tab); 10: Rupture map rules (Creator tab); 9: item sizes, node Fp and the XP table (Creator tab); 8: Mirage hops (Thousand Cuts); 7: affix tiers and item tags, rune sockets (build planner); 3: runeword power bands (item level 56/70/84); 4: orbit ring timing, Guardian element variants and Ward; 5: animation speed (Rate) per skill; 6: Rain waves, totem fire interval, Meta59 rules
 
   function buildGameData(J, parts, meta) {
     const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
@@ -285,6 +285,20 @@ window.PAGE_LANGS = {
       if (s.Winds117 && typeof s.Winds117 === 'object') o.Winds117 = pick(s.Winds117, ['LineShare', 'MaxLines', 'LineLife']);
       if (s.Needle117 && typeof s.Needle117 === 'object') o.Needle117 = pick(s.Needle117, ['StorePct', 'Fuse', 'SplashPct']);
       if (s.Orbit) o.Orbit = typeof s.Orbit === 'object' ? pick(s.Orbit, ['Count', 'CountPerLevels', 'Max', 'AngularSpeed', 'SweepPeriod', 'HitInterval', 'RingSplitAt', 'EmpowerSpeed', 'EmpowerMore', 'EmpowerExtra', 'Radius', 'RadiusMin', 'HitRadius', 'BodyLock', 'OuterRadiusMult', 'EmpowerReach']) : true; // Empower*: Hammerstorm (sim.js orbit ring)
+
+
+      const ar = {}, num = v => typeof v === 'number' && v > 0 ? v : undefined, sub = (k, v) => { if (num(v)) ar[k] = v; };
+      sub('Radius', s.Radius); if (num(s.Angle) && s.Range <= 400 && (s.Tags || []).includes('Area')) { sub('Range', s.Range); ar.Angle = s.Angle; } // a longer Range is a search reach (Thousand Cuts 650, Sheathe 1400), not the swing
+      const G = s.Ground, Ob = s.Orb, B = s.Bomb, D = s.Dash, Or = s.Orbit, W = s.SlashWave;
+      if (G && typeof G === 'object') sub('Ground', G.Radius);
+      if (Ob && typeof Ob === 'object') { sub('Burst', Ob.ExplodeRadius); sub('Pulse', Ob.PulseRadius); }
+      if (B && typeof B === 'object') sub('Burst', B.BlastRadius);
+      if (D && typeof D === 'object') sub('Burst', D.BlastRadius || D.LandRadius);
+      if (Or && typeof Or === 'object') sub('Orbit', Or.Radius);
+      if (s.Mirage && typeof s.Mirage === 'object') sub('Cut', s.Mirage.CutRadius);
+      if (s.Sheathe && typeof s.Sheathe === 'object') sub('Burst', s.Sheathe.SplashRadius);
+      if (W && typeof W === 'object' && num(W.Range) && num(W.Width)) { ar.WaveRange = W.Range; ar.WaveWidth = W.Width; }
+      if (Object.keys(ar).length) o.Area = ar;
       skills[s.Id.toLowerCase()] = Object.assign(skills[s.Id.toLowerCase()] || {}, o);
     }
 
@@ -5948,6 +5962,21 @@ window.BOPlanner = function (ctx) {
   const DT_CONV = ['Fire', 'Cold', 'Lightning', 'Poison'];
 
 
+
+  function skillArea(sk) {
+    const a = sk && sk.Area; if (!a) return '';
+    const m = v => fmt(v / 100, 2) + ' m', out = [];
+    if (a.Radius) out.push(m(a.Radius) + ' radius');
+    else if (a.Angle && a.Range) out.push(a.Angle >= 360 ? m(a.Range) + ' around you' : m(a.Range) + ' reach, ' + a.Angle + '° arc');
+    if (a.Ground && a.Ground !== a.Radius) out.push('ground ' + m(a.Ground));
+    if (a.Burst && a.Burst !== a.Radius) out.push('burst ' + m(a.Burst));
+    if (a.Pulse && a.Pulse !== a.Radius) out.push('pulse ' + m(a.Pulse));
+    if (a.Cut && a.Cut !== a.Radius) out.push('each cut ' + m(a.Cut));
+    if (a.Orbit) out.push('circles at ' + m(a.Orbit));
+    if (a.WaveRange) out.push('wave ' + m(a.WaveRange) + ' long, ' + m(a.WaveWidth) + ' wide');
+    return out.join(', ');
+  }
+
   function convRule(id) {
     const sk = GD.skills[lc(id)]; if (!sk) return '';
     if ((sk.Tags || []).includes('Attack')) { // Gravereap / Marrow Lance carry a Minion block but are the hero's attacks
@@ -5991,6 +6020,7 @@ window.BOPlanner = function (ctx) {
     if (sk.Projectiles) lines.push('Projectiles: ' + sk.Projectiles);
     if (sk.Chains) lines.push('Chains: ' + sk.Chains);
     if (sk.Strikes) lines.push('Strikes: ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
+    if (skillArea(sk)) lines.push('Base area: ' + skillArea(sk));
     if (sk.WeaponKinds && sk.WeaponKinds.length) lines.push('Weapons: ' + sk.WeaponKinds.join(', '));
     if (spellToo) lines.push('Counts as a spell too: spell damage lines apply to it');
     if (ok && r.speed && r.speed.usesPerSec) lines.push('Uses per second: ' + fmt(r.speed.usesPerSec, 2));
@@ -6679,7 +6709,7 @@ window.BOPlanner = function (ctx) {
     return status;
   }
   const classIds = () => Object.values(GD.classes).map(c => c.Id);
-  return { linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
+  return { linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, skillArea, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
 };
 
 ;
@@ -10965,6 +10995,7 @@ window.BOItemSearch = function (ctx) {
       if (sk.Projectiles) lines.push('Projectiles: ' + sk.Projectiles);
       if (sk.Chains) lines.push('Chains: ' + sk.Chains);
       if (sk.Strikes) lines.push('Strikes: ' + (typeof sk.Strikes === 'object' ? sk.Strikes.Count : sk.Strikes)); // skills.json Strikes is { Count, Interval, ... }
+      const area = ctx.skillArea ? ctx.skillArea(sk) : ''; if (area) lines.push('Base area: ' + area);
       if (sk.WeaponKinds && sk.WeaponKinds.length) lines.push('Weapons: ' + sk.WeaponKinds.map(w => w.replace(/([a-z])([A-Z])/g, '$1 $2')).join(', '));
       if (spellToo(sk)) lines.push('Counts as a spell too: spell damage lines apply to it');
       body = '<p class="is-chips">' + skillTags(sk).map(chip).join('') + '</p>' + (desc ? '<p class="is-desc">' + esc(desc) + '</p>' : '') +
@@ -15689,6 +15720,7 @@ window.BOScaling = function (ctx) {
     if (sk.Projectiles) row('Projectiles', sk.Projectiles);
     if (sk.Chains) row('Chains', sk.Chains);
     if (sk.Strikes) row('Strikes', typeof sk.Strikes === 'object' ? sk.Strikes.Count + (sk.Strikes.Interval ? ', ' + sk.Strikes.Interval + ' s apart' : '') : sk.Strikes);
+    row('Base area', ctx.skillArea ? ctx.skillArea(sk) : '');
     if (sk.WeaponKinds && sk.WeaponKinds.length) row('Weapons', sk.WeaponKinds.map(spacedWord).join(', '));
     row('Gem colour', ATTR[sk.Attribute] ? ATTR[sk.Attribute] + ' (' + COLOR[sk.Attribute] + ')' : 'None');
     row('Home class', (x.home || []).join(', ') || 'Any class');
@@ -45204,12 +45236,12 @@ window.BOStartApp = function () {
       return { attack, spell, weapon, weaponName, name: st.ch.name, main:sk && (sk.Tags || []).includes('Attack') ? 'attack' : 'spell' };
     } catch (e) { return null; }
   };
-  scaling = window.BOScaling({ $, esc, gd: () => GD, added: addedOfChar, skillIcon, tip: id => planner.skillTip(null, id, false, true), convRule: id => planner.convRule(id), cards: () => itemSearch && itemSearch.skillCards ? itemSearch.skillCards() : [],
+  scaling = window.BOScaling({ $, esc, gd: () => GD, added: addedOfChar, skillIcon, tip: id => planner.skillTip(null, id, false, true), convRule: id => planner.convRule(id), skillArea: sk => planner.skillArea(sk), cards: () => itemSearch && itemSearch.skillCards ? itemSearch.skillCards() : [],
     patches: () => patches, openHistory: id => { patches.openHistory('skills', id); showTab('patch'); } }); // hover tooltip on a card's title (the Build tab's skill tooltip, game data only)
 
   grail = window.BOGrail({ $, esc, gd: () => GD, current: () => st.ch, icons: () => itemSearch,
     onChange: () => { if (!$('#itemSearchPane').hidden) itemSearch.render(); } });
-  itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv),
+  itemSearch = window.BOItemSearch({ $, esc, gd: () => GD, owned: () => grail, patches: () => patches, skillDot, skillDesc: (sk, lv) => planner.skillDesc(sk, lv), skillArea: sk => planner.skillArea(sk),
 
     market: () => market, openMarket: (league, k, id) => { const h = '#m=' + encodeURIComponent(league) + '&' + k + '=' + encodeURIComponent(id); if (market && market.openFromHash(h)) { try { history.replaceState(history.state, '', location.pathname + location.search + h); } catch (e) { /* a file page */ } showTab('market'); } } });
 

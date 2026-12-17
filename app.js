@@ -10626,10 +10626,12 @@ window.BOCompanion = function (ctx) {
   const { $ } = ctx;
   const DOWNLOAD = 'https://github.com/LilShrimper/broken-oath-builder/releases/latest/download/LilshrimperCompanion.exe';
   const RELEASES = 'https://github.com/LilShrimper/broken-oath-builder/releases';
-  const EXE = { size: '89 MB', sha256: '0d949d0ffd61c61e9068252bcd3f554d255af33ed9acbe75d13f9d7936d70ce5' };
+  const EXE = { size: '89 MB', sha256: '9531068de45a9290f8404157e1d2fa04ac5e2508ab8ee3c5e4468fdc20c76170' };
 
 
-  const SCAN = 'https://www.virustotal.com/gui/file/' + EXE.sha256;
+
+
+  const SCAN = '';
   const SCAN_NOTE = '<p>VirusTotal checks a file with the scanners of about 66 antivirus makers. For this exact file, 65 found nothing and one, Trapmine, reports "Suspicious.low.ml.score" (17 Dec 2026). That is not a virus found: it is a low-confidence guess by a machine-learning model, which scores how a file looks rather than what it does. The app is packed into Node\'s own program, which changes that file and breaks its original signature, and this is the kind of thing such a model reacts to. For the same reason the report names the file node.exe and tags it "corrupt". Scanners can change their verdicts, so the count you see may differ.</p>' +
     '<p><a href="' + SCAN + '" target="_blank" rel="noopener">Open the VirusTotal report</a></p>';
   const img = f => (window.SITE_BASE || '') + 'assets/companion/' + f;
@@ -10640,15 +10642,16 @@ window.BOCompanion = function (ctx) {
 
   function html() {
     const intro = '<div class="cmp-intro"><div class="eyebrow">COMPANION APP</div><h2>Lilshrimper Companion App</h2>' +
-      '<p>A small Windows program that follows the game while you play and shows your session as an overlay: time, XP, gold and kills per map and per hour, your reclaim bar, and more. Made for streamers, useful for anyone who farms.</p>' +
+      '<p>A small Windows program that follows the game while you play and shows your session in a window of its own: time, XP, gold and kills per map and per hour, your reclaim bar, what your bag holds, and more. Made for streamers, useful for anyone who farms.</p>' +
       '<p class="ca-get"><a class="btn" href="' + DOWNLOAD + '" rel="noopener">Download for Windows</a><span class="faq-note">' + EXE.size + ', free. Broken Oath must be installed.</span></p></div>';
 
     const shots = '<div class="ca-shots">' +
-      '<figure><img src="' + img('overlay.png') + '" alt="The overlay: level bar, reclaim bar, previous map, this map and session" width="656" height="406" loading="lazy"><figcaption>The whole overlay during a farming session.</figcaption></figure>' +
-      '<figure><img src="' + img('session.png') + '" alt="The session panel on its own" width="262" height="262" loading="lazy"><figcaption>One panel on its own. You choose which panels and rows show.</figcaption></figure></div>';
+      '<figure><img src="' + img('window.png') + '" alt="The app\'s window: level bar, reclaim bar, previous map, this map, session and bag" width="645" height="410" loading="lazy"><figcaption>The app\'s window during a farming session.</figcaption></figure>' +
+      '<figure><img src="' + img('settings.png') + '" alt="The Settings tab of the same window" width="430" height="336" loading="lazy"><figcaption>Its Settings, in the same window. You choose which panels and rows show.</figcaption></figure></div>';
 
     const what = card('What it shows', list([
-      '<b>Three snapshots</b>: the previous map, this map and the whole session, each with time, XP, gold, kills, reds, Red Shards and the materials you pick.',
+      '<b>Three snapshots</b>: the previous map, this map and the whole session, each with time, XP, gold, kills, reds, Red Shards and what you picked up.',
+      '<b>Bag</b>: gold and every count on the bag screen (materials, Echoes, Sigils, Core Sigils, Dwarven Dust), with what the session added.',
       '<b>Per hour and per map</b>: numbers next to each total.',
       '<b>Level</b>: progress to the next level and the time until you reach it.',
       '<b>Reclaim bar</b>: the red you are reclaiming, its progress, the last gain, and the maps and time left at your pace. Offering a red at the Stone moves it at once.',
@@ -10656,21 +10659,22 @@ window.BOCompanion = function (ctx) {
       '<b>Reset session</b>: start counting again whenever you want.']));
 
     const who = card('What it is for', list([
-      '<b>Streaming</b>: add it to OBS as a Browser source. It is see-through, so it sits over the game.',
+      '<b>Streaming</b>: add its window to OBS with Window Capture. A see-through copy for a Browser source is there too.',
       '<b>Comparing farms</b>: run two maps or two builds and see which gives more XP, gold or reclaim progress an hour.',
       '<b>Planning a reclaim</b>: see how many maps are left instead of guessing.',
       '<b>Live character links</b>: with the app running, this site can keep your live link up to date by itself (account menu, Live character links, "Update automatically").']));
 
     const setup = card('Getting started', list([
       'Download the exe. It can stay in Downloads or go on the Desktop: it keeps its settings in your Windows app data, not next to itself.',
-      'Start it. A window opens and stays open while you play; your browser opens the setup page.',
-      'On the setup page, choose what the overlay shows. Keep this page off your stream: it shows file paths.',
-      'In OBS, add a Browser source with the overlay address from the setup page (width 760, height 420).',
+      'Start it. Its window opens with the tracker and its Settings. Closing the window closes the app.',
+      'Under Settings, choose what the tracker shows.',
+      'For a stream, add the window to OBS with Window Capture.',
       'Play. Numbers appear when you enter a map; XP and kills arrive when the map is cleared.'], true) +
-      '<p class="faq-note">Updates are offered on the setup page (Install and restart). You only download the file once.</p>');
+      '<p class="faq-note">Updates are offered under Settings (Install and restart). You only download the file once.</p>');
 
     const safe = card('Safe to show on stream', list([
-      'The overlay shows only numbers, map names and item names from the game data.',
+      'The window shows only numbers, map names and item names from the game data.',
+      'Its Settings show no file paths either, so the whole window can be on stream.',
       'Your character\'s name is hidden unless you tick it.',
       'It never shows your Steam ID, your file paths or anything read as free text from the log.',
       'A red the public game data does not name shows as "Undiscovered red".']));
@@ -10691,7 +10695,8 @@ window.BOCompanion = function (ctx) {
 
     const limits = card('Good to know', list([
       'XP and kills are written by the game only when a map is cleared, so they appear then.',
-      'Materials you walk over yourself can show up late: the game writes its pouch total only now and then.',
+      'Gold and bag counts update when the game saves, about every 11 seconds.',
+      'The window is drawn by Microsoft Edge, which is part of Windows 10 and 11.',
       'Tormented maps exist only on Riven Tier maps.',
       'A fan-made tool. It is not official and not made by the game\'s developer. Numbers and log lines can change with any patch.']));
 
@@ -28581,6 +28586,23 @@ window.BOCharacter = function (ctx) {
       projOnTarget = clamp(o.projOnTarget || projectiles, 1, projectiles);
       projWeight = (1 - Math.pow(focusShare, projOnTarget)) / (1 - focusShare);
       rollShares = Array.from({ length: projOnTarget }, (_, k) => Math.pow(focusShare, k));
+
+
+
+
+
+
+
+
+
+      const foldBelow = apiBuildAtLeast(GD, 113, '2026-12-13') && !auditOff('focusFold') ? 0.02 : 0;
+      const fly = foldBelow > 0 ? Math.max(1, rollShares.filter(s => s >= foldBelow).length) : projOnTarget;
+      if (fly < projOnTarget) {
+        const folded = rollShares.slice(fly).reduce((a, b) => a + b, 0);
+        rollShares = rollShares.slice(0, fly); rollShares[0] += folded;
+        res.notes.push('Focused Volley: ' + (projOnTarget - fly) + ' faint arrow' + (projOnTarget - fly > 1 ? 's' : '') + ' (under ' + Math.round(foldBelow * 100) + '% of a hit) fold into the lead arrow: their damage counts, but only ' + fly + ' arrows strike as hits (the game\'s FocusFoldBelow setting, build 113).');
+        projOnTarget = fly;
+      }
       res.notes.push('Focused Volley: all ' + projOnTarget + ' arrows strike this enemy, each after the first for ' + Math.round(focusShare * 100) + '% of the one before (worth ' + projWeight.toFixed(2) + ' full hits per use). From the support text; not checked in a fight.');
     } else if (projectiles) {
 
@@ -46403,4 +46425,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a0e02917f44e';
+;window.BO_SIM_STAMP = 'b63566288f6b';

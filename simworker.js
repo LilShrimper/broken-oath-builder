@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'a0e02917f44e';
+self.BO_SIM_STAMP = 'b63566288f6b';
 
 
 
@@ -6833,6 +6833,23 @@ self.BO_SIM_STAMP = 'a0e02917f44e';
       projOnTarget = clamp(o.projOnTarget || projectiles, 1, projectiles);
       projWeight = (1 - Math.pow(focusShare, projOnTarget)) / (1 - focusShare);
       rollShares = Array.from({ length: projOnTarget }, (_, k) => Math.pow(focusShare, k));
+
+
+
+
+
+
+
+
+
+      const foldBelow = apiBuildAtLeast(GD, 113, '2026-12-13') && !auditOff('focusFold') ? 0.02 : 0;
+      const fly = foldBelow > 0 ? Math.max(1, rollShares.filter(s => s >= foldBelow).length) : projOnTarget;
+      if (fly < projOnTarget) {
+        const folded = rollShares.slice(fly).reduce((a, b) => a + b, 0);
+        rollShares = rollShares.slice(0, fly); rollShares[0] += folded;
+        res.notes.push('Focused Volley: ' + (projOnTarget - fly) + ' faint arrow' + (projOnTarget - fly > 1 ? 's' : '') + ' (under ' + Math.round(foldBelow * 100) + '% of a hit) fold into the lead arrow: their damage counts, but only ' + fly + ' arrows strike as hits (the game\'s FocusFoldBelow setting, build 113).');
+        projOnTarget = fly;
+      }
       res.notes.push('Focused Volley: all ' + projOnTarget + ' arrows strike this enemy, each after the first for ' + Math.round(focusShare * 100) + '% of the one before (worth ' + projWeight.toFixed(2) + ' full hits per use). From the support text; not checked in a fight.');
     } else if (projectiles) {
 

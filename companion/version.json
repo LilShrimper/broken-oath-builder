@@ -1,15 +1,15 @@
 {
  "schema": 1,
- "version": "1.0.2",
- "file": "app-1.0.2.js",
- "sha256": "0cd33f3a8cba27aa322b3058ee7ba194d945ff158b7391e6551f0213706c67c7",
- "sig": "qsAbzm3pFcwhPnive/RZ4NIulVHqdwhdakes+msMg6yP74sDfhKQfEJ6qlCzJu6/jgOqbs5ivjU0gQvbWzLaCA==",
+ "version": "1.1.0",
+ "file": "app-1.1.0.js",
+ "sha256": "d06c9e5c0dc9a4bb43944d32b7e063f5a4c2f125a95079cc5483cb841fcfa65c",
+ "sig": "JKF2RrnAVTAisJwfdgwpoC2B2TUG2mxjrHBjVQ7/ZrdpkxZgwtV9RbiYzP4ySUC/4CyDhHS5ZAJ2awKi7y37CQ==",
  "minLoader": 1,
  "notes": [
-  "After an update the app opens its window again (it used to keep running without one).",
-  "The setup page has a Close the app button.",
-  "Session XP is right after switching characters.",
-  "Settings are kept in your Windows app data, so no files appear next to the exe."
+  "The app now opens in a window of its own, with the tracker and its Settings together. Closing the window closes the app. For a stream, add that window to OBS with Window Capture.",
+  "New Bag panel: gold and every count on the bag screen (materials, Echoes, Sigils, Core Sigils, Dwarven Dust), read from your character save each time the game saves, with what the session added.",
+  "Reds that drop without a loot line of their own are counted now (several at once from a Guardian or a Tundra run were missed).",
+  "Settings no longer show file paths or your hero name, so the whole window is safe on stream."
  ],
- "built": "2026-12-17T18:34:23.479Z"
+ "built": "2026-12-17T19:00:08.211Z"
 }

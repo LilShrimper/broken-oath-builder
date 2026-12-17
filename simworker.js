@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '60ea82a7ab6f';
+self.BO_SIM_STAMP = '54be74c826ea';
 
 
 
@@ -1953,6 +1953,30 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
     const t = ((GD.affixes[lc(id).replace(/^riven95_/, '')] || {}).Tiers || [])[0];
     return t && t.Max > 0 ? [t.Max * 1.05, t.Max2 > 0 ? t.Max2 * 1.05 : 0] : null;
   }
+
+
+
+
+
+
+
+
+
+
+
+
+  function rivenRead(x, k, lo) {
+    const y = idolRound(x, k);
+    if (!(lo > 0) || typeof x !== 'number' || !(x > 0)) return y;
+    return Math.max(y, Math.min(x, Number.isInteger(x) ? Math.ceil(lo - 1e-9) : Math.ceil(lo * 10 - 1e-9) / 10));
+  }
+
+
+  function rivenRead2(x, x2, k, rf) {
+    if (!rf || !(x > 0) || typeof x2 !== 'number') return rivenRead(x2, k, rf && rf[1]);
+    const sc = rivenRead(x, k, rf[0]) / x, y = x2 * sc;
+    return Number.isInteger(x2) ? Math.round(y) : Math.round(y * 10) / 10;
+  }
   function idolLineScale(GD, id, tier, itemLevel, lines) {
     if (!is082(GD)) return 1;
     id = lc(id); let k = IDOL_SCALE_EXACT[id];
@@ -2053,10 +2077,12 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
       if (n >= 0) { vowN = n + 1; sh = vowShare(GD, n) * (af.Mod.Stat === 'SkillLevel' ? vowLevelShare(GD) : 1); }
     }
     const cnt = x => sh === 1 || !x || typeof x !== 'number' ? x : Number.isInteger(x) ? (Math.round(x * sh) || Math.sign(x)) : Math.round(x * sh * 10) / 10;
-    const rf = k < 1 && sh === 1 && !idol ? rivenFloor(GD, a.id) : null;
+    const cutFirst = +GD.apiBuild >= 102; // the cut and floor, then the Vow share (rivenRead)
+    const rf = k < 1 && (cutFirst || sh === 1) && !idol ? rivenFloor(GD, a.id) : null;
     const top = sh !== 1 && k === 1 && !idol ? rivenFloor(GD, a.id) : null; // [T1 top x1.05, ...]: the Riven range's true low end
-    const cutFirst = +GD.apiBuild >= 102; // the cut, then the Vow share (heldRoll's tooltips)
-    const val = (x, lo) => { const y = cutFirst ? idolRound(x, k) : idolRound(cnt(x), k); const z = rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; return cutFirst ? cnt(z) : z; };
+    const val = (x, two, x1) => cutFirst ? cnt(two && rf ? rivenRead2(x1, x, k, rf) : rivenRead(x, k, rf && rf[0])) : rivenRead(cnt(x), k, rf && (two ? rf[1] : rf[0]));
+
+    const sc1 = t => rf && cutFirst && t && t.Min > 0 && t.Max > 0 ? [rivenRead(t.Min, k, rf[0]) / t.Min, rivenRead(t.Max, k, rf[0]) / t.Max] : null;
 
 
 
@@ -2066,11 +2092,13 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
     const tier = t => {
       if (grow) return grown(t);
       if (!t || (k === 1 && sh === 1)) return t;
-      const o = Object.assign({}, t);
-      for (const [f, i] of [['Min', 0], ['Max', 0], ['Min2', 1], ['Max2', 1]]) if (o[f] != null) o[f] = f[1] === 'i' && top && top[i] > o[f] && top[i] < o[f] + 1 && Number.isInteger(o[f]) ? Math.round(top[i] * sh) || 1 : val(o[f], rf && rf[i]);
+      const o = Object.assign({}, t), s1 = sc1(t);
+      const end2 = (x, s) => cnt(Number.isInteger(x) ? Math.round(x * s) : Math.round(x * s * 10) / 10);
+      for (const [f, i] of [['Min', 0], ['Max', 0], ['Min2', 1], ['Max2', 1]]) if (o[f] != null) o[f] = f[1] === 'i' && top && top[i] > o[f] && top[i] < o[f] + 1 && Number.isInteger(o[f]) ? Math.round(top[i] * sh) || 1
+        : i && s1 ? end2(o[f], f === 'Min2' ? Math.min(s1[0], s1[1]) : Math.max(s1[0], s1[1])) : val(o[f], !!i, i ? t.Max : null);
       return o;
     };
-    return { k, sh, vowN, v: val(a.v, rf && rf[0]), v2: val(a.v2, rf && rf[1]), tier, held: a.held || null, grow, grewOnly: !!grewOnly };
+    return { k, sh, vowN, v: val(a.v), v2: val(a.v2, true, a.v), tier, held: a.held || null, grow, grewOnly: !!grewOnly };
   }
   function itemLabel(GD, it) {
     const base = GD.bases[lc(it.base)];
@@ -2284,10 +2312,11 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
           const ik = it.slot === 'Idol' ? (af.Mod && af.Mod.Mode !== 'Flag' && !RARE_COUNT_STATS.has(af.Mod.Stat) ? idolLineScale(GD, a.id, a.tier, it.level || 0, it.affixes.length) : 1) : af.Mod && af.Mod.Mode !== 'Flag' && !a.held ? affixLineScale(GD, a.id) : 1; // a held line reads its top uncut (heldRoll)
 
           const cutFirst = +GD.apiBuild >= 102;
-          const rf = ik < 1 && (cutFirst ? !isVow : sh === 1) && it.slot !== 'Idol' ? rivenFloor(GD, a.id) : null;
-          const lineV = (x, lo) => { const y = cutFirst ? idolRound(x, ik) : idolRound(cnt(x), ik); const z = rf && lo > 0 && typeof x === 'number' && x > 0 ? Math.max(y, Math.min(x, Number.isInteger(x) ? Math.round(lo) : Math.round(lo * 10) / 10)) : y; return cutFirst ? cnt(z) : z; };
+          const rf = ik < 1 && (cutFirst || sh === 1) && it.slot !== 'Idol' ? rivenFloor(GD, a.id) : null;
+
+          const lineV = (x, two) => cutFirst ? cnt(two && rf ? rivenRead2(a.v, x, ik, rf) : rivenRead(x, ik, rf && rf[0])) : rivenRead(cnt(x), ik, rf && (two ? rf[1] : rf[0]));
           const rkA = relOn(af.Mod) ? relK : 1;
-          add(af.Mod, lineV(a.v, rf && rf[0]) * rkA, lineV(a.v2, rf && rf[1]) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key);
+          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key);
         }
       }
 
@@ -3998,7 +4027,7 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
 
 
       const arrowTotemArrow = !own && !isSummon(sk) && !host && !(sk.Totem && sk.Totem.Interval > 0) && supportList.some(s => lc(s.replace('@granted', '')) === 'arrow_totem');
-      if (ascFlag('Asc71_HuntersMark') && proj && (own || (arrowTotemArrow && o._sheetPass)) && big && !ascSheetOff) asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot");
+      if (ascFlag('Asc71_HuntersMark') && proj && (own || (arrowTotemArrow && o._sheetPass)) && big && !ascSheetOff) { asc('HuntersMark', (R.HuntersMark || {}).More ?? 35, [], "Hunter's Mark: your projectile hits on the marked Rare or Guardian you shot"); if (own) res.skyMarkK = 1 + ((R.HuntersMark || {}).More ?? 35) / 100; /* the panel's chill part leaves it out (ColdPen16 block) */ }
       if (ascFlag('Asc71_HuntersMark') && proj && arrowTotemArrow && big && ascTip14 && !o._sheetPass) res.totemAscFight = true;
 
 
@@ -9403,6 +9432,7 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
       let trigSheetAdd = 0; // the panel's share of trigger lines (Dawn Pillar), added to the sheet's hit DPS after the loop
       const trigSheetParts = []; // each line's share and element, for the panel's own-element pricing (TrigElem10, see the panel pool)
       const addSheet = (t, a) => { if (a > 0) { trigSheetAdd += a; trigSheetParts.push({ el: t.element || null, a }); } };
+      let wolfSheetAdd = 0; // the gear wolves' part of it (see the Storm Wolf block): the panel's poison count follows it
       for (const { m, t, share } of trig) {
 
         let events, size;
@@ -9460,6 +9490,15 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
           const q = t.params || {}, ltShare = rawPerSec > 0 ? (rawBy.Lightning || 0) / rawPerSec : 0;
           if (String(m.key || '') === 'support:stormhound_pact' && ltShare < 0.25) { res.notes.push((m.src || '').replace(/^Support · /, '') + ': only ' + Math.round(ltShare * 100) + '% of the hit is Lightning (it needs a quarter), so no Storm Wolves.'); idle.add(m); continue; }
           const spawn = Math.min(events, 1 / (t.cooldown > 0 ? t.cooldown : 1));
+
+
+
+
+
+
+
+          if (!String(m.key || '').startsWith('support:') && apiBuildAtLeast(GD, 117) && hitsPerSec > 0)
+            { const w = spawn * (q.Life > 0 ? q.Life : 4) / (q.Interval > 0 ? q.Interval : 0.8) / hitsPerSec * t.pct / 100 * t.count; addSheet(t, w); wolfSheetAdd += w; }
           const alive = Math.min(q.Max > 0 ? q.Max : 2, spawn * (q.Life > 0 ? q.Life : 4));
           events = alive / (q.Interval > 0 ? q.Interval : 0.8);
           capped = ' (' + alive.toFixed(2) + ' wolves up on average, each leaping every ' + (q.Interval > 0 ? q.Interval : 0.8) + ' s)';
@@ -9560,6 +9599,12 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
         res.notes.push(name + ': ' + what + ' adds ' + (t.count > 1 ? t.count + ' x ' : '') + +(+t.pct).toFixed(1) + '% of the hit' + (t.element ? ' as ' + t.element : '') + capped + ', ' + events.toFixed(2) + ' a second = +' + Math.round(hitDpsNow > 0 ? dps / hitDpsNow * 100 : 0) + '% hit damage on one enemy (splash to others not counted).' + (/^Rimewake/.test(name) ? ' The burst is the hit before crits and never crits (game log, 7 Dec 2026).' : /Pyre|Overclock|Ninth Storm|One Breath|Anvil of Heaven/.test(name) ? '' : ' From the ' + (String(m.key || '').startsWith('support:') ? 'support' : 'node') + ' text; not checked against the game yet.'));
       }
       if (trigSheetAdd > 0) { res.sheetHitDps *= 1 + trigSheetAdd; res.trigSheet = { add: trigSheetAdd, parts: trigSheetParts }; }
+
+
+
+
+
+      if (wolfSheetAdd > 0 && ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * (1 + wolfSheetAdd), Math.max(ail.poison.panelStacks, poisonCap(GD)));
 
 
 
@@ -10370,7 +10415,14 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
 
 
 
-    const panelChill = ail.chill && ail.chill.minSize > 0 && hit.Cold && hit.Cold.avg > 0 && apiBuildAtLeast(GD, 110, '2026-12-09') ? panelHitDps * ail.chill.minSize * ail.chill.per / 100 : 0;
+
+
+
+
+
+
+    const coldPen16 = apiBuildAtLeast(GD, 117, '2026-12-16T19'), chillMarkK = coldPen16 && res.skyMarkK > 1 ? res.skyMarkK : 1;
+    const panelChill = ail.chill && ail.chill.minSize > 0 && hit.Cold && hit.Cold.avg > 0 && apiBuildAtLeast(GD, 110, '2026-12-09') ? panelHitDps / chillMarkK * ail.chill.minSize * ail.chill.per / 100 : 0;
 
 
     const quakePct = ascFlag('Asc71_Aftershock') && ctx.tags.has('slam') && apiBuildAtLeast(GD, 91, '2026-11-25T20') ? ((((GD.dragon || {}).rules || {}).Aftershock || {}).Pct ?? 0.4) : 0;
@@ -10663,9 +10715,31 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
       panelHitCore = panelHitDps * cfNoMoon / critFactor; panelMoon = panelHitDps - panelHitCore; panelHitCore *= res.trigElemK || 1;
       res.sheetMoonK = cfNoMoon / critFactor; // sheetHitDps x this = the sheet's hits as Copy stats dps_hits and SheetPartsNG "hits" print them
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    let panelColdPen = 0;
+    if (coldPen16 && sk.Delivery !== 'Orb' && hit.Cold && hit.Cold.avg > 0 && (panelChill > 0 || panelCrack > 0)) {
+      const hitsNoMoon = panelHitCore / (res.trigElemK || 1), chillK = panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
+      const crackShare = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
+      panelColdPen = hitsNoMoon * (chillK / chillMarkK * panelPen + crackShare * (1 + chillK) * (pen.Cold || 0) / 100);
+      if (panelColdPen > 0) res.panelColdPen = { chill: chillK, crack: crackShare, pen: 1 + panelPen, coldPen: 1 + (pen.Cold || 0) / 100, add: panelColdPen };
+    }
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
-    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelChill + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelChill + panelColdPen + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelPoisonStacks = ail.poison ? ail.poison.panelStacks : 0; // the hover's "poison stacks kept up at your hit rate" (test-tooltips)
 
 
 
@@ -11077,7 +11151,7 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
       const p = echoSheet || calcSkill(GD, ch, skillId, Object.assign({}, o, { _noEchoAuto: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.echoFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelPoisonStacks'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
       }
     }
 
@@ -11127,7 +11201,7 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
         res.unwrittenFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
 
 
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool'].concat(['panelHitPart', 'panelBleedPart'])) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelPoisonStacks'].concat(['panelHitPart', 'panelBleedPart'])) if (p[k] !== undefined) res[k] = p[k];
       }
     }
     if (fightStates.length && !o._sheetPass) res.notes.push('Counted in the vs-enemy DPS only: ' + fightStates.join(', ') + '. The hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 29 Nov 2026).');
@@ -11141,7 +11215,7 @@ self.BO_SIM_STAMP = '60ea82a7ab6f';
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noStill: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.stillFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
-        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelPoisonStacks'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
         res.notes.push('Standing still lines are counted in the vs-enemy DPS only (you fight standing); the hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 27 Nov 2026).');
       }
     }

@@ -5713,7 +5713,7 @@ window.BOPlanner = function (ctx) {
     return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="pl-type" title="' + (tag ? tag + ' · ' : '') + af.Type + '">' + (tag ? tag[0] : af.Type[0]) + '</span>' +
       '<select data-f="tier"' + dis + '>' + af.Tiers.map((y0, ti) => { const y = gs.tier(y0); return opt(ti, (af.Kind || 'T' + (ti + 1)) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')', ti === a.tier); }).join('') + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (tg ? lim(tg.Min, tg.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
-      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(modLine(af.Mod, gs.v, gs.v2)) + scNote + grew + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
+      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(S.localDefText(GD, it, af.Mod, modLine(af.Mod, gs.v, gs.v2))) + scNote + grew + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
   }
   function itemEditor(it, slot, idx, edit, dis, k = K) {
     const key = it ? idx : slot; // idols are found by index, other slots by name
@@ -20861,7 +20861,7 @@ window.BOCharacter = function (ctx) {
     const scNote = gs.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +gs.k.toFixed(2) + '. The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts.">(game counts x' + +gs.k.toFixed(2) + ')</span>' : '';
 
     if (tag && gs.sh < 1) tag += ' · counts ' + Math.round(gs.sh * 100) + '%';
-    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for a Vow in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(safe(() => G.modLine(af.Mod, gs.v, gs.v2))) + scNote + grew + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
+    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for a Vow in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(window.BOSim.localDefText(GD(), it, af.Mod, safe(() => G.modLine(af.Mod, gs.v, gs.v2)))) + scNote + grew + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
       chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
       (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') +
       (gs.held ? ' <span class="meta" title="Rolled before the game\'s current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : '') +
@@ -23274,6 +23274,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+
   const AFFIX_SCALE_85 = { riven95_area: 0.93, riven95_attack_speed_local: 0.95, riven95_cast_speed: 0.93, riven95_cast_speed_2h: 0.95, riven95_cold_added_local: 0.95, riven95_cold_dmg_inc: 0.96, riven95_cold_dmg_inc_2h: 0.95, riven95_cold_spell_added: 0.94, riven95_cold_spell_added_2h: 0.95, riven95_cooldown_recovery: 0.85, riven95_crit_global: 0.94, riven95_crit_local: 0.94, riven95_crit_multi: 0.94, riven95_dot_multi: 0.88, riven95_fire_added_local: 0.95, riven95_fire_dmg_inc: 0.96, riven95_fire_dmg_inc_2h: 0.95, riven95_fire_spell_added: 0.94, riven95_fire_spell_added_2h: 0.95, riven95_lightning_added_local: 0.95, riven95_lightning_dmg_inc: 0.96, riven95_lightning_dmg_inc_2h: 0.95, riven95_lightning_spell_added: 0.94, riven95_lightning_spell_added_2h: 0.95, riven95_minion_dmg: 0.95, riven95_minion_dmg_2h: 0.96, riven95_minion_dmg_jewel: 0.94, riven95_phys_added_local: 0.95, riven95_phys_inc_local: 0.95, riven95_poison_dmg_inc: 0.96, riven95_poison_dmg_inc_2h: 0.95, riven95_poison_spell_added: 0.94, riven95_poison_spell_added_2h: 0.95, riven95_spell_inc: 0.95, riven95_spell_inc_2h: 0.96 };
 
 
@@ -23286,6 +23287,12 @@ window.BOCharacter = function (ctx) {
     if (is084(GD) && /^riven95_skill_level/.test(id)) return 1;
     if (is085(GD) && id.startsWith('skill_level')) return 1;
     const T = is085(GD) ? AFFIX_SCALE_85 : AFFIX_SCALE;
+
+
+
+
+
+    if (id === 'riven95_dot_multi' && +GD.apiBuild >= 102) return 1;
     if (T[id] != null) return T[id];
     for (const p in AFFIX_SCALE_PREFIX) if (id.startsWith(p)) return AFFIX_SCALE_PREFIX[p];
     return 1;
@@ -23422,7 +23429,14 @@ window.BOCharacter = function (ctx) {
     const cnt = x => sh === 1 || !x || typeof x !== 'number' ? x : Number.isInteger(x) ? (Math.round(x * sh) || Math.sign(x)) : Math.round(x * sh * 10) / 10;
     const cutFirst = +GD.apiBuild >= 102; // the cut and floor, then the Vow share (rivenRead)
     const rf = k < 1 && (cutFirst || sh === 1) && !idol ? rivenFloor(GD, a.id) : null;
-    const top = sh !== 1 && k === 1 && !idol ? rivenFloor(GD, a.id) : null; // [T1 top x1.05, ...]: the Riven range's true low end
+
+
+
+
+
+
+
+    const top = (sh !== 1 || cutFirst) && k === 1 && !idol ? rivenFloor(GD, a.id) : null;
     const val = (x, two, x1) => cutFirst ? cnt(two && rf ? rivenRead2(x1, x, k, rf) : rivenRead(x, k, rf && rf[0])) : rivenRead(cnt(x), k, rf && (two ? rf[1] : rf[0]));
 
     const sc1 = t => rf && cutFirst && t && t.Min > 0 && t.Max > 0 ? [rivenRead(t.Min, k, rf[0]) / t.Min, rivenRead(t.Max, k, rf[0]) / t.Max] : null;
@@ -23434,14 +23448,24 @@ window.BOCharacter = function (ctx) {
     const grown = t => { if (!t || !grow) return t; const o = Object.assign({}, t); for (const f of ['Min', 'Max', 'Min2', 'Max2']) if (typeof o[f] === 'number') o[f] = Math.round(o[f] * grow); return o; };
     const tier = t => {
       if (grow) return grown(t);
-      if (!t || (k === 1 && sh === 1)) return t;
+      if (!t || (k === 1 && sh === 1 && !top)) return t;
       const o = Object.assign({}, t), s1 = sc1(t);
       const end2 = (x, s) => cnt(Number.isInteger(x) ? Math.round(x * s) : Math.round(x * s * 10) / 10);
-      for (const [f, i] of [['Min', 0], ['Max', 0], ['Min2', 1], ['Max2', 1]]) if (o[f] != null) o[f] = f[1] === 'i' && top && top[i] > o[f] && top[i] < o[f] + 1 && Number.isInteger(o[f]) ? Math.round(top[i] * sh) || 1
+      for (const [f, i] of [['Min', 0], ['Max', 0], ['Min2', 1], ['Max2', 1]]) if (o[f] != null) o[f] = f[1] === 'i' && top && top[i] > o[f] && Number.isInteger(o[f]) ? cnt(Math.ceil(top[i] - 1e-9))
         : i && s1 ? end2(o[f], f === 'Min2' ? Math.min(s1[0], s1[1]) : Math.max(s1[0], s1[1])) : val(o[f], !!i, i ? t.Max : null);
       return o;
     };
     return { k, sh, vowN, v: val(a.v), v2: val(a.v2, true, a.v), tier, held: a.held || null, grow, grewOnly: !!grewOnly };
+  }
+
+
+
+  function localDefText(GD, it, mod, text) {
+    if (!mod || (mod.Stat || mod.stat) !== 'Defences' || !mod.bLocal || !/Defences/.test(text || '')) return text;
+    const b = GD.bases[lc(it && it.base)]; if (!b) return text;
+    const ar = b.Armour > 0, ev = b.Evasion > 0, es = b.EnergyShield > 0;
+    const w = ar && !ev && !es ? 'Armour' : ar && es && !ev ? 'Armour and Energy Shield' : '';
+    return w ? text.replace(/Defences/, w) : text;
   }
   function itemLabel(GD, it) {
     const base = GD.bases[lc(it.base)];
@@ -35281,7 +35305,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -45679,4 +45703,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '54be74c826ea';
+;window.BO_SIM_STAMP = 'd896debf9fa9';

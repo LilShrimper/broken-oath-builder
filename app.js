@@ -10454,9 +10454,10 @@ window.BOReclaim = function (ctx) {
   const RC = () => ((ctx.gd() || {}).dropSources || {}).reclaim || null;
   const n0 = v => Math.round(v).toLocaleString('en-US');
   const n1 = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
-  const DEF = { red: '', rl: 100, rt: 0, kills: 800, boss: false, have: 0, mins: '', gold: '', land: '', shards: '', r1: '', r2: '', r3: '' };
+  const DEF = { red: '', rl: 100, rt: 0, kills: 800, boss: false, have: 0, secs: '', gold: '', land: '', shards: '', r1: '', r2: '', r3: '' };
   let S = Object.assign({}, DEF);
-  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') for (const k in DEF) if (o[k] != null) S[k] = o[k]; } catch (e) { /* none kept */ }
+  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') for (const k in DEF) if (o[k] != null) S[k] = o[k];
+    if (o && o.secs == null && +o.mins) S.secs = String(+o.mins * 60); /* kept in minutes before 17 Dec 2026 */ } catch (e) { /* none kept */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private window */ } };
 
 
@@ -10508,7 +10509,7 @@ window.BOReclaim = function (ctx) {
     const r = reds().find(x => x.id === id), i = $('#reclaimPane [data-rc="redName"]'); if (i && r) i.value = r.name;
     refresh();
   }
-  const timeText = m => m < 90 ? n0(m) + ' minutes' : m < 60 * 48 ? n1(m / 60) + ' hours' : n1(m / 1440) + ' days';
+  const timeText = t => t < 120 ? n0(t) + ' seconds' : t < 90 * 60 ? n0(t / 60) + ' minutes' : t < 3600 * 48 ? n1(t / 3600) + ' hours' : n1(t / 86400) + ' days';
 
   function result(R, list) {
     const red = list.find(r => r.id === S.red);
@@ -10521,7 +10522,7 @@ window.BOReclaim = function (ctx) {
     else if (!per) h += '<p class="rc-big rc-warn">Clears below Rupture Level ' + red.minRL + ' do not fill this red\'s bar.</p>';
     else {
       h += '<p class="rc-big">Reclaimed in <b>' + n0(runs) + '</b> run' + (runs === 1 ? '' : 's') + '</p>';
-      const m = num(S.mins, 0, 1e4); if (m) h += '<p class="rc-sub">About ' + timeText(runs * m) + ' at ' + n1(m) + ' min a run.</p>';
+      const t = num(S.secs, 0, 1e6); if (t) h += '<p class="rc-sub">About ' + timeText(runs * t) + ' at ' + n1(t) + ' seconds per run.</p>';
     }
     const pct = bar ? Math.min(100, (have + off.all) / bar * 100) : 0;
     h += '<div class="rc-bar" title="' + n1(pct) + '% filled before the runs"><span style="width:' + pct.toFixed(2) + '%"></span></div>';
@@ -10551,7 +10552,7 @@ window.BOReclaim = function (ctx) {
     const f = (k, label, attrs, hint) => '<label class="field"><span>' + label + '</span><input type="number" data-rc="' + k + '" value="' + esc(String(S[k])) + '" ' + attrs + '>' + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
     h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + f('rt', 'Riven Tier', 'min="0" step="1"', 'Past Rupture Level 200; 0 below it') +
       f('kills', 'Monsters killed a run', 'min="0" step="50"', 'Your estimate') + f('have', 'Already on the bar (%)', 'min="0" max="100" step="0.1"') +
-      f('mins', 'Minutes a run', 'min="0" step="0.5" placeholder="optional"') + '</div>';
+      f('secs', 'Seconds per run', 'min="0" step="1" placeholder="optional"') + '</div>';
     h += '<label class="rc-check"><input type="checkbox" data-rc="boss"' + (S.boss ? ' checked' : '') + '> Riven Lord, Pinnacle or Core clear (×' + (R.BossMult || 1) + ')</label>';
     const anyOffer = ['gold', 'land', 'shards', 'r1', 'r2', 'r3'].some(k => +S[k]);
     h += '<details class="rc-offers"' + (anyOffer ? ' open' : '') + '><summary>Offers at the Stone</summary><div class="rc-grid">' +

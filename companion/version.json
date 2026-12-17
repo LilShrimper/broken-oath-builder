@@ -1,13 +1,12 @@
 {
  "schema": 1,
- "version": "1.1.6",
- "file": "app-1.1.6.js",
- "sha256": "22de7ad7f5b1bc6660164dab53f95354140c7a65cd3bb00e4fcb06758847a771",
- "sig": "YvURN3s0jG2p/il8y8yG8YpAnWMqeLvObsB0OznXSaLULlKUPoOStfHCBHL4R7fepCBZISiJf70aTNmYMcQ+DA==",
+ "version": "1.1.7",
+ "file": "app-1.1.7.js",
+ "sha256": "13cd789d846968e04cc3fc54d163074cf943ab03232f43e69faa7010ce90a042",
+ "sig": "lALf/4oM3+Um/d0TDRCM9GkqoKRtzcSBejoeEo4hxvOgi32RYPi/C+epS9cBoTg2aibnjHCi4JE4N5C68MhfBg==",
  "minLoader": 1,
  "notes": [
-  "A Check for updates button under Settings, next to the version.",
-  "The app now looks for updates every hour (before: every 6 hours)."
+  "After an update the app keeps one window: the open window reloads into the new version, and if two windows of the app are open, the older one closes."
  ],
- "built": "2026-12-17T20:56:57.979Z"
+ "built": "2026-12-17T21:05:29.806Z"
 }

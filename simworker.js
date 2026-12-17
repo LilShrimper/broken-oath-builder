@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'b63566288f6b';
+self.BO_SIM_STAMP = '8f3195d745d8';
 
 
 
@@ -8381,7 +8381,16 @@ self.BO_SIM_STAMP = 'b63566288f6b';
 
 
 
-        const homeBack = !o._sheetPass && res.homeward && res.homeward.pierce ? 1 / (res.extraHits ? res.extraHits.hits : 1) : 0;
+
+
+
+
+
+
+
+
+
+        const homeBack = !o._sheetPass && res.homeward && res.homeward.pierce ? 1 / ((res.extraHits ? res.extraHits.hits : 1) * Math.max(1, (res.hits && res.hits.projOnTarget) || 1)) : 0;
         const wholeStatic = !o._sheetPass && !(o.hitsPerSecOverride > 0) && (homeBack > 0 || (res.extraHits && mLone));
         const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) / (skyTotem ? falls : 1) + (skyTotem && ascFlag('Asc71_AncestralEcho') ? usesPerSec : 0) : wholeStatic ? hitsPerSec * (1 + homeBack) : hps;
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;

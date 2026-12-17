@@ -1,12 +1,13 @@
 {
  "schema": 1,
- "version": "1.1.4",
- "file": "app-1.1.4.js",
- "sha256": "9784bf496e0a980341206210751c35927ebd4499c900d39917c166db67b4c494",
- "sig": "psTclWIfOrloc/jOhrNsdsAiSWdzAa7xk5IVR2C9XFkRhSwSFZdmns2y1Pgr5aEdL2drrA7MttRAq9v4DM1HBQ==",
+ "version": "1.1.5",
+ "file": "app-1.1.5.js",
+ "sha256": "1d253a95dd3aa8a027e9fb5d0058212f646a2d87774e8835feae474bdacb443c",
+ "sig": "ipDTNm6qclhpwlpzu4GV+Iz4K5sVW44f5Ub1hP8cNF+pobuR8JDPYjej9oLrPuXV08zFoCGOWReoaPqxsShDDQ==",
  "minLoader": 1,
  "notes": [
-  "Closing the app's window now closes the app within a few seconds; before, it could stay in Task Manager (as Node) for up to 3 minutes."
+  "Map history: every map of this session in a table, with its time, XP, gold, kills, reds and bag pickups.",
+  "Past sessions: each session is kept when you press Reset session, change character or close the app, with its totals, what it added to your bag and every map."
  ],
- "built": "2026-12-17T19:51:39.558Z"
+ "built": "2026-12-17T20:46:44.661Z"
 }

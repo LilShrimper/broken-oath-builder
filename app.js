@@ -10656,6 +10656,8 @@ window.BOCompanion = function (ctx) {
       '<b>Level</b>: progress to the next level and the time until you reach it.',
       '<b>Reclaim bar</b>: the red you are reclaiming, its progress, the last gain, and the maps and time left at your pace. Offering a red at the Stone moves it at once.',
       '<b>Tormented maps</b>: a badge as soon as the map has an Oath-stone, then the Torment\'s kills, band and time.',
+      '<b>Map history</b>: every map of the session in a table, with its time, XP, gold, kills, reds and bag pickups.',
+      '<b>Past sessions</b>: each session is kept when you reset it, change character or close the app, with its totals, what it added to your bag and every map.',
       '<b>Reset session</b>: start counting again whenever you want.']));
 
     const who = card('What it is for', list([
@@ -30134,7 +30136,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const homeBack = !o._sheetPass && res.homeward && res.homeward.pierce ? 1 / (res.extraHits ? res.extraHits.hits : 1) : 0;
+
+
+
+
+
+
+
+
+
+        const homeBack = !o._sheetPass && res.homeward && res.homeward.pierce ? 1 / ((res.extraHits ? res.extraHits.hits : 1) * Math.max(1, (res.hits && res.hits.projOnTarget) || 1)) : 0;
         const wholeStatic = !o._sheetPass && !(o.hitsPerSecOverride > 0) && (homeBack > 0 || (res.extraHits && mLone));
         const hpsStatic = res.strikePrice > 0 ? hitsPerSec * (sk.bReturnFlight && returnHits > 0 ? 2 / returnHits : 1) / (skyTotem ? falls : 1) + (skyTotem && ascFlag('Asc71_AncestralEcho') ? usesPerSec : 0) : wholeStatic ? hitsPerSec * (1 + homeBack) : hps;
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
@@ -46425,4 +46436,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'b63566288f6b';
+;window.BO_SIM_STAMP = '8f3195d745d8';

@@ -10618,6 +10618,99 @@ window.BOReclaim = function (ctx) {
 
 
 
+
+
+
+window.BOCompanion = function (ctx) {
+  'use strict';
+  const { $ } = ctx;
+  const DOWNLOAD = 'https://github.com/LilShrimper/broken-oath-builder/releases/latest/download/LilshrimperCompanion.exe';
+  const RELEASES = 'https://github.com/LilShrimper/broken-oath-builder/releases';
+  const EXE = { size: '89 MB', sha256: '0d949d0ffd61c61e9068252bcd3f554d255af33ed9acbe75d13f9d7936d70ce5' };
+  const SCAN = '';
+  const img = f => (window.SITE_BASE || '') + 'assets/companion/' + f;
+  let built = false;
+
+  const card = (title, body) => '<div class="card faq-card np-card ca-card"><h3>' + title + '</h3>' + body + '</div>';
+  const list = (items, ordered) => '<' + (ordered ? 'ol' : 'ul') + ' class="ca-list">' + items.map(x => '<li>' + x + '</li>').join('') + '</' + (ordered ? 'ol' : 'ul') + '>';
+
+  function html() {
+    const intro = '<div class="cmp-intro"><div class="eyebrow">COMPANION APP</div><h2>Lilshrimper Companion App</h2>' +
+      '<p>A small Windows program that follows the game while you play and shows your session as an overlay: time, XP, gold and kills per map and per hour, your reclaim bar, and more. Made for streamers, useful for anyone who farms.</p>' +
+      '<p class="ca-get"><a class="btn" href="' + DOWNLOAD + '" rel="noopener">Download for Windows</a><span class="faq-note">' + EXE.size + ', free. Broken Oath must be installed.</span></p></div>';
+
+    const shots = '<div class="ca-shots">' +
+      '<figure><img src="' + img('overlay.png') + '" alt="The overlay: level bar, reclaim bar, previous map, this map and session" width="656" height="406" loading="lazy"><figcaption>The whole overlay during a farming session.</figcaption></figure>' +
+      '<figure><img src="' + img('session.png') + '" alt="The session panel on its own" width="262" height="262" loading="lazy"><figcaption>One panel on its own. You choose which panels and rows show.</figcaption></figure></div>';
+
+    const what = card('What it shows', list([
+      '<b>Three snapshots</b>: the previous map, this map and the whole session, each with time, XP, gold, kills, reds, Red Shards and the materials you pick.',
+      '<b>Per hour and per map</b> numbers next to each total.',
+      '<b>Level</b>: progress to the next level and the time until you reach it.',
+      '<b>Reclaim bar</b>: the red you are reclaiming, its progress, the last gain, and the maps and time left at your pace. Offering a red at the Stone moves it at once.',
+      '<b>Tormented maps</b>: a badge as soon as the map has an Oath-stone, then the Torment\'s kills, band and time.',
+      '<b>Reset session</b> whenever you want to start counting again.']));
+
+    const who = card('What it is for', list([
+      '<b>Streaming</b>: add it to OBS as a Browser source. It is see-through, so it sits over the game.',
+      '<b>Comparing farms</b>: run two maps or two builds and see which gives more XP, gold or reclaim progress an hour.',
+      '<b>Planning a reclaim</b>: see how many maps are left instead of guessing.',
+      '<b>Live character links</b>: with the app running, this site can keep your live link up to date by itself (account menu, Live character links, "Update automatically").']));
+
+    const setup = card('Getting started', list([
+      'Download <b>LilshrimperCompanion.exe</b>. It can stay in Downloads or go on the Desktop: it keeps its settings in your Windows app data, not next to itself.',
+      'Start it. A window opens and stays open while you play; your browser opens the setup page.',
+      'On the setup page, choose what the overlay shows. Keep this page off your stream: it shows file paths.',
+      'In OBS, add a <b>Browser</b> source with the overlay address from the setup page (width 760, height 420).',
+      'Play. Numbers appear when you enter a map; XP and kills arrive when the map is cleared.'], true) +
+      '<p class="faq-note">Updates are offered on the setup page (Install and restart). You only download the file once.</p>');
+
+    const safe = card('Safe to show on stream', list([
+      'The overlay shows only numbers, map names and item names from the game data.',
+      'Your character\'s name is hidden unless you tick it.',
+      'It never shows your Steam ID, your file paths or anything read as free text from the log.',
+      'A red the public game data does not name shows as "Undiscovered red".']));
+
+    const how = card('How it works, and what it does not do', list([
+      'It reads the game\'s own log file and your character saves on your PC. Nothing else.',
+      'It does not touch the game: no injection, no memory reading, no changes to your saves.',
+      'It sends nothing about you anywhere. It contacts this site only to check for its own updates and to get the public game data.',
+      'Its pages can be opened only from your own PC.',
+      'Updates are signed. The app refuses an update that was not made by this site.']));
+
+    const windows = card('Windows will warn you', '<p>The first time you start it, Windows SmartScreen says "Windows protected your PC" and names an unknown publisher. This happens to every small program that has no paid publisher certificate, and this one has none.</p>' +
+      list(['Press <b>More info</b>.', 'Press <b>Run anyway</b>.'], true) +
+      '<p>Some antivirus programs also flag small unsigned programs they have not seen before. If you want to check the file yourself, compare its fingerprint (SHA-256) with this one:</p>' +
+      '<p class="ca-hash notranslate"><code>' + EXE.sha256 + '</code></p>' +
+      '<p class="faq-note">In PowerShell: <code class="notranslate">Get-FileHash LilshrimperCompanion.exe</code>. ' +
+      (SCAN ? 'A scan of this exact file: <a href="' + SCAN + '" target="_blank" rel="noopener">VirusTotal report</a>. ' : '') +
+      'Older versions and release notes: <a href="' + RELEASES + '" target="_blank" rel="noopener">GitHub releases</a>.</p>');
+
+    const limits = card('Good to know', list([
+      'XP and kills are written by the game only when a map is cleared, so they appear then.',
+      'Materials you walk over yourself can show up late: the game writes its pouch total only now and then.',
+      'Tormented maps exist only on Riven Tier maps.',
+      'A fan-made tool. It is not official and not made by the game\'s developer. Numbers and log lines can change with any patch.']));
+
+    return intro + shots + '<div class="ca-grid">' + what + who + setup + safe + how + windows + limits + '</div>';
+  }
+
+  function render() {
+    if (built) return;
+    $('#companionPane').innerHTML = html(); built = true;
+  }
+  return { render };
+};
+
+;
+
+
+
+
+
+
+
+
 window.BOItemSearch = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -37452,6 +37545,7 @@ window.BOStartApp = function () {
   let fossil = null; // the Idol Planner tab (fossil.js; the Fossil Planner until 30 Nov 2026)
   let lootFilter = null; // the Loot Filter tab (lootfilter.js)
   let reclaim = null; // the Reclaim Calculator (reclaim.js)
+  let companionTab = null; // the Companion App tab (companion.js)
   let scaling = null; // the Skills tab (scaling.js)
   let faq = null; // the FAQ / Game Mechanics tab (faq.js)
   let newPlayers = null; // the New Players tab (newplayers.js)
@@ -45037,10 +45131,10 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', reclaim: 'reclaim', faq: 'faq', newplayers: 'newplayers', help: 'help',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', reclaim: 'reclaim', companion: 'companion', faq: 'faq', newplayers: 'newplayers', help: 'help',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter', reclaim: 'Reclaim Calculator',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter', reclaim: 'Reclaim Calculator', companion: 'Companion App',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', help: 'Want to Help?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
@@ -45173,13 +45267,13 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'reclaim' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'reclaim' || tab === 'companion' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
     document.body.classList.toggle('character-page', tab === 'character');
     document.body.classList.toggle('ladder-page', tab === 'ladder' || tab === 'market'); // the Market tab too: no character strip
-    document.body.classList.toggle('lootfilter-page', tab === 'lootfilter'); document.body.classList.toggle('reclaim-page', tab === 'reclaim'); // nor on the Loot Filter tab // no character strip on the Ladder tab
+    document.body.classList.toggle('lootfilter-page', tab === 'lootfilter'); document.body.classList.toggle('reclaim-page', tab === 'reclaim' || tab === 'companion'); // nor on the Loot Filter tab // no character strip on the Ladder tab
     document.body.classList.toggle('creator-page', tab === 'creator'); // the Save Creator has no use for the build views
     if (tab === 'supports') {
       showConfigTab('supports', false);
@@ -45192,7 +45286,7 @@ window.BOStartApp = function () {
 
     document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses' || tab === 'odds') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#reclaimPane').hidden = tab !== 'reclaim'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#reclaimPane').hidden = tab !== 'reclaim'; $('#companionPane').hidden = tab !== 'companion'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -45204,6 +45298,7 @@ window.BOStartApp = function () {
     if (tab === 'brewery') brewery.render();
     if (tab === 'lootfilter') lootFilter.render();
     if (tab === 'reclaim') reclaim.render();
+    if (tab === 'companion') companionTab.render();
     if (tab === 'items') itemSearch.render();
     if (tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds') renderDbNav(tab);
     if (tab === 'grail') grail.render();
@@ -45559,6 +45654,7 @@ window.BOStartApp = function () {
 
 
   reclaim = window.BOReclaim({ $, esc, gd: () => GD });
+  companionTab = window.BOCompanion({ $, esc }); // the Companion App tab (companion.js, owner 17 Dec 2026): what the app is and where to get it
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-reclaim]'); if (!b) return; e.preventDefault(); e.stopPropagation(); reclaim.open(b.dataset.reclaim); showTab('reclaim'); }, true);
 
   lootFilter = window.BOLootFilter({ $, esc, gd: () => GD, siteUrl: SITE_URL,
@@ -45948,7 +46044,7 @@ window.BOStartApp = function () {
       skillscaling: 'How each skill and minion scales with level and quality.', patch: 'What the latest patch changed, with the history of each skill and item.',
       faq: 'How damage, defences, ailments, minions and rewards work.', grail: 'Track which uniques you have found.' }],
     ['Crafting and utilities', { lootfilter: 'Make a loot filter and copy its code into the game.', reclaim: 'How many Rupture clears the Reclaiming Stone needs for a red.', fossil: 'Lay out your idols and see what each idol can roll.',
-      brewery: "Potions and Brewmaw's recipes.", creator: 'Edit an offline character save in your browser.' }]];
+      brewery: "Potions and Brewmaw's recipes.", creator: 'Edit an offline character save in your browser.', companion: 'A session tracker and stream overlay that follows the game while you play.' }]];
   (function landing() {
     const num = v => Number(v).toLocaleString(), count = o => Object.keys(o || {}).length;
     const stats = [[GD.apiBuild ? GD.apiBuild + (GD.apiHotfix ? '.' + GD.apiHotfix : '') : gdDay, GD.apiBuild ? 'Game build' : 'Game data', 'build', GD.apiBuild ? gdDay : ''],
@@ -46125,7 +46221,7 @@ window.BOStartApp = function () {
 
   const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'reclaim', 'items', 'grail', 'bosses', 'odds', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'reclaim', 'companion', 'items', 'grail', 'bosses', 'odds', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 

@@ -4223,3 +4223,17 @@ body.live-view .ch-item-lock { pointer-events: none; }
 /* Live links: automatic updates from the Broken Oath Companion (livelink.js) */
 .live-auto { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
 .live-auto input { margin-top: 3px; }
+
+/* Companion App tab (companion.js, 17 Dec 2026) */
+.ca-get { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 12px; }
+.ca-get .btn { text-decoration: none; }
+.ca-shots { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin: 6px 0 18px; }
+.ca-shots figure { margin: 0; display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.ca-shots img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #0b1222; }
+.ca-shots figcaption { color: var(--muted); font-size: 12.5px; }
+.ca-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.ca-card h3 { margin: 0 0 8px; font-size: 16px; }
+.ca-card p { margin: 0 0 8px; line-height: 1.5; }
+.ca-list { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.ca-hash { overflow-wrap: anywhere; }
+.ca-hash code, .ca-card .faq-note code { font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }

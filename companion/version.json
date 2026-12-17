@@ -1,13 +1,12 @@
 {
  "schema": 1,
- "version": "1.1.2",
- "file": "app-1.1.2.js",
- "sha256": "163bb37a19c338f30a9dbb2b8260d202a64c1f3f90b5001261e61ef85d559452",
- "sig": "6w9g5Q7ogdo06B9r/x/h7OokMCjk7P9mdP4xuu9AylyBb517GZACAJmKzussy6bPXTVozwBsU7qur07/2WPpAQ==",
+ "version": "1.1.3",
+ "file": "app-1.1.3.js",
+ "sha256": "9afc87c941197a7104454143cd029037e4d143232edb92e0f222b062a993c37e",
+ "sig": "230AjCq5ltg1GtlrT3BRxnZ6bNKltaVm1hkXDd+Nk8ryr49muEkIuUU7AK2KPkXrM+C8Z+PJ7eEEaPmE+apxDQ==",
  "minLoader": 1,
  "notes": [
-  "Fixes the app closing as soon as it opened when a copy was already running, which hit everyone who updated from 1.0.2: the window now opens and stays.",
-  "A copy left running without a window closes by itself after 3 minutes, so it no longer blocks the next start."
+  "On the first versions of the program file (1.0.x), the command window no longer stays open, and closing it no longer closes the app: only the app's own window does."
  ],
- "built": "2026-12-17T19:23:51.805Z"
+ "built": "2026-12-17T19:41:19.058Z"
 }

@@ -10626,7 +10626,7 @@ window.BOCompanion = function (ctx) {
   const { $ } = ctx;
   const DOWNLOAD = 'https://github.com/LilShrimper/broken-oath-builder/releases/latest/download/LilshrimperCompanion.exe';
   const RELEASES = 'https://github.com/LilShrimper/broken-oath-builder/releases';
-  const EXE = { size: '89 MB', sha256: '635227cbd0d9921b78f5a03fbef976414a6d42e1daa7aa934a81ed20d6bdf271' };
+  const EXE = { size: '89 MB', sha256: 'c063b3837d8c8eb0f803778d7477f6cb51b5bb10ff7e5de2b64f8da39dd2d4b3' };
 
 
 

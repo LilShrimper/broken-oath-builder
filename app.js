@@ -10630,7 +10630,7 @@ window.BOCompanion = function (ctx) {
 
 
   const SCAN = 'https://www.virustotal.com/gui/file/' + EXE.sha256;
-  const SCAN_NOTE = '<p><b>VirusTotal</b> checks a file with the scanners of about 66 antivirus makers. For this exact file, 65 found nothing and one, Trapmine, reports "Suspicious.low.ml.score" (17 Dec 2026). That is not a virus found: it is a low-confidence guess by a machine-learning model, which scores how a file looks rather than what it does. The app is packed into Node\'s own program, which changes that file and breaks its original signature, and this is the kind of thing such a model reacts to. For the same reason the report names the file node.exe and tags it "corrupt". Scanners can change their verdicts, so the count you see may differ.</p>' +
+  const SCAN_NOTE = '<p>VirusTotal checks a file with the scanners of about 66 antivirus makers. For this exact file, 65 found nothing and one, Trapmine, reports "Suspicious.low.ml.score" (17 Dec 2026). That is not a virus found: it is a low-confidence guess by a machine-learning model, which scores how a file looks rather than what it does. The app is packed into Node\'s own program, which changes that file and breaks its original signature, and this is the kind of thing such a model reacts to. For the same reason the report names the file node.exe and tags it "corrupt". Scanners can change their verdicts, so the count you see may differ.</p>' +
     '<p><a href="' + SCAN + '" target="_blank" rel="noopener">Open the VirusTotal report</a></p>';
   const img = f => (window.SITE_BASE || '') + 'assets/companion/' + f;
   let built = false;
@@ -10649,11 +10649,11 @@ window.BOCompanion = function (ctx) {
 
     const what = card('What it shows', list([
       '<b>Three snapshots</b>: the previous map, this map and the whole session, each with time, XP, gold, kills, reds, Red Shards and the materials you pick.',
-      '<b>Per hour and per map</b> numbers next to each total.',
+      '<b>Per hour and per map</b>: numbers next to each total.',
       '<b>Level</b>: progress to the next level and the time until you reach it.',
       '<b>Reclaim bar</b>: the red you are reclaiming, its progress, the last gain, and the maps and time left at your pace. Offering a red at the Stone moves it at once.',
       '<b>Tormented maps</b>: a badge as soon as the map has an Oath-stone, then the Torment\'s kills, band and time.',
-      '<b>Reset session</b> whenever you want to start counting again.']));
+      '<b>Reset session</b>: start counting again whenever you want.']));
 
     const who = card('What it is for', list([
       '<b>Streaming</b>: add it to OBS as a Browser source. It is see-through, so it sits over the game.',
@@ -10662,10 +10662,10 @@ window.BOCompanion = function (ctx) {
       '<b>Live character links</b>: with the app running, this site can keep your live link up to date by itself (account menu, Live character links, "Update automatically").']));
 
     const setup = card('Getting started', list([
-      'Download <b>LilshrimperCompanion.exe</b>. It can stay in Downloads or go on the Desktop: it keeps its settings in your Windows app data, not next to itself.',
+      'Download the exe. It can stay in Downloads or go on the Desktop: it keeps its settings in your Windows app data, not next to itself.',
       'Start it. A window opens and stays open while you play; your browser opens the setup page.',
       'On the setup page, choose what the overlay shows. Keep this page off your stream: it shows file paths.',
-      'In OBS, add a <b>Browser</b> source with the overlay address from the setup page (width 760, height 420).',
+      'In OBS, add a Browser source with the overlay address from the setup page (width 760, height 420).',
       'Play. Numbers appear when you enter a map; XP and kills arrive when the map is cleared.'], true) +
       '<p class="faq-note">Updates are offered on the setup page (Install and restart). You only download the file once.</p>');
 
@@ -10683,11 +10683,11 @@ window.BOCompanion = function (ctx) {
       'Updates are signed. The app refuses an update that was not made by this site.']));
 
     const windows = card('Windows will warn you', '<p>The first time you start it, Windows SmartScreen says "Windows protected your PC" and names an unknown publisher. This happens to every small program that has no paid publisher certificate, and this one has none.</p>' +
-      list(['Press <b>More info</b>.', 'Press <b>Run anyway</b>.'], true) +
+      list(['Press "More info".', 'Press "Run anyway".'], true) +
       '<p>Some antivirus programs also flag small unsigned programs they have not seen before. If you want to check the file yourself, compare its fingerprint (SHA-256) with this one:</p>' +
       '<p class="ca-hash notranslate"><code>' + EXE.sha256 + '</code></p>' +
-      '<p class="faq-note">In PowerShell: <code class="notranslate">Get-FileHash LilshrimperCompanion.exe</code>. ' +
-      'Older versions and release notes: <a href="' + RELEASES + '" target="_blank" rel="noopener">GitHub releases</a>.</p>' + (SCAN ? SCAN_NOTE : ''));
+      '<p class="faq-note">To see a file\'s fingerprint in PowerShell: <code class="notranslate">Get-FileHash LilshrimperCompanion.exe</code></p>' +
+      '<p class="faq-note">Older versions and release notes: <a href="' + RELEASES + '" target="_blank" rel="noopener">GitHub releases</a></p>' + (SCAN ? SCAN_NOTE : ''));
 
     const limits = card('Good to know', list([
       'XP and kills are written by the game only when a map is cleared, so they appear then.',

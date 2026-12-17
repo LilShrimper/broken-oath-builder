@@ -2788,6 +2788,8 @@ input.io-add::placeholder { color: var(--faint); }
 @media (min-width: 1101px) { .is-filters.with-affix.with-eight .grow { grid-column: span 1; } }
 /* Uniques with "Red Shards from" (11 Dec 2026): 9 fields, two rows of 5 with the search box over two columns */
 @media (min-width: 1101px) { .is-filters.with-affix.with-eight.with-nine { grid-template-columns: repeat(5, minmax(0, 1fr)); } .is-filters.with-affix.with-eight.with-nine .grow { grid-column: span 2; } }
+/* Uniques with "Drops from" too (17 Dec 2026): 10 fields, two rows of 6 with the search box over two columns */
+@media (min-width: 1101px) { .is-filters.with-affix.with-eight.with-nine.with-ten { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .is-tiers th, .is-tiers td { text-align: left; }
 /* Rune card: what it fuses into */
 .is-upgrade { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
@@ -4217,3 +4219,7 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .rc-sug-art img { width: 26px; height: 26px; object-fit: contain; }
 .rc-sug-none { margin: 6px 10px; }
 @media (max-width: 520px) { .rc-sug .meta { display: none; } }
+
+/* Live links: automatic updates from the Broken Oath Companion (livelink.js) */
+.live-auto { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
+.live-auto input { margin-top: 3px; }

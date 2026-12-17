@@ -10941,7 +10941,7 @@ window.BOItemSearch = function (ctx) {
   const CATS = [['unique', 'Uniques'], ['oathword', 'Oathwords'], ['base', 'Item bases'], ['mod', 'Item mods'], ['rune', 'Runes & jewels'], ['skill', 'Skill gems'], ['support', 'Support gems'], ['all', 'All']];
   const CAT_NAME = { unique: 'Unique', oathword: 'Oathword', base: 'Item base', mod: 'Item mod', rune: 'Rune', skill: 'Skill gem', support: 'Support gem' };
 
-  const BLANK = { cat: 'unique', q: '', slot: '', type: '', tier: '', gtier: '', shard: '', bkind: '', affix: '', ilvl: '', min: '', max: '', sort: 'level', sortBy: {}, secrets: false, craft: false, newFirst: false }; // craft: Oathwords you can make or hold; newFirst: the "New first" toggle beside Sort (all categories)
+  const BLANK = { cat: 'unique', q: '', slot: '', type: '', tier: '', gtier: '', shard: '', from: '', rtier: '', bkind: '', affix: '', ilvl: '', min: '', max: '', sort: 'level', sortBy: {}, secrets: false, craft: false, newFirst: false }; // craft: Oathwords you can make or hold; newFirst: the "New first" toggle beside Sort (all categories)
   let F = Object.assign({}, BLANK, { sortBy: {} }), shown = PAGE;
   try { const s = JSON.parse(localStorage.getItem('bods:itemsearch') || 'null'); if (s && typeof s === 'object') for (const k of Object.keys(BLANK)) if (s[k] != null && typeof s[k] === typeof BLANK[k]) F[k] = s[k]; } catch (e) { /* storage off */ }
 
@@ -10970,6 +10970,8 @@ window.BOItemSearch = function (ctx) {
       if (F.tier && !e.tiers.includes(F.tier)) return false;
       if (F.cat === 'unique' && F.gtier && String(e.gtier) !== F.gtier) return false; // Red Tier (redTier)
       if (F.cat === 'unique' && F.shard && (shardOf(e.u) || {}).key !== F.shard) return false; // Red Shards from (grail.js shardOf)
+      if (F.cat === 'unique' && F.from && !fromOf(e.u).includes(F.from)) return false; // Drops from (grail.js dropGroups)
+      if (F.cat === 'unique' && F.rtier && String((reclaimOf(e.u) || {}).tier) !== F.rtier) return false; // Reclaim Tier (grail.js reclaimOf)
       if (F.bkind && e.bkind !== F.bkind) return false; // Base kind (bases, uniques; in All the rest drop out)
       if (F.cat === 'mod' && F.affix && e.affixType !== F.affix) return false;
       if (ilvlOn() && e.cat === 'mod' && !tiersAt(ctx.gd(), e.a, ilvlOn()).length) return false; // no tier in reach at this item level
@@ -10988,10 +10990,17 @@ window.BOItemSearch = function (ctx) {
 
   const shardOf = u => window.BOGrail && window.BOGrail.shardOf ? window.BOGrail.shardOf(ctx.gd(), u) : null;
   const shardRL = e => { const x = e.cat === 'unique' ? shardOf(e.u) : null; return x ? x.minRL : Infinity; };
+
+
+  const fromOf = u => window.BOGrail && window.BOGrail.dropGroups ? window.BOGrail.dropGroups(ctx.gd(), u) : [];
+  const fromRank = e => { const k = e.cat === 'unique' ? fromOf(e.u)[0] : null; return k && window.BOGrail.dropGroupRank ? window.BOGrail.dropGroupRank(k) : Infinity; };
+  const reclaimOf = u => window.BOGrail && window.BOGrail.reclaimOf ? window.BOGrail.reclaimOf(ctx.gd(), u) : null;
+  const reclaimKey = e => { const r = e.cat === 'unique' ? reclaimOf(e.u) : null; return r ? r.tier * 1000 + (r.minRL || 0) : Infinity; };
   const chanceOf = e => { const rc = e.cat === 'mod' ? rollChance(ctx.gd(), e.a) : null; return rc ? rc.w / rc.hi : -1; };
   function sorted(list) {
     const path = e => (e.jewel ? 1000 : 0) + (e.r && e.r.Index != null ? e.r.Index : e.level);
     const by = { path: (a, b) => path(a) - path(b), affix: (a, b) => (a.affixType === 'Suffix') - (b.affixType === 'Suffix') || levelOf(a) - levelOf(b), level: (a, b) => levelOf(a) - levelOf(b), leveldesc: (a, b) => levelOf(b) - levelOf(a), name: () => 0, rare: byWeight(1), common: byWeight(-1), chance: (a, b) => chanceOf(b) - chanceOf(a), shard: (a, b) => (shardRL(a) - shardRL(b)) || 0,
+      reclaim: (a, b) => (reclaimKey(a) - reclaimKey(b)) || 0, from: (a, b) => (fromRank(a) - fromRank(b)) || levelOf(a) - levelOf(b),
       cat: (a, b) => CATS.findIndex(c => c[0] === a.cat) - CATS.findIndex(c => c[0] === b.cat) || levelOf(a) - levelOf(b) }[F.sort] || (() => 0);
 
     const lead = F.newFirst && NEWEST ? (a, b) => (b.added === NEWEST) - (a.added === NEWEST) : () => 0;
@@ -11296,22 +11305,31 @@ window.BOItemSearch = function (ctx) {
     const shardSrc = F.cat === 'unique' && window.BOGrail && window.BOGrail.shardSources ? window.BOGrail.shardSources(ctx.gd()) : [];
     if (!shardSrc.some(x => x.key === F.shard)) F.shard = '';
 
+    const fromSrc = F.cat === 'unique' && window.BOGrail && window.BOGrail.dropGroupList ? window.BOGrail.dropGroupList(ctx.gd()) : [];
+    if (!fromSrc.some(x => x.key === F.from)) F.from = '';
+    const hasReclaim = F.cat === 'unique' && !!((ctx.gd().dropSources || {}).reclaim);
+
+    const rtiers = {}; if (hasReclaim) for (const e of pick('tier')) { const r = reclaimOf(e.u); if (r) rtiers[r.tier] = (rtiers[r.tier] || 0) + 1; }
+    if (!hasReclaim || (F.rtier && !rtiers[F.rtier])) F.rtier = '';
+
     const kindOk = ['base', 'unique', 'all'].includes(F.cat), BKINDS = ['Plain', 'Core Touched', 'Ashen', 'Gnome-made'];
     if (!kindOk || !BKINDS.includes(F.bkind)) F.bkind = '';
-    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes'], ['chance', 'Roll chance, likeliest first']] : F.cat === 'all' ? [['cat', 'Category']] : [], F.shard ? [['shard', 'Shard Rupture Level, low to high']] : []);
+    const sorts = (F.cat === 'rune' ? [['path', 'Upgrade path']] : []).concat(GEM_CATS[F.cat] ? [['name', 'Name, A to Z']] : [['level', 'Level, low to high'], ['leveldesc', 'Level, high to low'], ['name', 'Name, A to Z']].concat(['unique', 'base', 'mod', 'all'].includes(F.cat) ? [['rare', 'Drop weight, rarest first'], ['common', 'Drop weight, commonest first']] : []), mods ? [['affix', 'Prefixes, then suffixes'], ['chance', 'Roll chance, likeliest first']] : F.cat === 'all' ? [['cat', 'Category']] : [], F.shard ? [['shard', 'Shard Rupture Level, low to high']] : [], fromSrc.length ? [['from', 'Drops from']] : [], hasReclaim ? [['reclaim', 'Reclaim Tier, low to high']] : []);
     if (!sorts.some(s => s[0] === F.sort)) F.sort = sorts[0][0];
 
 
     const newBtn = NEWEST ? '<div class="is-newrow"><button type="button" id="isNew" class="is-cat is-newfirst' + (F.newFirst ? ' active' : '') + '" aria-pressed="' + !!F.newFirst + '" title="Items new this patch on top; the sort orders the rest"><span class="is-nf-box" aria-hidden="true">' + (F.newFirst ? '✓' : '') + '</span>New first</button></div>' : '';
 
     return '<div class="is-cats" role="group" aria-label="Category">' + CATS.map(([k, t]) => '<button type="button" class="is-cat' + (F.cat === k ? ' active' : '') + '" data-cat="' + k + '" aria-pressed="' + (F.cat === k) + '"' + (F.cat === k && k !== 'all' ? ' title="Click again for All"' : '') + '>' + esc(t) + ' <small>' + (k === 'all' ? all.length : counts[k] || 0) + '</small></button>').join('') + '</div>' + newBtn +
-      '<div class="is-filters' + (mods || kindOk ? ' with-affix' : '') + (F.cat === 'unique' || mods ? ' with-eight' : '') + (shardSrc.length ? ' with-nine' : '') + '">' +
+      '<div class="is-filters' + (mods || kindOk ? ' with-affix' : '') + (F.cat === 'unique' || mods ? ' with-eight' : '') + (shardSrc.length ? ' with-nine' : '') + (shardSrc.length && fromSrc.length ? ' with-ten' : '') + '">' +
       field('Search', '<input type="text" id="isQ" enterkeyhint="search" placeholder="Name or mod text, e.g. critical, life, &quot;fire damage&quot;" value="' + esc(F.q) + '" autocomplete="off">', 'grow') +
       field(L[0], '<select id="isSlot">' + opt('', L[1], !F.slot) + slots.map(s => opt(s, s, F.slot === s)).join('') + '</select>') +
       field(L[2], '<select id="isType">' + opt('', L[3], !F.type) + types.map(s => opt(s, s, F.type === s)).join('') + '</select>') +
       field(L[4], '<select id="isTier"' + (tierOk ? '' : ' disabled title="Pick a category first: each one has its own tiers"') + '>' + opt('', tierOk ? L[5] : 'Pick a category', !F.tier) + (tierOk ? tiers.map(s => opt(s, s, F.tier === s)).join('') : '') + '</select>') +
       (F.cat === 'unique' ? field('Red Tier', '<select id="isGTier" title="The red&#39;s tier in the game&#39;s Collection, by the level it drops from. The Cube&#39;s red recipes go by it">' + opt('', 'Any tier', !F.gtier) + gtiers.map(t => opt(String(t), window.BOItemSearch.redTierName(t), F.gtier === String(t))).join('') + '</select>') : '') +
       (shardSrc.length ? field('Red Shards from', '<select id="isShard" title="Reds you can bind from Red Shards, by where the shards drop: a full set brings the plain base, Edda&#39;s Forge binds it">' + opt('', 'Anywhere', !F.shard) + shardSrc.map(x => opt(x.key, x.label + ' (' + x.count + ')', F.shard === x.key)).join('') + '</select>') : '') +
+      (fromSrc.length ? field('Drops from', '<select id="isFrom" title="Where the red drops: a land or area, a kind of boss, Red Shards, or anywhere as a random drop. A red can drop in more than one">' + opt('', 'Any source', !F.from) + fromSrc.map(x => opt(x.key, x.label + ' (' + x.count + ')', F.from === x.key)).join('') + '</select>') : '') +
+      (hasReclaim ? field('Reclaim Tier', '<select id="isRTier" title="The red&#39;s Reclaim Tier at the Reclaiming Stone: it sets the size of its bar">' + opt('', 'Any tier', !F.rtier) + Object.keys(rtiers).sort((a, b) => a - b).map(t => opt(t, 'Reclaim Tier ' + t + ' (' + rtiers[t] + ')', F.rtier === t)).join('') + '</select>') : '') +
       (kindOk ? field('Base kind', '<select id="isBKind" title="Plain bases, or the special ones: Core Touched, Ashen and Gnome-made">' + opt('', 'Any base', !F.bkind) + BKINDS.map(k => opt(k, k, F.bkind === k)).join('') + '</select>') : '') +
       (mods ? field('Prefix / suffix', '<select id="isAffix">' + opt('', 'Both', !F.affix) + opt('Prefix', 'Prefixes only', F.affix === 'Prefix') + opt('Suffix', 'Suffixes only', F.affix === 'Suffix') + '</select>') : '') +
       (mods ? field('Item level', '<input type="number" id="isIlvl" min="1" max="' + ILVL_MAX + '" placeholder="any" value="' + esc(F.ilvl) + '" title="The item level of the item that rolls: lines and tiers it cannot reach drop out, and the roll chances count only what is left. Empty: every tier counted">') : '') +
@@ -11464,7 +11482,7 @@ window.BOItemSearch = function (ctx) {
     el.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('is-hist') && d.open) fillHist(d); }, true);
     el.addEventListener('click', e => {
       const c = e.target.closest('[data-cat]');
-      if (c) { const k = c.dataset.cat; if (k === F.cat && k === 'all') return; F.cat = k === F.cat ? 'all' : k; F.tier = ''; F.gtier = ''; F.shard = ''; F.type = ''; F.affix = ''; F.sort = sortFor(F.cat); shown = PAGE; return refresh(); }
+      if (c) { const k = c.dataset.cat; if (k === F.cat && k === 'all') return; F.cat = k === F.cat ? 'all' : k; F.tier = ''; F.gtier = ''; F.shard = ''; F.from = ''; F.rtier = ''; F.type = ''; F.affix = ''; F.sort = sortFor(F.cat); shown = PAGE; return refresh(); }
       const mk = e.target.closest('[data-mk]');
       if (mk && mkData && ctx.openMarket) { const v = mk.dataset.mk, top = mkData.top[v]; if (top) ctx.openMarket(top[0], v.slice(0, 1), v.slice(2)); return; }
       if (e.target.closest('#isMore')) { shown += PAGE * 2; $('#isResults').innerHTML = results(); return; }
@@ -11478,7 +11496,7 @@ window.BOItemSearch = function (ctx) {
       else if (t.id === 'isMin' || t.id === 'isMax') { F[t.id === 'isMin' ? 'min' : 'max'] = t.value === '' ? '' : String(Math.max(0, Math.min(999, Math.round(+t.value || 0)))); shown = PAGE; clearTimeout(timer); timer = setTimeout(() => refresh(true), 200); }
     });
     el.addEventListener('change', e => {
-      const t = e.target, k = { isSlot: 'slot', isType: 'type', isTier: 'tier', isGTier: 'gtier', isBKind: 'bkind', isAffix: 'affix', isSort: 'sort' }[t.id];
+      const t = e.target, k = { isSlot: 'slot', isType: 'type', isTier: 'tier', isGTier: 'gtier', isBKind: 'bkind', isFrom: 'from', isRTier: 'rtier', isAffix: 'affix', isSort: 'sort' }[t.id];
       if (k) { F[k] = t.value; if (k === 'sort') F.sortBy[F.cat] = t.value; shown = PAGE; return refresh(); }
 
       if (t.id === 'isShard') { F.shard = t.value; if (F.shard) F.sort = 'shard'; shown = PAGE; return refresh(); }
@@ -11680,6 +11698,45 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     for (const s of Object.values(S)) { const k = s.kind + ':' + s.source; (by[k] = by[k] || { key: k, kind: s.kind, label: shardLabel(g, s.kind, s.source), count: 0 }).count++; }
     const rank = k => { const i = SHARD_KIND_ORDER.indexOf(k); return i < 0 ? 99 : i; };
     return Object.values(by).sort((a, b) => rank(a.kind) - rank(b.kind) || a.label.localeCompare(b.label));
+  }
+
+
+
+
+  const DROP_GROUPS = [['anywhere', 'Anywhere (random drop)'], ['sig', 'Guardian Signature drops'], ['gchase', 'Guardian chase'],
+    ['core:gnome_realms', 'Gnome Realms'], ['core:ancient_catacombs', 'The Catacombs'], ['core:tundra95', 'The Tundra Desert'],
+    ['core:sundered_sky', 'The Core (Sundered Sky)'], ['core:oathborn', 'Oathborn chase'], ['rguard', 'Riven Tier Guardians'],
+    ['rlord', 'Riven Lords'], ['coreg', "The Core's Guardian"], ['pinnacle', 'The Pinnacle'], ['shards', 'Red Shards'],
+    ['primal', 'Primal'], ['jackpot', "The Core's jackpot"], ['other', 'Other or unknown']];
+  const groupRank = k => { const i = DROP_GROUPS.findIndex(x => x[0] === k); return i < 0 ? DROP_GROUPS.length - 1 : i; };
+  function dropGroups(g, u) {
+    if (!g || !u) return [];
+    const id = lc(u.Id), D = g.dropSources || {}, G = g.guardians || {}, out = new Set();
+    const find = o => { for (const k of Object.keys(o || {})) if (lc(k) === id) return o[k]; };
+    if (u.DropWeight > 0) out.add('anywhere');
+    for (const gid of Object.keys(G)) {
+      const x = guardianDrops(g, gid);
+      if ((x.sig || []).map(lc).includes(id)) out.add('sig');
+      if (lc(x.chase) === id) out.add('gchase');
+    }
+    if (u.Core === 'pinnacle91') out.add('pinnacle');
+    else if (typeof u.Core === 'string') out.add('core:' + u.Core);
+    const c = find(D.chase);
+    if (c) out.add(c.src === 'Pinnacle' ? 'pinnacle' : c.src === 'Core' ? 'coreg' : c.src === 'RivenLord' ? 'rlord' : c.src === 'RivenGuardian' ? 'rguard' : 'other');
+    for (const p of D.pinnacle || []) if (lc(p.own) === id || (p.uniques || []).map(lc).includes(id)) out.add('pinnacle');
+    if (find(D.shards)) out.add('shards');
+    if (u.Primal) out.add('primal');
+    const slot = ((g.bases || {})[lc(u.BaseId)] || {}).Slot;
+    if (u.DwarvenSockets || (!out.size && u.DropWeight === 0 && (slot === 'DwarvenRune' || /^community_/.test(u.Id) || /^idol_/.test(u.Id)))) out.add('jackpot');
+    if (!out.size) out.add('other');
+    return [...out].sort((a, b) => groupRank(a) - groupRank(b));
+  }
+
+  function dropGroupList(g) {
+    const by = {};
+    for (const u of Object.values((g || {}).uniques || {})) for (const k of dropGroups(g, u)) by[k] = (by[k] || 0) + 1;
+    return Object.keys(by).sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b))
+      .map(k => ({ key: k, label: (DROP_GROUPS.find(x => x[0] === k) || [])[1] || nice(k.replace(/^core:/, '')), count: by[k] }));
   }
 
 
@@ -12025,12 +12082,15 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.reclaimOf = reclaimOf;
   BOGrail.reclaimLine = reclaimLine;
   BOGrail.shardSources = shardSources;
+  BOGrail.dropGroups = dropGroups;
+  BOGrail.dropGroupList = dropGroupList;
+  BOGrail.dropGroupRank = groupRank;
   BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, reclaimOf, reclaimLine, shardSources, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, reclaimOf, reclaimLine, shardSources, dropGroups, dropGroupList, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -36659,7 +36719,9 @@ window.BOChat = function (ctx) {
             '<div class="live-row"><code class="notranslate">' + esc(linkOf(l.id)) + '</code><span class="live-btns"><button class="btn ghost" type="button" data-c="copy" data-id="' + l.id + '">Copy link</button><button class="btn ghost" type="button" data-c="del" data-id="' + l.id + '">Delete</button></span></div>' +
             (!FOLLOW_LADDER ? '' : '<div class="live-row"><small>' + (l.hero ? 'Follows the ladder: updates on its own, about once an hour.' : 'Updates only when you press Update from saves.') + '</small><span class="live-btns"><button class="btn ghost" type="button" data-c="' + (l.hero ? 'unfollow' : 'follow') + '" data-id="' + l.id + '">' + (l.hero ? 'Stop following' : 'Follow the ladder') + '</button></span></div>') + '</li>').join('') + '</ul>'
         : '<p class="hint">No live links yet. Make one for a character, put the link where your viewers find it, and press Update after you play.</p>') +
-        '<p class="live-note" aria-live="polite">' + esc(note) + '</p>';
+        '<p class="live-note" aria-live="polite">' + esc(note) + '</p>' +
+        (autoOn() && autoNote ? '<p class="live-note">' + esc(autoNote) + '</p>' : '');
+      const ab = dlg.querySelector('[data-c="auto"]'); if (ab) ab.checked = autoOn();
       dlg.querySelectorAll('[data-c="update"]').forEach(b => { b.disabled = busy || !links.length; });
       dlg.querySelectorAll('[data-c="new"]').forEach(b => { b.disabled = busy; });
     }
@@ -36724,6 +36786,53 @@ window.BOChat = function (ctx) {
       const r = await ctx.call('DELETE', '/me/live/' + id);
       if (r.s === 200) { links = links.filter(x => x.id !== id); say('Deleted.'); } else say('Could not delete it (' + (r.s || 'offline') + ').');
     }
+
+
+
+
+
+
+    const AUTO_KEY = 'bods:live:auto', PORT_KEY = 'bods:live:companion';
+    const companion = () => 'http://127.0.0.1:' + ((+localStorage.getItem(PORT_KEY)) || 8770);
+    let autoTimer = null, autoNote = '', autoBusy = false, linksAt = 0;
+    const sentCode = {}, seenSave = {};
+    const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } };
+    async function autoTick() {
+      if (autoBusy || busy || !ctx.signedIn() || !autoOn()) return;
+      autoBusy = true;
+      try {
+        let list;
+        try { const r = await fetch(companion() + '/saves', { cache: 'no-store' }); if (!r.ok) throw 0; list = (await r.json()).saves || []; }
+        catch (e) { autoNote = 'Companion not found on this PC: start it, then this page finds it within a minute.'; return; }
+        if (!links.length || Date.now() - linksAt > 10 * 60000) { if (await load()) linksAt = Date.now(); }
+        if (!links.length) { autoNote = 'Companion found. Make a live link first.'; return; }
+        const done = [];
+        for (const x of list) {
+          if (seenSave[x.key] === x.mtime) continue;
+          let ch;
+          try {
+            const r = await fetch(companion() + '/saves/' + x.key, { cache: 'no-store' }); if (!r.ok) continue;
+            ch = await ctx.readSaveFile(new File([await r.arrayBuffer()], x.name, { lastModified: Math.round(x.mtime) }));
+          } catch (e) { continue; }
+          seenSave[x.key] = x.mtime;
+          const l = links.find(k => k.char_id === ch.id); if (!l) continue;
+          const code = await ctx.code(ch);
+          if (sentCode[l.id] === code) continue;
+          const u = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code, view: await viewOf(ch) });
+          if (u.s === 200) { sentCode[l.id] = code; l.updated_at = u.j.updated_at; l.name = ch.name; done.push(ch.name); }
+        }
+        const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        autoNote = done.length ? 'Sent ' + done.join(', ') + ' at ' + t + '.' : 'Companion found. Last looked at ' + t + ': nothing changed.';
+      } finally { autoBusy = false; if (dlg && dlg.open) fill(); }
+    }
+    function autoSet(on) {
+      try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) { /* this tab only */ }
+      clearInterval(autoTimer); autoTimer = null; autoNote = '';
+      if (on) { autoTimer = setInterval(autoTick, 60000); autoTick(); }
+      fill();
+    }
+    if (autoOn()) setTimeout(() => { if (autoOn() && !autoTimer) { autoTimer = setInterval(autoTick, 60000); autoTick(); } }, 20000);
+
     async function open() {
       if (!ctx.signedIn()) { ctx.tip('Sign in to make live links.'); return; }
       if (!dlg) {
@@ -36733,11 +36842,13 @@ window.BOChat = function (ctx) {
         dlg.innerHTML = '<form method="dialog"><h2>Live character links</h2>' +
           '<p>A live link always opens your character\'s newest build. After you play, press <b>Update from saves</b> and pick your SaveGames folder: every linked character in it is sent again. The link itself never changes. The game saves a gear or tree change a few seconds after you make it, so wait a moment before you update.</p>' +
           (!FOLLOW_LADDER ? '' : '<p>A character in the top 200 of its class on a public ladder can also <b>follow the ladder</b>: the link then takes the build the game publishes, about once an hour, with no update from you. The published build has no Base Grade, Rivenhold sockets or potions, so those stay as in your last update. Data: Broken Oath public API.</p>') +
+          '<label class="live-auto"><input type="checkbox" data-c="auto"> Update automatically while the Broken Oath Companion runs on this PC (looks once a minute; keep this page open)</label>' +
           '<div class="live-body"></div>' +
           '<div class="confirm-actions live-actions"><button class="btn ghost" type="button" data-c="new">New live link</button><button class="btn" type="button" data-c="update">Update from saves</button><button class="btn ghost" type="submit" value="close">Close</button></div></form>';
         document.body.appendChild(dlg);
+        dlg.querySelector('[data-c="auto"]').addEventListener('change', e => autoSet(e.target.checked));
         dlg.addEventListener('click', e => {
-          const b = e.target.closest('[data-c]'); if (!b || busy) return;
+          const b = e.target.closest('[data-c]'); if (!b || busy || b.dataset.c === 'auto') return;
           if (b.dataset.c === 'update') update();
           else if (b.dataset.c === 'new') make();
           else if (b.dataset.c === 'copy') copy(b.dataset.id);
@@ -45905,6 +46016,7 @@ window.BOStartApp = function () {
     siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
 
     code: ch => { const c = JSON.parse(JSON.stringify(ch)), belt = brewery && brewery.beltOfSave(ch); if (belt) c.potions = belt; return planner.shareCode(c); },
+    readSaveFile: f => readSave(f), // a save the Broken Oath Companion handed over (livelink.js automatic updates)
 
     pickSaves: () => new Promise(resolve => {
       const inp = document.createElement('input'); inp.type = 'file'; inp.webkitdirectory = true; inp.multiple = true;

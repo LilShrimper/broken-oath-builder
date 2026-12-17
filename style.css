@@ -1797,6 +1797,7 @@ button.cr-cell:hover::after, button.cr-cell:focus-visible::after { opacity: 1; }
 .lf-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); grid-template-rows: auto auto auto auto auto 1fr; grid-template-areas: "r s" "p s" "t s" "d s" "c s" "n s"; gap: 14px; align-items: start; }
 .lf-rules-card { grid-area: r; } .lf-test-card { grid-area: t; } .lf-drop-card { grid-area: d; } .lf-preset-card { grid-area: p; } .lf-code-card { grid-area: c; } .lf-notes { grid-area: n; } .lf-side { grid-area: s; }
 body.lootfilter-page #buildSummary { display: none !important; } /* the character strip has nothing to do with a loot filter */
+body.reclaim-page #buildSummary { display: none !important; } /* nor with the Reclaim Calculator */
 .lf-wrap .card h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lf-wrap h3 { margin: 14px 0 6px; font-size: 13px; color: var(--dashboard-gold); letter-spacing: .04em; }
 .lf-side { position: sticky; top: 12px; }
@@ -4170,3 +4171,44 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .tree-req b { font-weight: 600; }
 /* Phones: no room beside the button next to the Oath chips, so the box goes under it. */
 @media (max-width: 640px) { .tree-reqs { top: 76px; right: 10px; font-size: 12px; padding: 5px 8px; max-width: calc(100% - 20px); } }
+
+/* Reclaim Calculator (src/reclaim.js) */
+.rc-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .rc-wrap { grid-template-columns: minmax(0, 1fr); } }
+.rc-wrap h2 { margin-top: 0; }
+.rc-wrap h3 { margin: 16px 0 6px; font-size: 13px; color: var(--dashboard-gold); letter-spacing: .04em; }
+.rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.rc-grid .field small { display: block; margin-top: 3px; font-size: 11px; }
+.rc-check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; cursor: pointer; }
+.rc-offers { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rc-offers summary { cursor: pointer; color: var(--dashboard-gold); font-weight: 600; }
+.rc-rule { margin: 12px 0 0; }
+.rc-head { display: flex; align-items: center; gap: 12px; }
+.rc-head h2 { margin: 0; }
+.rc-head p { margin: 2px 0 0; }
+.rc-art { flex: none; width: 56px; height: 56px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--bg) 70%, transparent); display: grid; place-items: center; }
+.rc-art img { width: 48px; height: 48px; object-fit: contain; }
+.rc-big { font-size: 22px; margin: 16px 0 4px; }
+.rc-big b { color: var(--dashboard-gold); font-size: 30px; }
+.rc-warn { font-size: 16px; color: var(--bad, #e57373); }
+.rc-sub { margin: 0 0 8px; color: var(--muted); }
+.rc-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 70%, transparent); overflow: hidden; margin: 10px 0 12px; }
+.rc-bar span { display: block; height: 100%; background: var(--dashboard-gold); }
+.rc-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rc-tab th, .rc-tab td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.rc-tab tbody th { font-weight: 500; color: var(--muted); width: 45%; }
+.rc-cmp td:not(:first-child), .rc-cmp th:not(:first-child) { text-align: right; }
+.rc-cmp tr.on td { color: var(--dashboard-gold); font-weight: 600; }
+.rc-red { position: relative; display: grid; gap: 6px; }
+.rc-red > label { font-size: 12px; color: var(--muted); }
+.rc-red input { width: 100%; box-sizing: border-box; height: 44px; padding: 8px 12px; border: 1px solid var(--dashboard-gold); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 15px; }
+:root[data-theme="light"] .rc-red input { border-color: #8a6a1e; }
+.rc-red input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rc-suggest { top: calc(100% + 4px); max-height: 340px; }
+.rc-sug { align-items: center; justify-content: flex-start; }
+.rc-sug-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-sug .meta { flex: none; color: var(--muted); font-size: 12px; }
+.rc-sug-art { flex: none; width: 26px; height: 26px; display: grid; place-items: center; }
+.rc-sug-art img { width: 26px; height: 26px; object-fit: contain; }
+.rc-sug-none { margin: 6px 10px; }
+@media (max-width: 520px) { .rc-sug .meta { display: none; } }

@@ -53,7 +53,7 @@
   var b = new URL("../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/ru.json'), langCode: 'ru' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../style.css?v=853">
+<link rel="stylesheet" href="../../style.css?v=854">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -169,6 +169,9 @@
           </button>
           <button class="tab" type="button" role="tab" data-tab="lootfilter" aria-selected="false" aria-label="Loot Filter">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg><span>Loot Filter</span>
+          </button>
+          <button class="tab" type="button" role="tab" data-tab="reclaim" aria-selected="false" aria-label="Reclaim Calculator">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/></svg><span>Reclaim Calculator</span>
           </button>
         </div>
       </div>
@@ -412,6 +415,7 @@
     <section class="build-pane compare-pane builds-pane" id="savedBuildsPane" hidden></section>
     <section class="build-pane compare-pane fossil-pane" id="fossilPane" hidden></section>
     <section class="build-pane compare-pane lootfilter-pane" id="lootFilterPane" hidden></section>
+    <section class="build-pane compare-pane reclaim-pane" id="reclaimPane" hidden></section>
     <section class="build-pane compare-pane brewery-pane" id="breweryPane" hidden></section>
     <!-- Database tab: the Database (item search), the Grail (owner, 30 Nov 2026) and Bosses (owner, 3 Dec 2026) as its views. -->
     <section class="build-pane compare-pane faq-pane" id="databaseTabPane" hidden>
@@ -745,7 +749,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":853,"at":"2026-12-17T05:06:05.437Z"};
+window.SITE_VERSION = {"v":854,"at":"2026-12-17T05:30:06.777Z"};
 window.SITE_LANG = 'ru';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -765,6 +769,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../app.js?v=853"></script>
+<script src="../../app.js?v=854"></script>
 </body>
 </html>

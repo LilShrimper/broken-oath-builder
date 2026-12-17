@@ -10445,6 +10445,172 @@ window.BOLootFilter = function (ctx) {
 
 
 
+
+
+window.BOReclaim = function (ctx) {
+  'use strict';
+  const { $, esc } = ctx;
+  const KEY = 'bods:reclaim';
+  const RC = () => ((ctx.gd() || {}).dropSources || {}).reclaim || null;
+  const n0 = v => Math.round(v).toLocaleString('en-US');
+  const n1 = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
+  const DEF = { red: '', rl: 100, rt: 0, kills: 800, boss: false, have: 0, mins: '', gold: '', land: '', shards: '', r1: '', r2: '', r3: '' };
+  let S = Object.assign({}, DEF);
+  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') for (const k in DEF) if (o[k] != null) S[k] = o[k]; } catch (e) { /* none kept */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private window */ } };
+
+
+  function reds() {
+    const R = RC(), U = (ctx.gd() || {}).uniques || {}; if (!R) return [];
+    return Object.keys(R.reds || {}).map(id => {
+      const u = U[id.toLowerCase()], r = R.reds[id], primal = /_primal$/i.test(id);
+      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, base: u && u.BaseId };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const num = (v, lo, hi) => { const x = parseFloat(v); return isFinite(x) ? Math.min(hi, Math.max(lo, x)) : 0; };
+
+  function perClear(R, red, rl, rt, kills, boss) {
+    if (red && rl < red.minRL) return 0;
+    return (R.Clear + R.KillsPer800 * kills / 800) * (1 + rl / R.RLDiv + rt / R.RTDiv) * (boss ? R.BossMult || 1 : 1);
+  }
+  function offerPts(R) {
+    const bar = R.Bar || [];
+    const gold = Math.floor(num(S.gold, 0, 1e13) / (R.GoldPer || 1)) * (R.GoldPts || 0);
+    const land = Math.floor(num(S.land, 0, 1e9) / (R.LandPer || 1)) * (R.LandPts || 0);
+    const shards = Math.floor(num(S.shards, 0, 1e6)) * (R.Shard || 0);
+    const spare = [S.r1, S.r2, S.r3].reduce((s, c, i) => s + Math.floor(num(c, 0, 1e5)) * (R.RedOffer || 0) * (bar[i] || 0), 0);
+    return { gold, land, shards, spare, all: gold + land + shards + spare };
+  }
+  function art(red, cls) {
+    const m = (ctx.gd() || {}).itemIcons || {}, f = (m.uniq || {})[red.id.toLowerCase()] || (m.base || {})[String(red.base || '').toLowerCase()];
+    return f && window.BO_ART ? '<span class="' + (cls || 'rc-art') + '"><img src="' + window.BO_ART(esc(f), false, '', 'unique') + '" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>' : '';
+  }
+
+
+  let sugIdx = 0, selOnUp = false;
+  function matches(q) {
+    q = q.trim().toLowerCase(); const list = reds(); if (!q) return list;
+    return list.filter(r => r.name.toLowerCase().startsWith(q)).concat(list.filter(r => !r.name.toLowerCase().startsWith(q) && r.name.toLowerCase().includes(q)));
+  }
+  function suggest(q) {
+    const box = $('#rcSuggest'); if (!box) return;
+    const l = matches(q).slice(0, 80);
+    if (sugIdx >= l.length) sugIdx = 0;
+    box.innerHTML = l.length ? l.map((r, i) => '<button type="button" class="mk-sug rc-sug' + (i === sugIdx ? ' on' : '') + '" role="option" aria-selected="' + (i === sugIdx) + '" data-rc-pick="' + esc(r.id) + '">' + art(r, 'rc-sug-art') +
+      '<span class="rc-sug-name notranslate">' + esc(r.name) + '</span><small class="meta">Tier ' + r.tier + ' · from Rupture Level ' + r.minRL + '</small></button>').join('')
+      : '<p class="hint rc-sug-none">No red by that name can be reclaimed.</p>';
+    box.hidden = false;
+    const on = box.querySelector('.mk-sug.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  const closeSug = () => { const box = $('#rcSuggest'); if (box) box.hidden = true; };
+  function pick(id) {
+    S.red = id; save(); closeSug();
+    const r = reds().find(x => x.id === id), i = $('#reclaimPane [data-rc="redName"]'); if (i && r) i.value = r.name;
+    refresh();
+  }
+  const timeText = m => m < 90 ? n0(m) + ' minutes' : m < 60 * 48 ? n1(m / 60) + ' hours' : n1(m / 1440) + ' days';
+
+  function result(R, list) {
+    const red = list.find(r => r.id === S.red);
+    if (!red) return '<div class="card rc-out"><p class="hint">Pick the red you want above.</p></div>';
+    const bar = (R.Bar || [])[red.tier - 1] || 0, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 1000), kills = num(S.kills, 0, 1e6);
+    const have = bar * num(S.have, 0, 100) / 100, off = offerPts(R), left = Math.max(0, bar - have - off.all);
+    const per = perClear(R, red, rl, rt, kills, S.boss), runs = per > 0 ? Math.ceil(left / per) : Infinity;
+    let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint">Tier ' + red.tier + ' bar · ' + n0(bar) + ' points · clears count from Rupture Level ' + red.minRL + '</p></div></div>';
+    if (left <= 0) h += '<p class="rc-big">Your offers fill the bar: no runs needed.</p>';
+    else if (!per) h += '<p class="rc-big rc-warn">Clears below Rupture Level ' + red.minRL + ' do not fill this red\'s bar.</p>';
+    else {
+      h += '<p class="rc-big">Reclaimed in <b>' + n0(runs) + '</b> run' + (runs === 1 ? '' : 's') + '</p>';
+      const m = num(S.mins, 0, 1e4); if (m) h += '<p class="rc-sub">About ' + timeText(runs * m) + ' at ' + n1(m) + ' min a run.</p>';
+    }
+    const pct = bar ? Math.min(100, (have + off.all) / bar * 100) : 0;
+    h += '<div class="rc-bar" title="' + n1(pct) + '% filled before the runs"><span style="width:' + pct.toFixed(2) + '%"></span></div>';
+    const rows = [['Points a run', per ? n1(per) + ' (' + n1(per / bar * 100) + '% of the bar)' : '0']];
+    if (have) rows.push(['Already on the bar', n0(have)]);
+    if (off.all) rows.push(['From offers', n0(off.all) + ' (' + [off.gold && 'gold ' + n0(off.gold), off.land && 'land ' + n0(off.land), off.shards && 'shards ' + n0(off.shards), off.spare && 'spare reds ' + n0(off.spare)].filter(Boolean).join(', ') + ')']);
+    rows.push(['Still to fill', n0(left)]);
+    h += '<table class="rc-tab"><tbody>' + rows.map(r => '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</tbody></table>';
+
+    const lv = [...new Set([red.minRL, rl, Math.min(200, rl + 25), Math.min(200, rl + 50), 200].filter(x => x >= red.minRL && x <= 200))].sort((a, b) => a - b);
+    if (left > 0 && lv.length > 1) {
+      h += '<h3>At other Rupture Levels</h3><table class="rc-tab rc-cmp"><thead><tr><th>Rupture Level</th><th>Points a run</th><th>Runs</th></tr></thead><tbody>' +
+        lv.map(x => { const p = perClear(R, red, x, rt, kills, S.boss); return '<tr' + (x === rl ? ' class="on"' : '') + '><td>' + x + '</td><td>' + n1(p) + '</td><td>' + n0(Math.ceil(left / p)) + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+    return h + '</div>';
+  }
+
+  function render() {
+    const el = $('#reclaimPane'); if (!el || el.hidden) return;
+    const R = RC() && RC().rules;
+    let h = '<div class="cmp-intro"><div class="eyebrow">REDS</div><h2>Reclaim Calculator</h2><p>How many Rupture clears the Reclaiming Stone in the Oathhold needs to drop the red you pick. Uses the game\'s own numbers (Patch 117); kills a run are your estimate.</p></div>';
+    if (!R) { el.innerHTML = h + '<div class="card"><p class="hint">This game data has no Reclaiming Stone (it came with Patch 117).</p></div>'; return; }
+    const list = reds(), cur = list.find(r => r.id === S.red);
+    h += '<div class="rc-wrap"><div class="card rc-form"><h2>Your runs</h2>';
+    h += '<div class="field rc-red"><label for="rcRed">Red</label><input type="text" id="rcRed" data-rc="redName" value="' + esc(cur ? cur.name : '') + '" placeholder="Type a red\'s name" autocomplete="off" spellcheck="false" role="combobox" aria-controls="rcSuggest" aria-autocomplete="list">' +
+      '<div class="mk-suggest rc-suggest" id="rcSuggest" role="listbox" aria-label="Reds" hidden></div></div>';
+    const f = (k, label, attrs, hint) => '<label class="field"><span>' + label + '</span><input type="number" data-rc="' + k + '" value="' + esc(String(S[k])) + '" ' + attrs + '>' + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
+    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + f('rt', 'Riven Tier', 'min="0" step="1"', 'Past Rupture Level 200; 0 below it') +
+      f('kills', 'Monsters killed a run', 'min="0" step="50"', 'Your estimate') + f('have', 'Already on the bar (%)', 'min="0" max="100" step="0.1"') +
+      f('mins', 'Minutes a run', 'min="0" step="0.5" placeholder="optional"') + '</div>';
+    h += '<label class="rc-check"><input type="checkbox" data-rc="boss"' + (S.boss ? ' checked' : '') + '> Riven Lord, Pinnacle or Core clear (×' + (R.BossMult || 1) + ')</label>';
+    const anyOffer = ['gold', 'land', 'shards', 'r1', 'r2', 'r3'].some(k => +S[k]);
+    h += '<details class="rc-offers"' + (anyOffer ? ' open' : '') + '><summary>Offers at the Stone</summary><div class="rc-grid">' +
+      f('gold', 'Gold', 'min="0" step="' + (R.GoldPer || 1) + '" placeholder="0"', R.GoldPts + ' points per ' + n0(R.GoldPer)) +
+      f('land', 'Land materials', 'min="0" step="' + (R.LandPer || 1) + '" placeholder="0"', R.LandPts + ' points per ' + n0(R.LandPer)) +
+      f('shards', 'Red Shards', 'min="0" step="1" placeholder="0"', R.Shard + ' points each') +
+      [1, 2, 3].map(t => f('r' + t, 'Spare Tier ' + t + ' reds', 'min="0" step="1" placeholder="0"', n0((R.RedOffer || 0) * ((R.Bar || [])[t - 1] || 0)) + ' points each')).join('') + '</div></details>';
+    h += '<p class="hint rc-rule">A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points. A Tundra Desert run that ends standing counts as a clear at its level; a party clear counts once.</p>';
+    h += '</div>' + result(R, list) + '</div>';
+    el.innerHTML = h;
+  }
+
+  function refresh() {
+    const R = RC() && RC().rules, out = $('#reclaimPane .rc-out'); if (!R || !out) return render();
+    const d = document.createElement('div'); d.innerHTML = result(R, reds()); out.replaceWith(d.firstChild);
+  }
+  function wire() {
+    const el = $('#reclaimPane'); if (!el || el._rc) return; el._rc = true;
+    el.addEventListener('input', e => {
+      const k = e.target.dataset && e.target.dataset.rc; if (!k) return;
+      if (k === 'redName') { sugIdx = 0; suggest(e.target.value); const r = reds().find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (!r) return; S.red = r.id; }
+      else if (k === 'boss') S.boss = e.target.checked;
+      else S[k] = e.target.value;
+      save(); refresh();
+    });
+    el.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.rc === 'redName') { const v = e.target.value, whole = reds().some(r => r.name.toLowerCase() === v.trim().toLowerCase()); if (whole) { e.target.select(); selOnUp = true; } sugIdx = 0; suggest(whole ? '' : v); } });
+    el.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.rc === 'redName') setTimeout(() => { if (!el.contains(document.activeElement) || document.activeElement.dataset.rc !== 'redName') closeSug(); }, 150); });
+
+    el.addEventListener('mouseup', e => { if (selOnUp && e.target.dataset && e.target.dataset.rc === 'redName') e.preventDefault(); selOnUp = false; });
+
+    el.addEventListener('mousedown', e => { const b = e.target.closest('[data-rc-pick]'); if (b) { e.preventDefault(); pick(b.dataset.rcPick); } });
+    el.addEventListener('keydown', e => {
+      if (!(e.target.dataset && e.target.dataset.rc === 'redName')) return;
+      const box = $('#rcSuggest'), opts = box && !box.hidden ? [...box.querySelectorAll('[data-rc-pick]')] : [];
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); if (!opts.length) { suggest(e.target.value); return; }
+        sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length;
+        opts.forEach((o, i) => { o.classList.toggle('on', i === sugIdx); o.setAttribute('aria-selected', i === sugIdx); });
+        opts[sugIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && opts.length) { e.preventDefault(); pick(opts[sugIdx].dataset.rcPick); }
+      else if (e.key === 'Escape' && opts.length) { e.preventDefault(); closeSug(); }
+    });
+  }
+  return {
+    render() { wire(); render(); },
+
+    open(id) { if (id && RC() && (RC().reds || {})[id]) { S.red = id; const r = RC().reds[id]; if (num(S.rl, 1, 200) < r.minRL) S.rl = r.minRL; save(); } },
+  };
+};
+
+;
+
+
+
+
+
+
+
+
 window.BOItemSearch = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -10934,7 +11100,7 @@ window.BOItemSearch = function (ctx) {
       if (turn) body += '<p class="is-into">' + esc(turn) + '</p>';
 
       const rc = window.BOGrail && window.BOGrail.reclaimLine ? window.BOGrail.reclaimLine(GD, u) : '';
-      if (rc) body += '<p class="is-into">' + esc(rc) + '</p>';
+      if (rc) body += '<p class="is-into">' + esc(rc) + ' · <button type="button" class="linkish" data-reclaim="' + esc(Object.keys(((GD.dropSources || {}).reclaim || {}).reds || {}).find(k => k.toLowerCase() === String(u.Id).toLowerCase()) || '') + '">Reclaim calculator</button></p>';
 
 
       if (e.tiers[0] === 'Primal') nameTag = tagBadge(GD, 'Primal', 'tier primal');
@@ -37075,6 +37241,7 @@ window.BOStartApp = function () {
   let creator = null; // the Save Creator tab (creator.js)
   let fossil = null; // the Idol Planner tab (fossil.js; the Fossil Planner until 30 Nov 2026)
   let lootFilter = null; // the Loot Filter tab (lootfilter.js)
+  let reclaim = null; // the Reclaim Calculator (reclaim.js)
   let scaling = null; // the Skills tab (scaling.js)
   let faq = null; // the FAQ / Game Mechanics tab (faq.js)
   let newPlayers = null; // the New Players tab (newplayers.js)
@@ -44659,10 +44826,10 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', faq: 'faq', newplayers: 'newplayers', help: 'help',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', reclaim: 'reclaim', faq: 'faq', newplayers: 'newplayers', help: 'help',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter', reclaim: 'Reclaim Calculator',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', help: 'Want to Help?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
@@ -44795,13 +44962,13 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'reclaim' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
     document.body.classList.toggle('character-page', tab === 'character');
     document.body.classList.toggle('ladder-page', tab === 'ladder' || tab === 'market'); // the Market tab too: no character strip
-    document.body.classList.toggle('lootfilter-page', tab === 'lootfilter'); // nor on the Loot Filter tab // no character strip on the Ladder tab
+    document.body.classList.toggle('lootfilter-page', tab === 'lootfilter'); document.body.classList.toggle('reclaim-page', tab === 'reclaim'); // nor on the Loot Filter tab // no character strip on the Ladder tab
     document.body.classList.toggle('creator-page', tab === 'creator'); // the Save Creator has no use for the build views
     if (tab === 'supports') {
       showConfigTab('supports', false);
@@ -44814,7 +44981,7 @@ window.BOStartApp = function () {
 
     document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses' || tab === 'odds') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#reclaimPane').hidden = tab !== 'reclaim'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -44825,6 +44992,7 @@ window.BOStartApp = function () {
     if (tab === 'fossil') fossil.render();
     if (tab === 'brewery') brewery.render();
     if (tab === 'lootfilter') lootFilter.render();
+    if (tab === 'reclaim') reclaim.render();
     if (tab === 'items') itemSearch.render();
     if (tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds') renderDbNav(tab);
     if (tab === 'grail') grail.render();
@@ -45177,6 +45345,10 @@ window.BOStartApp = function () {
     if (!u) { if (out) out.textContent = 'This character wears no gear.'; return; }
     try { await navigator.clipboard.writeText(u); if (out) out.textContent = 'Link copied. Paste it into Oathfilter.'; } catch (e) { window.prompt('Copy this:', u); }
   }
+
+
+  reclaim = window.BOReclaim({ $, esc, gd: () => GD });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-reclaim]'); if (!b) return; e.preventDefault(); e.stopPropagation(); reclaim.open(b.dataset.reclaim); showTab('reclaim'); }, true);
 
   lootFilter = window.BOLootFilter({ $, esc, gd: () => GD, siteUrl: SITE_URL,
 
@@ -45564,7 +45736,7 @@ window.BOStartApp = function () {
     ['Game reference', { ladder: 'Public ladders and the top builds per class. Open any build in the planner.', market: 'Search the Wagon Market: every item listed in the trade leagues, with the seller code to copy.', items: 'Every item, unique, base type, item mod, rune and gem, newest first.',
       skillscaling: 'How each skill and minion scales with level and quality.', patch: 'What the latest patch changed, with the history of each skill and item.',
       faq: 'How damage, defences, ailments, minions and rewards work.', grail: 'Track which uniques you have found.' }],
-    ['Crafting and utilities', { lootfilter: 'Make a loot filter and copy its code into the game.', fossil: 'Lay out your idols and see what each idol can roll.',
+    ['Crafting and utilities', { lootfilter: 'Make a loot filter and copy its code into the game.', reclaim: 'How many Rupture clears the Reclaiming Stone needs for a red.', fossil: 'Lay out your idols and see what each idol can roll.',
       brewery: "Potions and Brewmaw's recipes.", creator: 'Edit an offline character save in your browser.' }]];
   (function landing() {
     const num = v => Number(v).toLocaleString(), count = o => Object.keys(o || {}).length;
@@ -45741,7 +45913,7 @@ window.BOStartApp = function () {
 
   const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'items', 'grail', 'bosses', 'odds', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'reclaim', 'items', 'grail', 'bosses', 'odds', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 

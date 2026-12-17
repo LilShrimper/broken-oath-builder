@@ -4179,6 +4179,11 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .rc-wrap h3 { margin: 16px 0 6px; font-size: 13px; color: var(--dashboard-gold); letter-spacing: .04em; }
 .rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
 .rc-grid .field small { display: block; margin-top: 3px; font-size: 11px; }
+.rc-time-in { display: flex; gap: 8px; }
+.rc-time-in label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
+.rc-time-in input { width: 100%; min-width: 0; }
+.rc-time small { margin-top: 3px; font-size: 11px; }
+.rc-tier { color: var(--dashboard-gold); font-weight: 600; }
 .rc-check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; cursor: pointer; }
 .rc-offers { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .rc-offers summary { cursor: pointer; color: var(--dashboard-gold); font-weight: 600; }

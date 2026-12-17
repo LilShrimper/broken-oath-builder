@@ -10454,10 +10454,10 @@ window.BOReclaim = function (ctx) {
   const RC = () => ((ctx.gd() || {}).dropSources || {}).reclaim || null;
   const n0 = v => Math.round(v).toLocaleString('en-US');
   const n1 = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
-  const DEF = { red: '', rl: 100, rt: 0, kills: 800, boss: false, have: 0, secs: '', gold: '', land: '', shards: '', r1: '', r2: '', r3: '' };
+  const DEF = { red: '', rl: 100, rt: 0, kills: 800, boss: false, have: 0, mins: '', secs: '', gold: '', land: '', shards: '', r1: '', r2: '', r3: '' };
   let S = Object.assign({}, DEF);
   try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') for (const k in DEF) if (o[k] != null) S[k] = o[k];
-    if (o && o.secs == null && +o.mins) S.secs = String(+o.mins * 60); /* kept in minutes before 17 Dec 2026 */ } catch (e) { /* none kept */ }
+    /* kept as minutes only, then as seconds only (17 Dec 2026): both still read, as the minutes box and the seconds box */ } catch (e) { /* none kept */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private window */ } };
 
 
@@ -10498,7 +10498,7 @@ window.BOReclaim = function (ctx) {
     const l = matches(q).slice(0, 80);
     if (sugIdx >= l.length) sugIdx = 0;
     box.innerHTML = l.length ? l.map((r, i) => '<button type="button" class="mk-sug rc-sug' + (i === sugIdx ? ' on' : '') + '" role="option" aria-selected="' + (i === sugIdx) + '" data-rc-pick="' + esc(r.id) + '">' + art(r, 'rc-sug-art') +
-      '<span class="rc-sug-name notranslate">' + esc(r.name) + '</span><small class="meta">Tier ' + r.tier + ' · from Rupture Level ' + r.minRL + '</small></button>').join('')
+      '<span class="rc-sug-name notranslate">' + esc(r.name) + '</span><small class="meta">Reclaim Tier ' + r.tier + ' · from Rupture Level ' + r.minRL + '</small></button>').join('')
       : '<p class="hint rc-sug-none">No red by that name can be reclaimed.</p>';
     box.hidden = false;
     const on = box.querySelector('.mk-sug.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -10509,6 +10509,9 @@ window.BOReclaim = function (ctx) {
     const r = reds().find(x => x.id === id), i = $('#reclaimPane [data-rc="redName"]'); if (i && r) i.value = r.name;
     refresh();
   }
+
+  const runSecs = () => num(S.mins, 0, 1e5) * 60 + num(S.secs, 0, 1e6);
+  const mmss = t => { const m = Math.floor(t / 60), s = Math.round((t - m * 60) * 10) / 10; return ((m ? m + ' min ' : '') + (s || !m ? s + ' s' : '')).trim(); };
   const timeText = t => t < 120 ? n0(t) + ' seconds' : t < 90 * 60 ? n0(t / 60) + ' minutes' : t < 3600 * 48 ? n1(t / 3600) + ' hours' : n1(t / 86400) + ' days';
 
   function result(R, list) {
@@ -10517,12 +10520,12 @@ window.BOReclaim = function (ctx) {
     const bar = (R.Bar || [])[red.tier - 1] || 0, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 1000), kills = num(S.kills, 0, 1e6);
     const have = bar * num(S.have, 0, 100) / 100, off = offerPts(R), left = Math.max(0, bar - have - off.all);
     const per = perClear(R, red, rl, rt, kills, S.boss), runs = per > 0 ? Math.ceil(left / per) : Infinity;
-    let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint">Tier ' + red.tier + ' bar · ' + n0(bar) + ' points · clears count from Rupture Level ' + red.minRL + '</p></div></div>';
+    let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint"><b class="rc-tier">Reclaim Tier ' + red.tier + '</b> · bar ' + n0(bar) + ' points · clears count from Rupture Level ' + red.minRL + '</p></div></div>';
     if (left <= 0) h += '<p class="rc-big">Your offers fill the bar: no runs needed.</p>';
     else if (!per) h += '<p class="rc-big rc-warn">Clears below Rupture Level ' + red.minRL + ' do not fill this red\'s bar.</p>';
     else {
       h += '<p class="rc-big">Reclaimed in <b>' + n0(runs) + '</b> run' + (runs === 1 ? '' : 's') + '</p>';
-      const t = num(S.secs, 0, 1e6); if (t) h += '<p class="rc-sub">About ' + timeText(runs * t) + ' at ' + n1(t) + ' seconds per run.</p>';
+      const t = runSecs(); if (t) h += '<p class="rc-sub">About ' + timeText(runs * t) + ' at ' + mmss(t) + ' a run.</p>';
     }
     const pct = bar ? Math.min(100, (have + off.all) / bar * 100) : 0;
     h += '<div class="rc-bar" title="' + n1(pct) + '% filled before the runs"><span style="width:' + pct.toFixed(2) + '%"></span></div>';
@@ -10552,14 +10555,17 @@ window.BOReclaim = function (ctx) {
     const f = (k, label, attrs, hint) => '<label class="field"><span>' + label + '</span><input type="number" data-rc="' + k + '" value="' + esc(String(S[k])) + '" ' + attrs + '>' + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
     h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + f('rt', 'Riven Tier', 'min="0" step="1"', 'Past Rupture Level 200; 0 below it') +
       f('kills', 'Monsters killed a run', 'min="0" step="50"', 'Your estimate') + f('have', 'Already on the bar (%)', 'min="0" max="100" step="0.1"') +
-      f('secs', 'Seconds per run', 'min="0" step="1" placeholder="optional"') + '</div>';
+      '<div class="field rc-time"><span>Time per run</span><div class="rc-time-in">' +
+        '<label><input type="number" data-rc="mins" value="' + esc(String(S.mins)) + '" min="0" step="1" placeholder="0" aria-label="Minutes per run"> min</label>' +
+        '<label><input type="number" data-rc="secs" value="' + esc(String(S.secs)) + '" min="0" step="1" placeholder="0" aria-label="Seconds per run"> s</label></div>' +
+        '<small class="hint">Optional; 10 min 0 s = 0 min 600 s</small></div>' + '</div>';
     h += '<label class="rc-check"><input type="checkbox" data-rc="boss"' + (S.boss ? ' checked' : '') + '> Riven Lord, Pinnacle or Core clear (×' + (R.BossMult || 1) + ')</label>';
     const anyOffer = ['gold', 'land', 'shards', 'r1', 'r2', 'r3'].some(k => +S[k]);
     h += '<details class="rc-offers"' + (anyOffer ? ' open' : '') + '><summary>Offers at the Stone</summary><div class="rc-grid">' +
       f('gold', 'Gold', 'min="0" step="' + (R.GoldPer || 1) + '" placeholder="0"', R.GoldPts + ' points per ' + n0(R.GoldPer)) +
       f('land', 'Land materials', 'min="0" step="' + (R.LandPer || 1) + '" placeholder="0"', R.LandPts + ' points per ' + n0(R.LandPer)) +
       f('shards', 'Red Shards', 'min="0" step="1" placeholder="0"', R.Shard + ' points each') +
-      [1, 2, 3].map(t => f('r' + t, 'Spare Tier ' + t + ' reds', 'min="0" step="1" placeholder="0"', n0((R.RedOffer || 0) * ((R.Bar || [])[t - 1] || 0)) + ' points each')).join('') + '</div></details>';
+      [1, 2, 3].map(t => f('r' + t, 'Spare Reclaim Tier ' + t + ' reds', 'min="0" step="1" placeholder="0"', n0((R.RedOffer || 0) * ((R.Bar || [])[t - 1] || 0)) + ' points each')).join('') + '</div></details>';
     h += '<p class="hint rc-rule">A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points. A Tundra Desert run that ends standing counts as a clear at its level; a party clear counts once.</p>';
     h += '</div>' + result(R, list) + '</div>';
     el.innerHTML = h;
@@ -11662,9 +11668,10 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     return { minRL: r.minRL, tier: r.tier, bar };
   }
 
+
   function reclaimLine(g, u) {
     const r = reclaimOf(g, u); if (!r) return '';
-    return 'Start reclaiming at Rupture Level ' + r.minRL + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
+    return 'Reclaim Tier ' + r.tier + ' · start reclaiming at Rupture Level ' + r.minRL + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
   }
 
   function shardSources(g) {
@@ -18546,7 +18553,7 @@ window.BOFaq = function (ctx) {
       }).filter(Boolean);
       h += card('The Reclaiming Stone', list([
         'In the Oathhold. Pick one red and every Rupture you clear fills its bar; a full bar drops that red. Your progress on every red is kept, so you can switch.',
-        'Only clears at or above the red\'s <b>Rupture Level</b> count. Each red\'s card in the Database says where it starts ("Start reclaiming at Rupture Level ...").',
+        'Only clears at or above the red\'s <b>Rupture Level</b> count. Each red\'s card in the Database gives its Reclaim Tier and where it starts ("Reclaim Tier 3 · start reclaiming at Rupture Level 84").',
         'A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points, ×' + R.BossMult + ' for a Riven Lord, Pinnacle or Core. Example: Rupture Level 100 with 800 kills is about ' + Math.round(ex) + ' points.',
         'Bars: ' + bars.map((b, i) => 'Tier ' + (i + 1) + ' ' + n(b)).join(', ') + ' points (about ' + bars.map(b => n(Math.ceil(b / ex))).join(' / ') + ' such clears).',
         'A Tundra Desert run that ends standing counts like a clear at its level; one that ends in a fall counts nothing. A party clear counts once.',

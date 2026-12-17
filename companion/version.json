@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "version": "1.1.5",
- "file": "app-1.1.5.js",
- "sha256": "1d253a95dd3aa8a027e9fb5d0058212f646a2d87774e8835feae474bdacb443c",
- "sig": "ipDTNm6qclhpwlpzu4GV+Iz4K5sVW44f5Ub1hP8cNF+pobuR8JDPYjej9oLrPuXV08zFoCGOWReoaPqxsShDDQ==",
+ "version": "1.1.6",
+ "file": "app-1.1.6.js",
+ "sha256": "22de7ad7f5b1bc6660164dab53f95354140c7a65cd3bb00e4fcb06758847a771",
+ "sig": "YvURN3s0jG2p/il8y8yG8YpAnWMqeLvObsB0OznXSaLULlKUPoOStfHCBHL4R7fepCBZISiJf70aTNmYMcQ+DA==",
  "minLoader": 1,
  "notes": [
-  "Map history: every map of this session in a table, with its time, XP, gold, kills, reds and bag pickups.",
-  "Past sessions: each session is kept when you press Reset session, change character or close the app, with its totals, what it added to your bag and every map."
+  "A Check for updates button under Settings, next to the version.",
+  "The app now looks for updates every hour (before: every 6 hours)."
  ],
- "built": "2026-12-17T20:46:44.661Z"
+ "built": "2026-12-17T20:56:57.979Z"
 }

@@ -1,12 +1,13 @@
 {
  "schema": 1,
- "version": "1.0.0",
- "file": "app-1.0.0.js",
- "sha256": "6e8f7501aa0040d9d6f531dc53ee96c573c7e6fce14bbf09fea469c2050603c0",
- "sig": "BhYMQUZn4GfTssUoVbLFNGfx2icDJZgjmzCJKUOzB6YKSDB0KGTmtmAmkVSeEokfpp0/7v6QJCj4pCnLd4Q5CA==",
+ "version": "1.0.1",
+ "file": "app-1.0.1.js",
+ "sha256": "244d659fcf1ea5fa11a994a32df9df333b2ebbca1e677510abeac81a31df86fa",
+ "sig": "pu+gbWj+Afsr8dogPUhaF3DJfviIpYIbxL7xh76c7k9UmnmVoAJMyIFPl7ctAJx/EUJ63NG7l5jQTsIohKJ+Aw==",
  "minLoader": 1,
  "notes": [
-  "First packaged version: session tracker, reclaim bar, Tormented maps, live link updates."
+  "Materials the Dragonling picks up are counted as they are picked up, not only when the pouch total is written.",
+  "Materials are shown in two narrow columns."
  ],
- "built": "2026-12-17T17:46:52.030Z"
+ "built": "2026-12-17T17:57:19.806Z"
 }

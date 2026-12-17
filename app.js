@@ -36803,9 +36803,9 @@ window.BOChat = function (ctx) {
       try {
         let list;
         try { const r = await fetch(companion() + '/saves', { cache: 'no-store' }); if (!r.ok) throw 0; list = (await r.json()).saves || []; }
-        catch (e) { autoNote = 'Companion not found on this PC: start it, then this page finds it within a minute.'; return; }
+        catch (e) { autoNote = 'Lilshrimper Companion App not found on this PC: start it, then this page finds it within a minute.'; return; }
         if (!links.length || Date.now() - linksAt > 10 * 60000) { if (await load()) linksAt = Date.now(); }
-        if (!links.length) { autoNote = 'Companion found. Make a live link first.'; return; }
+        if (!links.length) { autoNote = 'Lilshrimper Companion App found. Make a live link first.'; return; }
         const done = [];
         for (const x of list) {
           if (seenSave[x.key] === x.mtime) continue;
@@ -36822,7 +36822,7 @@ window.BOChat = function (ctx) {
           if (u.s === 200) { sentCode[l.id] = code; l.updated_at = u.j.updated_at; l.name = ch.name; done.push(ch.name); }
         }
         const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        autoNote = done.length ? 'Sent ' + done.join(', ') + ' at ' + t + '.' : 'Companion found. Last looked at ' + t + ': nothing changed.';
+        autoNote = done.length ? 'Sent ' + done.join(', ') + ' at ' + t + '.' : 'Lilshrimper Companion App found. Last looked at ' + t + ': nothing changed.';
       } finally { autoBusy = false; if (dlg && dlg.open) fill(); }
     }
     function autoSet(on) {
@@ -36842,7 +36842,7 @@ window.BOChat = function (ctx) {
         dlg.innerHTML = '<form method="dialog"><h2>Live character links</h2>' +
           '<p>A live link always opens your character\'s newest build. After you play, press <b>Update from saves</b> and pick your SaveGames folder: every linked character in it is sent again. The link itself never changes. The game saves a gear or tree change a few seconds after you make it, so wait a moment before you update.</p>' +
           (!FOLLOW_LADDER ? '' : '<p>A character in the top 200 of its class on a public ladder can also <b>follow the ladder</b>: the link then takes the build the game publishes, about once an hour, with no update from you. The published build has no Base Grade, Rivenhold sockets or potions, so those stay as in your last update. Data: Broken Oath public API.</p>') +
-          '<label class="live-auto"><input type="checkbox" data-c="auto"> Update automatically while the Broken Oath Companion runs on this PC (looks once a minute; keep this page open)</label>' +
+          '<label class="live-auto"><input type="checkbox" data-c="auto"> Update automatically while Lilshrimper Companion App runs on this PC (looks once a minute; keep this page open)</label>' +
           '<div class="live-body"></div>' +
           '<div class="confirm-actions live-actions"><button class="btn ghost" type="button" data-c="new">New live link</button><button class="btn" type="button" data-c="update">Update from saves</button><button class="btn ghost" type="submit" value="close">Close</button></div></form>';
         document.body.appendChild(dlg);
@@ -46016,7 +46016,7 @@ window.BOStartApp = function () {
     siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
 
     code: ch => { const c = JSON.parse(JSON.stringify(ch)), belt = brewery && brewery.beltOfSave(ch); if (belt) c.potions = belt; return planner.shareCode(c); },
-    readSaveFile: f => readSave(f), // a save the Broken Oath Companion handed over (livelink.js automatic updates)
+    readSaveFile: f => readSave(f), // a save Lilshrimper Companion App handed over (livelink.js automatic updates)
 
     pickSaves: () => new Promise(resolve => {
       const inp = document.createElement('input'); inp.type = 'file'; inp.webkitdirectory = true; inp.multiple = true;

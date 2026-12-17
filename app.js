@@ -10903,8 +10903,8 @@ window.BOItemSearch = function (ctx) {
       const turn = window.BOGrail && window.BOGrail.turnNote ? window.BOGrail.turnNote(GD, u) : ''; // chase reds (grail.js turnNote)
       if (turn) body += '<p class="is-into">' + esc(turn) + '</p>';
 
-      const rc = window.BOGrail && window.BOGrail.reclaimOf ? window.BOGrail.reclaimOf(GD, u) : null;
-      if (rc) body += '<p class="is-into">Start reclaiming at Rupture Level ' + rc.minRL + (rc.bar ? ' · its bar takes ' + rc.bar.toLocaleString('en-US') + ' points' : '') + '</p>';
+      const rc = window.BOGrail && window.BOGrail.reclaimLine ? window.BOGrail.reclaimLine(GD, u) : '';
+      if (rc) body += '<p class="is-into">' + esc(rc) + '</p>';
 
 
       if (e.tiers[0] === 'Primal') nameTag = tagBadge(GD, 'Primal', 'tier primal');
@@ -11464,6 +11464,11 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     return { minRL: r.minRL, tier: r.tier, bar };
   }
 
+  function reclaimLine(g, u) {
+    const r = reclaimOf(g, u); if (!r) return '';
+    return 'Start reclaiming at Rupture Level ' + r.minRL + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
+  }
+
   function shardSources(g) {
     const S = ((g || {}).dropSources || {}).shards; if (!S) return [];
     const by = {};
@@ -11688,12 +11693,12 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     const icons = () => ctx.icons && ctx.icons();
     function tile(u, have) {
       const I = icons(), b = GD().bases[lc(u.BaseId)];
-      const where = dropText(u), noSrc = noKnownSource(GD(), u), turn = turnNote(GD(), u); // nothing in the data places it: say so in the tile
+      const where = dropText(u), noSrc = noKnownSource(GD(), u), turn = turnNote(GD(), u), rec = reclaimLine(GD(), u); // nothing in the data places it: say so in the tile
       const show = V.show === 'all' || (V.show === 'found') === have;
       if (!show || (V.q && !lc(u.Name + ' ' + (b ? b.Name : '') + ' ' + where.join(' ')).includes(lc(V.q)))) return '';
-      return '<div class="gr-tile' + (have ? ' have' : '') + '" title="' + esc(u.Name + (b ? ' · ' + b.Name : '') + '\n' + where.join('\n') + (turn ? '\n' + turn : '')) + '">' +
+      return '<div class="gr-tile' + (have ? ' have' : '') + '" title="' + esc(u.Name + (b ? ' · ' + b.Name : '') + '\n' + where.join('\n') + (turn ? '\n' + turn : '') + (rec ? '\n' + rec : '')) + '">' +
         (I ? I.uniqueIcon(u) : '') + '<div class="gr-body"><b>' + esc(u.Name) + '</b><small>' + esc(b ? b.Name : '') + ' · Lvl ' + (u.Level || 1) + '</small>' +
-        '<small class="gr-where' + (noSrc ? ' nosrc' : '') + '">' + esc(where.join(' · ')) + '</small></div>' + (have ? '<span class="gr-check" aria-label="Found">✓</span>' : '') + '</div>';
+        '<small class="gr-where' + (noSrc ? ' nosrc' : '') + '">' + esc(where.join(' · ')) + '</small>' + (rec ? '<small class="gr-where">' + esc(rec) + '</small>' : '') + '</div>' + (have ? '<span class="gr-check" aria-label="Found">✓</span>' : '') + '</div>';
     }
     function section(name, list, inv, note) {
       const n = list.filter(u => inv.found.has(lc(u.Id))).length;
@@ -11813,13 +11818,14 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.dropsKnown = dropsKnown;
   BOGrail.shardOf = shardOf;
   BOGrail.reclaimOf = reclaimOf;
+  BOGrail.reclaimLine = reclaimLine;
   BOGrail.shardSources = shardSources;
   BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, reclaimOf, shardSources, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, reclaimOf, reclaimLine, shardSources, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;

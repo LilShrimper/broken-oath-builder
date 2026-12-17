@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd896debf9fa9';
+self.BO_SIM_STAMP = '9d257a3f1267';
 
 
 
@@ -4090,6 +4090,11 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
 
 
+
+
+
+
+      if (ascFlag('Asc71_StillWater') && !o.moving && sk.Delivery === 'Brand' && apiBuildAtLeast(GD, 117, '2026-12-16')) { res.stillRateK = 1 + ((R.StillWater || {}).StillMore ?? 25) / 100; res.farBlankK = (res.farBlankK || 1) * res.stillRateK; }
       const stillOffSheet = ['thousand_cuts', 'blade_vortex', 'four_winds'].includes(lc(skillId));
       if (ascFlag('Asc71_StillWater') && !o.moving && stillOffSheet) res.stillSheetOut = true;
       if (ascFlag('Asc71_StillWater') && !o.moving && !(stillOffSheet && o._noStill)) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
@@ -4105,7 +4110,7 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
 
 
-      if (ascTip14 && ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host) res.farBlankK = (res.farBlankK || 1) * (1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100);
+      if (ascTip14 && ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host) { res.farBlankK = (res.farBlankK || 1) * (1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100); res.aoSheetK = 1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100; /* the panel prices it in its tick part from build 117 (see "sheet117") */ }
 
 
 
@@ -7802,10 +7807,36 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     let needleK = 1;
-    if (sk.Needle117 && sk.Needle117.StorePct > 0 && !o._sheetPass && !auditOff('needleBurst')) {
+    if (sk.Needle117 && sk.Needle117.StorePct > 0 && shape === 'totem_support') { if (!o._sheetPass && !o._barProbe) res.notes.push(sk.Name + ' on Spell Totems: the needles do not burst (game log, 16 Dec 2026: no burst from 904 totems, one hit per totem cast in eight Guardian fights), so the stored ' + sk.Needle117.StorePct + '% is not counted.'); }
+    else if (sk.Needle117 && sk.Needle117.StorePct > 0 && !o._sheetPass && !auditOff('needleBurst')) {
       needleK = 1 + sk.Needle117.StorePct / 100; res.needleBurst = { pct: sk.Needle117.StorePct, fuse: sk.Needle117.Fuse };
-      if (!o._barProbe) res.notes.push(sk.Name + ': each needle bursts ' + sk.Needle117.Fuse + ' s later for ' + sk.Needle117.StorePct + '% of its damage: x' + needleK.toFixed(2) + ' on the hits in the vs-enemy DPS (game data and launch log, 16 Dec 2026; not checked on a fight). The game\'s skill panel does not show it this way.');
+      if (!o._barProbe) res.notes.push(sk.Name + ': each needle bursts ' + sk.Needle117.Fuse + ' s later for ' + sk.Needle117.StorePct + '% of its damage: x' + needleK.toFixed(2) + ' on the hits in the vs-enemy DPS (game log, 16 Dec 2026: hand casts on the Guardian Post, one burst a needle). The game\'s skill panel leaves the burst out.');
     }
     for (const d of Object.keys(hit)) {
       const v = hit[d].avg * critFactor * finalDrawK * needleK * hitsPerSec * perHitFactor * unusedK * mitig[d].k * mitig[d].taken * groundTaken;
@@ -8680,7 +8711,12 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
 
 
-        const pPool = (res.scaleInfo || {})[sk.DamageType] && hit[sk.DamageType] ? sk.DamageType : hit.Poison ? 'Poison' : 'Physical';
+
+
+
+
+        const pPoolOwn = apiBuildAtLeast(GD, 117, '2026-12-16') ? ['Physical', 'Poison'].includes(sk.DamageType) : true;
+        const pPool = pPoolOwn && (res.scaleInfo || {})[sk.DamageType] && hit[sk.DamageType] ? sk.DamageType : hit.Poison ? 'Poison' : 'Physical';
 
 
 
@@ -8751,8 +8787,16 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
           if (burstUsesUp(GD)) res.notes.push('Poison burst (patch 80): every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s), about ' + shownN(GD, burstDps) + ' a second brought forward. It uses up those poisons, so it adds no damage on a lasting target (it helps kill before poisons run out).');
           else res.notes.push('Poison burst: every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s) = +' + shownN(GD, burstDps) + ' DPS. Model from the item text, not checked against the game yet.');
         }
-        const panelStacks = Math.min(rate * tipDur, poisonCap(GD));
-        ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
+
+
+
+
+
+
+        const sparkHits = sparkAilK !== 1 && apiBuildAtLeast(GD, 117, '2026-12-16') ? sparkAilK : 1, sparkConvK = sparkHits !== 1 && res.convergence && res.convSheetK < 1 ? res.convSheetK : 1;
+        const sparkStillK = sparkHits !== 1 && res.stillRateK > 1 ? res.stillRateK : 1;
+        const panelStacks = Math.min(rate * tipDur * sparkHits * sparkConvK * sparkStillK, poisonCap(GD));
+        ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, panelStackK: 1 / (sparkHits * sparkStillK), inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
         if (virK !== 1) ail.poison.fightStack = perStack * virK;
         if (poisonRateK !== 1) res.notes.push('Your Poisons tick ' + Math.round((poisonRateK - 1) * 100) + '% faster: ' + Math.round((poisonRateK - 1) * 100) + '% more Poison damage a second for the same time (game log, 6 Dec 2026).');
         if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons deal their damage in ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s (the same total, faster; game log, 6 Dec 2026); ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + (cap < 1e5 ? 'Rares and Guardians hold up to ' + cap + ' stacks.' : 'No stack cap (patch 102), so its 60-stack raise adds nothing.') + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
@@ -9521,8 +9565,28 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
 
 
+
+
+
+
+
+
+
+
+
+
           if (!String(m.key || '').startsWith('support:') && apiBuildAtLeast(GD, 117) && hitsPerSec > 0)
-            { const w = spawn * (q.Life > 0 ? q.Life : 4) / (q.Interval > 0 ? q.Interval : 0.8) / hitsPerSec * t.pct / 100 * t.count; addSheet(t, w); wolfSheetAdd += w; }
+
+
+
+
+
+
+
+
+
+
+            { const leaps = (q.Life > 0 ? q.Life : 4) / (q.Interval > 0 ? q.Interval : 0.8) + (apiBuildAtLeast(GD, 117, '2026-12-16') ? 1 : 0); const w = spawn * leaps / hitsPerSec * t.pct / 100 * t.count; addSheet(t, w); wolfSheetAdd += w; }
           const alive = Math.min(q.Max > 0 ? q.Max : 2, spawn * (q.Life > 0 ? q.Life : 4));
           events = alive / (q.Interval > 0 ? q.Interval : 0.8);
           capped = ' (' + alive.toFixed(2) + ' wolves up on average, each leaping every ' + (q.Interval > 0 ? q.Interval : 0.8) + ' s)';
@@ -9903,6 +9967,15 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
           res.notes.push(String(m.src || 'Brand of the Woe').replace(/^Passive · /, '') + ': counted as nothing. In a game test (Guardian Post, 1 Dec 2026) kills took the same time with the notable taken and refunded, though the game log names the bonus.');
           continue;
         }
+
+
+
+
+
+
+
+
+        if (st === 'Feed85_PoisonChance' && apiBuildAtLeast(GD, 117, '2026-12-16') && (m.tags || []).some(t => lc(t) === 'poison') && sk.DamageType !== 'Poison' && !(sk.Tags || []).includes('Poison')) { use(m, 'engine feeder: not for a skill that is not a Poison skill itself (game log, 16 Dec 2026)'); continue; }
         const [n, what] = COUNT[st] || lazy[st]();
         if (!(n > 0)) { use(m, 'engine feeder: none held'); continue; }
 
@@ -10595,6 +10668,20 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
           sum += w * k; tot += w;
         }
         if (tot > 0) panelPool *= sum / tot;
+
+
+
+
+
+
+
+
+
+        if (tot > 0 && sum > 0 && apiBuildAtLeast(GD, 115, '2026-12-15T15')) {
+          const kOf0 = d => { const elemAdd = !!(curseOpts(GD) || {}).elemAdd; let woe = 0, sen = 0, cut = 0, el = 0; wsRows.forEach((r, i) => { const e = (r.elem[d] || 0) * ks[i], t = (r.taken || 0) * ks[i] + (elemAdd ? 0 : e); if (elemAdd) el += e; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; }); return (1 + woe / 100) * (1 + sen / 100) * (1 + el / 100) * Math.min(2, 1 + cut / 100); };
+          let s0 = 0, t0 = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { s0 += hit[d].avg * kOf0(d); t0 += hit[d].avg; }
+          if (t0 > 0) res.panelTickK = (s0 / t0) / (sum / tot);
+        }
       }
 
 
@@ -10753,16 +10840,63 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     let panelColdPen = 0;
-    if (coldPen16 && sk.Delivery !== 'Orb' && hit.Cold && hit.Cold.avg > 0 && (panelChill > 0 || panelCrack > 0)) {
-      const hitsNoMoon = panelHitCore / (res.trigElemK || 1), chillK = panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
-      const crackShare = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
-      panelColdPen = hitsNoMoon * (chillK / chillMarkK * panelPen + crackShare * (1 + chillK) * (pen.Cold || 0) / 100);
-      if (panelColdPen > 0) res.panelColdPen = { chill: chillK, crack: crackShare, pen: 1 + panelPen, coldPen: 1 + (pen.Cold || 0) / 100, add: panelColdPen };
+    const sheet117 = coldPen16 && sk.Delivery !== 'Orb';
+    const tickK = sk.Delivery !== 'Orb' && res.panelTickK > 0 ? res.panelTickK : 1; // PenAil14 (build 115), where panelTickK is set
+    const chillK17 = panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0, crackS17 = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
+    const ascK17 = sheet117 ? (res.aoSheetK > 1 ? res.aoSheetK : 1) * (res.skyMarkK > 1 ? res.skyMarkK : 1) : 1, hits17 = panelHitCore / ascK17;
+    if (sheet117 && hit.Cold && hit.Cold.avg > 0 && (panelChill > 0 || panelCrack > 0)) {
+      panelColdPen = hits17 / (res.trigElemK || 1) * (chillK17 * panelPen + crackS17 * (1 + chillK17) * (pen.Cold || 0) / 100);
+      if (panelColdPen > 0) res.panelColdPen = { chill: chillK17, crack: crackS17, pen: 1 + panelPen, coldPen: 1 + (pen.Cold || 0) / 100, add: panelColdPen };
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const crackChillK = panelCrack > 0 && panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
+    const panelCold = (coldPen16 ? res.sheetMoonK || 1 : 1) * (panelCrack * (1 + crackChillK) + panelChill);
+    const panelAilSum = panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * (ail.poison.panelStackK || 1) * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0));
+    const panelHitSide = sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen;
+    const panelTickSide = (sheet117 ? hits17 * (ascK17 * (1 + crackS17) * (1 + chillK17) - 1) : panelCold) + panelMoon + panelQuake + panelAilSum;
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
-    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelChill + panelColdPen + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelDps = panelPool * (panelHitSide + tickK * panelTickSide);
     res.panelPoisonStacks = ail.poison ? ail.poison.panelStacks : 0; // the hover's "poison stacks kept up at your hit rate" (test-tooltips)
 
 
@@ -11097,7 +11231,7 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
     if (res.coc && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: postRamp ? o.convergence : false, _convPanel: postRamp, _noSparkPool: true }));
       if (p && isFinite(p.panelDps)) {
-        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, cycle: p.speed ? Math.max(p.speed.useTime > 0 && isFinite(p.speed.useTime) ? p.speed.useTime : 0, p.speed.cooldown > 0 && isFinite(p.speed.cooldown) ? p.speed.cooldown : 0) : 0 }; res.panelDps = p.panelDps;
+        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, cycle: p.speed ? Math.max(p.speed.useTime > 0 && isFinite(p.speed.useTime) ? p.speed.useTime : 0, p.speed.cooldown > 0 && isFinite(p.speed.cooldown) ? p.speed.cooldown : 0) : 0 }; res.panelDps = p.panelDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks;
 
 
 
@@ -11117,19 +11251,19 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
 
     else if (res.convergence && panelPass && o.convergence !== false && !postRamp) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, convergence: false }));
-      if (p && isFinite(p.panelDps)) res.panelDps = p.panelDps;
+      if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks; }
     }
 
 
     else if (res.brand && res.brand.pool && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _noSparkPool: true, _convPanel: postRamp }));
-      if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; res.brand.panelSparks = p.brand ? p.brand.sparks : null; }
+      if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks; res.brand.panelSparks = p.brand ? p.brand.sparks : null; }
     }
 
 
     if (postRamp && panelPass && !res.coc && !(res.brand && res.brand.pool) && !res.convergence && res.brand && o.convergence !== false && !['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _convPanel: true, barShock: false }));
-      if (p && (p.convergence || p.convSheetK > 1) && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; }
+      if (p && (p.convergence || p.convSheetK > 1) && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks; }
     }
 
 
@@ -11347,6 +11481,14 @@ self.BO_SIM_STAMP = 'd896debf9fa9';
         const rows = [];
         for (const id of users) {
           let t = null;
+
+
+
+
+
+
+
+
 
 
           try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined, supportsOverride: undefined })); } catch (e) { t = null; }

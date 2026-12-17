@@ -10903,6 +10903,9 @@ window.BOItemSearch = function (ctx) {
       const turn = window.BOGrail && window.BOGrail.turnNote ? window.BOGrail.turnNote(GD, u) : ''; // chase reds (grail.js turnNote)
       if (turn) body += '<p class="is-into">' + esc(turn) + '</p>';
 
+      const rc = window.BOGrail && window.BOGrail.reclaimOf ? window.BOGrail.reclaimOf(GD, u) : null;
+      if (rc) body += '<p class="is-into">Start reclaiming at Rupture Level ' + rc.minRL + (rc.bar ? ' · its bar takes ' + rc.bar.toLocaleString('en-US') + ' points' : '') + '</p>';
+
 
       if (e.tiers[0] === 'Primal') nameTag = tagBadge(GD, 'Primal', 'tier primal');
       else if (e.tiers[0] !== 'Standard') badges.push(tagBadge(GD, e.tiers[0], 'tier ' + lc(e.tiers[0])));
@@ -11452,6 +11455,15 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     return { key: s.kind + ':' + s.source, kind: s.kind, source: s.source, label: shardLabel(g, s.kind, s.source), n: s.n || 0, minRL: s.minRL || 0 };
   }
 
+
+
+  function reclaimOf(g, u) {
+    const R = ((g || {}).dropSources || {}).reclaim; if (!R || !u) return null;
+    const id = lc(u.Id), k = Object.keys(R.reds || {}).find(x => lc(x) === id); if (!k) return null;
+    const r = R.reds[k], bar = ((R.rules || {}).Bar || [])[r.tier - 1] || 0;
+    return { minRL: r.minRL, tier: r.tier, bar };
+  }
+
   function shardSources(g) {
     const S = ((g || {}).dropSources || {}).shards; if (!S) return [];
     const by = {};
@@ -11800,13 +11812,14 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.turnNote = turnNote;
   BOGrail.dropsKnown = dropsKnown;
   BOGrail.shardOf = shardOf;
+  BOGrail.reclaimOf = reclaimOf;
   BOGrail.shardSources = shardSources;
   BOGrail.NO_SOURCE = NO_SOURCE;
   BOGrail.compact = compact;
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, shardSources, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, reclaimOf, shardSources, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -18171,7 +18184,7 @@ window.BOFaq = function (ctx) {
       ['<b>The Core</b>', 'A Core Sigil in a map card\'s Core slot (the Gate 70 Guardian gives the first; from Rupture Level 80 any kill can drop one, Guardians most). Core Sigils wait in your Sigil Pouch', 'A Rupture 10 levels higher whose hoard holds Primals, Deep Forged items and signature reds; about 1 Core in 6 pays a bounty. Core Pressure adds 0 to 10 named dangers before you go in, each with its own reward and 10% more bounty chance; breaking the Core unlocks one step more'],
       ['<b>The Gnome Realms</b>', 'A Robo Sigil (about 1 map in 100 drops one)', 'Clockwork Cogs: item quality past 20%, up to 30%'],
       ['<b>The Tundra Desert</b>', 'Its node on the Atlas', 'A wave arena: rare items, Gloomsilver and Oathsteel (most past wave 50) and a red for each Guardian wave passed. Stand in the gold ring at a break to bank it. From Rupture Level 150, 2.5× gold (see <b>Tundra Desert</b>)'],
-      ['<b>The Pinnacle</b>', 'Its node above the Catacombs gate. 3 Pinnacle Fragments of one boss open that boss\'s fight', 'Four bosses, each with its own reds and title. Riven Guardians drop fragments (about 1 in 3), and your first clears of 160, 165 and 170 each drop one. The fragments are spent win or lose'],
+      ['<b>The Pinnacle</b>', 'Its node above the Catacombs gate. 3 Pinnacle Fragments of one boss open that boss\'s fight', 'Four bosses, each with its own reds and title. Riven Guardians and Catacomb Guardians from Rupture Level 160 drop fragments (about 1 in 7; the in-game Guide still says 1 in 3), and your first clears of 160, 165 and 170 each drop one. The fragments are spent win or lose'],
     ], 'faq-wrap'));
     h += card('The seals and past them', list([
       '<b>First seal (Rupture Level 80):</b> slay a Riven Lord to break it. Past it monsters have twice the life, then gain 5% life and 1.9% damage every level. Gear gets you through, not more kills: item level 84 drops from Rupture Level 180, and the Catacombs and the Core pay the best of it. Before 80, craft your weapon\'s best line at the Forge and spend your Core Sigils.',
@@ -18311,6 +18324,30 @@ window.BOFaq = function (ctx) {
       'To chase one red, farm its land\'s Guardians: the red\'s hover and your Rupture Map goal say where its shards drop. Your shards are in the Stash Collection.',
       'After that a red grows with Vows in the Cube (see <b>Cube, Vows &amp; Runes</b>). A red and 1 red rune remove its newest Vow, and the next Vow then costs one step less.',
     ]));
+
+
+
+
+
+
+    const RC = ((GD || {}).dropSources || {}).reclaim;
+    if (RC && RC.reds && RC.rules) {
+      const R = RC.rules, n = x => Number(x).toLocaleString('en-US'), bars = R.Bar || [];
+      const per = (rl, kills) => (R.Clear + R.KillsPer800 * kills / 800) * (1 + rl / R.RLDiv);
+      const ex = per(100, 800), all = Object.values(RC.reds);
+      const bands = [[1, 19], [20, 39], [40, 59], [60, 79], [80, 99], [100, 149], [150, 169], [170, 999]].map(([a, b]) => {
+        const l = all.filter(r => r.minRL >= a && r.minRL <= b);
+        return l.length ? [b > 900 ? a + '+' : a + ' to ' + b, String(l.length), [1, 2, 3].map(t => l.filter(r => r.tier === t).length).join(' / ')] : null;
+      }).filter(Boolean);
+      h += card('The Reclaiming Stone', list([
+        'In the Oathhold. Pick one red and every Rupture you clear fills its bar; a full bar drops that red. Your progress on every red is kept, so you can switch.',
+        'Only clears at or above the red\'s <b>Rupture Level</b> count. Each red\'s card in the Database says where it starts ("Start reclaiming at Rupture Level ...").',
+        'A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points, ×' + R.BossMult + ' for a Riven Lord, Pinnacle or Core. Example: Rupture Level 100 with 800 kills is about ' + Math.round(ex) + ' points.',
+        'Bars: ' + bars.map((b, i) => 'Tier ' + (i + 1) + ' ' + n(b)).join(', ') + ' points (about ' + bars.map(b => n(Math.ceil(b / ex))).join(' / ') + ' such clears).',
+        'A Tundra Desert run that ends standing counts like a clear at its level; one that ends in a fall counts nothing. A party clear counts once.',
+        '<b>Offer</b> at the Stone (hold to offer): a spare red gives ' + Math.round(R.RedOffer * 100) + '% of its own bar, a Red Shard ' + R.Shard + ' points, every ' + R.LandPer + ' land materials ' + R.LandPts + ' points, every ' + n(R.GoldPer) + ' gold ' + R.GoldPts + ' points.',
+      ]) + table(['Rupture Level', 'Reds that open', 'Tier 1 / 2 / 3'], bands), all.length + ' reds');
+    }
     h += card('Special items', table(['Kind', 'What it is', 'Where'], [
       ['<b>Primal</b>', 'The rarer, stronger twin of a red', 'In the endgame any red can come Primal (about 1 in 5,000); Core Lords and Riven Lords far more often. Unswearing a red has a 5% chance to Transfigure it into its Primal twin or another red of its slot'],
       ['<b>Ashen base</b>', 'A socketed white item with 50% more base damage or defence and 15% lower attribute needs. The Forge never changes it: give it sockets, Oathwords, Unswearing or Regrading at the Cube', 'From Rupture Level 60 about 1 map in 20 gives one from its Guardian, twice as often in the Catacombs'],
@@ -25433,6 +25470,11 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+      if (ascFlag('Asc71_StillWater') && !o.moving && sk.Delivery === 'Brand' && apiBuildAtLeast(GD, 117, '2026-12-16')) { res.stillRateK = 1 + ((R.StillWater || {}).StillMore ?? 25) / 100; res.farBlankK = (res.farBlankK || 1) * res.stillRateK; }
       const stillOffSheet = ['thousand_cuts', 'blade_vortex', 'four_winds'].includes(lc(skillId));
       if (ascFlag('Asc71_StillWater') && !o.moving && stillOffSheet) res.stillSheetOut = true;
       if (ascFlag('Asc71_StillWater') && !o.moving && !(stillOffSheet && o._noStill)) asc('StillWater', (R.StillWater || {}).StillMore ?? 25, [], 'Still Water: your hits while you stand still (counted as standing)');
@@ -25448,7 +25490,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascTip14 && ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host) res.farBlankK = (res.farBlankK || 1) * (1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100);
+      if (ascTip14 && ascFlag('Asc71_ArcaneOverflow') && isSpell && !isSummon(sk) && !host) { res.farBlankK = (res.farBlankK || 1) * (1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100); res.aoSheetK = 1 + ((R.ArcaneOverflow || {}).MaxMore ?? 30) / 100; /* the panel prices it in its tick part from build 117 (see "sheet117") */ }
 
 
 
@@ -29145,10 +29187,36 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     let needleK = 1;
-    if (sk.Needle117 && sk.Needle117.StorePct > 0 && !o._sheetPass && !auditOff('needleBurst')) {
+    if (sk.Needle117 && sk.Needle117.StorePct > 0 && shape === 'totem_support') { if (!o._sheetPass && !o._barProbe) res.notes.push(sk.Name + ' on Spell Totems: the needles do not burst (game log, 16 Dec 2026: no burst from 904 totems, one hit per totem cast in eight Guardian fights), so the stored ' + sk.Needle117.StorePct + '% is not counted.'); }
+    else if (sk.Needle117 && sk.Needle117.StorePct > 0 && !o._sheetPass && !auditOff('needleBurst')) {
       needleK = 1 + sk.Needle117.StorePct / 100; res.needleBurst = { pct: sk.Needle117.StorePct, fuse: sk.Needle117.Fuse };
-      if (!o._barProbe) res.notes.push(sk.Name + ': each needle bursts ' + sk.Needle117.Fuse + ' s later for ' + sk.Needle117.StorePct + '% of its damage: x' + needleK.toFixed(2) + ' on the hits in the vs-enemy DPS (game data and launch log, 16 Dec 2026; not checked on a fight). The game\'s skill panel does not show it this way.');
+      if (!o._barProbe) res.notes.push(sk.Name + ': each needle bursts ' + sk.Needle117.Fuse + ' s later for ' + sk.Needle117.StorePct + '% of its damage: x' + needleK.toFixed(2) + ' on the hits in the vs-enemy DPS (game log, 16 Dec 2026: hand casts on the Guardian Post, one burst a needle). The game\'s skill panel leaves the burst out.');
     }
     for (const d of Object.keys(hit)) {
       const v = hit[d].avg * critFactor * finalDrawK * needleK * hitsPerSec * perHitFactor * unusedK * mitig[d].k * mitig[d].taken * groundTaken;
@@ -30023,7 +30091,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const pPool = (res.scaleInfo || {})[sk.DamageType] && hit[sk.DamageType] ? sk.DamageType : hit.Poison ? 'Poison' : 'Physical';
+
+
+
+
+        const pPoolOwn = apiBuildAtLeast(GD, 117, '2026-12-16') ? ['Physical', 'Poison'].includes(sk.DamageType) : true;
+        const pPool = pPoolOwn && (res.scaleInfo || {})[sk.DamageType] && hit[sk.DamageType] ? sk.DamageType : hit.Poison ? 'Poison' : 'Physical';
 
 
 
@@ -30094,8 +30167,16 @@ window.BOCharacter = function (ctx) {
           if (burstUsesUp(GD)) res.notes.push('Poison burst (patch 80): every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s), about ' + shownN(GD, burstDps) + ' a second brought forward. It uses up those poisons, so it adds no damage on a lasting target (it helps kill before poisons run out).');
           else res.notes.push('Poison burst: every ' + every + 'th poison bursts for ' + Math.round(burstPct) + '% of the poison still to come (~' + (rolls / every).toFixed(2) + ' bursts/s) = +' + shownN(GD, burstDps) + ' DPS. Model from the item text, not checked against the game yet.');
         }
-        const panelStacks = Math.min(rate * tipDur, poisonCap(GD));
-        ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
+
+
+
+
+
+
+        const sparkHits = sparkAilK !== 1 && apiBuildAtLeast(GD, 117, '2026-12-16') ? sparkAilK : 1, sparkConvK = sparkHits !== 1 && res.convergence && res.convSheetK < 1 ? res.convSheetK : 1;
+        const sparkStillK = sparkHits !== 1 && res.stillRateK > 1 ? res.stillRateK : 1;
+        const panelStacks = Math.min(rate * tipDur * sparkHits * sparkConvK * sparkStillK, poisonCap(GD));
+        ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, panelStackK: 1 / (sparkHits * sparkStillK), inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
         if (virK !== 1) ail.poison.fightStack = perStack * virK;
         if (poisonRateK !== 1) res.notes.push('Your Poisons tick ' + Math.round((poisonRateK - 1) * 100) + '% faster: ' + Math.round((poisonRateK - 1) * 100) + '% more Poison damage a second for the same time (game log, 6 Dec 2026).');
         if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons deal their damage in ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s (the same total, faster; game log, 6 Dec 2026); ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + (cap < 1e5 ? 'Rares and Guardians hold up to ' + cap + ' stacks.' : 'No stack cap (patch 102), so its 60-stack raise adds nothing.') + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
@@ -30864,8 +30945,28 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
           if (!String(m.key || '').startsWith('support:') && apiBuildAtLeast(GD, 117) && hitsPerSec > 0)
-            { const w = spawn * (q.Life > 0 ? q.Life : 4) / (q.Interval > 0 ? q.Interval : 0.8) / hitsPerSec * t.pct / 100 * t.count; addSheet(t, w); wolfSheetAdd += w; }
+
+
+
+
+
+
+
+
+
+
+            { const leaps = (q.Life > 0 ? q.Life : 4) / (q.Interval > 0 ? q.Interval : 0.8) + (apiBuildAtLeast(GD, 117, '2026-12-16') ? 1 : 0); const w = spawn * leaps / hitsPerSec * t.pct / 100 * t.count; addSheet(t, w); wolfSheetAdd += w; }
           const alive = Math.min(q.Max > 0 ? q.Max : 2, spawn * (q.Life > 0 ? q.Life : 4));
           events = alive / (q.Interval > 0 ? q.Interval : 0.8);
           capped = ' (' + alive.toFixed(2) + ' wolves up on average, each leaping every ' + (q.Interval > 0 ? q.Interval : 0.8) + ' s)';
@@ -31246,6 +31347,15 @@ window.BOCharacter = function (ctx) {
           res.notes.push(String(m.src || 'Brand of the Woe').replace(/^Passive · /, '') + ': counted as nothing. In a game test (Guardian Post, 1 Dec 2026) kills took the same time with the notable taken and refunded, though the game log names the bonus.');
           continue;
         }
+
+
+
+
+
+
+
+
+        if (st === 'Feed85_PoisonChance' && apiBuildAtLeast(GD, 117, '2026-12-16') && (m.tags || []).some(t => lc(t) === 'poison') && sk.DamageType !== 'Poison' && !(sk.Tags || []).includes('Poison')) { use(m, 'engine feeder: not for a skill that is not a Poison skill itself (game log, 16 Dec 2026)'); continue; }
         const [n, what] = COUNT[st] || lazy[st]();
         if (!(n > 0)) { use(m, 'engine feeder: none held'); continue; }
 
@@ -31938,6 +32048,20 @@ window.BOCharacter = function (ctx) {
           sum += w * k; tot += w;
         }
         if (tot > 0) panelPool *= sum / tot;
+
+
+
+
+
+
+
+
+
+        if (tot > 0 && sum > 0 && apiBuildAtLeast(GD, 115, '2026-12-15T15')) {
+          const kOf0 = d => { const elemAdd = !!(curseOpts(GD) || {}).elemAdd; let woe = 0, sen = 0, cut = 0, el = 0; wsRows.forEach((r, i) => { const e = (r.elem[d] || 0) * ks[i], t = (r.taken || 0) * ks[i] + (elemAdd ? 0 : e); if (elemAdd) el += e; if (r.kind === 'Woe') woe += t; else sen += t; cut += (r.resDown[d] || 0) * ks[i]; }); return (1 + woe / 100) * (1 + sen / 100) * (1 + el / 100) * Math.min(2, 1 + cut / 100); };
+          let s0 = 0, t0 = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { s0 += hit[d].avg * kOf0(d); t0 += hit[d].avg; }
+          if (t0 > 0) res.panelTickK = (s0 / t0) / (sum / tot);
+        }
       }
 
 
@@ -32096,16 +32220,63 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     let panelColdPen = 0;
-    if (coldPen16 && sk.Delivery !== 'Orb' && hit.Cold && hit.Cold.avg > 0 && (panelChill > 0 || panelCrack > 0)) {
-      const hitsNoMoon = panelHitCore / (res.trigElemK || 1), chillK = panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
-      const crackShare = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
-      panelColdPen = hitsNoMoon * (chillK / chillMarkK * panelPen + crackShare * (1 + chillK) * (pen.Cold || 0) / 100);
-      if (panelColdPen > 0) res.panelColdPen = { chill: chillK, crack: crackShare, pen: 1 + panelPen, coldPen: 1 + (pen.Cold || 0) / 100, add: panelColdPen };
+    const sheet117 = coldPen16 && sk.Delivery !== 'Orb';
+    const tickK = sk.Delivery !== 'Orb' && res.panelTickK > 0 ? res.panelTickK : 1; // PenAil14 (build 115), where panelTickK is set
+    const chillK17 = panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0, crackS17 = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
+    const ascK17 = sheet117 ? (res.aoSheetK > 1 ? res.aoSheetK : 1) * (res.skyMarkK > 1 ? res.skyMarkK : 1) : 1, hits17 = panelHitCore / ascK17;
+    if (sheet117 && hit.Cold && hit.Cold.avg > 0 && (panelChill > 0 || panelCrack > 0)) {
+      panelColdPen = hits17 / (res.trigElemK || 1) * (chillK17 * panelPen + crackS17 * (1 + chillK17) * (pen.Cold || 0) / 100);
+      if (panelColdPen > 0) res.panelColdPen = { chill: chillK17, crack: crackS17, pen: 1 + panelPen, coldPen: 1 + (pen.Cold || 0) / 100, add: panelColdPen };
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const crackChillK = panelCrack > 0 && panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
+    const panelCold = (coldPen16 ? res.sheetMoonK || 1 : 1) * (panelCrack * (1 + crackChillK) + panelChill);
+    const panelAilSum = panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * (ail.poison.panelStackK || 1) * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0));
+    const panelHitSide = sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen;
+    const panelTickSide = (sheet117 ? hits17 * (ascK17 * (1 + crackS17) * (1 + chillK17) - 1) : panelCold) + panelMoon + panelQuake + panelAilSum;
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
-    res.panelDps = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon + panelIgnPen + panelCrack + panelChill + panelColdPen + panelQuake + panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0)));
+    res.panelDps = panelPool * (panelHitSide + tickK * panelTickSide);
     res.panelPoisonStacks = ail.poison ? ail.poison.panelStacks : 0; // the hover's "poison stacks kept up at your hit rate" (test-tooltips)
 
 
@@ -32440,7 +32611,7 @@ window.BOCharacter = function (ctx) {
     if (res.coc && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { coc: false, _col: col, _panelPass: true, barShock: false, convergence: postRamp ? o.convergence : false, _convPanel: postRamp, _noSparkPool: true }));
       if (p && isFinite(p.panelDps)) {
-        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, cycle: p.speed ? Math.max(p.speed.useTime > 0 && isFinite(p.speed.useTime) ? p.speed.useTime : 0, p.speed.cooldown > 0 && isFinite(p.speed.cooldown) ? p.speed.cooldown : 0) : 0 }; res.panelDps = p.panelDps;
+        res.cocPanel = { triggered: res.panelDps, hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, cycle: p.speed ? Math.max(p.speed.useTime > 0 && isFinite(p.speed.useTime) ? p.speed.useTime : 0, p.speed.cooldown > 0 && isFinite(p.speed.cooldown) ? p.speed.cooldown : 0) : 0 }; res.panelDps = p.panelDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks;
 
 
 
@@ -32460,19 +32631,19 @@ window.BOCharacter = function (ctx) {
 
     else if (res.convergence && panelPass && o.convergence !== false && !postRamp) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, convergence: false }));
-      if (p && isFinite(p.panelDps)) res.panelDps = p.panelDps;
+      if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks; }
     }
 
 
     else if (res.brand && res.brand.pool && panelPass) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _noSparkPool: true, _convPanel: postRamp }));
-      if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; res.brand.panelSparks = p.brand ? p.brand.sparks : null; }
+      if (p && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks; res.brand.panelSparks = p.brand ? p.brand.sparks : null; }
     }
 
 
     if (postRamp && panelPass && !res.coc && !(res.brand && res.brand.pool) && !res.convergence && res.brand && o.convergence !== false && !['rare', 'boss'].includes(o.enemyRarity || 'rare')) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _col: col, _panelPass: true, _convPanel: true, barShock: false }));
-      if (p && (p.convergence || p.convSheetK > 1) && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; }
+      if (p && (p.convergence || p.convSheetK > 1) && isFinite(p.panelDps)) { res.panelDps = p.panelDps; res.sheetHitDps = p.sheetHitDps; if (p.panelPoisonStacks != null) res.panelPoisonStacks = p.panelPoisonStacks; }
     }
 
 
@@ -32690,6 +32861,14 @@ window.BOCharacter = function (ctx) {
         const rows = [];
         for (const id of users) {
           let t = null;
+
+
+
+
+
+
+
+
 
 
           try { t = calcSkill(GD, ch, id, Object.assign({}, o, { _noTrigPanel: true, barShock: false, coc: undefined, cocSource: undefined, supportsOverride: undefined })); } catch (e) { t = null; }
@@ -45703,4 +45882,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd896debf9fa9';
+;window.BO_SIM_STAMP = '9d257a3f1267';

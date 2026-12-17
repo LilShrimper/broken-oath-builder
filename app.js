@@ -10627,7 +10627,11 @@ window.BOCompanion = function (ctx) {
   const DOWNLOAD = 'https://github.com/LilShrimper/broken-oath-builder/releases/latest/download/LilshrimperCompanion.exe';
   const RELEASES = 'https://github.com/LilShrimper/broken-oath-builder/releases';
   const EXE = { size: '89 MB', sha256: '0d949d0ffd61c61e9068252bcd3f554d255af33ed9acbe75d13f9d7936d70ce5' };
-  const SCAN = '';
+
+
+  const SCAN = 'https://www.virustotal.com/gui/file/' + EXE.sha256;
+  const SCAN_NOTE = '<p><b>VirusTotal</b> checks a file with the scanners of about 66 antivirus makers. For this exact file, 65 found nothing and one, Trapmine, reports "Suspicious.low.ml.score" (17 Dec 2026). That is not a virus found: it is a low-confidence guess by a machine-learning model, which scores how a file looks rather than what it does. The app is packed into Node\'s own program, which changes that file and breaks its original signature, and this is the kind of thing such a model reacts to. For the same reason the report names the file node.exe and tags it "corrupt". Scanners can change their verdicts, so the count you see may differ.</p>' +
+    '<p><a href="' + SCAN + '" target="_blank" rel="noopener">Open the VirusTotal report</a></p>';
   const img = f => (window.SITE_BASE || '') + 'assets/companion/' + f;
   let built = false;
 
@@ -10683,8 +10687,7 @@ window.BOCompanion = function (ctx) {
       '<p>Some antivirus programs also flag small unsigned programs they have not seen before. If you want to check the file yourself, compare its fingerprint (SHA-256) with this one:</p>' +
       '<p class="ca-hash notranslate"><code>' + EXE.sha256 + '</code></p>' +
       '<p class="faq-note">In PowerShell: <code class="notranslate">Get-FileHash LilshrimperCompanion.exe</code>. ' +
-      (SCAN ? 'A scan of this exact file: <a href="' + SCAN + '" target="_blank" rel="noopener">VirusTotal report</a>. ' : '') +
-      'Older versions and release notes: <a href="' + RELEASES + '" target="_blank" rel="noopener">GitHub releases</a>.</p>');
+      'Older versions and release notes: <a href="' + RELEASES + '" target="_blank" rel="noopener">GitHub releases</a>.</p>' + (SCAN ? SCAN_NOTE : ''));
 
     const limits = card('Good to know', list([
       'XP and kills are written by the game only when a map is cleared, so they appear then.',

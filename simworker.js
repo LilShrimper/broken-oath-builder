@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '44fbc17438ee';
+self.BO_SIM_STAMP = 'a0e02917f44e';
 
 
 
@@ -137,7 +137,13 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
   const ONE_ENEMY = new Set(['FissureSpikes', 'CorpsePyre', 'BleedBurst', 'FuryOnKill59', 'CorpseFury', 'FeastTop', 'FeastSec', 'PyreSaint', 'SpectralRise',
     'ChainJumpMore', 'DeathBurst', 'PyreChain', 'PyreChainShare', 'ShockArc103', 'ShockArcCount103', 'IgniteLeap103', 'IgniteLeapCount103', 'IgniteSpreadTick', 'TrapSeed76', 'DamageVsFullLife',
-    'FlaskLeech_SR29']);
+    'FlaskLeech_SR29',
+
+
+
+
+
+    'Boltwheel', 'Sunpath', 'BrassPhalanx']);
 
   const HANDLED = new Set(['HitOnlyMore1', 'HitOnlyMore', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
@@ -1214,7 +1220,7 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
-  function rampEff(GD, sk, baseEff, lvl) {
+  function rampEff(GD, sk, baseEff, lvl, earlyLvl) {
     let e = baseEff;
     if (sk.EffectivenessLate != null && sk.EffectivenessLateAt) {
       const f = sk.EffectivenessLateFrom || 1, a = sk.EffectivenessLateAt;
@@ -1224,7 +1230,7 @@ self.BO_SIM_STAMP = '44fbc17438ee';
     e *= late2K(GD, sk.Id, lvl);
     if (sk.EffectivenessEarly != null) {
       const h = sk.EffectivenessEarlyHold || 1, fu = sk.EffectivenessEarlyFull || h + 1;
-      e *= sk.EffectivenessEarly + (1 - sk.EffectivenessEarly) * clamp((lvl - h) / Math.max(1, fu - h), 0, 1);
+      e *= sk.EffectivenessEarly + (1 - sk.EffectivenessEarly) * clamp(((earlyLvl != null ? earlyLvl : lvl) - h) / Math.max(1, fu - h), 0, 1);
     }
     return e;
   }
@@ -1237,9 +1243,10 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
-  const spellEff = (GD, sk, lvl) => {
+  const earlyOwn = GD => bSwitch(GD, 'EARLYOWN.bEarlyOwn13', apiBuildAtLeast(GD, 114, '2026-12-14T03'));
+  const spellEff = (GD, sk, lvl, earlyLvl) => {
     const E = sk.Effectiveness > 0 && apiBuildAtLeast(GD, 117, '2026-12-16T19') ? sk.Effectiveness : 0;
-    return E ? rampEff(GD, sk, E, lvl) / E : rampEff(GD, sk, 1, lvl);
+    return E ? rampEff(GD, sk, E, lvl, earlyLvl) / E : rampEff(GD, sk, 1, lvl, earlyLvl);
   };
 
 
@@ -2799,6 +2806,25 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
+
+
+
+
+
+
+
+
+  const MINION_KIND = { skeleton_warrior: 'skeletonwarrior', skeleton_wizard: 'skeletalmage', zombie: 'zombie', holy_elemental: 'holyelemental', fire_spider: 'cindermite', fairy_winter: 'rimesprite', robo_steam_warden: 'brasssentinel' };
+  function kindTags(sk) {
+    const mi = sk && sk.Minion, out = [];
+    if (!mi) return out;
+    if (MINION_KIND[lc(mi.MonsterId || '')]) out.push(MINION_KIND[lc(mi.MonsterId)]);
+    if (mi.GolemAuras) out.push('golem');
+    return out;
+  }
+
+
+
   function levelBonus(sk, isGem, mods, GD) {
     const tags = new Set([...(sk.Tags || []), sk.Delivery].map(lc)); if (isGem) tags.add('gem');
     let b = 0, halves = 0; // halved rune levels round once over the build (see halfLevels, 9 Dec 2026)
@@ -2909,6 +2935,7 @@ self.BO_SIM_STAMP = '44fbc17438ee';
     const tags = new Set();
     for (const t of sk.Tags || []) tags.add(lc(t));
     if (sk.Delivery) tags.add(lc(sk.Delivery));
+    for (const t of kindTags(sk)) tags.add(t); // the minion's kind, for the Patch 118 minion supports (kindTags)
 
 
 
@@ -4709,7 +4736,15 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
-    const effAt = (baseEff) => rampEff(GD, sk, baseEff, o._lateOwn ? own : L);
+
+
+
+
+
+
+
+
+    const effAt = (baseEff) => rampEff(GD, sk, baseEff, o._lateOwn ? own : L, earlyOwn(GD) ? own : undefined);
 
     { const k2 = late2K(GD, sk.Id, o._lateOwn ? own : L); if (k2 !== 1) res.notes.push(sk.Name + ': x' + k2.toFixed(3) + ' late gem-level damage (patch 83, at gem level ' + (o._lateOwn ? own : L) + ').'); }
 
@@ -4779,7 +4814,7 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
       spellGrowth = spellLevelGrowth(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), own, bonus, spellFade(GD), flatBonus(GD));
       if (isG117(GD, sk)) { const g0 = G.DamageGrowth || (1 + (sk.SpellGrowth || 0)); spellGrowth = spellGrowth / Math.pow(g0, own - 1) * g117At(sk, 'Spell', own); } // G117: the curve for the own levels, the bonus law above them
-      const eff = spellEff(GD, sk, o._lateOwn ? own : L); // effAt(1) until 16 Dec 2026
+      const eff = spellEff(GD, sk, o._lateOwn ? own : L, earlyOwn(GD) ? own : undefined); // effAt(1) until 16 Dec 2026
       const d = DT.includes(sk.DamageType) ? sk.DamageType : 'Physical';
 
 
@@ -6875,7 +6910,9 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
-    const placedSky = (shape === 'trap_support' || shape === 'totem_support') && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall');
+
+
+    const placedSky = shape === 'trap_support' && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall');
 
     if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || placedSky) && sk.Delivery !== 'Brand' && !ownClock) {
       for (const m of pickMods(mods, 'SkyfallRepeat', 'Flat')) if (applies(ctx, m)) { skyRep += m.v; use(m); }
@@ -7381,12 +7418,24 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
       const echoCurse = woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1;
-      const eff = unr ? 1 : (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1);
 
 
 
 
-      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 };
+
+
+
+
+
+      const curseSk = c.Skill && GD.skills[lc(c.Skill)];
+      const curseLv = curseSk && (c.Kind === 'Woe' || c.Kind === 'Sentence') && apiBuildAtLeast(GD, 118, '2026-12-17T10') ? levelBonus(curseSk, curseSk.Kind === 'Gem', mods, GD) : 0;
+      const curseLvK = curseLv > 0 ? Math.pow(1.04, curseLv) : 1;
+      const eff = unr ? 1 : (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse * curseLvK * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1);
+
+
+
+
+      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, lv: curseLv, lvK: curseLvK, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 };
 
 
 
@@ -7990,8 +8039,15 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
+
+
+
+
+
+
+
         const hitSum = Object.keys(hit).reduce((a, d) => a + hit[d].avg, 0);
-        const carriedPen = hitSum > 0 ? Object.keys(hit).reduce((a, d) => a + hit[d].avg * (pen[d] || 0), 0) / hitSum : 0;
+        const carriedPen = hitSum > 0 ? Object.keys(hit).reduce((a, d) => a + (d === 'Physical' ? 0 : hit[d].avg * (pen[d] || 0)), 0) / hitSum : 0;
         const chaosRes = Math.max(0, (+M.ChaosResPerRL || 0) * Math.max(0, rl || 0) - sumFlat('ChaosPen')) - carriedPen;
         if (carriedPen > 0) why.push('its lays carry the hit\'s own penetration, ' + +carriedPen.toFixed(1) + '% (chaos resistance can go below 0)');
         const taken = takenOf('Chaos', false, false, true);
@@ -8085,6 +8141,11 @@ self.BO_SIM_STAMP = '44fbc17438ee';
         if (hallow) res.notes.push(sk.Name + '\'s ground: one ground a second at most (every ' + Math.max(1, Math.ceil(usesPerSec - 1e-9)) + (Math.ceil(usesPerSec - 1e-9) === 2 ? 'nd' : Math.ceil(usesPerSec - 1e-9) === 3 ? 'rd' : 'th') + ' slam), each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the slam = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own ailments (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 11 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
         else res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
       }
+
+
+
+
+      else if (g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery === 'Bomb' && !o._sheetPass) res.notes.push(sk.Name + ': the burst and its Poison are counted; the cloud it leaves (a tick every ' + g.Tick + ' s for ' + g.Duration + ' s, each ' + Math.round(g.TickScale * 100) + '% of the hit) is not counted yet (not checked in game).');
     }
     res.hitDpsByType = byType;
     res.hitDps = hitDpsVs;
@@ -11970,6 +12031,23 @@ self.BO_SIM_STAMP = '44fbc17438ee';
         if (n > 0) { minionMore *= 1 + v * n / 100; res.notes.push('Covenant of Stone and Bone: your minions deal ' + v + '% more for each of your ' + n + ' Totems (x' + (1 + v * n / 100).toFixed(3) + '; the Totems your bar puts up). Best guess from the line\'s text; not checked in game.'); }
       }
     }
+
+
+
+
+
+
+    const DRILL_NOTE = {
+      Bonequake: v => 'Bonequake: its 15% less damage is counted; the slam on every third blow (' + v + '% of the blow around the target) is not counted yet (not checked in game).',
+      Quakeheart: v => 'Quakeheart: its 30% less damage is counted; the 4 bursts every 5 seconds (' + v + '% of the blow each) are not counted yet (not checked in game).',
+      PlagueCatapult: v => 'Plague Catapult: the landing burst (' + v + '% of the blow, once per zombie thrown) is not counted: it is no steady damage.',
+      Tinderfoot: v => 'Tinderfoot: the mites are still counted as spitting; their runs and burning ground (' + v + '% of a spit every 3 seconds) are not modelled yet (not checked in game).',
+      Rimeriders: v => 'Rimeriders: the sprites are still counted as breathing; the burst on your projectile (' + v + '% of a breath every 2 seconds) is not modelled yet (not checked in game).',
+      Boltwheel: v => 'Boltwheel: the wheel hits other enemies only (' + v + '% of the bolt), so against one enemy only its 5% less damage counts.',
+      Sunpath: v => 'Sunpath: the pillars land on other enemies only (' + v + '% of the blow), so it adds nothing against one enemy.',
+      BrassPhalanx: () => 'Brass Phalanx: the arcs strike every enemy within 3 metres; against one enemy the damage is unchanged.',
+    };
+    for (const m of mods) if (DRILL_NOTE[m.stat] && m.mode === 'Flat' && fromSupport(m)) { res.notes.push(DRILL_NOTE[m.stat](m.v)); use(m, 'minion, see the note'); }
     for (const m of mods) if (m.stat === 'MinionQuarry103' && m.mode === 'Flat' && fromSupport(m)) { minionMore *= 1 + m.v / 100; use(m, 'minion, vs your quarry'); res.notes.push('Quarry Command: your minions deal ' + m.v + '% more to your quarry, counted as this enemy (you must hit it yourself every 6 s; other enemies take 30% less).'); }
 
 
@@ -13575,7 +13653,9 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
 
-  const forMinions = sp => !!sp && (sp.RequiresAnyTag || []).includes('Minion');
+
+  const KIND_TAGS = new Set(Object.values(MINION_KIND).concat('golem'));
+  const forMinions = sp => !!sp && (sp.RequiresAnyTag || []).some(t => t === 'Minion' || KIND_TAGS.has(lc(t)));
 
 
 
@@ -13824,6 +13904,7 @@ self.BO_SIM_STAMP = '44fbc17438ee';
   function socketTags(sk) {
     const tags = new Set([...(sk.Tags || []), sk.Delivery].filter(Boolean).map(lc));
     if (sk.Mirage && sk.Mirage.Hops > 0) tags.add('movement');
+    for (const t of kindTags(sk)) tags.add(t);
     return tags;
   }
 
@@ -14114,7 +14195,7 @@ self.BO_SIM_STAMP = '44fbc17438ee';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { kindTags, freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

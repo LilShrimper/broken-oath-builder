@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "version": "1.1.1",
- "file": "app-1.1.1.js",
- "sha256": "16c405fe52321e72167abeec0ca3016b07b29104a2d4194dd84030e998fdabfc",
- "sig": "u+b7uzfWBaLcRJoSwbjJpodVByBXzPGtfP478pEXXIzJNd01oMBHnJvMIgyRB+zvvqvOCwQLLmAVkDdXVkaEAQ==",
+ "version": "1.1.2",
+ "file": "app-1.1.2.js",
+ "sha256": "163bb37a19c338f30a9dbb2b8260d202a64c1f3f90b5001261e61ef85d559452",
+ "sig": "6w9g5Q7ogdo06B9r/x/h7OokMCjk7P9mdP4xuu9AylyBb517GZACAJmKzussy6bPXTVozwBsU7qur07/2WPpAQ==",
  "minLoader": 1,
  "notes": [
-  "Starting the app while an older copy is still running now closes the older copy and opens the new one (before, nothing opened until every copy was closed by hand).",
-  "If another program holds the app's usual port, the app moves to the next free one; Settings show which."
+  "Fixes the app closing as soon as it opened when a copy was already running, which hit everyone who updated from 1.0.2: the window now opens and stays.",
+  "A copy left running without a window closes by itself after 3 minutes, so it no longer blocks the next start."
  ],
- "built": "2026-12-17T19:12:06.119Z"
+ "built": "2026-12-17T19:23:51.805Z"
 }

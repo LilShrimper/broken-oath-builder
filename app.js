@@ -25548,6 +25548,13 @@ window.BOCharacter = function (ctx) {
 
 
 
+    if (shapeId === 'totem_support' && shapeIds.includes('skyfall')) ctx.tags.add('skyfall');
+
+
+
+
+
+
 
 
     if (shapeIds.includes('trap_support') && (totemAttack || shapeIds.some(id => TRAP_HOSTS.includes(id)))) {
@@ -28449,9 +28456,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const trapSky = shape === 'trap_support' && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall');
 
-    if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || trapSky) && sk.Delivery !== 'Brand' && !ownClock) {
+
+
+    const placedSky = (shape === 'trap_support' || shape === 'totem_support') && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall');
+
+    if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || placedSky) && sk.Delivery !== 'Brand' && !ownClock) {
       for (const m of pickMods(mods, 'SkyfallRepeat', 'Flat')) if (applies(ctx, m)) { skyRep += m.v; use(m); }
 
 
@@ -46092,4 +46102,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '9d257a3f1267';
+;window.BO_SIM_STAMP = '44fbc17438ee';

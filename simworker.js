@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3728f9d95c2c';
+self.BO_SIM_STAMP = '11768af9b8d2';
 
 
 
@@ -11972,6 +11972,15 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
   const PET_GROW_102 = Object.assign({}, PET_GROW, { summon_skeletal_mage: { to: 24, steps: [1, 10] }, summon_zombie: { to: 23, steps: [1, 3, 20] } });
+
+
+
+
+
+
+
+
+  const PET_GROW_118 = Object.assign({}, PET_GROW_102, { summon_skeletons: { to: 21, steps: [1, 1, 3, 7, 20] }, summon_skeletal_mage: { to: 24, steps: [1, 10, 20] } });
   const MINION_PULSE_STEP = 0.21; // minion pulses from red items: see res.pulses in minionSheet (log 14 Nov 2026)
 
 
@@ -12232,10 +12241,16 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
       if (!conds.some(c => lc(c) === 'spell') || !conds.every(c => lc(c) === 'spell' || tags.has(lc(c)))) return null;
       return types;
     };
+
+
+
+
+
+    const kindInc = m => apiBuildAtLeast(GD, 103, '2026-12-05T12') && (m.tags || []).length && (m.tags || []).every(t => lc(t) === lc((mi && mi.MonsterId) || ''));
     const incFor = d => {
       let v = attr.Int / 10 * (H.IntMinionDamagePer10 || 0);
       if (spellbound) v += attr.Int / 10 * (H.IntSpellDamagePer10 || 0) * spellbound;
-      for (const m of pickMods(mods, 'MinionDamage', 'Inc')) { const t = fit(m); if (t && (!t.length || t.includes(d))) { v += m.v; use(m, 'minion'); } }
+      for (const m of pickMods(mods, 'MinionDamage', 'Inc')) { const t = fit(m) || (kindInc(m) ? [] : null); if (t && (!t.length || t.includes(d))) { v += m.v; use(m, 'minion'); } }
       if (elemInc && !minionElem84) for (const m of pickMods(mods, 'Damage', 'Inc')) { const t = elemOnly(m); if (t && t.includes(d)) { v += m.v; use(m, 'minion (patch 78: element lines reach minions)'); } }
       if (spellbound) for (const m of pickMods(mods, 'Damage', 'Inc')) { const t = spellboundLine(m); if (t && (!t.length || t.includes(d))) { v += m.v * spellbound; use(m, 'minion, Spellbound Dead x' + spellbound); } }
       return v;
@@ -12316,17 +12331,36 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const drillOwn = m => { const d = (mods.find(x => x.src === m.src && x.stat === 'Damage' && x.mode === 'More') || {}).v || 0; return d ? Math.abs(+(+d).toFixed(1)) + '% ' + (d < 0 ? 'less' : 'more') + ' damage' : ''; };
     const DRILL_NOTE = {
-      Bonequake: v => 'Bonequake: its 15% less damage is counted; the slam on every third blow (' + v + '% of the blow around the target) is not counted yet (not checked in game).',
-      Quakeheart: v => 'Quakeheart: its 30% less damage is counted; the 4 bursts every 5 seconds (' + v + '% of the blow each) are not counted yet (not checked in game).',
-      PlagueCatapult: v => 'Plague Catapult: the landing burst (' + v + '% of the blow, once per zombie thrown) is not counted: it is no steady damage.',
+      Bonequake: (v, own) => 'Bonequake: ' + (own ? 'its ' + own + ' is counted, as on the game\'s sheet (game log, 17 Dec 2026); ' : '') + 'the slam on every third blow (' + v + '% of the blow on the enemies around the target) and the leap\'s landing blow are not counted: the game\'s sheet leaves them out, and whether the slam hits the target itself is not known.',
+      Quakeheart: (v, own) => 'Quakeheart: ' + (own ? 'its ' + own + ' is counted, as on the game\'s sheet (game log, 17 Dec 2026); ' : '') + 'the 4 bursts every 5 seconds (' + v + '% of the blow each, 1.65 m apart) are not counted: the game\'s sheet leaves them out, and how many reach one enemy is not known.',
+      PlagueCatapult: v => 'Plague Catapult: the landing burst (' + v + '% of the blow, once per zombie thrown) is not counted: it is no steady damage, and the game\'s sheet is the same with and without it (game log, 17 Dec 2026).',
       Tinderfoot: v => 'Tinderfoot: the mites are still counted as spitting; their runs and burning ground (' + v + '% of a spit every 3 seconds) are not modelled yet (not checked in game).',
       Rimeriders: v => 'Rimeriders: the sprites are still counted as breathing; the burst on your projectile (' + v + '% of a breath every 2 seconds) is not modelled yet (not checked in game).',
-      Boltwheel: v => 'Boltwheel: the wheel hits other enemies only (' + v + '% of the bolt), so against one enemy only its 5% less damage counts.',
+      Boltwheel: (v, own) => 'Boltwheel: the wheel hits other enemies only (' + v + '% of the bolt), so against one enemy ' + (own ? 'only its ' + own + ' counts.' : 'it adds nothing.'),
       Sunpath: v => 'Sunpath: the pillars land on other enemies only (' + v + '% of the blow), so it adds nothing against one enemy.',
       BrassPhalanx: () => 'Brass Phalanx: the arcs strike every enemy within 3 metres; against one enemy the damage is unchanged.',
     };
-    for (const m of mods) if (DRILL_NOTE[m.stat] && m.mode === 'Flat' && fromSupport(m)) { res.notes.push(DRILL_NOTE[m.stat](m.v)); use(m, 'minion, see the note'); }
+    for (const m of mods) if (DRILL_NOTE[m.stat] && m.mode === 'Flat' && fromSupport(m)) { res.notes.push(DRILL_NOTE[m.stat](m.v, drillOwn(m))); use(m, 'minion, see the note'); }
     for (const m of mods) if (m.stat === 'MinionQuarry103' && m.mode === 'Flat' && fromSupport(m)) { minionMore *= 1 + m.v / 100; use(m, 'minion, vs your quarry'); res.notes.push('Quarry Command: your minions deal ' + m.v + '% more to your quarry, counted as this enemy (you must hit it yourself every 6 s; other enemies take 30% less).'); }
 
 
@@ -12548,7 +12582,7 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
 
-    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null;
+    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 118, '2026-12-17T00') ? PET_GROW_118 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null;
     let growK = 1;
     if (grow && L <= grow.to) {
       const n = grow.steps.filter(l => L >= l).length;
@@ -12687,7 +12721,14 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
 
-    const swingRest = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SWING_REST;
+
+
+
+
+
+
+
+    const swingRest = apiBuildAtLeast(GD, 118, '2026-12-17T00') ? MINION_SWING_REST : apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SWING_REST;
     const clipAt = s => body.clip * MINION_CLIP_SHARE / s + MINION_CLIP_REST, blowAt = s => body.blow / (MINION_ANIM_RATE * s) + swingRest;
 
 
@@ -12728,7 +12769,14 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
 
-    const sheetK = shotRepeats && strikes > 1 ? 1 / strikes : 1;
+
+
+
+
+
+
+
+    const sheetK = shotRepeats && strikes > 1 && !apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 1 / strikes : 1;
 
 
 
@@ -12863,7 +12911,11 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
       const t = markText(GD), on = pickMods(mods, 'MarkOnHit', 'Flat').filter(m => !/^Support · /.test(m.src || ''));
       if (t && on.length) {
         const cap = +t[2] + pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + (m.v || 0), 0);
-        itemMarks = cap * +t[1]; on.forEach(m => use(m, 'minion, Marks'));
+
+
+
+        const mEff = pickMods(mods, 'MarkEffect', 'Inc');
+        itemMarks = cap * +t[1] * (1 + mEff.reduce((a, m) => a + (m.v || 0), 0) / 100); on.forEach(m => use(m, 'minion, Marks')); mEff.forEach(m => use(m, 'minion, Marks'));
         gExtra.push({ k: 'mark', v: itemMarks });
         res.notes.push('Hunter\'s Marks from ' + on[0].src + ': your minions\' blows lay them too, so the enemy takes ' + +itemMarks.toFixed(1) + '% more damage at ' + cap + ' Marks (owner\'s in-game check and hovers, 11 Dec 2026).');
       }
@@ -13105,7 +13157,16 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
 
-      const row = { name: sk.Name, lay: hitsPerSec * gcPace * (pChance + pRing) / 100, stack: elig * gcMore * patientK * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
+
+
+
+
+
+
+
+
+      const entKeep = res.entropy && res.entropy.share > 0 ? 1 - res.entropy.share : 1;
+      const row = { name: sk.Name, lay: hitsPerSec * gcPace * (pChance + pRing) / 100, stack: elig * entKeep * gcMore * patientK * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
       res.minion.poisonRow = row;
 
 
@@ -13115,7 +13176,7 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
         const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * minionPoisonSec); // the hover: unrallied, without the Venom Golem's blessing
-        const pPanel = pStacks * row.stack / gcMore / patientK / critFactor * res.minionPanel.hubK;
+        const pPanel = pStacks * row.stack / entKeep / gcMore / patientK / critFactor * res.minionPanel.hubK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
         res.panelDps += pPanel * (res.minionPanel.dotK || 1);
       }
@@ -15905,6 +15966,15 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
 
 
 
+
+
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
   const isNode = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof importScripts === 'undefined';
@@ -15983,12 +16053,50 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
       }
       return w;
     };
-    try { for (let i = 0; i < threads; i++) workers.push(mk()); } catch (e) { dead = true; }
-    const stats = { batches: 0, jobs: 0, ms: 0 };
+
+    const wake = () => { if (dead || workers.length) return; try { for (let i = 0; i < threads; i++) workers.push(mk()); } catch (e) { dead = true; } };
+    const rest = () => { for (const w of workers.splice(0)) { try { w.end(); } catch (e) { /* gone */ } } stats.rests++; };
+    const stats = { batches: 0, jobs: 0, ms: 0, rests: 0, used: 0 };
+    let running = 0, idleTimer = 0;
+    const idle = () => {
+      if (!(o.idleMs > 0) || isNode && !o.idleNode) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { if (!running && !dead) rest(); }, o.idleMs);
+      if (idleTimer && idleTimer.unref) idleTimer.unref();
+    };
+
+
+
+    const locks = (() => { try { const l = !isNode && o.share && root.navigator && root.navigator.locks; return l && l.request && l.query ? l : null; } catch (e) { return null; } })();
+    const budget = Math.max(1, (o.budget | 0) || threads);
+    let free = null, asking = null, freeTimer = 0, askedAt = 0, mine = threads;
+    const letGo = () => { if (free) { free(); free = null; } askedAt = 0; };
+    async function allowed() {
+      if (!locks) return threads;
+      clearTimeout(freeTimer);
+      try {
+        if (!free) { // one request, however many searches ask at once
+          if (!asking) asking = new Promise(got => { locks.request(o.share, { mode: 'shared' }, () => new Promise(r => { free = r; asking = null; askedAt = 0; got(); })).catch(() => { asking = null; got(); }); });
+          await asking;
+        }
+        if (Date.now() - askedAt > 1000) {
+          const held = ((await locks.query()).held || []).filter(l => l.name === o.share);
+          const tabs = Math.max(1, new Set(held.map(l => l.clientId)).size);
+          mine = Math.max(1, Math.min(threads, Math.floor(budget / tabs))); askedAt = Date.now();
+        }
+      } catch (e) { mine = threads; }
+      return mine;
+    }
+    const done = () => { if (--running) return; idle(); if (locks) { clearTimeout(freeTimer); freeTimer = setTimeout(() => { if (!running) letGo(); }, 2000); } };
 
     async function run(req) {
       if (dead || !req || !req.need || !req.need.length) return null;
-      const t0 = Date.now();
+      running++; clearTimeout(idleTimer);
+      try { return await run1(req, await allowed()); } finally { done(); }
+    }
+    async function run1(req, use) {
+      wake(); if (dead) return null;
+      const t0 = Date.now(); stats.used = Math.min(use, workers.length);
       let cid = ctxIds.get(req.ctx); const fresh = !cid; if (fresh) ctxIds.set(req.ctx, cid = nextCtx++);
       const n = req.need.length, got = new Array(n); let at = 0;
 
@@ -16003,12 +16111,12 @@ self.BO_SIM_STAMP = '3728f9d95c2c';
           for (let i = 0; i < out.length; i++) got[from + i] = out[i];
         }
       };
-      await Promise.all(workers.map(one));
+      await Promise.all(workers.slice(0, Math.max(1, use)).map(one));
       stats.batches++; stats.jobs += n; stats.ms += Date.now() - t0;
       return dead ? null : got;
     }
-    const close = () => { dead = true; for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
-    return { threads, run, close, stats, get dead() { return dead; } };
+    const close = () => { dead = true; clearTimeout(idleTimer); clearTimeout(freeTimer); letGo(); for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
+    return { threads, run, close, stats, get dead() { return dead; }, get awake() { return workers.length; } };
   }
 
 

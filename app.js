@@ -10501,6 +10501,10 @@ window.BOLootFilter = function (ctx) {
 
 
 
+
+
+
+
 window.BOReclaim = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -10512,6 +10516,7 @@ window.BOReclaim = function (ctx) {
   let S = Object.assign({}, DEF);
   try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') for (const k in DEF) if (o[k] != null) S[k] = o[k];
     /* kept as minutes only, then as seconds only (17 Dec 2026): both still read, as the minutes box and the seconds box */ } catch (e) { /* none kept */ }
+  if (+S.rt > 100) S.rt = 100; // kept from before the cap (18 Dec 2026)
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private window */ } };
 
 
@@ -10571,7 +10576,7 @@ window.BOReclaim = function (ctx) {
   function result(R, list) {
     const red = list.find(r => r.id === S.red);
     if (!red) return '<div class="card rc-out"><p class="hint">Pick the red you want above.</p></div>';
-    const bar = (R.Bar || [])[red.tier - 1] || 0, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 1000), kills = num(S.kills, 0, 1e6);
+    const bar = (R.Bar || [])[red.tier - 1] || 0, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 100), kills = num(S.kills, 0, 1e6);
     const have = bar * num(S.have, 0, 100) / 100, off = offerPts(R), left = Math.max(0, bar - have - off.all);
     const per = perClear(R, red, rl, rt, kills, S.boss), runs = per > 0 ? Math.ceil(left / per) : Infinity;
     let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint"><b class="rc-tier">Reclaim Tier ' + red.tier + '</b> · bar ' + n0(bar) + ' points · clears count from Rupture Level ' + red.minRL + '</p></div></div>';
@@ -10583,10 +10588,12 @@ window.BOReclaim = function (ctx) {
     }
     const pct = bar ? Math.min(100, (have + off.all) / bar * 100) : 0;
     h += '<div class="rc-bar" title="' + n1(pct) + '% filled before the runs"><span style="width:' + pct.toFixed(2) + '%"></span></div>';
-    const rows = [['Points a run', per ? n1(per) + ' (' + n1(per / bar * 100) + '% of the bar)' : '0']];
+    const rows = [['Points a run', per ? n1(per) + ' (' + (Math.round(per / bar * 1e4) / 100).toFixed(2) + '% of the bar)' : '0']];
     if (have) rows.push(['Already on the bar', n0(have)]);
     if (off.all) rows.push(['From offers', n0(off.all) + ' (' + [off.gold && 'gold ' + n0(off.gold), off.land && 'land ' + n0(off.land), off.shards && 'shards ' + n0(off.shards), off.spare && 'spare reds ' + n0(off.spare)].filter(Boolean).join(', ') + ')']);
     rows.push(['Still to fill', n0(left)]);
+
+    if (!kills) rows.push(['Kills', 'none counted: a full map is about 500 to 700']);
     h += '<table class="rc-tab"><tbody>' + rows.map(r => '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</tbody></table>';
 
     const lv = [...new Set([red.minRL, rl, Math.min(200, rl + 25), Math.min(200, rl + 50), 200].filter(x => x >= red.minRL && x <= 200))].sort((a, b) => a - b);
@@ -10607,7 +10614,7 @@ window.BOReclaim = function (ctx) {
     h += '<div class="field rc-red"><label for="rcRed">Red</label><input type="text" id="rcRed" data-rc="redName" value="' + esc(cur ? cur.name : '') + '" placeholder="Type a red\'s name" autocomplete="off" spellcheck="false" role="combobox" aria-controls="rcSuggest" aria-autocomplete="list">' +
       '<div class="mk-suggest rc-suggest" id="rcSuggest" role="listbox" aria-label="Reds" hidden></div></div>';
     const f = (k, label, attrs, hint) => '<label class="field"><span>' + label + '</span><input type="number" data-rc="' + k + '" value="' + esc(String(S[k])) + '" ' + attrs + '>' + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
-    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + f('rt', 'Riven Tier', 'min="0" step="1"', 'Past Rupture Level 200; 0 below it') +
+    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + f('rt', 'Riven Tier', 'min="0" max="100" step="1"', 'The map\'s own, 0 to 100; Plays like, Sigils and Core Pressure do not count') +
       f('kills', 'Monsters killed a run', 'min="0" step="50"', 'Your estimate') + f('have', 'Already on the bar (%)', 'min="0" max="100" step="0.1"') +
       '<div class="field rc-time"><span>Time per run</span><div class="rc-time-in">' +
         '<label><input type="number" data-rc="mins" value="' + esc(String(S.mins)) + '" min="0" step="1" placeholder="0" aria-label="Minutes per run"> min</label>' +
@@ -10620,7 +10627,7 @@ window.BOReclaim = function (ctx) {
       f('land', 'Land materials', 'min="0" step="' + (R.LandPer || 1) + '" placeholder="0"', R.LandPts + ' points per ' + n0(R.LandPer)) +
       f('shards', 'Red Shards', 'min="0" step="1" placeholder="0"', R.Shard + ' points each') +
       [1, 2, 3].map(t => f('r' + t, 'Spare Reclaim Tier ' + t + ' reds', 'min="0" step="1" placeholder="0"', n0((R.RedOffer || 0) * ((R.Bar || [])[t - 1] || 0)) + ' points each')).join('') + '</div></details>';
-    h += '<p class="hint rc-rule">A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points. A Tundra Desert run that ends standing counts as a clear at its level; a party clear counts once.</p>';
+    h += '<p class="hint rc-rule">A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points, × ' + (R.BossMult || 1) + ' for a Riven Lord, Pinnacle or Core. Sigils, Core Pressure and the Plays like tier add nothing. A Tundra Desert run that ends standing counts as a clear at its level; a party clear counts once.</p>';
     h += '</div>' + result(R, list) + '</div>';
     el.innerHTML = h;
   }
@@ -10638,6 +10645,8 @@ window.BOReclaim = function (ctx) {
       else S[k] = e.target.value;
       save(); refresh();
     });
+
+    el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.rc === 'rt' && +e.target.value > 100) { e.target.value = S.rt = 100; save(); } });
     el.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.rc === 'redName') { const v = e.target.value, whole = reds().some(r => r.name.toLowerCase() === v.trim().toLowerCase()); if (whole) { e.target.select(); selOnUp = true; } sugIdx = 0; suggest(whole ? '' : v); } });
     el.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.rc === 'redName') setTimeout(() => { if (!el.contains(document.activeElement) || document.activeElement.dataset.rc !== 'redName') closeSug(); }, 150); });
 
@@ -17557,20 +17566,35 @@ window.BOFaq = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
     if (+GD.apiBuild >= 88) {
       const cr = +(((GD.scaling || {}).Monster || {}).ChaosResPerRL) || 0;
+      const fold = +GD.apiBuild >= 119;
+      const chaosSup = (GD.supports || {}).chaos;
+      const supShare = chaosSup ? (chaosSup.Mods || []).filter(m => m.Stat === 'EntropyShare').reduce((a, m) => a + (+m.Value || 0), 0) : 0;
       h += card('Entropy (Chaos support)', '<p class="faq-stats faq-formula"><b>Implosion</b> = the laid share of the hit, before Armour and resistance, crits included × (1 + Entropy Multiplier) × each Entropy "more" line × the enemy takes more Chaos damage × (1 − its Chaos resistance)</p>' +
         '<p class="faq-stats faq-formula"><b>Game panel</b> = hit × (1 − share + share × (1 + Entropy Multiplier) × Entropy "more")</p>' +
         list([
-          '<b>Laying:</b> part of each hit does not strike. It is laid on the enemy as Entropy instead (the Chaos support lays 40%). Share lines add together, up to 100%.',
+          '<b>Laying:</b> part of each hit does not strike. It is laid on the enemy as Entropy instead' + (supShare ? ' (the Chaos support lays ' + supShare + '%)' : '') + '. Share lines add together, up to 100%.',
           '<b>The struck part:</b> only the rest lands as a normal hit. Ailments, shock, chill and leech come from that part only; Entropy itself causes no ailments or leech.',
           '<b>Implosion:</b> about 3 s later everything laid on the enemy implodes at once as Chaos damage (Hastened Ruin 1.5 s, Gathering Dark 6 s). It ignores Armour and elemental resistance. On an enemy that lives through it, the delay does not change your damage.',
           '<b>Not a hit:</b> the implosion never crits and is not a hit, so lines that work on hits only (hallowed ground, Unravel) do not raise it. A crit does lay crit-sized Entropy: in the game log crit lays were ×2.01 the size of the others (23 Nov 2026).',
           '<b>Entropy Multiplier</b> lines add together, like a Damage over Time Multiplier. Entropy <b>"more"</b> lines each multiply. A Woe that makes the enemy take more Chaos damage (Woe of Entropy) counts too.',
           cr ? '<b>Chaos resistance:</b> monsters have ' + cr + '% per Rupture Level (' + r1(cr * 100) + '% at Rupture 100, ' + r1(cr * 160) + '% at 160, ' + r1(cr * 200) + '% at 200, the highest Rupture Level). Riven Tier maps stay Rupture Level 200, so we count ' + r1(cr * 200) + '% at every Riven Tier too (not checked in game). "Implosions ignore X% Chaos Resistance" lines take it off.' : '',
-          '<b>Your hero damage rule</b> (every hero hit deals ×0.8) cuts only the struck part. The laid share comes from the hit before it: the lays in the game log were exactly 40% of the uncut hit (23 Nov 2026).',
-          '<b>Keystones that implode it at once, for more:</b> Blood Ledger on a Slam (+20%), Quiet Ruin by Sheathe (+30%; Iaido Thrust implodes it too; with neither on your bar the Entropy only fades), Entropic Overload by a spell crit (+20%), Ruin Fletching at 10 Hunter\'s Marks (+25%).',
-          '<b>Minions:</b> Grave Debt lays 25% of your minions\' hit damage as your Entropy, by the same rules.',
+          '<b>Your hero damage rule</b> (every hero hit deals ×0.8) cuts only the struck part. The laid share comes from the hit before it: the lays in the game log were exactly the share (then 40%) of the uncut hit (23 Nov 2026).',
+          fold ? '<b>Keystones</b> (Debt of Ruin, Blood Ledger, Entropic Overload, Forsworn Crusade, Ruin Fletching, Grave Debt) each lay a share and give an Entropy "more" line that always counts. Nothing has to set the Entropy off for it.'
+            : '<b>Keystones that implode it at once, for more:</b> Blood Ledger on a Slam (+20%), Quiet Ruin by Sheathe (+30%; Iaido Thrust implodes it too; with neither on your bar the Entropy only fades), Entropic Overload by a spell crit (+20%), Ruin Fletching at 10 Hunter\'s Marks (+25%).',
+          fold ? '<b>Imploding early:</b> with Debt of Ruin, your Entropy also implodes sooner when your Critical Strike, Slam, Sheathe, Vowbreak, 10 Hunter\'s Marks (the Marks stay) or a fallen minion sets it off (its hover). That adds no damage: every implosion counts the same, it only comes sooner, so less is lost when an enemy dies first (game log, 18 Dec 2026).' : '',
+          fold ? '<b>Minions:</b> Grave Debt and the minion lines on reds lay part of your minions\' hit damage as your Entropy, by the same rules. Your other Entropy "more" lines count on it too. Their poisons come from the struck part only (game log, 18 Dec 2026).'
+            : '<b>Minions:</b> Grave Debt lays part of your minions\' hit damage as your Entropy, by the same rules.',
+          fold ? 'Lines on reds and Oaths that still name an old trigger (Slams, Sheathe, spell crits, Vowbreak, fallen minions, fewer Hunter\'s Marks) add nothing on the Damage tab. Whether they still do anything in the game is not known yet.' : '',
           'If the enemy dies before its Entropy implodes, the Entropy bursts onto the monsters around it. The Damage tab does not count that burst.',
           'Not checked yet: whether the curses\' general "takes more damage" counts on the implosion (the Damage tab counts it), and whether minion lays skip the ×0.8 rule. The patch 89 notes say implosions deal 20% less; the game log shows the same implosion step on builds 88 and 89, so if that cut is live it sits in some line value we cannot see.',
         ]));
@@ -33780,6 +33804,15 @@ window.BOCharacter = function (ctx) {
 
 
   const PET_GROW_102 = Object.assign({}, PET_GROW, { summon_skeletal_mage: { to: 24, steps: [1, 10] }, summon_zombie: { to: 23, steps: [1, 3, 20] } });
+
+
+
+
+
+
+
+
+  const PET_GROW_118 = Object.assign({}, PET_GROW_102, { summon_skeletons: { to: 21, steps: [1, 1, 3, 7, 20] }, summon_skeletal_mage: { to: 24, steps: [1, 10, 20] } });
   const MINION_PULSE_STEP = 0.21; // minion pulses from red items: see res.pulses in minionSheet (log 14 Nov 2026)
 
 
@@ -34040,10 +34073,16 @@ window.BOCharacter = function (ctx) {
       if (!conds.some(c => lc(c) === 'spell') || !conds.every(c => lc(c) === 'spell' || tags.has(lc(c)))) return null;
       return types;
     };
+
+
+
+
+
+    const kindInc = m => apiBuildAtLeast(GD, 103, '2026-12-05T12') && (m.tags || []).length && (m.tags || []).every(t => lc(t) === lc((mi && mi.MonsterId) || ''));
     const incFor = d => {
       let v = attr.Int / 10 * (H.IntMinionDamagePer10 || 0);
       if (spellbound) v += attr.Int / 10 * (H.IntSpellDamagePer10 || 0) * spellbound;
-      for (const m of pickMods(mods, 'MinionDamage', 'Inc')) { const t = fit(m); if (t && (!t.length || t.includes(d))) { v += m.v; use(m, 'minion'); } }
+      for (const m of pickMods(mods, 'MinionDamage', 'Inc')) { const t = fit(m) || (kindInc(m) ? [] : null); if (t && (!t.length || t.includes(d))) { v += m.v; use(m, 'minion'); } }
       if (elemInc && !minionElem84) for (const m of pickMods(mods, 'Damage', 'Inc')) { const t = elemOnly(m); if (t && t.includes(d)) { v += m.v; use(m, 'minion (patch 78: element lines reach minions)'); } }
       if (spellbound) for (const m of pickMods(mods, 'Damage', 'Inc')) { const t = spellboundLine(m); if (t && (!t.length || t.includes(d))) { v += m.v * spellbound; use(m, 'minion, Spellbound Dead x' + spellbound); } }
       return v;
@@ -34124,17 +34163,36 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const drillOwn = m => { const d = (mods.find(x => x.src === m.src && x.stat === 'Damage' && x.mode === 'More') || {}).v || 0; return d ? Math.abs(+(+d).toFixed(1)) + '% ' + (d < 0 ? 'less' : 'more') + ' damage' : ''; };
     const DRILL_NOTE = {
-      Bonequake: v => 'Bonequake: its 15% less damage is counted; the slam on every third blow (' + v + '% of the blow around the target) is not counted yet (not checked in game).',
-      Quakeheart: v => 'Quakeheart: its 30% less damage is counted; the 4 bursts every 5 seconds (' + v + '% of the blow each) are not counted yet (not checked in game).',
-      PlagueCatapult: v => 'Plague Catapult: the landing burst (' + v + '% of the blow, once per zombie thrown) is not counted: it is no steady damage.',
+      Bonequake: (v, own) => 'Bonequake: ' + (own ? 'its ' + own + ' is counted, as on the game\'s sheet (game log, 17 Dec 2026); ' : '') + 'the slam on every third blow (' + v + '% of the blow on the enemies around the target) and the leap\'s landing blow are not counted: the game\'s sheet leaves them out, and whether the slam hits the target itself is not known.',
+      Quakeheart: (v, own) => 'Quakeheart: ' + (own ? 'its ' + own + ' is counted, as on the game\'s sheet (game log, 17 Dec 2026); ' : '') + 'the 4 bursts every 5 seconds (' + v + '% of the blow each, 1.65 m apart) are not counted: the game\'s sheet leaves them out, and how many reach one enemy is not known.',
+      PlagueCatapult: v => 'Plague Catapult: the landing burst (' + v + '% of the blow, once per zombie thrown) is not counted: it is no steady damage, and the game\'s sheet is the same with and without it (game log, 17 Dec 2026).',
       Tinderfoot: v => 'Tinderfoot: the mites are still counted as spitting; their runs and burning ground (' + v + '% of a spit every 3 seconds) are not modelled yet (not checked in game).',
       Rimeriders: v => 'Rimeriders: the sprites are still counted as breathing; the burst on your projectile (' + v + '% of a breath every 2 seconds) is not modelled yet (not checked in game).',
-      Boltwheel: v => 'Boltwheel: the wheel hits other enemies only (' + v + '% of the bolt), so against one enemy only its 5% less damage counts.',
+      Boltwheel: (v, own) => 'Boltwheel: the wheel hits other enemies only (' + v + '% of the bolt), so against one enemy ' + (own ? 'only its ' + own + ' counts.' : 'it adds nothing.'),
       Sunpath: v => 'Sunpath: the pillars land on other enemies only (' + v + '% of the blow), so it adds nothing against one enemy.',
       BrassPhalanx: () => 'Brass Phalanx: the arcs strike every enemy within 3 metres; against one enemy the damage is unchanged.',
     };
-    for (const m of mods) if (DRILL_NOTE[m.stat] && m.mode === 'Flat' && fromSupport(m)) { res.notes.push(DRILL_NOTE[m.stat](m.v)); use(m, 'minion, see the note'); }
+    for (const m of mods) if (DRILL_NOTE[m.stat] && m.mode === 'Flat' && fromSupport(m)) { res.notes.push(DRILL_NOTE[m.stat](m.v, drillOwn(m))); use(m, 'minion, see the note'); }
     for (const m of mods) if (m.stat === 'MinionQuarry103' && m.mode === 'Flat' && fromSupport(m)) { minionMore *= 1 + m.v / 100; use(m, 'minion, vs your quarry'); res.notes.push('Quarry Command: your minions deal ' + m.v + '% more to your quarry, counted as this enemy (you must hit it yourself every 6 s; other enemies take 30% less).'); }
 
 
@@ -34356,7 +34414,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null;
+    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 118, '2026-12-17T00') ? PET_GROW_118 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null;
     let growK = 1;
     if (grow && L <= grow.to) {
       const n = grow.steps.filter(l => L >= l).length;
@@ -34495,7 +34553,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const swingRest = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SWING_REST;
+
+
+
+
+
+
+
+    const swingRest = apiBuildAtLeast(GD, 118, '2026-12-17T00') ? MINION_SWING_REST : apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SWING_REST;
     const clipAt = s => body.clip * MINION_CLIP_SHARE / s + MINION_CLIP_REST, blowAt = s => body.blow / (MINION_ANIM_RATE * s) + swingRest;
 
 
@@ -34536,7 +34601,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const sheetK = shotRepeats && strikes > 1 ? 1 / strikes : 1;
+
+
+
+
+
+
+
+    const sheetK = shotRepeats && strikes > 1 && !apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 1 / strikes : 1;
 
 
 
@@ -34671,7 +34743,11 @@ window.BOCharacter = function (ctx) {
       const t = markText(GD), on = pickMods(mods, 'MarkOnHit', 'Flat').filter(m => !/^Support · /.test(m.src || ''));
       if (t && on.length) {
         const cap = +t[2] + pickMods(mods, 'MarkMax', 'Flat').reduce((a, m) => a + (m.v || 0), 0);
-        itemMarks = cap * +t[1]; on.forEach(m => use(m, 'minion, Marks'));
+
+
+
+        const mEff = pickMods(mods, 'MarkEffect', 'Inc');
+        itemMarks = cap * +t[1] * (1 + mEff.reduce((a, m) => a + (m.v || 0), 0) / 100); on.forEach(m => use(m, 'minion, Marks')); mEff.forEach(m => use(m, 'minion, Marks'));
         gExtra.push({ k: 'mark', v: itemMarks });
         res.notes.push('Hunter\'s Marks from ' + on[0].src + ': your minions\' blows lay them too, so the enemy takes ' + +itemMarks.toFixed(1) + '% more damage at ' + cap + ' Marks (owner\'s in-game check and hovers, 11 Dec 2026).');
       }
@@ -34913,7 +34989,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const row = { name: sk.Name, lay: hitsPerSec * gcPace * (pChance + pRing) / 100, stack: elig * gcMore * patientK * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
+
+
+
+
+
+
+
+
+      const entKeep = res.entropy && res.entropy.share > 0 ? 1 - res.entropy.share : 1;
+      const row = { name: sk.Name, lay: hitsPerSec * gcPace * (pChance + pRing) / 100, stack: elig * entKeep * gcMore * patientK * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
       res.minion.poisonRow = row;
 
 
@@ -34923,7 +35008,7 @@ window.BOCharacter = function (ctx) {
 
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
         const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * minionPoisonSec); // the hover: unrallied, without the Venom Golem's blessing
-        const pPanel = pStacks * row.stack / gcMore / patientK / critFactor * res.minionPanel.hubK;
+        const pPanel = pStacks * row.stack / entKeep / gcMore / patientK / critFactor * res.minionPanel.hubK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
         res.panelDps += pPanel * (res.minionPanel.dotK || 1);
       }
@@ -36329,6 +36414,15 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
   const isNode = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof importScripts === 'undefined';
@@ -36407,12 +36501,50 @@ window.BOCharacter = function (ctx) {
       }
       return w;
     };
-    try { for (let i = 0; i < threads; i++) workers.push(mk()); } catch (e) { dead = true; }
-    const stats = { batches: 0, jobs: 0, ms: 0 };
+
+    const wake = () => { if (dead || workers.length) return; try { for (let i = 0; i < threads; i++) workers.push(mk()); } catch (e) { dead = true; } };
+    const rest = () => { for (const w of workers.splice(0)) { try { w.end(); } catch (e) { /* gone */ } } stats.rests++; };
+    const stats = { batches: 0, jobs: 0, ms: 0, rests: 0, used: 0 };
+    let running = 0, idleTimer = 0;
+    const idle = () => {
+      if (!(o.idleMs > 0) || isNode && !o.idleNode) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { if (!running && !dead) rest(); }, o.idleMs);
+      if (idleTimer && idleTimer.unref) idleTimer.unref();
+    };
+
+
+
+    const locks = (() => { try { const l = !isNode && o.share && root.navigator && root.navigator.locks; return l && l.request && l.query ? l : null; } catch (e) { return null; } })();
+    const budget = Math.max(1, (o.budget | 0) || threads);
+    let free = null, asking = null, freeTimer = 0, askedAt = 0, mine = threads;
+    const letGo = () => { if (free) { free(); free = null; } askedAt = 0; };
+    async function allowed() {
+      if (!locks) return threads;
+      clearTimeout(freeTimer);
+      try {
+        if (!free) { // one request, however many searches ask at once
+          if (!asking) asking = new Promise(got => { locks.request(o.share, { mode: 'shared' }, () => new Promise(r => { free = r; asking = null; askedAt = 0; got(); })).catch(() => { asking = null; got(); }); });
+          await asking;
+        }
+        if (Date.now() - askedAt > 1000) {
+          const held = ((await locks.query()).held || []).filter(l => l.name === o.share);
+          const tabs = Math.max(1, new Set(held.map(l => l.clientId)).size);
+          mine = Math.max(1, Math.min(threads, Math.floor(budget / tabs))); askedAt = Date.now();
+        }
+      } catch (e) { mine = threads; }
+      return mine;
+    }
+    const done = () => { if (--running) return; idle(); if (locks) { clearTimeout(freeTimer); freeTimer = setTimeout(() => { if (!running) letGo(); }, 2000); } };
 
     async function run(req) {
       if (dead || !req || !req.need || !req.need.length) return null;
-      const t0 = Date.now();
+      running++; clearTimeout(idleTimer);
+      try { return await run1(req, await allowed()); } finally { done(); }
+    }
+    async function run1(req, use) {
+      wake(); if (dead) return null;
+      const t0 = Date.now(); stats.used = Math.min(use, workers.length);
       let cid = ctxIds.get(req.ctx); const fresh = !cid; if (fresh) ctxIds.set(req.ctx, cid = nextCtx++);
       const n = req.need.length, got = new Array(n); let at = 0;
 
@@ -36427,12 +36559,12 @@ window.BOCharacter = function (ctx) {
           for (let i = 0; i < out.length; i++) got[from + i] = out[i];
         }
       };
-      await Promise.all(workers.map(one));
+      await Promise.all(workers.slice(0, Math.max(1, use)).map(one));
       stats.batches++; stats.jobs += n; stats.ms += Date.now() - t0;
       return dead ? null : got;
     }
-    const close = () => { dead = true; for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
-    return { threads, run, close, stats, get dead() { return dead; } };
+    const close = () => { dead = true; clearTimeout(idleTimer); clearTimeout(freeTimer); letGo(); for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
+    return { threads, run, close, stats, get dead() { return dead; }, get awake() { return workers.length; } };
   }
 
 
@@ -43590,7 +43722,10 @@ window.BOStartApp = function () {
         if (!/(^|\/)app\.js(\?|$)/.test(app) || !window.BO_SIM_STAMP || cores < 4) return null;
         from = { url: app.replace(/app\.js(?=\?|$)/, 'simworker.js'), stamp: window.BO_SIM_STAMP };
       }
-      const pool = BOSimPool.create(Object.assign({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : from.url && lowMem ? 2 : 0, GD }, from));
+
+
+
+      const pool = BOSimPool.create(Object.assign({ threads: +window.BO_POOL > 0 ? +window.BO_POOL : from.url && lowMem ? 2 : 0, GD, idleMs: 60000, share: 'bods:simbusy', budget: Math.max(1, cores - 2) }, from));
       if (pool.dead) return null;
       TREE_POOL = { GD, pool };
       return pool;
@@ -46862,4 +46997,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '3728f9d95c2c';
+;window.BO_SIM_STAMP = '11768af9b8d2';

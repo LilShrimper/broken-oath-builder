@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'ebc72c1669f7';
+self.BO_SIM_STAMP = 'd82774c5e52d';
 
 
 
@@ -6998,7 +6998,15 @@ self.BO_SIM_STAMP = 'ebc72c1669f7';
 
 
 
-    const placedSky = shape === 'trap_support' && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall');
+
+
+
+
+
+
+
+    const totemSky = shape === 'totem_support' && !totemAttack && activeSup.includes('skyfall') && !o._sheetPass;
+    const placedSky = (shape === 'trap_support' && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall')) || totemSky;
 
     if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || placedSky) && sk.Delivery !== 'Brand' && !ownClock) {
       for (const m of pickMods(mods, 'SkyfallRepeat', 'Flat')) if (applies(ctx, m)) { skyRep += m.v; use(m); }
@@ -7011,6 +7019,7 @@ self.BO_SIM_STAMP = 'ebc72c1669f7';
       if (ownFall && res.gem && res.gem.own >= +ownFall[1]) { skyRep += +ownFall[2]; res.notes.push(sk.Name + ': from gem level ' + ownFall[1] + ' its strikes fall again for ' + ownFall[2] + '% (the gem\'s own line; added to other second-fall lines).'); }
 
       skyRep = (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? skyRep : Math.min(SKYFALL_REPEAT_CAP, skyRep)) / 100;
+      if (skyRep > 0 && totemSky && !(sk.Delivery === 'Skyfall' || shape === 'skyfall')) res.totemSkyFight = true;
       if (skyRep > 0) res.notes.push('Skyfall falls again 0.4 s later for ' + Math.round(skyRep * 100) + '% of the damage' + (skyRep >= SKYFALL_REPEAT_CAP / 100 ? ' (the game caps this at ' + SKYFALL_REPEAT_CAP + '%)' : '') + ': the target is struck a second time each cast.');
     }
     const falls = skyRep > 0 ? 2 : 1;
@@ -11546,6 +11555,7 @@ self.BO_SIM_STAMP = 'ebc72c1669f7';
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
     if (res.oathkin && !res.oathkin.sheet) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
+    if (res.totemSkyFight) fightStates.push('the Spell Totem\'s Skyfall second fall (the hover leaves it out; it falls in a fight)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
     if (res.totemAscFight) fightStates.push('Arrow Totem arrows: no ' + dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (the arrows neither lay nor take it)');
     if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:HuntersMark')) fightStates.push(dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (more damage to the marked enemy)');

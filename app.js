@@ -893,7 +893,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14|d15)\.(IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14|d15|d16)\.(ITEMRULES118|IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). d16 ITEMRULES118: Patch 118 bVowStack118, a Vow may take a kind of line the red already holds (17 Dec 2026; planner.js vowStack). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
 
@@ -3527,7 +3527,9 @@ window.PAGE_LANGS = {
 
 
 
-      const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
+
+      const vowStack = !!(GD.rules && GD.rules['d16.ITEMRULES118.bVowStack118'] === true);
+      const held = new Set(vow && !vowStack ? ((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
         .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)) // a Vow never takes one (game rule, planner.js vowAffixes)
@@ -4885,6 +4887,14 @@ window.BOPlanner = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+  const vowStack = () => !!(GD.rules && GD.rules['d16.ITEMRULES118.bVowStack118'] === true);
   const vowMoves = () => !(+GD.apiBuild >= 100);
   const vowKind = m => m ? m.Stat + '|' + (m.Tags || []).slice().sort().join(',') : '';
   const redOf = it => it && it.rarity === 'Unique' && it.unique && it.unique !== 'None' ? GD.uniques[lc(it.unique)] : null;
@@ -4892,7 +4902,7 @@ window.BOPlanner = function (ctx) {
 
 
   const heldLine = m => !!(m && m.Mod && !m.Gone && !(+m.Max <= 0 && +m.Min <= 0));
-  const heldKinds = it => { const u = redOf(it); return new Set(u ? (u.Mods || []).filter(heldLine).map(m => vowKind(m.Mod)) : []); };
+  const heldKinds = it => { const u = !vowStack() && redOf(it); return new Set(u ? (u.Mods || []).filter(heldLine).map(m => vowKind(m.Mod)) : []); };
 
 
 
@@ -46641,4 +46651,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '472d2042928c';
+;window.BO_SIM_STAMP = 'ebc72c1669f7';

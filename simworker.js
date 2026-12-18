@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '472d2042928c';
+self.BO_SIM_STAMP = 'ebc72c1669f7';
 
 
 
@@ -14855,7 +14855,9 @@ self.BO_SIM_STAMP = '472d2042928c';
 
 
 
-      const held = new Set(vow ?((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
+
+      const vowStack = !!(GD.rules && GD.rules['d16.ITEMRULES118.bVowStack118'] === true);
+      const held = new Set(vow && !vowStack ? ((GD.uniques[lc(it.unique || '')] || {}).Mods || []).filter(m => m.Mod && !(+m.Max <= 0 && +m.Min <= 0)).map(m => m.Mod.Stat + '|' + (m.Mod.Tags || []).slice().sort().join(',')) : []);
       const lines = (vow && typeof cfg.vowLines === 'function' ? cfg.vowLines(realSlot(slot), base, it) : affixesFor(base))
         .filter(af => !held.has(af.Mod ? af.Mod.Stat + '|' + (af.Mod.Tags || []).slice().sort().join(',') : ''))
         .filter(af => (!vow && cfg.idolCount) || !idolCountLine(af)) // a Vow never takes one (game rule, planner.js vowAffixes)

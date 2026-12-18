@@ -1457,6 +1457,10 @@ b.bs-rename:hover, b.bs-rename:focus-visible { border-bottom-color: var(--dashbo
 .pl-tip .pl-tier { display: inline-block; min-width: 22px; color: var(--dashboard-gold); font-weight: 650; font-variant-numeric: tabular-nums; }
 .pl-tip .pl-range { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pl-tip .pl-open { color: var(--faint); }
+/* A red's line that does not count (Patch 119 Inlay rule, sim.js inlayDrop): greyed, the reason on its own line under it */
+.pl-tip .pl-off { color: var(--faint); }
+.pl-tip .pl-off .pl-tier { color: var(--faint); }
+.pl-tip .pl-off-why { display: block; padding-left: 26px; color: var(--muted); font-size: 0.92em; font-style: italic; }
 /* Gem colour markers (supports: red Str, green Dex, purple Int; the game's own tints, brightened to read on navy) */
 :root { --gem-str: #e0464c; --gem-dex: #2fb35a; --gem-int: #9b6cf0; --gem-blue: #3f8ff0; }
 :root[data-theme="light"] { --gem-str: #c3262d; --gem-dex: #178a3f; --gem-int: #6d3fd6; --gem-blue: #1f6fd1; }

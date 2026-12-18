@@ -697,6 +697,36 @@ window.PAGE_LANGS = {
         crownKinds: A2.CrownKinds || ['Keystone', 'WarCrown', 'WardCrown'] });
     }
 
+
+
+
+
+
+
+
+
+    const d119 = {};
+    let sw119 = [];
+    try { sw119 = ((J('Gameplay/switches.json') || {}).switches || []).filter(s => s.section === 'd17.DRAGON119' && s.value === 'True').map(s => s.key.replace(/^b/, '')); } catch (e) { /* not served */ }
+    for (const cls of sw119) { try { d119[cls] = J('Gameplay/Dragon119/' + cls + '.json'); } catch (e) { /* not in the snapshot */ } }
+    if (Object.keys(d119).length) {
+      let remap = {}; try { remap = (J('Gameplay/Dragon119/dragonling_remap119.json') || {}).Classes || {}; } catch (e) { /* none */ }
+      dragon.classes = dragon.classes || {}; dragon.moved = dragon.moved || {}; dragon.classAspects = {};
+      for (const [cls, d] of Object.entries(d119)) {
+        const c = cls.toLowerCase(), into = dragon.classes[c] = {}, old = dragon.moved[c] || {}, moved = dragon.moved[c] = {};
+        const list = (d.Nodes || []).filter(n => n.Ship !== false);
+        for (const n of list) into[n.Id] = Object.assign(pick(n, ['Id', 'Name', 'Kind', 'Path', 'Icon', 'Mods', 'AspectMods', 'AspectText', 'Text', 'X', 'Y', 'Links', 'Cost']), { Cost: n.Cost || (n.Kind === 'Core' ? 0 : 1) });
+
+        const to = id => { const r = remap[cls] && Object.prototype.hasOwnProperty.call(remap[cls], id) ? remap[cls][id] : id; return r && into[r] ? r : null; };
+        for (const [from, mid] of Object.entries(old)) { const r = to(mid); if (r && r !== from) moved[from] = r; }
+        for (const id of Object.keys(remap[cls] || {})) { const r = to(id); if (r && r !== id) moved[id] = r; }
+        dragon.classAspects[c] = {};
+        for (const [aid, a] of Object.entries(d.Aspects || {})) dragon.classAspects[c][aid] = { Mods: a.Mods || [], Text: a.Text || '' };
+        for (const [k, v] of Object.entries(d.Rules || {})) dragon.rules[k] = Object.assign({}, dragon.rules[k] || {}, v);
+      }
+      Object.assign(dragon.tree, { asc2: true, d119: true, version: 119, crownKinds: [] });
+    }
+
     const curses = {};
     for (const c of J('Gameplay/curses.json').curses) curses[c.Id] = pick(c, ['Id', 'Name', 'Kind', 'Skill', 'TakenPct', 'ElementTakenPct', 'ResistDown', 'BossEffect', 'Dread', 'Tough', 'Text', 'DotTakenPct', 'DealtLessPct', 'ChaosTakenPct', 'EntropySoonerSec', 'Slow', 'Duration', 'OnDeath']); // ChaosTakenPct, EntropySoonerSec: Woe of Entropy (patch 88); DotTakenPct: Sentence of Rot (patch 77); DealtLessPct: Woe of Faltering, Sentence of Chains (shown, not simmed); Duration, OnDeath: FAQ only (Woe 6 s, Sentence 12 s, the charge a Sentence gives)
     const blessings = {};
@@ -893,7 +923,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14|d15|d16)\.(ITEMRULES118|IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). d16 ITEMRULES118: Patch 118 bVowStack118, a Vow may take a kind of line the red already holds (17 Dec 2026; planner.js vowStack). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14|d15|d16|d17)\.(ONECALC119|TREE119|CLEAN119|BUGS119|BUGS119E|ITEMBUILD119|ITEMLOSS119|MOVECUTS119|INLAYUP119|VOWFIX119|CURVE119|ITEMRULES118|IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). d16 ITEMRULES118: Patch 118 bVowStack118, a Vow may take a kind of line the red already holds (17 Dec 2026; planner.js vowStack). d17 ONECALC119 ... CURVE119: the Patch 119 sections the program names (game build 119, 18 Dec 2026; API 119 serves TREE119, ITEMBUILD119, VOWFIX119, BUGS119E, ITEMLOSS119, MOVECUTS119 and DRAGON119 (left out: the Dragonling tree is not read yet); sim.js sw119 reads a key in any of them). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
 
@@ -2771,7 +2801,8 @@ window.PAGE_LANGS = {
         const dadj = {};
         for (const n of Object.values(T)) for (const l of n.Links || []) if (T[l]) { (dadj[n.Id] = dadj[n.Id] || []).push(l); (dadj[l] = dadj[l] || []).push(n.Id); }
         const isCrown = id => crowns.has(T[id].Kind);
-        const cost = set => { let n = 0, c = 0; for (const id of set) { if (isCrown(id)) c++; else n++; } return n + Math.max(0, c - 1) * crownCost; };
+
+        const cost = set => { let n = 0, c = 0; for (const id of set) { if (isCrown(id)) c++; else n += T[id] && T[id].Cost != null ? +T[id].Cost : 1; } return n + Math.max(0, c - 1) * crownCost; };
 
 
 
@@ -5242,11 +5273,16 @@ window.BOPlanner = function (ctx) {
   const dCrownNeed = ch => ch && window.BOSim && BOSim.freeCrowns && BOSim.freeCrowns(GD, ch) ? 0 : dRules().crownCost || 3;
   const dCrowns = ch => { const T = dTree(ch); let c = 0; for (const id of dTaken(ch)) if (T[id] && isCrown(T[id])) c++; return c; };
 
-  const dCost = (n, ch) => { if (!(asc2() && n && isCrown(n))) return 1; if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) > 0 ? dCrownNeed(ch) : 0; };
+
+  const nCost = n => n && n.Cost != null ? +n.Cost : 1;
+  const dCost = (n, ch) => { if (!(asc2() && n && isCrown(n))) return nCost(n); if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) > 0 ? dCrownNeed(ch) : 0; };
 
 
 
-  const dRupturesAt = (rl, rt) => (dRules().ruptures || []).filter(l => (+rl || 0) >= l).length + (dRules().rivenRuptures || []).filter(t => (+rt || 0) >= t).length;
+
+
+
+  const dRupturesAt = (rl, rt) => (dRules().ruptures || []).filter(l => (+rl || 0) >= l).length + (dRules().rivenRuptures || []).filter(t => (+rt || 0) >= t).length + (dRules().d119 && (+rl || 0) >= 80 ? dSeal80() : 0); // the Seal breaks at Rupture 80
   const ascOn = ch => !!(GD.dragon.ascend && GD.dragon.ascend.enabled && (GD.dragon.ascend.classes || []).includes(lc(ch.classId)));
 
   const dBase = ch => { const R = dRules(); if (R.asc2) return 0; return (R.milestones || []).filter(l => ch.level >= l).length + (R.hatch || 0); };
@@ -5256,7 +5292,7 @@ window.BOPlanner = function (ctx) {
 
 
   const dSeal80 = () => +GD.apiBuild >= 79 ? 1 : 0;
-  const dExtraMax = () => { const R = dRules(); if (R.asc2) return (R.ruptures || []).length + (R.rivenRuptures || []).length; return Math.max(0, DGATE_TOP - (R.minGate || 4) + 1) * (R.perGate || 1) + (R.pinnacle != null ? R.pinnacle : 1) + dSeal80(); };
+  const dExtraMax = () => { const R = dRules(); if (R.asc2) return (R.ruptures || []).length + (R.rivenRuptures || []).length + (R.d119 ? dSeal80() : 0); return Math.max(0, DGATE_TOP - (R.minGate || 4) + 1) * (R.perGate || 1) + (R.pinnacle != null ? R.pinnacle : 1) + dSeal80(); };
 
 
 
@@ -5281,7 +5317,7 @@ window.BOPlanner = function (ctx) {
   }
 
   const dTaken = ch => new Set(S.dragonIds ? S.dragonIds(GD, ch) : (ch.dragonNodes || []).filter(id => dTree(ch)[id]));
-  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed(ch) : 0) + dLineCost(ch); };
+  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : T[id] ? nCost(T[id]) : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed(ch) : 0) + dLineCost(ch); };
 
   function dConnected(T, set, drop) {
     const core = dCore(T); if (!core) return true;
@@ -5299,6 +5335,7 @@ window.BOPlanner = function (ctx) {
     if (![...adj[id] || []].some(v => taken.has(v) || (core && v === core.Id))) return { s: 'locked', why: 'not next to a node you hold' };
 
     if (isCrown(n) && asc2() && dCost(n, ch) > dRoom(ch)) return { s: 'blocked', why: 'a crown costs ' + dCost(n, ch) + ' Dragonling points: ' + dRoom(ch) + ' left with all ' + dExtraMax() + ' Dragon Ruptures' };
+    if (!isCrown(n) && nCost(n) > 1 && nCost(n) > dRoom(ch)) return { s: 'blocked', why: 'costs ' + nCost(n) + ' Dragonling points: ' + dRoom(ch) + ' left' };
     return { s: 'open' };
   }
   function dLabel(ch, n) {
@@ -5333,7 +5370,7 @@ window.BOPlanner = function (ctx) {
     let dots = '';
     for (const n of nodes) {
       const st = dState(ch, n.Id), lab = dLabel(ch, n);
-      const tip = lab.name + ' (' + n.Kind + (n.Path ? ', ' + n.Path : '') + (asc2() && isCrown(n) ? (dCost(n, ch) ? ', ' + dCost(n, ch) + ' points' : ', free') : '') + ')\n' + lab.text + (st.why ? '\n— ' + st.why : '') + (edit && (st.s === 'open' || st.s === 'locked' || (st.s === 'taken' && !st.why)) ? '\n(click to ' + (st.s === 'taken' ? 'refund' : 'take') + ')' : '');
+      const tip = lab.name + ' (' + n.Kind + (n.Path ? ', ' + n.Path : '') + (asc2() && isCrown(n) ? (dCost(n, ch) ? ', ' + dCost(n, ch) + ' points' : ', free') : nCost(n) > 1 ? ', ' + nCost(n) + ' points' : '') + ')\n' + lab.text + (st.why ? '\n— ' + st.why : '') + (edit && (st.s === 'open' || st.s === 'locked' || (st.s === 'taken' && !st.why)) ? '\n(click to ' + (st.s === 'taken' ? 'refund' : 'take') + ')' : '');
       const ic = icon(n, st.s === 'taken' || n.Kind === 'Core');
 
       dots += '<g class="dl-n dl-' + st.s + ' dl-' + lc(n.Kind) + (ic ? ' dl-ic' : '') + '" data-dn="' + esc(n.Id) + '"' + (edit && n.Kind !== 'Core' ? ' data-act="dnode" data-id="' + esc(n.Id) + '"' : '') + '>' + ic + '<circle cx="' + n.X + '" cy="' + n.Y + '" r="' + (R[n.Kind] || 9) + '"/>' +
@@ -5346,7 +5383,7 @@ window.BOPlanner = function (ctx) {
 
 
     let h = '<div class="card dl-card"><div class="dl-side"><h2>Dragonling <small>' + used + ' / ' + pts + ' points' + (paths.length ? ' · ' + esc(paths.join(' + ')) + (paths.length > 1 ? ' paths' : ' path') : '') + '</small></h2>';
-    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most). This box follows the nodes you take. Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + '.') + '"><span>Dragon Ruptures</span><input'
+    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most' + (dRules().d119 ? ', with 1 for the Seal of 80 from Rupture Level 80' : '') + '). This box follows the nodes you take.' + (dRules().d119 ? '' : ' Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + '.')) + '"><span>Dragon Ruptures</span><input'
         : '<label class="field inline" title="' + esc('Points: one at levels ' + (dRules().milestones || []).join(', ') + ', +' + (dRules().hatch || 0) + ' once hatched, +1 each for Gates 4 to 7' + (dSeal80() ? ', the Seal of 80' : '') + ' and the Pinnacle (' + (dBase({ level: 100 }) + dExtraMax()) + ' at most). This box follows the nodes you take.') + '"><span>Gate kills + Pinnacle</span><input') + ' type="number" min="0" max="' + dExtraMax() + '" data-f="dextra" value="' + dExtra(ch) + '"' + dis + '></label>' +
       '<span class="dl-acts">' + (edit && used ? '<button class="btn small ghost" type="button" data-act="dreset">Refund all</button>' : '') +
 
@@ -5375,11 +5412,11 @@ window.BOPlanner = function (ctx) {
 
     h += '<label class="field dl-search"><input type="search" data-f="dsearch" placeholder="Find a node or stat" autocomplete="off" value="' + esc(q || '') + '"><span class="tree-found-count" data-dl-count hidden></span></label>';
 
-    const asp = GD.dragon.aspects && GD.dragon.aspects[ch.dragonAspect];
+    const asp = GD.dragon.aspects && (S.aspectOf ? S.aspectOf(GD, ch, ch.dragonAspect) : GD.dragon.aspects[ch.dragonAspect]); // the class's own Aspect lines (119 tree)
     h += asp ? '<p class="dl-aspect"><b>' + esc(asp.Name || ch.dragonAspect) + ' Aspect:</b> ' + esc(asp.Text || '') + '</p>'
       : '<p class="hint">No Aspect chosen: each one gives its own bonuses (pick one above to see them).</p>';
     h += '<p class="hint' + (over ? ' bad' : '') + '">' + (over ? (asc2() ? 'Not a valid tree: these nodes cost ' + used + ' points but the Dragonling has ' + pts + ' at most (one for each Dragon Rupture cleared), so the game would not allow it. Refund ' + (used - pts) + ' point' + (used - pts === 1 ? '' : 's') + '. The damage numbers still count every node taken.' : 'This uses ' + used + ' points but the Dragonling has ' + pts + ' at level ' + ch.level + ': raise the level or Gate kills, or refund some.') :
-      (asc2() && pts > dEarned(ch) ? 'Dragon Ruptures raised from ' + dEarned(ch) + ' to ' + pts + ' to hold these nodes. ' : '') + (edit ? 'Click a node next to one you hold to take it, click again to refund. ' : '') + (asc2() ? 'Ascension 2.0 (patch 86): take nodes from any of your paths; your first crown is free, each further crown costs ' + dCrownNeed(ch) + ' points.' : 'Paths can be mixed; one Keystone or Capstone at a time.')) + '</p>';
+      (asc2() && pts > dEarned(ch) ? 'Dragon Ruptures raised from ' + dEarned(ch) + ' to ' + pts + ' to hold these nodes. ' : '') + (edit ? 'Click a node next to one you hold to take it, click again to refund. ' : '') + (dRules().d119 ? 'Dragonling tree of patch 119: each path is an Entry (1 point), a Core (2), four notables (2 each) and an Apex (4); take nodes from any of your paths. Points: one for each Dragon Rupture and 1 for the Seal of 80.' : asc2() ? 'Ascension 2.0 (patch 86): take nodes from any of your paths; your first crown is free, each further crown costs ' + dCrownNeed(ch) + ' points.' : 'Paths can be mixed; one Keystone or Capstone at a time.')) + '</p>';
 
     h += '<div class="dl-best" data-dl-best hidden></div>';
     if (list) h += '<h3 class="dl-list-h">Taken</h3><ul class="dl-list">' + list + '</ul>';
@@ -5926,16 +5963,21 @@ window.BOPlanner = function (ctx) {
 
     const uniq = [], pre = [], suf = [], other = [], vows = [], extra = []; // vows: affixes bound to a unique; extra: a rare's Oathsworn / Scarred line
     let vi = 0;
+
+
+    const drop = u ? S.inlayDrop(GD, Object.assign({ slot }, it)) : new Map();
+    const DROP_WHY = { red: 'not counted: the red\'s own line is higher', inlay: 'not counted: an Inlay of this kind is higher' };
+    const dropped = (a, html) => { const why = drop.get(it.affixes.indexOf(a)); return why ? html.replace('<li>', '<li class="pl-off">').replace('</li>', ' <span class="pl-off-why">' + DROP_WHY[why] + '</span></li>') : html; };
     for (const a of it.affixes) {
       if (a.id.startsWith('unique:')) {
 
         const ui = +a.id.slice(7), um = u && u.Mods[ui], gv = S.uniqueLineValue(it.unique, ui, a.v), gv2 = S.uniqueLineValue(it.unique, ui, a.v2);
-        if (um && !um.Gone) uniq.push(roll('', um.Text ? um.Text.replace(/\{(0|v)\}/g, gv != null ? gv : um.Max).replace(/\{1\}/g, gv2).replace(/\+-/g, '-') : modLine(um.Mod, gv, gv2), S.uniqueLineShown(it.unique, ui, um)));
+        if (um && !um.Gone) uniq.push(dropped(a, roll('', um.Text ? um.Text.replace(/\{(0|v)\}/g, gv != null ? gv : um.Max).replace(/\{1\}/g, gv2).replace(/\+-/g, '-') : modLine(um.Mod, gv, gv2), S.uniqueLineShown(it.unique, ui, um))));
       } else {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
         const xt = u ? '' : extraTag(a), gs = S.affixLineShown(GD, Object.assign({ slot }, it), a); // value and range as the game shows them
-        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? vowTag(vi++, a) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), modLine(af.Mod, gs.v, gs.v2) + (xt ? ' (' + xt + ')' : ''), gs.tier(af.Tiers[a.tier] || af.Tiers[0])).replace('</li>', (u ? vowLevelNote(a) : '') + (gs.grow || gs.grewOnly ? ' <span class="pl-range">· grew ' + (gs.grow ? 'x' + +gs.grow.toFixed(2) + ' ' : '') + 'in a Riven Tier map</span>' : '') + '</li>'));
+        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(dropped(a, roll((u ? vowTag(vi++, a) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), modLine(af.Mod, gs.v, gs.v2) + (xt ? ' (' + xt + ')' : ''), gs.tier(af.Tiers[a.tier] || af.Tiers[0])).replace('</li>', (u ? vowLevelNote(a) : '') + (gs.grow || gs.grewOnly ? ' <span class="pl-range">· grew ' + (gs.grow ? 'x' + +gs.grow.toFixed(2) + ' ' : '') + 'in a Riven Tier map</span>' : '') + '</li>')));
       }
     }
 
@@ -6605,6 +6647,8 @@ window.BOPlanner = function (ctx) {
         const c = dCost(n, ch), free = dRoom(ch) - (p.n - 1);
         if (c > free) return { msg: dLabel(ch, n).name + ': a crown costs ' + c + ' Dragonling points: ' + Math.max(0, free) + ' left after its path with all ' + dExtraMax() + ' Dragon Ruptures.' };
       }
+      if (!isCrown(n)) { const T = dTree(ch), had = dTaken(ch), c = p.nodes.filter(x => !had.has(x)).reduce((s, x) => s + nCost(T[x]), 0);
+        if (c > dRoom(ch)) return { msg: dLabel(ch, n).name + ': its path costs ' + c + ' Dragonling points: ' + dRoom(ch) + ' left.' }; }
       return { nodes: p.nodes };
     }
     return { msg: dLabel(ch, n).name + ': ' + (st.why || 'not reachable yet') + '.' };
@@ -6617,7 +6661,7 @@ window.BOPlanner = function (ctx) {
     const a = ascOn(ch) && n.Ascend, lab = dLabel(ch, n), st = dState(ch, id);
     let mods = (a ? a.Mods : n.Mods) || [];
     if (!a && n.AspectMods && n.AspectMods[ch.dragonAspect]) mods = mods.concat(n.AspectMods[ch.dragonAspect]);
-    const aspect = n.Kind === 'Core' && GD.dragon.aspects && GD.dragon.aspects[ch.dragonAspect];
+    const aspect = n.Kind === 'Core' && GD.dragon.aspects && (S.aspectOf ? S.aspectOf(GD, ch, ch.dragonAspect) : GD.dragon.aspects[ch.dragonAspect]);
 
     return { id, cost: dCost(n, ch), kind: n.Kind, kindLabel: n.Heart ? 'Shared' : n.Kind, title: lab.title || '', path: n.Path || '', name: lab.name, text: aspect ? (aspect.Name || ch.dragonAspect) + ' Aspect: ' + aspect.Text : lab.text, mods: aspect ? aspect.Mods || [] : mods, state: st.s, why: st.why || '' };
   }
@@ -21950,7 +21994,7 @@ window.BOCharacter = function (ctx) {
 
 
     'Feed85_MinionCount', 'Feed85Crit_IgniteStacks', 'Feed85Exp_MarkStacks', 'WoeEffectPerMinion', 'CritAilSure', 'FurySpender59', 'FuryOnMoonfallHit113',
-    'RepStackFull', 'StormMore', 'StormLonger', 'WheelBleedMore', 'RentMore', 'RendChop', 'FangStab', 'ShockFromChillPct113', 'PoisonDurVsMaimed113',
+    'RepStackFull', 'PoisonAsBleed119', 'PierceToChain119', 'CocOneMore119', 'MinionEngineShare', 'StormMore', 'StormLonger', 'WheelBleedMore', 'RentMore', 'RendChop', 'FangStab', 'ShockFromChillPct113', 'PoisonDurVsMaimed113',
     'WarBanner', 'ReliquaryEffect124', 'CoreSplinter124', 'AlwaysLowLife124', 'SelfLowLifeMore', 'MirrorRing112', // MirrorRing112: The Mirror Oath (collectMods)
 
 
@@ -23037,6 +23081,18 @@ window.BOCharacter = function (ctx) {
 
 
 
+  const SW119 = new WeakMap();
+
+  const sw119 = (GD, key) => {
+    if (key.includes('.')) return bSwitch(GD, key, apiBuildAtLeast(GD, 119, '2026-12-18T02'));
+    let m = SW119.get(GD);
+    if (!m) { m = {}; for (const k of Object.keys(GD.rules || {})) if (/^d17\./.test(k)) m[k.slice(k.lastIndexOf('.') + 1)] = k; SW119.set(GD, m); }
+    return bSwitch(GD, m[key] || '', apiBuildAtLeast(GD, 119, '2026-12-18T02'));
+  };
+
+
+
+
 
 
 
@@ -23208,7 +23264,12 @@ window.BOCharacter = function (ctx) {
 
 
   const userPoisonCap = (GD, o) => o && +o.poisonStacks > 0 ? Math.min(+o.poisonStacks, poisonCap(GD)) : poisonCap(GD);
-  const cocAtkLess = GD => -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
+
+
+
+
+
+  const cocAtkLess = GD => sw119(GD, 'bCocFree119') ? 0 : -ruleNum(GD, 'r85.TRUST.CocAtkLess', -COC_ATTACK_LESS);
 
   const LINK_RAMP = [[9, 0], [10, 0.040], [11, 0.146], [12, 0.286], [13, 0.4325], [14, 0.565], [15, 0.7174], [17, 0.870], [19, 0.966], [20, 1]];
   const linkRamp = g => { if (g <= 9) return 0; if (g >= 20) return 1; for (let i = 1; i < LINK_RAMP.length; i++) { const [g1, w1] = LINK_RAMP[i], [g0, w0] = LINK_RAMP[i - 1]; if (g <= g1) return w0 + (w1 - w0) * (g - g0) / (g1 - g0); } return 1; };
@@ -23840,6 +23901,29 @@ window.BOCharacter = function (ctx) {
     if (!over(a.v, T.Max) && !over(a.v2, T.Max2)) return a;
     return Object.assign({}, a, { v: over(a.v, T.Max) ? T.Max : a.v, v2: over(a.v2, T.Max2) ? T.Max2 : a.v2, held: { v: a.v, v2: a.v2 } });
   }
+
+
+
+  function inlayDrop(GD, it) {
+    const out = new Map();
+    const u = it && it.rarity === 'Unique' && GD.uniques[lc(it.unique || '')];
+    if (!u || !sw119(GD, 'd17.VOWFIX119.bInlayOne119')) return out;
+    const kind = m => m.Stat + '|' + m.Mode + '|' + (m.Tags || []).slice().sort().join(',');
+    const num = x => typeof x === 'number' && isFinite(x) ? x : 0, red = {};
+    (it.affixes || []).forEach((a, i) => {
+      if (!a.id.startsWith('unique:') || a.off) return;
+      const ui = +a.id.slice(7), um = u.Mods[ui]; if (!um || um.Gone || !um.Mod || um.Mod.Mode === 'Flag') return;
+      red[kind(um.Mod)] = { i, v: num(uniqueLineValue(it.unique, ui, a.v, GD)) + num(uniqueLineValue(it.unique, ui, a.v2, GD)) };
+    });
+    (it.affixes || []).forEach((a, i) => {
+      if (a.id.startsWith('unique:') || a.crafted) return;
+      const af = GD.affixes[lc(a.id)]; if (!af || !af.Mod || af.Mod.Mode === 'Flag') return;
+      const r = red[kind(af.Mod)]; if (!r) return;
+      const s = affixLineShown(GD, it, a), v = num(s.v) + num(s.v2);
+      if (r.v >= v) out.set(i, 'red'); else out.set(r.i, 'inlay');
+    });
+    return out;
+  }
   function affixLineShown(GD, it, a) {
     const a0 = a; a = heldRoll(GD, it, a); // a0: the saved line, for its place among the Vows below
     const af = GD.affixes[lc(a.id)], idol = it.slot === 'Idol' || ((GD.bases[lc(it.base)] || {}).Slot === 'Idol');
@@ -24017,7 +24101,7 @@ window.BOCharacter = function (ctx) {
 
       if (base && base.FamilyLine) add(base.FamilyLine, base.FamilyLine.Value, 0, label + ' · family line', key);
       if (!base) notes.push('Unknown item base ' + it.base + ' on ' + it.slot);
-      let vowN = 0;
+      let vowN = 0; const m0 = mods.length; // m0: this item's first line, for the Inlay rule below
 
 
 
@@ -24045,6 +24129,7 @@ window.BOCharacter = function (ctx) {
       const rareKind = topLines >= 4 && topLines === graded.length ? 'Flawless Rare' : topLines >= 4 ? 'Great Rare' : '';
       const rareBoost = rareBoostOf(GD, rareKind);
       for (let a of it.affixes) { // let: RollClamp98 below may swap in a clamped copy
+        const aix = it.affixes.indexOf(a); // the saved line's place, for the Inlay rule (inlayDrop)
         if (a.id.startsWith('unique:')) {
 
 
@@ -24065,7 +24150,7 @@ window.BOCharacter = function (ctx) {
           const fit = (x, lo, hi) => flag || typeof x !== 'number' || lo == null || hi == null || !(+GD.apiBuild >= 83) ? x : clamp(x, Math.min(lo, hi), Math.max(lo, hi, keepTop || -Infinity));
           const rk = um && !flag && relOn(um.Mod) ? relK : 1; // Gloomsilver Reliquary's rune (see relicRune)
           const rkv = x => rk !== 1 && typeof x === 'number' ? x * rk : x;
-          if (um) add(um.Mod, rkv(uniqueLineValue(it.unique, ui, fit(a.v, um.Min, um.Max), GD)), rkv(uniqueLineValue(it.unique, ui, fit(a.v2, um.Min2, um.Max2), GD)), label + (rk !== 1 ? ' (rune effect x' + rk + ')' : ''), key, { text: um.Text, uline: lc(it.unique) + ':' + ui }); else notes.push('Unknown unique line ' + a.id + ' on ' + label);
+          if (um) add(um.Mod, rkv(uniqueLineValue(it.unique, ui, fit(a.v, um.Min, um.Max), GD)), rkv(uniqueLineValue(it.unique, ui, fit(a.v2, um.Min2, um.Max2), GD)), label + (rk !== 1 ? ' (rune effect x' + rk + ')' : ''), key, { text: um.Text, uline: lc(it.unique) + ':' + ui, aix }); else notes.push('Unknown unique line ' + a.id + ' on ' + label);
         } else {
           const af = GD.affixes[lc(a.id)];
           if (!af) { notes.push('Unknown affix ' + a.id + ' on ' + label); continue; }
@@ -24111,7 +24196,7 @@ window.BOCharacter = function (ctx) {
 
           const lineV = (x, two) => cutFirst ? cnt(two && rf ? rivenRead2(a.v, x, ik, rf) : rivenRead(x, ik, rf && rf[0])) : rivenRead(cnt(x), ik, rf && (two ? rf[1] : rf[0]));
           const rkA = relOn(af.Mod) ? relK : 1;
-          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key);
+          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key, isVow ? { inlayVow: true, aix } : null);
         }
       }
 
@@ -24134,6 +24219,23 @@ window.BOCharacter = function (ctx) {
             add(um.Mod, uniqueLineValue(it.unique, ui, mid(um.Min, um.Max), GD), uniqueLineValue(it.unique, ui, mid(um.Min2, um.Max2), GD), label + (fixed ? ' (line added since this item dropped)' : ' (moved line, middle roll)'), key, { text: um.Text, uline: lc(it.unique) + ':' + ui });
             if (!fixed) notes.push(label + ': the line "' + (um.Text || um.Mod.Stat) + '" replaced one the game emptied (patch 98) and this save has no roll for it, so it counts at the middle of its range (' + um.Min + '-' + um.Max + '). Best guess; not checked in game.');
           });
+        }
+      }
+
+
+
+
+
+
+
+
+
+
+      if (it.rarity === 'Unique') {
+        const drop = inlayDrop(GD, it);
+        if (drop.size) for (let i = m0; i < mods.length; i++) {
+          const m = mods[i], why = m.aix != null && drop.get(m.aix); if (!why || m.mode === 'Flag') continue;
+          m.v = 0; m.v2 = 0; m.src += why === 'red' ? ' (not counted: the red\'s own line is higher, patch 119)' : ' (not counted: an Inlay of this kind is higher, patch 119)';
         }
       }
 
@@ -24247,7 +24349,12 @@ window.BOCharacter = function (ctx) {
 
 
           || (n.Mods || []).some(m => m.Stat === 'HitOnlyMore' && m.Mode === 'Flag');
-        for (const m of n.Mods || []) { const hx = ncHit && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null; add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, hx) : hx); }
+
+
+
+
+        const ksAll = n.Kind === 'Keystone' && sw119(GD, 'd17.TREE119.bKeystoneHitAll119');
+        for (const m of n.Mods || []) { const hx = ncHit && !ksAll && m.Stat === 'Damage' && m.Mode === 'More' && m.Value > 0 ? { hitOnly: true } : null; add(m, m.Value, m.Value2, 'Passive · ' + n.Name + (n.Kind === 'Keystone' || n.Kind === 'Notable' ? ' (' + n.Kind + ')' : ''), 'passives', stackPoolOf(GD, n.Kind, m) ? Object.assign({ stackPool: true }, hx) : hx); }
       }
 
 
@@ -24296,7 +24403,7 @@ window.BOCharacter = function (ctx) {
     if (dIds.length || ch.dragonAspect || mods.some(m => m.stat === 'SplitAspect124')) {
       sources.push({ key: 'dragon', label: 'Dragonling (' + (aspId || 'no aspect') + ', ' + dIds.length + ' nodes)', group: 'Character' });
       if (!off.has('dragon')) {
-        const asp = GD.dragon.aspects[aspId];
+        const asp = aspectOf(GD, ch, aspId);
 
 
 
@@ -24316,7 +24423,7 @@ window.BOCharacter = function (ctx) {
         const kTxt = aspK !== 1 ? ' (x' + +aspK.toFixed(2) + ')' : '';
         if (asp) for (const m of asp.Mods) add(m, (m.Value || 0) * aspK, m.Value2, 'Dragonling · ' + asp.Name + ' Aspect' + kTxt, 'dragon');
         for (const sm of split) {
-          const el = sm.tags[0], a2 = GD.dragon.aspects[el] || Object.values(GD.dragon.aspects).find(x => lc(x.Name || '') === lc(el));
+          const el = sm.tags[0], a2id = GD.dragon.aspects[el] ? el : (Object.entries(GD.dragon.aspects).find(([, x]) => lc(x.Name || '') === lc(el)) || [])[0], a2 = a2id ? aspectOf(GD, ch, a2id) : null;
           if (!a2) { notes.push('The Split Aspect: no ' + el + ' Aspect in the game data'); continue; }
           for (const m of a2.Mods) add(m, (m.Value || 0) * aspK, m.Value2, 'Dragonling · ' + (a2.Name || el) + ' Aspect (Split Aspect)' + kTxt, 'dragon');
         }
@@ -25272,6 +25379,13 @@ window.BOCharacter = function (ctx) {
     const mainBase = mainItem && GD.bases[lc(mainItem.base)];
     const offBase = offItem && GD.bases[lc(offItem.base)];
     const ctx = makeCtx(GD, ch, sk, skillId, mainBase, offBase);
+
+
+
+
+
+
+    if (sw119(GD, 'd17.TREE119.bSentenceSelf119') && Object.entries(o.curses || {}).some(([id, c]) => c && c.on && (GD.curses[id] || {}).Kind === 'Sentence')) ctx.tags.add('whilesentencing');
     const isSpell = ctx.isSpell && !isAttack;
 
 
@@ -25458,7 +25572,11 @@ window.BOCharacter = function (ctx) {
       const acc = acceptsSup(sd, sk); // the skill's own AcceptsSupports (build 89): fits whatever the tags say
       const ex = acc ? [] : exTagsFor(sd, sk, GD).filter(t => !(totemAttack && lc(t) === 'totem' && ['trap_support', 'skyfall'].includes(lc(id))));
 
-      const engShare = minionEngine(GD, sd, sk) ? minionEngShare(GD) : 0;
+
+
+
+
+      const engShare = minionEngine(GD, sd, sk) ? Math.min(1, minionEngShare(GD) + modsOf(mods, 'MinionEngineShare').filter(m => m.stat === 'MinionEngineShare' && m.mode === 'Flat').reduce((s, m) => (res.used.set(m, 'minion supports'), s + m.v / 100), 0)) : 0;
       const ok = (acc || !req.length || engShare > 0 || req.some(hasReq)) && !ex.some(t => ctx.tags.has(lc(t))) && !noFit(sd, sk, GD);
 
 
@@ -25478,7 +25596,7 @@ window.BOCharacter = function (ctx) {
 
 
       const hoMore = (sd.Mods || []).filter(m => m.Stat === 'HitOnlyMore1' && m.Value > 0).map(m => m.Value);
-      for (const m of sd.Mods || []) if (!auditDrop(m)) mods.push(Object.assign({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (eased && temperLessLine(m) ? ((1 + m.Value / 100) * (1 + T.less / 100) - 1) * 100 : (m.Value || 0)) * k, v2: (m.Value2 || 0) * k, local: false, src: 'Support · ' + sd.Name + (engShare ? ' (minions, x' + engShare + ')' : ''), key }, m.Stat === 'Damage' && m.Mode === 'More' && hoMore.includes(m.Value) ? { hitOnly: true } : null));
+      for (const m of sd.Mods || []) if (!auditDrop(m)) mods.push(Object.assign({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (eased && temperLessLine(m) ? ((1 + m.Value / 100) * (1 + T.less / 100) - 1) * 100 : (m.Value || 0)) * k, v2: (m.Value2 || 0) * k, local: false, src: 'Support · ' + sd.Name + (engShare ? ' (minions, x' + engShare + ')' : ''), key, engK: engShare || undefined }, m.Stat === 'Damage' && m.Mode === 'More' && hoMore.includes(m.Value) ? { hitOnly: true } : null));
       if (T && !eased) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: T.more * k, v2: 0, local: false, src: 'Support · ' + sd.Name + ' (Tempered ' + tl + ')', key });
       if (T) res.supports[res.supports.length - 1].temper = tl;
 
@@ -25702,7 +25820,7 @@ window.BOCharacter = function (ctx) {
       for (const m of mods) if (m.stat === 'TrigCooldown') use(m, 'trigger cooldown');
 
 
-      if (coc.attack && !(sk.Orbit && apiBuildAtLeast(GD, 104, '2026-12-05T21'))) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cocAtkLess(GD), v2: 0, local: false, src: 'Support · ' + (cs.Name || 'Cast on Crit') + ' (attack strikes by itself)', key: 'support:cast_on_crit' });
+      if (coc.attack && cocAtkLess(GD) && !(sk.Orbit && apiBuildAtLeast(GD, 104, '2026-12-05T21'))) mods.push({ stat: 'Damage', mode: 'More', tags: [], v: cocAtkLess(GD), v2: 0, local: false, src: 'Support · ' + (cs.Name || 'Cast on Crit') + ' (attack strikes by itself)', key: 'support:cast_on_crit' });
     }
 
 
@@ -27387,11 +27505,24 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+    const pierceChain = (() => {
+      if (!sw119(GD, 'd17.ITEMBUILD119.bPierceChain119') || !pickMods(mods, 'PierceToChain119', 'Flat').some(m => applies(ctx, m) && (use(m), true))) return 0;
+      let p = 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) p += m.v;
+      if (p > 0) res.notes.push("Stormcaller's Fletching: " + p + ' Pierce become ' + p + ' more Chain' + (p === 1 ? '' : 's') + ' (patch 119; not seen in a fight yet).');
+      return Math.max(0, p);
+    })();
     const flight = !isAttack && sk.Mirage && sk.Mirage.Hops > 0 && !(sk.Channel && sk.Channel.Tick) ? sk.Mirage : null;
     let flights = 0;
     if (flight) {
       flights = flight.Hops + [10, 20].filter(l => own >= l).length;
       for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) { flights += m.v; use(m); }
+      flights += pierceChain;
       const cast = useTime, gap = (flight.HopTime || 0.15) / Math.max(0.1, speedRate);
       useTime = cast + (flights - 1) * gap; usesPerSec = 1 / useTime;
       res.notes.push(sk.Name + ': ' + flights + ' flights a cast (4, one more at gem 10 and 20, one more per Chain): the cast (' + cast.toFixed(2) + ' s) plus ' + (flights - 1) + ' flights of ' + gap.toFixed(2) + ' s = ' + useTime.toFixed(2) + ' s per use. From the gem text; not checked in a fight.');
@@ -28395,6 +28526,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+          const rateAlone = rate; let turnTakers = 1; // Starsplitter Wand below
           if (coc.attack && cocAnySkill(GD) && lam > 0) {
             const barT = (ch.hotbar || []).filter(Boolean).map(lc), isCocT = x => lc(String(x).replace('@granted', '')) === 'cast_on_crit';
             const others = [...new Set(ch.sockets.filter(s => s.skill && lc(s.skill) !== lc(skillId) && (!barT.length || barT.includes(lc(s.skill))) && (s.supports || []).some(isCocT) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))]
@@ -28405,14 +28537,23 @@ window.BOCharacter = function (ctx) {
                 return Math.max(0.3, (+k.Cooldown || 0) / Math.max(0.1, 1 + rec / 100)); });
               const lock = tau * (coc.shared || 1), alone = cocTurnRate(lam, [lock]), turns = cocTurnRate(lam, [lock].concat(cds));
               if (alone > 0 && turns < alone) {
-                rate *= turns / alone;
+                rate *= turns / alone; turnTakers = others.length + 1;
                 res.notes.push('Cast on Crit turns: your ' + others.length + ' spell' + (others.length > 1 ? 's' : '') + ' holding it on the bar (' + others.map(id => GD.skills[id].Name || id).join(', ') + ') take turns with this attack on the same crits, each passing while on its own cooldown: x' + (turns / alone).toFixed(2) + ' strikes (game log, 9 Dec 2026).');
               }
             }
           }
 
 
-          if (selfTurns > 1) rate /= selfTurns;
+          if (selfTurns > 1) { rate /= selfTurns; turnTakers = Math.max(turnTakers, selfTurns); }
+
+
+
+
+
+          if (turnTakers > 1 && sw119(GD, 'd17.ITEMBUILD119.bStarsplitter119') && pickMods(mods, 'CocOneMore119', 'Flat').some(m => applies(ctx, m) && (use(m), true))) {
+            const was = rate; rate = Math.min(rateAlone, rate * 2);
+            res.notes.push('Starsplitter Wand: each crit also casts the next spell in turn, so ' + sk.Name + ' is cast ' + (rate / was).toFixed(2) + 'x as often (' + turnTakers + ' spells share the crits; patch 119, not seen in a fight yet).');
+          }
 
           if (coc565 && (coc.users || 1) > 1 && !(chainSrc && hr.coc)) rate = Math.min(rate, 1 / (0.15 * coc.users));
           if (coc565 && (selfTurns > 1 || (coc.users || 1) > 1)) res.notes.push('Cast on Crit (patch 0.56.5): one critical hit casts one spell' + (selfTurns > 1 ? '; your ' + selfTurns + ' spells holding it take turns (at most one every 0.3 s)' : '') + ((coc.users || 1) > 1 ? '; your ' + coc.users + ' skills with Cast on Crit share one 0.15 s clock' : '') + '.');
@@ -28493,8 +28634,15 @@ window.BOCharacter = function (ctx) {
 
 
     const statue = !!(sk.Totem && sk.Totem.Kind === 'Ancestral');
-    let chanDropped = 0, statueDropped = 0, chanEcho = false, statueRep = 0;
+
+
+
+
+
+    const chanRep119 = chanNoRep && sw119(GD, 'd17.TREE119.bChannelRepeat119'), CHAN_REP_SHARE = 0.75;
+    let chanDropped = 0, statueDropped = 0, chanEcho = false, statueRep = 0, chanGear = 0;
     if (!noEcho && !cocNoEcho) for (const m of pickMods(mods, 'Repeats', 'Flat').concat(chanRep)) if (applies(ctx, m)) {
+      if (chanRep119 && m.stat === 'Repeats' && !String(m.key || '').startsWith('support:') && !statue) { const v = m.v * CHAN_REP_SHARE; repeats += v; repGear += v; chanGear += m.v; use(m); continue; }
       if (chanNoRep && m.stat === 'Repeats' && !String(m.key || '').startsWith('support:')) { chanDropped += m.v; use(m, 'channelled skills never repeat'); continue; }
 
 
@@ -28515,6 +28663,7 @@ window.BOCharacter = function (ctx) {
     if (statueRep) { res.statueRep = statueRep; res.notes.push('Repeats: the statue\'s slam repeats ' + statueRep + ' time' + (statueRep > 1 ? 's' : '') + ' in a fight (counted in the vs-enemy DPS). The game\'s tooltip counts no extra slam, only the support\'s less damage (hovers, 12 Dec 2026); the fight side is the developer\'s rule text, not seen in a fight log yet.'); }
     if (statueDropped) res.notes.push('Repeats: ' + sk.Name + ' is slammed by its statue on its own timer, so the ' + statueDropped + ' repeat' + (statueDropped > 1 ? 's' : '') + ' from your gear or passives add' + (statueDropped > 1 ? '' : 's') + ' nothing.');
     if (chanEcho) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a channelled spell: an extra pulse every 2nd tick at 90% of the hit (x1.45 pulses; its text, not checked in game).');
+    if (chanGear) res.notes.push('Repeats (patch 119): ' + sk.Name + ' is channelled, so each of the ' + chanGear + ' repeat' + (chanGear > 1 ? 's' : '') + ' from your gear or passives is an extra pulse at ' + Math.round(CHAN_REP_SHARE * 100) + '% of the hit (patch notes; not seen in a fight yet).');
     if (chanDropped) res.notes.push('Repeats: ' + sk.Name + ' is channelled, so the ' + chanDropped + ' repeat' + (chanDropped > 1 ? 's' : '') + ' from your gear or passives add' + (chanDropped > 1 ? '' : 's') + ' nothing (Way of the Blade: "Channelled skills such as Cyclone never repeat").');
 
 
@@ -28546,14 +28695,23 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const gearRepK = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
 
-    const supSmall = repSup < gearSide, aiStackK = aiSide > 0 && !repFull && !supSmall ? repShare : 1;
-    let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !repFull
+
+
+
+
+
+
+    const repFlat = sw119(GD, 'bRepeatFlat119'), noHalf = repFull || repFlat;
+    const gearRepK = repFlat ? 1 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
+
+    const supSmall = repSup < gearSide, aiStackK = aiSide > 0 && !noHalf && !supSmall ? repShare : 1;
+    let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !noHalf
       ? (1 + (!supSmall ? repSup + 0.5 * repGear * gearRepK : repGear * gearRepK + 0.5 * repSup)) / (1 + repeats)
-      : aiSide > 0 && !repFull && supSmall && !repGear ? (1 + repShare * repSup) / (1 + repeats)
+      : aiSide > 0 && !noHalf && supSmall && !repGear ? (1 + repShare * repSup) / (1 + repeats)
       : repGear > 0 && gearRepK < 1 ? (1 + repSup + repGear * gearRepK) / (1 + repeats) : 1;
-    if (aiSide > 0 && !repFull) res.notes.push('Afterimages and a repeat support (the game\'s AiStack rule): ' + aiSide + ' Afterimage' + (aiSide > 1 ? 's' : '') + (repGear ? ' + ' + repGear + ' gear repeat' + (repGear > 1 ? 's' : '') : '') + ' against ' + repSup + ' support repeat' + (repSup > 1 ? 's' : '') + '; the ' + (supSmall ? 'support repeat' + (repSup > 1 ? 's deal' : ' deals') : (repGear ? 'Afterimages and gear repeats deal' : aiSide > 1 ? 'Afterimages deal' : 'Afterimage deals')) + ' ' + Math.round((1 - repShare) * 100) + '% less (launch log, 12 Dec 2026; not seen on a tooltip yet).');
+    if (repFlat && repSup + repGear + aiSide > 0 && !chanGear) res.notes.push('Repeats (patch 119): every repeat from gear, passives and supports deals the full hit; a support keeps only its own less damage (patch notes; not seen in a fight yet).');
+    if (aiSide > 0 && !noHalf) res.notes.push('Afterimages and a repeat support (the game\'s AiStack rule): ' + aiSide + ' Afterimage' + (aiSide > 1 ? 's' : '') + (repGear ? ' + ' + repGear + ' gear repeat' + (repGear > 1 ? 's' : '') : '') + ' against ' + repSup + ' support repeat' + (repSup > 1 ? 's' : '') + '; the ' + (supSmall ? 'support repeat' + (repSup > 1 ? 's deal' : ' deals') : (repGear ? 'Afterimages and gear repeats deal' : aiSide > 1 ? 'Afterimages deal' : 'Afterimage deals')) + ' ' + Math.round((1 - repShare) * 100) + '% less (launch log, 12 Dec 2026; not seen on a tooltip yet).');
     if (repGear > 0 && gearRepK < 1) res.notes.push('Repeats (patch 102): the ' + repGear + ' repeat' + (repGear > 1 ? 's' : '') + ' from your gear or passives deal' + (repGear > 1 ? '' : 's') + ' ' + Math.round(gearRepK * 100) + '% of the hit (patch notes; not checked in game).');
 
 
@@ -28579,8 +28737,8 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const tie = !repFull && repSup === gearSide;
-        const supHalf = repFull ? 1 : supSmall || tie ? 0.5 : 1, gearHalf = repFull ? 1 : supHalf === 1 ? 0.5 : 1;
+        const tie = !noHalf && repSup === gearSide; // noHalf: The Mirror Oath, or every repeat flat from patch 119 (repFlat above)
+        const supHalf = noHalf ? 1 : supSmall || tie ? 0.5 : 1, gearHalf = noHalf ? 1 : supHalf === 1 ? 0.5 : 1;
         repeatWeight = (1 + repGear * gearHalf * gearRepK + (own + plain) * supHalf) / (1 + repeats) / undo;
         res.notes.push('Repeats (patch 73): your gear or tree already repeats this skill, so the support\'s less damage hits only its own repeats.');
       }
@@ -28592,8 +28750,12 @@ window.BOCharacter = function (ctx) {
     const ballistaRepeats = is070(GD) && sk.Totem && sk.Totem.Kind === 'Ballista' && repeats > 0;
     if (ballistaRepeats) {
       const had = repeats; repeats = Math.min(8, repeats);
-      repeatWeight = (1 + Math.min(repeats, 2) + 0.5 * Math.max(0, repeats - 2)) / (1 + repeats);
-      if (repeats > 2 || had > repeats) res.notes.push('Ballista repeats: ' + repeats + (had > repeats ? ' (at most 8 count, you have ' + had + ')' : '') + ' a volley; the first two at full damage, each one after that at 50% (the game\'s rule for Ballistas).');
+
+
+
+      const knee = sw119(GD, 'bKneeFree119') ? 1 : 0.5;
+      repeatWeight = (1 + Math.min(repeats, 2) + knee * Math.max(0, repeats - 2)) / (1 + repeats);
+      if (knee < 1 && (repeats > 2 || had > repeats)) res.notes.push('Ballista repeats: ' + repeats + (had > repeats ? ' (at most 8 count, you have ' + had + ')' : '') + ' a volley; the first two at full damage, each one after that at 50% (the game\'s rule for Ballistas).');
     }
 
 
@@ -28608,7 +28770,7 @@ window.BOCharacter = function (ctx) {
       repeatWeight = (1 + 0.8 * repeats) / (1 + repeats);
       res.notes.push('Totem repeats in a fight: each repeat is an echo at 80% of the cast, and a repeat support\'s less damage stays on every cast (game log and two Guardian Post fights, 17 Dec 2026). The skill panel prices them its own way.');
     } else
-    if (repeatWeight < 1 && !ballistaRepeats) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (supSmall ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
+    if (repeatWeight < 1 && !ballistaRepeats && !repFlat) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (supSmall ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
     if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
     let projectiles = 0;
     if (ctx.tags.has('projectile')) {
@@ -28730,6 +28892,7 @@ window.BOCharacter = function (ctx) {
       let homeward = 0; for (const m of pickMods(mods, 'Homeward', 'Flat')) if (applies(ctx, m)) { homeward = Math.max(homeward, m.v / 100); use(m, 'return hit'); }
       if (homeward > 0) {
         let pierce = +sk.Pierce || 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) pierce += m.v;
+        if (pierceChain) pierce = +sk.Pierce || 0; // Stormcaller's Fletching: the Pierce lines are Chains now; the skill's own piercing stays
         res.homeward = { share: homeward, pierce: pierce > 0 };
 
 
@@ -28867,7 +29030,7 @@ window.BOCharacter = function (ctx) {
 
 
     if (!mLone && ruleNum(GD, 'r100.META.bChainBack100', 0) && String(ruleNum(GD, 'r100.META.ChainBackSkills100', '') || (GD.rules || {})['r100.META.ChainBackSkills100'] || '').split(',').map(s => lc(s.trim())).includes(lc(skillId)) && sk.ChainScale > 0) {
-      let leaps = sk.Chains || 0; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) leaps += m.v;
+      let leaps = (sk.Chains || 0) + pierceChain; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) leaps += m.v;
       const per = sk.ChainScale * ruleNum(GD, 'r100.META.fChainBack100', 0);
       let sum = 0; for (let k = 0; k < Math.floor(leaps); k++) sum += Math.pow(0.9, k);
       if (leaps > 0 && per > 0) mLone = [0, +(sum * per * 100).toFixed(2)];
@@ -28999,7 +29162,12 @@ window.BOCharacter = function (ctx) {
         if (moveDropped) res.notes.push('Afterimages: ' + sk.Name + ' is a Movement skill, so only lines "on Movement Skills" count; the ' + moveDropped + ' from your Melee lines add' + (moveDropped > 1 ? '' : 's') + ' nothing (the game\'s texts; not checked in game).');
       }
       if (n > 0 && sk.Totem && sk.Totem.Kind === 'Ancestral') { for (const m of ai) use(m, 'the statue slams, not your swing'); res.notes.push('Afterimages: ' + sk.Name + ' is slammed by its statue, not by your swing, so it gets none (the game\'s text).'); }
-      else if (n > 0 && ctx.tags.has('channelling')) res.notes.push('Afterimages: ' + sk.Name + ' is a Channelling skill, so it gets none (the game\'s rule).');
+
+
+
+
+
+      else if (n > 0 && ctx.tags.has('channelling') && !sw119(GD, 'd17.TREE119.bChannelAfterimage119')) res.notes.push('Afterimages: ' + sk.Name + ' is a Channelling skill, so it gets none (the game\'s rule).');
       else if (n > 0) {
         for (const m of ai) use(m);
         const cap = META.AfterimageCap || 3; afterimages = Math.min(cap, n); let pct = (META.AfterimageDamagePct || 40) / 100 * aiStackK; // aiStackK: the AiStack250 rule, at the repeats above
@@ -30631,7 +30799,14 @@ window.BOCharacter = function (ctx) {
       const eligible = ((hit.Poison ? hit.Poison.avg : 0) + (poisonChanceStat > 0 && hit.Physical ? hit.Physical.avg / ruthK : 0)) * ailCrit('Poison') / hitFactor; // ruthK: Ruthless does not raise the poison (its text, build 85)
       if (!hasPoison && !(poisonChanceStat > 0 && hit.Physical)) pChance = 0;
       if (pChance > 0 && eligible > 0) {
-        const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + dotInc() + pSpill, pMore = sumMod('PoisonDamage', 'More');
+
+
+
+
+
+        let pbInc = 0, pbMore = 1;
+        if (sw119(GD, 'd17.ITEMBUILD119.bPoisonBleed119') && pickMods(mods, 'PoisonAsBleed119', 'Flat').some(m => applies(ctx, m) && (use(m), true))) { pbInc = sumMod('BleedDamage', 'Inc'); pbMore = sumMod('BleedDamage', 'More'); }
+        const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pbInc + dotInc() + pSpill, pMore = sumMod('PoisonDamage', 'More') * pbMore;
 
 
 
@@ -32529,7 +32704,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-          if (r.aura && r.dreadCap > 0) return r.dreadCap;
+
+
+
+
+          if (r.aura && r.dreadCap > 0 && !(o.off && o.off.has('vow:woebringer_unsworn') && sw119(GD, 'bDreadLive119'))) return r.dreadCap;
           if (T && T.Cap > 0) return T.Cap;
           return r.dread || 0;
         };
@@ -32551,7 +32730,10 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const dreadSheet = apiBuildAtLeast(GD, 102, '2026-12-04T12'), SHEET_RES_FLOOR = dreadSheet ? -75 : RESIST_FLOOR;
+
+
+
+        const dreadSheet = apiBuildAtLeast(GD, 102, '2026-12-04T12'), SHEET_RES_FLOOR = dreadSheet && !sw119(GD, 'bWoeElemTruth119') ? -75 : RESIST_FLOOR;
         const ks = wsRows.map(atSheet); let sum = 0, tot = 0;
 
 
@@ -33670,7 +33852,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const full = apiBuildAtLeast(GD, 111, '2026-12-10T12') && minionEngShare(GD) > 0 ? 1 / minionEngShare(GD) : 1;
+      const full = apiBuildAtLeast(GD, 111, '2026-12-10T12') && minionEngShare(GD) > 0 ? 1 / (m.engK || minionEngShare(GD)) : 1; // engK: the share the line was taken at (Mantle of the Host: whole)
       const st = splitTags(m.tags), g = (st.gemScaled ? growth : 1) * full;
       for (const d of st.types) { parts[d][0] += m.v * g; parts[d][1] += m.v2 * g; }
       engAdded.push(m.src.replace(/^Support · /, '') + ' ' + (m.v * g).toFixed(1) + '-' + (m.v2 * g).toFixed(1) + ' ' + st.types.join('/'));
@@ -34672,7 +34854,9 @@ window.BOCharacter = function (ctx) {
 
 
       const engShare74 = ruleNum(GD, 'r74.MINIONENG.Share', 0.5); // the r74 engine share the switch names (read even where the engine supports rule is off)
-      const physShare = bSwitch(GD, 'r113.META.bMinionPoisonPhys113', false) ? engShare74 : 1;
+
+      const mantle = modsOf(mods, 'MinionEngineShare').filter(m => m.stat === 'MinionEngineShare' && m.mode === 'Flat').reduce((s, m) => (use(m, 'minion poison'), s + m.v / 100), 0);
+      const physShare = bSwitch(GD, 'r113.META.bMinionPoisonPhys113', false) ? Math.min(1, engShare74 + mantle) : 1;
       const elig = ((hit.Poison ? hit.Poison.avg : 0) + (hit.Physical ? hit.Physical.avg * physShare : 0)) * critFactor;
 
 
@@ -34692,13 +34876,22 @@ window.BOCharacter = function (ctx) {
 
 
         const fitsSkill = m => splitTags(m.tags).conds.every(c => tags.has(lc(c)));
+
+
+
+
+
+
+
+
+        const hostDotK = sw119(GD, 'bHostDot119') ? Math.min(1, 0.5 + modsOf(mods, 'MinionEngineShare').filter(m => m.stat === 'MinionEngineShare' && m.mode === 'Flat').reduce((s, m) => s + m.v / 100, 0)) : 1;
         for (const m of mods) {
           const own = String(m.key || '').startsWith('support:');
           if (!own && (m.local || m.key === 'engine' || !fitsSkill(m))) continue;
           if (m.stat === 'PoisonChance' && m.mode === 'Flat') { pChance += m.v; use(m, 'minion poison chance'); }
           else if (m.stat === 'DotMulti' && m.mode === 'Flat') {
             const t = splitTags(m.tags).types;
-            if (own || !t.length || t.includes('Poison')) { dotMulti += m.v; use(m, 'minion poison'); }
+            if (own || !t.length || t.includes('Poison')) { dotMulti += own ? m.v : m.v * hostDotK; use(m, 'minion poison'); }
           }
         }
 
@@ -34800,7 +34993,7 @@ window.BOCharacter = function (ctx) {
           const own = String(m.key || '').startsWith('support:');
           if (!own && (m.local || m.key === 'engine' || !fitsSkill(m))) continue;
           if (m.stat === 'IgniteChance' && m.mode === 'Flat') { iChance += m.v; use(m, 'minion ignite chance'); }
-          else if (m.stat === 'DotMulti' && m.mode === 'Flat') { const t = splitTags(m.tags).types; if (own || !t.length || t.includes('Fire') || t.includes('Ignite')) iDot += m.v; }
+          else if (m.stat === 'DotMulti' && m.mode === 'Flat') { const t = splitTags(m.tags).types; if (own || !t.length || t.includes('Fire') || t.includes('Ignite')) iDot += own ? m.v : m.v * (sw119(GD, 'bHostDot119') ? Math.min(1, 0.5 + modsOf(mods, 'MinionEngineShare').filter(x => x.stat === 'MinionEngineShare' && x.mode === 'Flat').reduce((s, x) => s + x.v / 100, 0)) : 1); } // Patch 119 host share, as for poison above
           else if (own && m.stat === 'IgniteDamage' && m.mode === 'More') { iMore *= 1 + m.v / 100; use(m, 'minion ignite'); }
         }
         iChance = clamp(iChance, 0, 100);
@@ -36085,6 +36278,14 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+  function aspectOf(GD, ch, id) {
+    const A = ((GD.dragon || {}).aspects || {})[id]; if (!A) return null;
+    const C = (((GD.dragon || {}).classAspects || {})[dragonClass(GD, ch)] || {})[id];
+    return C ? Object.assign({}, A, { Mods: C.Mods, Text: C.Text || A.Text }) : A;
+  }
   function dragonClass(GD, ch) {
     const C = (GD.dragon && GD.dragon.classes) || {}, l = lc(ch && ch.dragonLineage);
     return l && C[l] && Object.keys(C[l]).length ? l : lc(ch && ch.classId);
@@ -36100,7 +36301,7 @@ window.BOCharacter = function (ctx) {
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
-  const api = { kindTags, freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { inlayDrop, aspectOf, kindTags, freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -42292,7 +42493,7 @@ window.BOStartApp = function () {
   window.BOTreeTips = true;
 
   function aspectTipHtml(a) {
-    const A = a === '-' ? null : (GD.dragon.aspects || {})[a];
+    const A = a === '-' ? null : st.ch && S.aspectOf ? S.aspectOf(GD, st.ch, a) : (GD.dragon.aspects || {})[a]; // the class's own Aspect lines (119 tree)
     if (a !== '-' && !A) return '';
     let h = '<div class="tk">Dragonling Aspect</div><b>' + esc(A ? (A.Name || a) + ' Aspect' : 'No Aspect') + '</b>';
     const lines = A ? (A.Mods || []).filter(m => m.Mode !== 'Flag' && m.Mode !== 'Trigger').map(modLine).filter(Boolean) : [];
@@ -46661,4 +46862,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd82774c5e52d';
+;window.BO_SIM_STAMP = '3728f9d95c2c';

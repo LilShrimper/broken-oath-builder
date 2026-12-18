@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '8f3195d745d8';
+self.BO_SIM_STAMP = '472d2042928c';
 
 
 
@@ -1096,7 +1096,7 @@ self.BO_SIM_STAMP = '8f3195d745d8';
         dotPct += dv;
         if (r.kind === 'Banner' || r.kind === 'Mark') mk += v; else if (r.kind === 'Sentence') { sen += v; senG += r.taken || 0; } else { woe += v; woeG += r.taken || 0; }
       }
-      for (const x of extras || []) { if (x && typeof x === 'object') { if (x.k === 'curse') { woe += x.v || 0; woeG += x.v || 0; } else mk += x.v || 0; } else vu += x || 0; }
+      for (const x of extras || []) { if (x && typeof x === 'object') { if (x.k === 'elem' && elemAdd) el += x.v || 0; else if (x.k === 'curse' || x.k === 'elem') { woe += x.v || 0; woeG += x.v || 0; } else mk += x.v || 0; } else vu += x || 0; }
       const full = (1 + woe / 100) * (1 + sen / 100) * (1 + mk / 100) * (1 + vu / 100) * (1 + el / 100);
       if (!(dotPct > 0)) return full;
       const gen = (1 + woeG / 100) * (1 + senG / 100) * (1 + mk / 100);
@@ -4031,7 +4031,25 @@ self.BO_SIM_STAMP = '8f3195d745d8';
 
 
 
-    if (ascFlag('Asc71_MarkOfSiege') && ((sk.Totem && sk.Totem.Kind === 'Ballista') || (ascTip14 && shapeId === 'arrow_totem')) && o.markOfSiege !== false) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const siegeTotem = shapeId === 'arrow_totem' || shapeId === 'totem_support';
+    const siegeSheetOff = o._sheetPass && siegeTotem;
+    if (siegeSheetOff && ascTip14 && ascFlag('Asc71_MarkOfSiege') && o.markOfSiege !== false) res.siegeSheetK = 1 + (((GD.dragon.rules || {}).MarkOfSiege || { More: 30 }).More || 30) / 100;
+    if (ascFlag('Asc71_MarkOfSiege') && ((sk.Totem && sk.Totem.Kind === 'Ballista') || (ascTip14 && siegeTotem)) && o.markOfSiege !== false && !siegeSheetOff) {
       const ms = (GD.dragon.rules || {}).MarkOfSiege || { More: 30 };
       mods.push({ stat: 'Damage', mode: 'More', tags: [], v: ms.More || 30, v2: 0, local: false, src: 'Dragonling · ' + dragonFlagName(GD, 'Asc71_MarkOfSiege', 'Mark of the Siege'), key: 'dragon:mark_of_siege' });
       res.notes.push('Mark of the Siege: Ballistas deal ' + (ms.More || 30) + '% more to the enemy you last hit yourself (counted as if you keep hitting it).');
@@ -4095,11 +4113,21 @@ self.BO_SIM_STAMP = '8f3195d745d8';
 
 
 
-      if (proj && own && (ascFlag('Asc71_FarShot') || ascFlag('Asc71_PointBlank'))) {
+
+
+
+
+
+
+
+
+
+      const farTotem = arrowTotemArrow && ascFlag('Asc71_FarShot') && (o._sheetPass ? apiBuildAtLeast(GD, 118, '2026-12-17T00') : apiBuildAtLeast(GD, 115, '2026-12-15T15'));
+      if (proj && (own ? ascFlag('Asc71_FarShot') || ascFlag('Asc71_PointBlank') : farTotem)) {
         const F = R.FarShot || {}, P = R.PointBlank || {}, near = (F.Near || 300) / 100, far = (F.Far || 900) / 100;
         const t = clamp((dist - near) / Math.max(0.1, far - near), 0, 1);
         if (ascFlag('Asc71_FarShot')) asc('FarShot', (F.FarMore ?? 30) * t, [], 'Far Shot: the enemy is ' + dist + ' m away (set in Configure Enemy)');
-        if (ascFlag('Asc71_PointBlank')) asc('PointBlank', (P.NearMore ?? 30) * (1 - t), [], 'Point Blank: the enemy is ' + dist + ' m away');
+        if (own && ascFlag('Asc71_PointBlank')) asc('PointBlank', (P.NearMore ?? 30) * (1 - t), [], 'Point Blank: the enemy is ' + dist + ' m away');
 
 
 
@@ -4108,8 +4136,9 @@ self.BO_SIM_STAMP = '8f3195d745d8';
 
 
 
-        const fbK = !apiBuildAtLeast(GD, 113, '2026-12-13') ? 1 : (ascFlag('Asc71_FarShot') ? 1 + (F.FarMore ?? 30) * t / 100 : 1) * (ascFlag('Asc71_PointBlank') ? 1 + (P.NearMore ?? 30) * (1 - t) / 100 : 1);
-        if (fbK > 1) res.farBlankK = fbK;
+        const fbK = !apiBuildAtLeast(GD, 113, '2026-12-13') ? 1 : (ascFlag('Asc71_FarShot') ? 1 + (F.FarMore ?? 30) * t / 100 : 1) * (own && ascFlag('Asc71_PointBlank') ? 1 + (P.NearMore ?? 30) * (1 - t) / 100 : 1);
+
+        if (fbK > 1 && (own || apiBuildAtLeast(GD, 118, '2026-12-17T00'))) res.farBlankK = fbK;
       }
 
 
@@ -6742,7 +6771,13 @@ self.BO_SIM_STAMP = '8f3195d745d8';
       return Math.max(0, n);
     })();
     const repShare = ruleNum(GD, 'r91.METAALL.fRepStackShare91', 0.5), gearSide = repGear + aiSide;
-    const repFull = repSup > 0 && gearSide > 0 && pickMods(mods, 'RepStackFull', 'Flat').some(m => m.v > 0 && (use(m, 'repeats stack in full'), true));
+
+
+
+
+
+
+    const repFull = repSup > 0 && gearSide > 0 && repSup !== gearSide && pickMods(mods, 'RepStackFull', 'Flat').some(m => m.v > 0 && (use(m, 'repeats stack in full'), true));
     if (repFull) res.notes.push('The Mirror Oath: your support repeats and gear repeats stack at full damage (no 50% less on the smaller set). Best guess from the line\'s text; not checked in game.');
 
 
@@ -6772,7 +6807,16 @@ self.BO_SIM_STAMP = '8f3195d745d8';
         own += n * f; ownMods.forEach(m => use(m));
       }
       if (undo !== 1) {
-        const supHalf = repFull ? 1 : supSmall ? 0.5 : 1, gearHalf = repFull ? 1 : supHalf === 1 ? 0.5 : 1;
+
+
+
+
+
+
+
+
+        const tie = !repFull && repSup === gearSide;
+        const supHalf = repFull ? 1 : supSmall || tie ? 0.5 : 1, gearHalf = repFull ? 1 : supHalf === 1 ? 0.5 : 1;
         repeatWeight = (1 + repGear * gearHalf * gearRepK + (own + plain) * supHalf) / (1 + repeats) / undo;
         res.notes.push('Repeats (patch 73): your gear or tree already repeats this skill, so the support\'s less damage hits only its own repeats.');
       }
@@ -6787,6 +6831,19 @@ self.BO_SIM_STAMP = '8f3195d745d8';
       repeatWeight = (1 + Math.min(repeats, 2) + 0.5 * Math.max(0, repeats - 2)) / (1 + repeats);
       if (repeats > 2 || had > repeats) res.notes.push('Ballista repeats: ' + repeats + (had > repeats ? ' (at most 8 count, you have ' + had + ')' : '') + ' a volley; the first two at full damage, each one after that at 50% (the game\'s rule for Ballistas).');
     }
+
+
+
+
+
+
+
+
+
+    if (siegeTotem && !o._sheetPass && repeats > 0 && !ballistaRepeats && apiBuildAtLeast(GD, 118, '2026-12-17T00')) {
+      repeatWeight = (1 + 0.8 * repeats) / (1 + repeats);
+      res.notes.push('Totem repeats in a fight: each repeat is an echo at 80% of the cast, and a repeat support\'s less damage stays on every cast (game log and two Guardian Post fights, 17 Dec 2026). The skill panel prices them its own way.');
+    } else
     if (repeatWeight < 1 && !ballistaRepeats) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (supSmall ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
     if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
     let projectiles = 0;
@@ -6910,7 +6967,19 @@ self.BO_SIM_STAMP = '8f3195d745d8';
       if (homeward > 0) {
         let pierce = +sk.Pierce || 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) pierce += m.v;
         res.homeward = { share: homeward, pierce: pierce > 0 };
-        if (pierce > 0 || o._sheetPass) {
+
+
+
+
+
+
+
+        const oneReturn = !o._sheetPass && pierce > 0 && projOnTarget > 1;
+        if (oneReturn) {
+          const was = projWeight;
+          projWeight += homeward;
+          res.notes.push('Homeward: each projectile pierces this enemy, flies on and comes back, but the enemy takes one return hit a volley, for ' + Math.round(homeward * 100) + '% of a hit (x' + (projWeight / was).toFixed(2) + ' on the ' + projOnTarget + ' projectiles\' hits and ailments here; the skill panel counts x' + (1 + homeward).toFixed(2) + '). Game log, 17 Dec 2026: 4,000 returns for 16,093 projectiles turning home.');
+        } else if (pierce > 0 || o._sheetPass) {
           projWeight *= 1 + homeward;
           res.notes.push('Homeward: each projectile pierces this enemy, flies on, comes back and strikes it again for ' + Math.round(homeward * 100) + '% (x' + (1 + homeward).toFixed(2) + ' on the hits and their ailments). Tooltip and Training Post fight, 12 Dec 2026.');
         } else {
@@ -7786,7 +7855,12 @@ self.BO_SIM_STAMP = '8f3195d745d8';
 
         const golemOnNohit = apiBuildAtLeast(GD, 96, '2026-11-28');
         const vuln = [o.extraTakenPct || 0].concat(phys ? [maimPct] : [], golemTaken - 1 && (!nohit || golemOnNohit) ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : [], onHit && exposePct ? [exposePct] : []);
-        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'curse', v: onHit ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
+
+
+
+
+
+        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'elem', v: onHit ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
       }
       if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
 
@@ -10167,7 +10241,14 @@ self.BO_SIM_STAMP = '8f3195d745d8';
       if (fal && isSpell && faltering) { const add = fal * (1 + critInc / 100) * critMore; c2 = Math.min(95, c2 + add); why87.push('+' + fal + '% base crit against Woe of Faltering (' + critChance.toFixed(1) + '% -> ' + c2.toFixed(1) + '%)'); }
       if (sure && sentenced && hitsPerSec > 0) { const s = Math.min(1, 1 / hitsPerSec), b4 = c2; c2 = c2 + (100 - c2) * s; why87.push('one sure crit a second on the Sentenced enemy (' + b4.toFixed(1) + '% -> ' + c2.toFixed(1) + '% of ' + hitsPerSec.toFixed(1) + ' hits a second)'); }
       const chillUp = ail.chill ? Math.min(1, ail.chill.uptime || 0) : 0;
-      if (cvc && chillUp > 0) { m2 *= 1 + cvc / 100 * chillUp; why87.push('crits deal ' + cvc + '% more to the Chilled enemy (chilled ' + Math.round(chillUp * 100) + '% of the time)'); }
+
+
+
+
+
+      const cvcOff = cvc && isBoss && siegeTotem;
+      if (cvcOff) res.notes.push('Frostbitten Grips: "Your Critical Strikes deal ' + cvc + '% more damage to Chilled enemies" is not counted for totem hits on a Guardian: taking the gloves off changed a Guardian Post fight only by their other lines (game log, 17 Dec 2026).');
+      if (cvc && chillUp > 0 && !cvcOff) { m2 *= 1 + cvc / 100 * chillUp; why87.push('crits deal ' + cvc + '% more to the Chilled enemy (chilled ' + Math.round(chillUp * 100) + '% of the time)'); }
 
 
       if (c2 !== critChance && res.crit) { res.crit.vsEnemy = c2; res.crit.vsWhy = why87.filter(w => /crit/.test(w) && !/deal/.test(w)); }
@@ -10899,7 +10980,15 @@ self.BO_SIM_STAMP = '8f3195d745d8';
 
       let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (tip107 ? 1 + (pen[d] || 0) / 100 : 1); wSum += w * shockW(d); wAll += w; }
       const share = wAll > 0 ? wSum / wAll : 1;
-      panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size + avgS * upS) / 100 * share);
+
+
+
+
+
+
+
+      const othersK = apiBuildAtLeast(GD, 118, '2026-12-17T00') ? shockExtraShare(GD) : 1;
+      panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size * othersK + avgS * upS) / 100 * share);
       if (panelShock > 0) res.panelShock = { size, rate: rateS, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock };
     }
 
@@ -10990,7 +11079,14 @@ self.BO_SIM_STAMP = '8f3195d745d8';
     const panelCold = (coldPen16 ? res.sheetMoonK || 1 : 1) * (panelCrack * (1 + crackChillK) + panelChill);
     const panelAilSum = panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * (ail.poison.panelStackK || 1) * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0));
     const panelHitSide = sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen;
-    const panelTickSide = (sheet117 ? hits17 * (ascK17 * (1 + crackS17) * (1 + chillK17) - 1) : panelCold) + panelMoon + panelQuake + panelAilSum;
+
+
+
+
+
+
+    const siegeK17 = sheet117 && res.siegeSheetK > 1 ? res.siegeSheetK : 1;
+    const panelTickSide = (sheet117 ? hits17 * (ascK17 * siegeK17 * (1 + crackS17) * (1 + chillK17) - 1) : panelCold) + panelMoon * siegeK17 + panelQuake + panelAilSum;
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
     res.panelDps = panelPool * (panelHitSide + tickK * panelTickSide);
@@ -11015,6 +11111,15 @@ self.BO_SIM_STAMP = '8f3195d745d8';
       res.notes.push('Life Leech: its hits deal ' + leechMore + '% more damage while you are leeching (below full life; not its Bleed, Poison or Ignite), counted for ' + Math.round(leechUp * 100) + '% of the fight' + (o.leechUptime != null ? ' (your setting)' : ' (the default: you only leech while below full life; change "Time spent leeching" in the enemy settings to sim higher or lower)') + ': x' + lf.toFixed(3) + '.');
     }
     let chillMore = 0; for (const m of pickMods(mods, 'ChilledLightningMore', 'Flat')) if (applies(ctx, m)) { chillMore += m.v; use(m); }
+
+
+
+
+
+    if (chillMore && isBoss && siegeTotem) {
+      res.notes.push('Stormfrost: its ' + chillMore + '% more Lightning damage against a Chilled enemy is not counted for totem hits on a Guardian: unlinking it changed a Guardian Post fight only by its Shock lines (game log, 17 Dec 2026).');
+      chillMore = 0;
+    }
 
 
 

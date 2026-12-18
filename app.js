@@ -43462,6 +43462,7 @@ window.BOStartApp = function () {
     const step = () => {
       if (stale()) return;
       if (!T.visible) { T.resume = step; return; } // another tab is shown: go on when the tree is back (scoreTree)
+      if (T.optRun) return heatWait(step);
       const t0 = performance.now();
       while (i < ids.length && performance.now() - t0 < 25) {
         const id = ids[i++]; if (T.scores.has(id)) continue; // a worker or the tooltip has it
@@ -43481,6 +43482,7 @@ window.BOStartApp = function () {
       const next = async () => {
         if (stale()) return;
         if (!T.visible) { T.resume = next; return; }
+        if (T.optRun) return heatWait(next);
         if (at >= ids.length) return oathRun();
         const jobs = ids.slice(at, at += size).filter(id => !T.scores.has(id)).map(v.job).filter(Boolean);
         const got = jobs.length ? await pool.run({ need: jobs.map(t => ({ passives: t.list })), oaths: st.ch.oaths, ctx }) : [];
@@ -43502,6 +43504,19 @@ window.BOStartApp = function () {
     };
     const pool = treePool();
     if (pool) { progress(0); pooled(pool).catch(() => { if (!stale()) step(); }); } else step();
+  }
+
+
+
+
+
+
+
+  function heatWait(go) { T.resume = go; $('#treeStatus').textContent = 'Node values go on when the optimizer is done.'; }
+  function optRunEnd() {
+    if (!T.optRun) return;
+    T.optRun = false;
+    soon(() => { if (!T.optRun && T.resume && T.heat !== false && T.visible) scoreTree(); });
   }
   function bestList() {
     if (T.heat === false) {
@@ -43619,7 +43634,7 @@ window.BOStartApp = function () {
   }
   const optKey = () => ($('#optNoLimit').checked ? 'nolimit|' : '') + GS.set.prio + JSON.stringify(GS.set.layers) + JSON.stringify(GS.set.dmgKinds || {}) + '|' + ($('#optOaths').checked ? JSON.stringify(st.ch.oaths || {}) : '') + '|' + optDragonKey() + '|s' + optSockets() + '|' + st.skill + '|' + JSON.stringify(optExtra()) + '|' + [...allocSet()].sort().join(',') + '|' + [...(st.ban || [])].sort().join(',') + '|' + [...(st.keep || [])].sort().join(',') + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v);
   function clearOpt() {
-    T.optJob = (T.optJob || 0) + 1; T.opt = null; $('#treeOpt').hidden = true;
+    T.optJob = (T.optJob || 0) + 1; T.opt = null; $('#treeOpt').hidden = true; optRunEnd();
     const b = $('#treeOptimize'); b.disabled = false; b.textContent = 'Optimize tree';
     const p = $('#treePlan'); p.disabled = false; p.textContent = 'Plan tree';
     for (const x of [b, p]) { x.classList.remove('opt-busy'); x.removeAttribute('aria-busy'); x.title = ''; }
@@ -43663,7 +43678,7 @@ window.BOStartApp = function () {
     let phase = 'Starting', q = 0;
     const busy = on => { btn.classList.toggle('opt-busy', on); btn.style.setProperty('--q', on ? q : 0); btn.setAttribute('aria-busy', on ? 'true' : 'false'); };
     const showProgress = () => { btn.innerHTML = '<span class="opt-busy-text">' + esc(phase) + ' · ' + Math.round(q * 100) + '%</span>'; btn.style.setProperty('--q', q); btn.title = phase + ': ' + Math.round(q * 100) + '% done'; };
-    busy(true); showProgress();
+    busy(true); showProgress(); T.optRun = true;
     const step = () => {
       if (job !== T.optJob) { busy(false); return; }
       const t0 = performance.now(), slice = document.hidden ? 250 : 30; let r; // hidden: nothing on screen to keep smooth
@@ -43674,7 +43689,7 @@ window.BOStartApp = function () {
 
       if (!r.done && r.value && r.value.need) { const v = r.value, go = g => { v.got = g; step(); }; showProgress(); (pool ? pool.run(v) : Promise.resolve(null)).then(go, () => go(null)); return; }
       if (!r.done) { showProgress(); soon(step); return; }
-      busy(false); btn.title = ''; $('#treeOptStop').hidden = true;
+      busy(false); btn.title = ''; $('#treeOptStop').hidden = true; optRunEnd();
       $('#treePlan').disabled = false; $('#treeOptimize').disabled = false; btn.textContent = label;
       const res = r.value;
       if (res.error) { card.innerHTML = '<p class="hint">' + esc(res.error) + '</p>'; return; }

@@ -36968,6 +36968,52 @@ window.BOChat = function (ctx) {
         sync();
       } finally { busy = false; fill(); }
     }
+
+
+
+
+    const gameHeroes = f => f && f.schema === 1 && Array.isArray(f.heroes) ? f.heroes.filter(h => h && h.build && h.class && /^[a-f0-9]{16}$/.test(h.hero || '')) : [];
+    async function makeFromGame(text) {
+      if (!FOLLOW_GAME) return;
+      const code = gameCode(text);
+      if (!code) { say('That is not a live link from the game. In the game, switch Share live on, press Copy live link and paste it here.'); return; }
+      busy = true; say('Reading the game\'s live link…');
+      try {
+        let f = null; try { f = await ctx.apiJson('builds/live/' + code + '.json'); } catch (e) { say('Could not read the game\'s live link. Try again in a moment.'); return; }
+        const all = gameHeroes(f);
+        if (!all.length) { say('The game has not published that live link yet. It appears a minute or two after Share live is switched on: try again then.'); return; }
+        const free = all.filter(h => !links.some(l => l.hero === 'live/' + code + '/' + h.hero));
+        if (!free.length) { say('Every character that live link shares has a live link here already.'); return; }
+        const got = await chooseGame(free); if (!got) { say(''); return; }
+        const h = got.hero, name = got.name;
+        const p = withLadder({ classId: h.class, name, level: h.level, items: [], sockets: [] }, { class: h.class, level: h.level, league: h.league, rupture_level: h.rupture_level, updated_at: h.updated_at, build: h.build });
+        p.name = name;
+        const r = await ctx.call('POST', '/me/live', { char_id: 'game:' + h.hero, name, code: await ctx.code(p), view: await viewOf(p) });
+        if (r.s !== 200 || !r.j || !r.j.id) { say((r.j && r.j.error) || 'Could not make the link (' + (r.s || 'offline') + ').'); return; }
+        const hero = 'live/' + code + '/' + h.hero, l = { id: r.j.id, char_id: 'game:' + h.hero, name, updated_at: r.j.updated_at, hero: '' };
+        links.push(l);
+        const u = await ctx.call('PUT', '/me/live/' + l.id + '/hero', { hero });
+        if (u.s !== 200) { say('Live link for ' + name + ' made, but it does not follow the game\'s link yet (' + ((u.j && u.j.error) || u.s || 'offline') + '). Paste the game\'s link into its row to try again.'); return; }
+        l.hero = hero;
+        const tail = ' It follows the game\'s live link: it shows what the game shares, about a minute after it saves.';
+        say('Live link for ' + name + ' made.' + tail);
+        try { await navigator.clipboard.writeText(linkOf(l.id)); say('Live link for ' + name + ' made and copied.' + tail); } catch (e) { /* not copied: the row has Copy link */ }
+      } finally { busy = false; fill(); }
+    }
+
+    function chooseGame(heroes) {
+      return new Promise(resolve => {
+        const d = document.createElement('dialog');
+        d.className = 'confirm-dialog pick-chars-dialog';
+        d.innerHTML = '<form method="dialog"><h2>' + (heroes.length > 1 ? 'Which character?' : 'Name this character') + '</h2><p>Anyone with the link sees this character\'s gear, skills, passive tree and the name you give it here. The game\'s live link carries no name.</p><div class="pick-chars-list">' +
+          heroes.map((c, i) => '<label><input type="radio" name="lv" value="' + i + '"' + (i ? '' : ' checked') + '><span class="pc-name">' + esc(c.class) + '</span><span class="pc-meta">Level ' + (+c.level || 0) + (c.league ? ' · <span class="notranslate">' + esc(c.league) + '</span>' : '') + '</span></label>').join('') +
+          '</div><label class="live-name">Name <input type="text" name="nm" maxlength="40" required autocomplete="off" spellcheck="false"></label>' +
+          '<div class="confirm-actions"><button class="btn ghost" type="submit" value="cancel" formnovalidate>Cancel</button><button class="btn" type="submit" value="confirm">Make link</button></div></form>';
+        document.body.appendChild(d);
+        d.addEventListener('close', () => { const v = d.querySelector('input[name=lv]:checked'), nm = d.querySelector('input[name=nm]').value.trim().slice(0, 40); const ok = d.returnValue === 'confirm' && v && nm; d.remove(); resolve(ok ? { hero: heroes[+v.value], name: nm } : null); }, { once: true });
+        d.showModal(); d.querySelector('input[name=nm]').focus();
+      });
+    }
     async function unfollow(id) {
       const l = links.find(x => x.id === id); if (!l) return;
       const game = isGame(l.hero);
@@ -36983,7 +37029,7 @@ window.BOChat = function (ctx) {
     function fill() {
       if (!dlg) return;
       const box = dlg.querySelector('.live-body');
-      const typed = {}; box.querySelectorAll('input.live-game').forEach(i => { if (i.value) typed[i.dataset.id] = i.value; }); // a re-draw keeps what was pasted
+      const typed = {}; box.querySelectorAll('input.live-game[data-id]').forEach(i => { if (i.value) typed[i.dataset.id] = i.value; }); // a re-draw keeps what was pasted
       box.innerHTML = (links.length
         ? '<ul class="live-list">' + links.map(l => '<li><div class="live-row"><b class="notranslate">' + esc(l.name) + '</b><small>updated ' + esc(ago(l.updated_at)) + '</small></div>' +
             '<div class="live-row"><code class="notranslate">' + esc(linkOf(l.id)) + '</code><span class="live-btns"><button class="btn ghost" type="button" data-c="copy" data-id="' + l.id + '">Copy link</button><button class="btn ghost" type="button" data-c="del" data-id="' + l.id + '">Delete</button></span></div>' +
@@ -36994,9 +37040,9 @@ window.BOChat = function (ctx) {
         : '<p class="hint">No live links yet. Make one for a character, put the link where your viewers find it, and press Update after you play.</p>') +
         '<p class="live-note" aria-live="polite">' + esc(note) + '</p>' +
         (autoOn() && autoNote ? '<p class="live-note">' + esc(autoNote) + '</p>' : '');
-      box.querySelectorAll('input.live-game').forEach(i => { if (typed[i.dataset.id]) i.value = typed[i.dataset.id]; });
+      box.querySelectorAll('input.live-game[data-id]').forEach(i => { if (typed[i.dataset.id]) i.value = typed[i.dataset.id]; });
       const ab = dlg.querySelector('[data-c="auto"]'); if (ab) ab.checked = autoOn();
-      dlg.querySelectorAll('[data-c="update"]').forEach(b => { b.disabled = busy || !links.length; });
+      dlg.querySelectorAll('[data-c="update"]').forEach(b => { b.disabled = busy || !links.some(l => !/^game:/.test(l.char_id || '')); });
       dlg.querySelectorAll('[data-c="new"]').forEach(b => { b.disabled = busy; });
     }
     function say(t) { note = t; fill(); }
@@ -37016,6 +37062,7 @@ window.BOChat = function (ctx) {
         const chars = await pick(); if (!chars) { say(''); return; }
         const done = [], missing = [];
         for (const l of links) {
+          if (/^game:/.test(l.char_id || '')) continue; // made from the game's live link: no save behind it
           const ch = chars.find(c => c.id === l.char_id);
           if (!ch) { missing.push(l.name); continue; }
           const r = await ctx.call('PUT', '/me/live/' + l.id, { name: ch.name, code: await ctx.code(ch), view: await viewOf(ch) });
@@ -37116,14 +37163,15 @@ window.BOChat = function (ctx) {
         dlg.innerHTML = '<form method="dialog"><h2>Live character links</h2>' +
           '<p>A live link always opens your character\'s newest build. After you play, press <b>Update from saves</b> and pick your SaveGames folder: every linked character in it is sent again. The link itself never changes. The game saves a gear or tree change a few seconds after you make it, so wait a moment before you update.</p>' +
           (!FOLLOW_LADDER ? '' : '<p>A character in the top 200 of its class on a public ladder can also <b>follow the ladder</b>: the link then takes the build the game publishes, about once an hour, with no update from you. The published build has no Base Grade, Rivenhold sockets or potions, so those stay as in your last update. Data: Broken Oath public API.</p>') +
-(!FOLLOW_GAME ? '' : '<p>A link can also <b>follow the game\'s own live link</b>: in the game, switch <b>Share live</b> on, press <b>Copy live link</b> and paste it into the character\'s row below. The link then takes the build the game shares, about a minute after it saves, with no update from you. That build has no Base Grade, Rivenhold sockets or potions, so those stay as in your last update. Data: Broken Oath public API.</p>') +
+(!FOLLOW_GAME ? '' : '<p>A link can also <b>follow the game\'s own live link</b>: in the game, switch <b>Share live</b> on, press <b>Copy live link</b> and paste it into the character\'s row below, or into the box under the list to make a new live link from it with no saves folder. The link then takes the build the game shares, about a minute after it saves, with no update from you. That build has no Base Grade, Rivenhold sockets or potions, so those stay as in your last update. Data: Broken Oath public API.</p>') +
           '<label class="live-auto"><input type="checkbox" data-c="auto"> Update automatically while Lilshrimper Companion App runs on this PC (looks once a minute; keep this page open)</label>' +
           '<div class="live-body"></div>' +
+          (!FOLLOW_GAME ? '' : '<div class="live-row live-new-game"><input class="live-game live-game-new" type="text" placeholder="Paste the game\'s live link" aria-label="The game\'s live link, for a new live link" autocomplete="off" spellcheck="false"><span class="live-btns"><button class="btn ghost" type="button" data-c="gnew">Make new link</button></span></div>') +
           '<div class="confirm-actions live-actions"><button class="btn ghost" type="button" data-c="new">New live link</button><button class="btn" type="button" data-c="update">Update from saves</button><button class="btn ghost" type="submit" value="close">Close</button></div></form>';
         document.body.appendChild(dlg);
         dlg.querySelector('[data-c="auto"]').addEventListener('change', e => autoSet(e.target.checked));
 
-        dlg.addEventListener('keydown', e => { const i = e.key === 'Enter' && e.target.closest && e.target.closest('input.live-game'); if (!i) return; e.preventDefault(); if (busy) return; const t = i.value; i.value = ''; followGame(i.dataset.id, t); });
+        dlg.addEventListener('keydown', e => { const i = e.key === 'Enter' && e.target.closest && e.target.closest('input.live-game'); if (!i) return; e.preventDefault(); if (busy) return; const t = i.value; i.value = ''; if (i.dataset.id) followGame(i.dataset.id, t); else makeFromGame(t); });
         dlg.addEventListener('click', e => {
           const b = e.target.closest('[data-c]'); if (!b || busy || b.dataset.c === 'auto') return;
           if (b.dataset.c === 'update') update();
@@ -37131,6 +37179,7 @@ window.BOChat = function (ctx) {
           else if (b.dataset.c === 'copy') copy(b.dataset.id);
           else if (b.dataset.c === 'del') del(b.dataset.id);
           else if (b.dataset.c === 'follow') follow(b.dataset.id);
+          else if (b.dataset.c === 'gnew') { const i = dlg.querySelector('input.live-game-new'), t = i ? i.value : ''; if (i) i.value = ''; makeFromGame(t); }
           else if (b.dataset.c === 'gfollow') { const i = dlg.querySelector('input.live-game[data-id="' + b.dataset.id + '"]'), t = i ? i.value : ''; if (i) i.value = ''; followGame(b.dataset.id, t); }
           else if (b.dataset.c === 'unfollow') unfollow(b.dataset.id);
         });

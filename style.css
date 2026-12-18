@@ -118,6 +118,9 @@ h3 { font-size: 11.5px; margin: 14px 0 6px; color: var(--muted); text-transform:
 .live-row small { color: var(--muted); font-size: 12px; }
 .live-row code { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--text); }
 .live-btns { display: flex; gap: 6px; }
+.live-new-game { margin-top: 10px; }
+.live-name { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 13px; }
+.live-name input { flex: 1 1 auto; width: auto; }
 .live-row input.live-game { flex: 1 1 220px; width: auto; min-width: 0; font-size: 12.5px; padding: 5px 8px; }
 .live-note { min-height: 1em; margin-top: 10px !important; font-size: 12.5px; }
 .live-actions { flex-wrap: wrap; }

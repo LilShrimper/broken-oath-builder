@@ -6093,7 +6093,8 @@ window.BOPlanner = function (ctx) {
     const Gm = (GD.scaling || {}).Gem || {}, Hr = (GD.scaling || {}).Hero || {}, tg = sk.Tags || [];
     const sc = [];
     const gm = Gm.DamageGrowth || 1.19;
-    if (sk.SpellMin > 0) sc.push('Each gem level multiplies the hit by ' + gm + ' (+' + Math.round((gm - 1) * 100) + '%)');
+    if ((S.isG117 && S.isG117(GD, sk)) || (S.curveAnchor && S.curveAnchor(GD, sk))) sc.push('Gem levels follow the game\'s shared growth curve: see Skill Scaling for each level'); // Patch 117 / 119 (sim.js CURVE119_AT)
+    else if (sk.SpellMin > 0) sc.push('Each gem level multiplies the hit by ' + gm + ' (+' + Math.round((gm - 1) * 100) + '%)');
     else if (tg.includes('Attack')) sc.push('Each gem level adds ' + Math.round((Gm.AttackEffectivenessPerLevel || 0) * 100) + '% of the level 1 weapon-damage share');
     if (sk.Minion && Hr.IntMinionDamagePer10) sc.push('Every 10 Intelligence: +' + Hr.IntMinionDamagePer10 + '% minion damage');
     else if ((sk.SpellMin > 0 || spellToo) && Hr.IntSpellDamagePer10) sc.push('Every 10 Intelligence: +' + Hr.IntSpellDamagePer10 + '% spell damage');
@@ -15647,7 +15648,7 @@ window.BOScaling = function (ctx) {
 
 
 
-  const g117 = sk => !!(window.BOSim && window.BOSim.isG117 && window.BOSim.isG117(ctx.gd(), sk));
+  const g117 = sk => !!(window.BOSim && window.BOSim.isG117 && (window.BOSim.isG117(ctx.gd(), sk) || window.BOSim.curveAnchor(ctx.gd(), sk)));
   const ownGrow = (sk, G, k, L) => g117(sk) ? window.BOSim.gemLevelGrowth(ctx.gd(), k, L, 0, sk) : k === 'attack' ? 1 + (G.AttackEffectivenessPerLevel || 0) * (L - 1) : Math.pow(G.DamageGrowth || 1.19, L - 1);
 
   function at(sk, G, L) {
@@ -16031,6 +16032,7 @@ window.BOScaling = function (ctx) {
       '<li>A gem levels up to <b>' + max + '</b>. Levels past that come from gear and the passive tree.</li>' +
       '<li><b>Spells</b>: the hit grows <b>×' + (G.DamageGrowth || 1.19) + '</b> per gem level.</li>' +
       '<li><b>Attacks</b>: each gem level adds <b>' + Math.round((G.AttackEffectivenessPerLevel || 0) * 100) + '%</b> to the share of weapon damage the skill deals. Some skills also ramp up early or late levels.</li>' +
+      (window.BOSim && window.BOSim.curveAnchor && window.BOSim.curveAnchor(ctx.gd(), (ctx.gd().skills || {}).arcane_bolt) ? '<li>Since Patch 119 most older gems follow one shared curve: the two rules above up to level 8, then faster. The levels on each card already follow it.</li>' : '') +
       '<li>The first <b>5</b> gear levels count like gem levels: spells ×' + (G.DamageGrowth || 1.19) + ', attacks <b>×' + (G.BonusLevelAttackMore || 1.06) + '</b> more each.</li>' +
       '<li>Past +5: spells and minion gems grow ×1.16, ×1.13, ×1.10, then ×1.08 a level (patch notes 6 Nov, unchanged in 0.56.7); attacks only ×1.01 a level. So stacking gear levels pays off most for spells and minions.</li>' +
       '<li><b>Added damage</b>: flat "Adds X to Attacks" lines grow with an attack\'s share of weapon damage, and each skill takes its own share of them, its Damage Effectiveness from the game\'s tooltip (the card\'s <b>Added damage</b> line). "Adds X to Spells" lines are not raised by gem level but take the spell\'s share too.</li>' +
@@ -23094,6 +23096,7 @@ window.BOCharacter = function (ctx) {
 
 
   function rampEff(GD, sk, baseEff, lvl, earlyLvl) {
+    const curveA = curveAnchor(GD, sk); if (curveA) lvl = earlyLvl = curveA; // Patch 119: all three are read once, at the anchor (CURVE119_AT)
     let e = baseEff;
     if (sk.EffectivenessLate != null && sk.EffectivenessLateAt) {
       const f = sk.EffectivenessLateFrom || 1, a = sk.EffectivenessLateAt;
@@ -23126,6 +23129,7 @@ window.BOCharacter = function (ctx) {
 
 
   function lifeBaseK(GD, sk, lvl) {
+    lvl = curveAnchor(GD, sk) || lvl; // Patch 119: read at the curve's anchor like the effectiveness (Pyre of Faith, gem 20: our reading, no hover yet)
     const id = lc(sk.Id || ''), row = (GD.late2 || {})[id];
     let gemK = 1, lifeK = 1 / late2K(GD, id, lvl);
     if (id === 'pyre_of_faith' && apiBuildAtLeast(GD, 101, '2026-12-01T19')) {
@@ -23303,6 +23307,36 @@ window.BOCharacter = function (ctx) {
     return v * trim;
   };
   const isG117 = (GD, sk) => sk && sk.GrowthCurve === 'G117' && apiBuildAtLeast(GD, 117, '2026-12-16T19');
+
+
+
+
+
+
+
+
+
+
+
+  const CURVE119_AT = { arcane_bolt: 8, blade_vortex: 7, earthshatter: 9, ember_spark: 10, hammer_blow: 8, hoarfrost_volley: 9, iaido_thrust: 7,
+    leap_slam: 8, quick_shot: 8, reap: 1, rime_spark: 10, slash: 1, storm_brand: 10, summon_ballista: 7, winter_orb: 8 };
+  const CURVE119_HOLD = new Set(['arrow_rain', 'caustic_arrow', 'consecrated_ground', 'crescent_slash', 'cyclone', 'death_coil', 'drain_life', 'flame_dash', 'flurry', 'fuse_arrow',
+    'glacial_shards', 'ground_slam', 'hallowed_slam', 'holy_charge', 'holy_slash', 'judgement', 'lightning_arrow', 'moonfall', 'ns103_ancestral_warrior', 'orbiting_hammers',
+    'power_shot', 'punch', 'pyre_burst', 'rending_slam', 'shield_charge', 'shield_throw', 'shuriken_fan', 'split_shot', 'thousand_cuts', 'thousand_sparks', 'toll_of_dread',
+    'twin_cuts', 'unholy_void', 'vampire_dash', 'venom_spark', 'viper_fang', 'wayward_orb', 'wheeling_axe', 'wind_vault', 'zap']);
+
+  const curveAnchor = (GD, sk) => {
+    if (!sk || !sk.Id || !sw119(GD, 'bOneCurve119') || isG117(GD, sk) || isSummon(sk)) return 0;
+    const id = lc(sk.Id); if (CURVE119_HOLD.has(id)) return 0;
+    return (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? CURVE119_AT[id] || 20 : 0;
+  };
+
+  const ownLaw = (GD, sk, kind, l) => { const G = GD.scaling.Gem; return kind === 'Attack' ? 1 + (G.AttackEffectivenessPerLevel || 0) * (l - 1) : Math.pow(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), l - 1); };
+  const curveOwn = (GD, sk, kind, own) => {
+    if (isG117(GD, sk)) return g117At(sk, kind, own) / ownLaw(GD, sk, kind, own);
+    const a = curveAnchor(GD, sk);
+    return a ? ownLaw(GD, sk, kind, a) * g117At(sk, kind, own) / g117At(sk, kind, a) / ownLaw(GD, sk, kind, own) : 1;
+  };
   function spellLevelGrowth(g, own, bonus, fade, flat) {
     if (flat > 0) return Math.pow(g, own - 1) * Math.pow(flat, bonus);
     const [full, faded] = bonusSplit(bonus);
@@ -24505,9 +24539,17 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
         const ELEM1 = ['Fire', 'Cold', 'Lightning', 'Poison'];
         const aspectAlso = m => {
-          if (!aspId || !ELEM1.includes(aspId) || !bSwitch(GD, 'r100.META.bAspectAlso100', false) || !['Damage', 'CritChance'].includes(m.Stat) || m.Mode === 'Flag') return m;
+          if (!aspId || !ELEM1.includes(aspId) || !bSwitch(GD, 'r100.META.bAspectAlso100', false) || !['Damage', 'CritChance'].includes(m.Stat) || m.Mode === 'Flag' || (m.Mode === 'More' && m.Stat === 'Damage' && apiBuildAtLeast(GD, 119, '2026-12-18T02'))) return m;
           const els = (m.Tags || []).filter(t => ELEM1.includes(t));
           return els.length === 1 && els[0] !== aspId ? Object.assign({}, m, { Tags: m.Tags.concat(aspId) }) : m;
         };
@@ -25656,7 +25698,7 @@ window.BOCharacter = function (ctx) {
       if (hostTags && !granted && !fitsHost) { res.supports.push({ id, key, name: sd.Name, ok: false, why: 'cannot be socketed in ' + host.name + ' (needs ' + req.join(' or ') + ')', desc: sd.Description }); continue; }
       const onHost = !ok && fitsHost && !granted;
       if (onHost) { res.supports.push({ id, key, name: sd.Name + ' (on ' + host.name + ')', ok: true, hostOnly: true, why: '', desc: 'Works on ' + host.name + ' itself; for this spell it only matters through ' + host.name + '\'s ticks. ' + sd.Description }); continue; }
-      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : familiarMiss(sd, sk, GD) ? 'no effect: ' + sk.Name + ' pulse, they never swing' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
+      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : familiarMiss(sd, sk, GD) ? 'no effect: ' + sk.Name + ' pulse, they never swing' : statueMiss(sd, sk, GD) ? 'no effect: ' + sk.Name + ' is slammed by its statue on its own timer' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
       if (!ok || (o.off && o.off.has(key))) continue;
       const k = engShare || 1;
 
@@ -26732,11 +26774,13 @@ window.BOCharacter = function (ctx) {
 
     const effAt = (baseEff) => rampEff(GD, sk, baseEff, o._lateOwn ? own : L, earlyOwn(GD) ? own : undefined);
 
-    { const k2 = late2K(GD, sk.Id, o._lateOwn ? own : L); if (k2 !== 1) res.notes.push(sk.Name + ': x' + k2.toFixed(3) + ' late gem-level damage (patch 83, at gem level ' + (o._lateOwn ? own : L) + ').'); }
+    const curveA = curveAnchor(GD, sk);
+    if (curveA) res.notes.push(sk.Name + ': its own gem levels follow the game\'s shared growth curve (Patch 119), set at gem level ' + curveA + '.');
+    else { const k2 = late2K(GD, sk.Id, o._lateOwn ? own : L); if (k2 !== 1) res.notes.push(sk.Name + ': x' + k2.toFixed(3) + ' late gem-level damage (patch 83, at gem level ' + (o._lateOwn ? own : L) + ').'); }
 
     const parts = {}; DT.forEach(d => parts[d] = [0, 0]);
     const addPart = (d, a, b) => { parts[d][0] += a; parts[d][1] += b; };
-    let weapon = null, spellGrowth = 1, attackMult = 1;
+    let weapon = null, spellGrowth = 1, lawGrowth = 1, attackMult = 1; // lawGrowth: what flat adds on a spell grow by (the old law for a gem the Patch 119 curve moved)
     if (isAttack) {
 
 
@@ -26790,7 +26834,7 @@ window.BOCharacter = function (ctx) {
       const [fullB, fadedB] = bonusSplit(bonus);
       const levelFactor = flatBonus(GD) && G.BonusLevelAttackMore > 0 ? (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * Math.pow(G.BonusLevelAttackMore, bonus) // game data 102: flat, see flatBonus
         : (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB);
-      const lvF = isG117(GD, sk) ? levelFactor / (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * g117At(sk, 'Attack', own) : levelFactor; // G117: as for spells
+      const lvF = levelFactor * curveOwn(GD, sk, 'Attack', own); // G117 and Patch 119: as for spells
       attackMult = effAt(sk.Effectiveness != null ? sk.Effectiveness : 1) * lvF;
       for (const d of DT) addPart(d, weapon.dmg[d][0] * attackMult, weapon.dmg[d][1] * attackMult);
       res.base = { kind: 'attack', weapon, effectiveness: attackMult, levelFactor: lvF };
@@ -26799,7 +26843,9 @@ window.BOCharacter = function (ctx) {
 
 
       spellGrowth = spellLevelGrowth(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), own, bonus, spellFade(GD), flatBonus(GD));
-      if (isG117(GD, sk)) { const g0 = G.DamageGrowth || (1 + (sk.SpellGrowth || 0)); spellGrowth = spellGrowth / Math.pow(g0, own - 1) * g117At(sk, 'Spell', own); } // G117: the curve for the own levels, the bonus law above them
+      lawGrowth = spellGrowth;
+      spellGrowth *= curveOwn(GD, sk, 'Spell', own); // G117 and Patch 119: the curve for the own levels, the bonus law above them
+      if (isG117(GD, sk)) lawGrowth = spellGrowth;
       const eff = spellEff(GD, sk, o._lateOwn ? own : L, earlyOwn(GD) ? own : undefined); // effAt(1) until 16 Dec 2026
       const d = DT.includes(sk.DamageType) ? sk.DamageType : 'Physical';
 
@@ -26877,8 +26923,12 @@ window.BOCharacter = function (ctx) {
 
 
     const flatSpellPow = !isAttack && !sk.Minion && !isG117(GD, sk) && apiBuildAtLeast(GD, 115, '2026-12-15T15') ? ruleNum(GD, 'd14.W14META6.fFlatSpellGrowth14', 0.6) : 0;
-    const flatSpellK = flatSpellPow > 0 && spellGrowth > 1 ? Math.pow(spellGrowth, flatSpellPow) : 1;
-    if (flatSpellK > 1 && pickMods(mods, 'AddedDamage', 'Flat').some(m => !splitTags(m.tags).gemScaled)) res.notes.push(sk.Name + ': flat added damage from gear, the tree and heralds grows with the gem on spells from Patch 115: x' + flatSpellK.toFixed(2) + ' (gem growth x' + spellGrowth.toFixed(2) + ' to the power ' + flatSpellPow + ', game launch log).');
+
+
+
+
+    const flatSpellK = flatSpellPow > 0 && lawGrowth > 1 ? Math.pow(lawGrowth, flatSpellPow) : 1;
+    if (flatSpellK > 1 && pickMods(mods, 'AddedDamage', 'Flat').some(m => !splitTags(m.tags).gemScaled)) res.notes.push(sk.Name + ': flat added damage from gear, the tree and heralds grows with the gem on spells from Patch 115: x' + flatSpellK.toFixed(2) + ' (gem growth x' + lawGrowth.toFixed(2) + ' to the power ' + flatSpellPow + ', game launch log).');
     for (const m of pickMods(mods, 'AddedDamage', 'Flat')) {
       const { types, conds, gemScaled } = splitTags(m.tags);
 
@@ -26901,7 +26951,7 @@ window.BOCharacter = function (ctx) {
 
 
       const supK = gemScaled && apiBuildAtLeast(GD, 101, '2026-12-02') ? addedEffOf(GD, skillId) : 1;
-      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? spellGrowth * supK : addEff * flatSpellK);
+      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? lawGrowth * supK : addEff * flatSpellK);
       addPart(types[0], m.v * k, m.v2 * k); use(m, 'adds ' + types[0]);
     }
     res.baseParts = clone(parts);
@@ -28235,6 +28285,12 @@ window.BOCharacter = function (ctx) {
         const sparks = sparksFor(throwsPerSec);
         usesPerSec = strikeRate(sparks); useTime = 1 / usesPerSec;
         res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null, total: isFinite(totalBodies) ? totalBodies : null };
+        let throwN = 0; // the bodies a cast throws (SparkTwo92, see SparkAil28 in the ailment block)
+        if (ruleNum(GD, 'r92.SPARKTWO.bOn', 0)) {
+          throwN = ruleNum(GD, 'r92.SPARKTWO.Base', 2) + (((res.gem || {}).total || own) >= ruleNum(GD, 'r92.SPARKTWO.ThreeAtGem', 20) ? 1 : 0);
+          for (const m of pickMods(mods, 'SparkThrow', 'Flat')) if (applies(ctx, m)) throwN += m.v;
+        }
+        Object.defineProperty(res.brand, "throwN", { value: throwN });
         Object.defineProperty(res.brand, "trog", { value: trogChord }); // not enumerable: kept out of the result compare
         ownRate = casts => strikeRate(sparksFor(casts));
         if (allAtOnce && cap > 1) res.notes.push('One cast throws all ' + cap + ' Sparks (patch 0.56.5).' + (sparkRate ? ' Sparks strike ' + Math.round(sparkRate) + '% faster.' : ''));
@@ -30954,11 +31010,18 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
     const SPARK_AIL_KINDS = ['ember_spark', 'rime_spark', 'venom_spark', 'storm_brand'];
     let sparkAilK = 1;
     if (res.brand && res.brand.sparks > 0 && SPARK_AIL_KINDS.includes(lc(skillId)) && is0562(GD) && apiBuildAtLeast(GD, 96, '2026-11-27')) {
       const sp = res.brand.sparks, per = Math.max(1, ruleNum(GD, 'r87.SPARKS.PerBody', 3));
-      const bodies = res.brand.total != null ? Math.max(1, sp) : Math.max(1, Math.ceil(sp / per - 1e-9));
+      const bodies = res.brand.total != null ? Math.max(1, sp) : Math.max(1, Math.ceil(sp / per - 1e-9), Math.min(Math.ceil(sp - 1e-9), res.brand.throwN || 0));
       sparkAilK = sp * ruleNum(GD, 'r87.SPARKS.DamageMult', 0.85) / bodies;
       res.sparkAil = { bodies, sparks: sp, strike: sparkAilK };
       res.notes.push('Spark ailments (game build 96 on): each body strike rolls its ailments from the whole strike, ' + +sp.toFixed(1) + ' Sparks in ' + bodies + (bodies === 1 ? ' body' : ' bodies') + ' = x' + sparkAilK.toFixed(2) + ' a strike, ' + (hitsPerSec / sparkAilK).toFixed(2) + ' ailment strikes a second (game log "SparkAil28", 30 Nov 2026).');
@@ -36272,7 +36335,8 @@ window.BOCharacter = function (ctx) {
 
 
   const ancRep = GD => !!(GD && GD.rules && GD.rules['n28g.TRUST.bAncRep28'] === true);
-  const statueMiss = (sp, sk, GD) => !!sp && !!sk && !!sk.Totem && sk.Totem.Kind === 'Ancestral' && ['multistrike', 'afterimage'].includes(lc(sp.Id)) && !ancRep(GD);
+  const statueMiss = (sp, sk, GD) => !!sp && !!sk && !!sk.Totem && sk.Totem.Kind === 'Ancestral' && ['multistrike', 'afterimage'].includes(lc(sp.Id)) && (!ancRep(GD) || (lc(sp.Id) === 'multistrike' && msFamiliar(GD)));
+
 
 
 
@@ -36612,7 +36676,7 @@ window.BOCharacter = function (ctx) {
 
   function gemLevelGrowth(GD, kind, own, bonus, sk) {
     const G = GD.scaling.Gem;
-    if (sk && isG117(GD, sk) && kind !== 'summon') return gemLevelGrowth(GD, kind, own, bonus) / gemLevelGrowth(GD, kind, own, 0) * g117At(sk, kind === 'attack' ? 'Attack' : 'Spell', own);
+    if (sk && kind !== 'summon') return gemLevelGrowth(GD, kind, own, bonus) * curveOwn(GD, sk, kind === 'attack' ? 'Attack' : 'Spell', own);
     if (kind === 'attack' && flatBonus(GD) && G.BonusLevelAttackMore > 0) return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * Math.pow(G.BonusLevelAttackMore, bonus); // game data 102, see flatBonus
     if (kind === 'attack') { const [fullB, fadedB] = bonusSplit(bonus); return (1 + (G.AttackEffectivenessPerLevel || 0) * (own - 1)) * (G.BonusLevelAttackMore > 0 ? Math.pow(G.BonusLevelAttackMore, fullB) : 1 + (G.AttackEffectivenessPerLevel || 0) * fullB) * Math.pow(attackFade(GD, G), fadedB); }
 
@@ -36668,7 +36732,7 @@ window.BOCharacter = function (ctx) {
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
   const freeApex = (GD, ch) => !!((GD.dragon || {}).tree || {}).d119 && apiBuildAtLeast(GD, 120, '2026-12-18T18') && freeCrowns(GD, ch);
-  const api = { freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, curveAnchor, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -47295,4 +47359,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'eae248694ee5';
+;window.BO_SIM_STAMP = '62abf1887e37';

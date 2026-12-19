@@ -929,7 +929,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_SECTIONS = /^(?:r\d+b?|n28g|d14|d15|d16|d17)\.(ONECALC119|TREE119|CLEAN119|BUGS119|BUGS119E|ITEMBUILD119|ITEMLOSS119|MOVECUTS119|INLAYUP119|VOWFIX119|CURVE119|ITEMRULES118|IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). d16 ITEMRULES118: Patch 118 bVowStack118, a Vow may take a kind of line the red already holds (17 Dec 2026; planner.js vowStack). d17 ONECALC119 ... CURVE119: the Patch 119 sections the program names (game build 119, 18 Dec 2026; API 119 serves TREE119, ITEMBUILD119, VOWFIX119, BUGS119E, ITEMLOSS119, MOVECUTS119 and DRAGON119 (left out: the Dragonling tree is not read yet); sim.js sw119 reads a key in any of them). After a patch, node tools/new-rules.js lists new sections this list drops
+    const RULE_SECTIONS = /^(?:r\d+b?|n28g|p97a|d14|d15|d16|d17)\.(ONECALC119|TREE119|CLEAN119|BUGS119|BUGS119E|ITEMBUILD119|ITEMLOSS119|MOVECUTS119|INLAYUP119|VOWFIX119|CURVE119|ITEMRULES118|IDOLFIX|W14META2|W14META6|BURNTRUST|SPARKS|SPARKTWO|SPARKCAST|CAPS|MINIONS|MINIONENG|METAPLAN|VOWS|METASYS|ARROWFIX|METAFIX|METAALL|METAHOLES|META|SKILLBUGS|TRIGRULES|DEFENCE59|BIGHIT|TRAPBALLISTA|SKYBALLISTA|BUGSE|BUGSB|BUGS-D|AILMENTS|MAIN-SKILL|UNIQUES|BAL|MAGEMARK|CRAFT|CURSE|TRUST|TRUSTFIX|TOTEMPOOL|SPARKPOOL|SKILLSWEEP|ATTACK3|CHAOS|METAPOSTS|TRAPSNAP|PLAY|BUGS|CORPSE)$/; // TOTEMPOOL: fOverflow107, bow engines past the limit (23 Nov 2026); SPARKPOOL: r125 bOn / Kinds, the Spark kinds that share one max (26 Nov 2026); SKILLSWEEP: r82 bRegenFlat, flat mana regen scaled by the increase (26 Nov 2026). TRAPSNAP: r79 AmbushMore, a thrown trap's first strike (28 Nov 2026). PLAY: r62 TrapReArmSec / TrapLockSec, the trap clock (3 Dec 2026, so the sim stops reading it from Trap's text); BUGS: r100 bCocTurn100, Cast on Crit spells cast on any skill's crit (3 Dec 2026, likewise). CORPSE: r112 bCorpseScale124, Pyre Burst's corpse part takes the skill's damage lines (13 Dec 2026). d14 W14META2 / W14META6 / BURNTRUST: Patch 115 bleed stacking, spell flat growth, the sheet's Oathkin and capstone lines (15 Dec 2026). d15 IDOLFIX: Patch 116 bLimitedIdols15, a Limited red idol counts once (15 Dec 2026). d16 ITEMRULES118: Patch 118 bVowStack118, a Vow may take a kind of line the red already holds (17 Dec 2026; planner.js vowStack). p97a TRUSTFIX: bMsFamiliar28, Multistrike refused on Familiars (19 Dec 2026). d17 ONECALC119 ... CURVE119: the Patch 119 sections the program names (game build 119, 18 Dec 2026; API 119 serves TREE119, ITEMBUILD119, VOWFIX119, BUGS119E, ITEMLOSS119, MOVECUTS119 and DRAGON119 (left out: the Dragonling tree is not read yet); sim.js sw119 reads a key in any of them). After a patch, node tools/new-rules.js lists new sections this list drops
     try { for (const s of (J('Gameplay/switches.json') || {}).switches || []) if (RULE_SECTIONS.test(s.section)) gameRules[s.section + '.' + s.key] = ruleVal(s.value); } catch (e) { /* not served */ }
     try { for (const [k, v] of Object.entries((J('Gameplay/rules.json') || {}).values || {})) gameRules[k] = ruleVal(v && v.value); } catch (e) { /* older game data */ }
 
@@ -25656,7 +25656,7 @@ window.BOCharacter = function (ctx) {
       if (hostTags && !granted && !fitsHost) { res.supports.push({ id, key, name: sd.Name, ok: false, why: 'cannot be socketed in ' + host.name + ' (needs ' + req.join(' or ') + ')', desc: sd.Description }); continue; }
       const onHost = !ok && fitsHost && !granted;
       if (onHost) { res.supports.push({ id, key, name: sd.Name + ' (on ' + host.name + ')', ok: true, hostOnly: true, why: '', desc: 'Works on ' + host.name + ' itself; for this spell it only matters through ' + host.name + '\'s ticks. ' + sd.Description }); continue; }
-      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
+      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : familiarMiss(sd, sk, GD) ? 'no effect: ' + sk.Name + ' pulse, they never swing' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
       if (!ok || (o.off && o.off.has(key))) continue;
       const k = engShare || 1;
 
@@ -25912,7 +25912,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const shapeId =(shapeIds.includes('trap_support') && shapeIds.find(id => TRAP_HOSTS.includes(id))) || shapeIds.find(id => SHAPE_TAG[id]) || null;
+    let shapeId =(shapeIds.includes('trap_support') && shapeIds.find(id => TRAP_HOSTS.includes(id))) || shapeIds.find(id => SHAPE_TAG[id]) || null;
+
+
+
+
+
+    if (shapeId === 'skyfall' && !totemAttack && shapeIds.includes('trap_support')) shapeId = 'trap_support';
 
 
 
@@ -27774,6 +27780,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+    if (shape === 'skyfall' && !totemAttack && activeSup.includes('trap_support')) shape = 'trap_support'; // a trap whatever the socket order (19 Dec 2026, see shapeId)
     if (shape === 'trap_support') { const tot = activeSup.find(id => TRAP_HOSTS.includes(id)); if (tot) shape = tot; }
     res.shape = shape;
 
@@ -36261,9 +36268,19 @@ window.BOCharacter = function (ctx) {
 
   const ancRep = GD => !!(GD && GD.rules && GD.rules['n28g.TRUST.bAncRep28'] === true);
   const statueMiss = (sp, sk, GD) => !!sp && !!sk && !!sk.Totem && sk.Totem.Kind === 'Ancestral' && ['multistrike', 'afterimage'].includes(lc(sp.Id)) && !ancRep(GD);
+
+
+
+
+
+
+
+  const msFamiliar = GD => !!(GD && GD.rules && GD.rules['p97a.TRUSTFIX.bMsFamiliar28'] === true);
+  const familiarMiss = (sp, sk, GD) => !!sp && lc(sp.Id) === 'multistrike' && !!sk && isSummon(sk) && (sk.Tags || []).includes('Companion') && msFamiliar(GD);
   function noFitWhy(sp, sk, GD) {
     if (acceptsSup(sp, sk)) return '';
     if (statueMiss(sp, sk, GD)) return lc(sp.Id) === 'afterimage' ? sk.Name + ' is slammed by its statue, not by your swing: an Afterimage has nothing to repeat' : sk.Name + ' is slammed by its statue on its own timer: ' + sp.Name + ' would change nothing';
+    if (familiarMiss(sp, sk, GD)) return sk.Name + ' pulse, they never swing';
     if (meleeOnlyMiss(sp, sk)) return 'shooting minions cannot use it';
     if (brandTrapMiss(sp, sk)) return 'a Spark cannot be thrown as a trap';
     if (noHitMiss(sp, sk)) return sk.Name + ' deals no hits';
@@ -47273,4 +47290,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '684cd6bba7e0';
+;window.BO_SIM_STAMP = '5dd478dfec6a';

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '684cd6bba7e0';
+self.BO_SIM_STAMP = '5dd478dfec6a';
 
 
 
@@ -3788,7 +3788,7 @@ self.BO_SIM_STAMP = '684cd6bba7e0';
       if (hostTags && !granted && !fitsHost) { res.supports.push({ id, key, name: sd.Name, ok: false, why: 'cannot be socketed in ' + host.name + ' (needs ' + req.join(' or ') + ')', desc: sd.Description }); continue; }
       const onHost = !ok && fitsHost && !granted;
       if (onHost) { res.supports.push({ id, key, name: sd.Name + ' (on ' + host.name + ')', ok: true, hostOnly: true, why: '', desc: 'Works on ' + host.name + ' itself; for this spell it only matters through ' + host.name + '\'s ticks. ' + sd.Description }); continue; }
-      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
+      res.supports.push({ id, key, name: sd.Name + (granted ? ' (granted)' : '') + (ok && engShare ? ' (minions, ' + (engShare === 0.5 ? 'half strength' : Math.round(engShare * 100) + '% strength') + ')' : ''), granted, ok, why: ok ? '' : raiserSup(sd, sk) ? 'works on the minions ' + sk.Name + ' raises from kills, which the sim does not count against one enemy' : noHitMiss(sd, sk) ? 'no effect: ' + sk.Name + ' deals no hits' : familiarMiss(sd, sk, GD) ? 'no effect: ' + sk.Name + ' pulse, they never swing' : brandTrapMiss(sd, sk) ? 'cannot be thrown as a trap: Brands cannot take it' : meleeOnlyMiss(sd, sk) ? 'the minions of ' + sk.Name + ' cannot use it (melee minions only)' : 'does not support this skill (' + (ex.some(t => ctx.tags.has(lc(t))) ? 'not for ' + ex.filter(t => ctx.tags.has(lc(t))).join(' or ') + ' skills' : 'needs ' + req.join(' or ')) + ')', desc: sd.Description });
       if (!ok || (o.off && o.off.has(key))) continue;
       const k = engShare || 1;
 
@@ -4044,7 +4044,13 @@ self.BO_SIM_STAMP = '684cd6bba7e0';
 
 
 
-    const shapeId =(shapeIds.includes('trap_support') && shapeIds.find(id => TRAP_HOSTS.includes(id))) || shapeIds.find(id => SHAPE_TAG[id]) || null;
+    let shapeId =(shapeIds.includes('trap_support') && shapeIds.find(id => TRAP_HOSTS.includes(id))) || shapeIds.find(id => SHAPE_TAG[id]) || null;
+
+
+
+
+
+    if (shapeId === 'skyfall' && !totemAttack && shapeIds.includes('trap_support')) shapeId = 'trap_support';
 
 
 
@@ -5906,6 +5912,7 @@ self.BO_SIM_STAMP = '684cd6bba7e0';
 
 
 
+    if (shape === 'skyfall' && !totemAttack && activeSup.includes('trap_support')) shape = 'trap_support'; // a trap whatever the socket order (19 Dec 2026, see shapeId)
     if (shape === 'trap_support') { const tot = activeSup.find(id => TRAP_HOSTS.includes(id)); if (tot) shape = tot; }
     res.shape = shape;
 
@@ -14393,9 +14400,19 @@ self.BO_SIM_STAMP = '684cd6bba7e0';
 
   const ancRep = GD => !!(GD && GD.rules && GD.rules['n28g.TRUST.bAncRep28'] === true);
   const statueMiss = (sp, sk, GD) => !!sp && !!sk && !!sk.Totem && sk.Totem.Kind === 'Ancestral' && ['multistrike', 'afterimage'].includes(lc(sp.Id)) && !ancRep(GD);
+
+
+
+
+
+
+
+  const msFamiliar = GD => !!(GD && GD.rules && GD.rules['p97a.TRUSTFIX.bMsFamiliar28'] === true);
+  const familiarMiss = (sp, sk, GD) => !!sp && lc(sp.Id) === 'multistrike' && !!sk && isSummon(sk) && (sk.Tags || []).includes('Companion') && msFamiliar(GD);
   function noFitWhy(sp, sk, GD) {
     if (acceptsSup(sp, sk)) return '';
     if (statueMiss(sp, sk, GD)) return lc(sp.Id) === 'afterimage' ? sk.Name + ' is slammed by its statue, not by your swing: an Afterimage has nothing to repeat' : sk.Name + ' is slammed by its statue on its own timer: ' + sp.Name + ' would change nothing';
+    if (familiarMiss(sp, sk, GD)) return sk.Name + ' pulse, they never swing';
     if (meleeOnlyMiss(sp, sk)) return 'shooting minions cannot use it';
     if (brandTrapMiss(sp, sk)) return 'a Spark cannot be thrown as a trap';
     if (noHitMiss(sp, sk)) return sk.Name + ' deals no hits';

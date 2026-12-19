@@ -4210,7 +4210,7 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .rc-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 70%, transparent); overflow: hidden; margin: 10px 0 12px; }
 .rc-bar span { display: block; height: 100%; background: var(--dashboard-gold); }
 .rc-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
-.rc-tab th, .rc-tab td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.rc-tab th, .rc-tab td { white-space: normal; text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
 .rc-tab tbody th { font-weight: 500; color: var(--muted); width: 45%; }
 .rc-cmp td:not(:first-child), .rc-cmp th:not(:first-child) { text-align: right; }
 .rc-cmp tr.on td { color: var(--dashboard-gold); font-weight: 600; }

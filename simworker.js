@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'e854bef8493e';
+self.BO_SIM_STAMP = '684cd6bba7e0';
 
 
 
@@ -143,7 +143,12 @@ self.BO_SIM_STAMP = 'e854bef8493e';
 
 
 
-    'Boltwheel', 'Sunpath', 'BrassPhalanx']);
+    'Boltwheel', 'Sunpath', 'BrassPhalanx',
+
+
+
+
+    'BombWait', 'MoveSetOff', 'BombFuse', 'SetOff117', 'MinionLob', 'BladeWake']);
 
   const HANDLED = new Set(['HitOnlyMore1', 'HitOnlyMore', 'PyreBlockTick30', 'CritMore29', 'NoCritBonus29', 'DexCritMultiPer10', 'CritMultiPer1000Evasion', 'DexEvasionGrantLess', 'StrArmourGrantLess', 'IntEsGrantLess', 'CryDamageBuff', 'GolemRoom', 'ItemOathInc114', 'MinionNeverCrit29', 'CutRamp_SR29', 'FlaskBlades_SR29', 'TotemCountInc29', 'MinionOneKind', 'GolemLifeMore', 'RepeatOwnDamage', 'StrMeleeMore', 'RuthlessBlow', 'Afterimages', 'MaimOnHit', 'MarkOnHit', 'MarkMax', 'UnravelOnHit', 'MarkEffect', 'Damage', 'AddedDamage', 'Convert', 'DamageAsExtra', 'CritChance', 'CritMulti', 'CastSpeed', 'AttackSpeed',
     'Cooldown', 'Repeats', 'Projectiles', 'Penetration', 'SkillLevel', 'PoisonChance', 'PoisonDamage', 'IgniteChance', 'IgniteDamage', 'BleedChance', 'BleedDamage',
@@ -8417,6 +8422,76 @@ self.BO_SIM_STAMP = 'e854bef8493e';
 
       else if (g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery === 'Bomb' && !o._sheetPass) res.notes.push(sk.Name + ': the burst and its Poison are counted; the cloud it leaves (a tick every ' + g.Tick + ' s for ' + g.Duration + ' s, each ' + Math.round(g.TickScale * 100) + '% of the hit) is not counted yet (not checked in game).');
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    if (!o._sheetPass && !auditOff('extra117') && hitsPerSec > 0 && perHitFactor > 0) {
+      const full = hitsPerSec * perHitFactor, flat = st => { let v = 0; for (const m of pickMods(mods, st, 'Flat')) if (applies(ctx, m)) { v += m.v; use(m); } return v; };
+      const list = [], isBomb = sk.Delivery === 'Bomb'; let k = 1;
+      const CW = sk.ChannelWave, fp = sk.Pyre117;
+      if (CW && CW.Scale > 0) { const more = Math.min(1 / CW.Every, hitsPerSec) * CW.Scale / full; k *= 1 + more; list.push('its tide every ' + CW.Every + ' s, ' + CW.Scale + 'x the hit (+' + Math.round(more * 100) + '%)'); }
+      if (fp && fp.FrontShare > 0) { const more = usesPerSec * fp.FrontShare / full; k *= 1 + more; list.push('the fire that runs down the furrow, ' + fp.FrontShare + 'x one arrow\'s hit, once a shot (+' + Math.round(more * 100) + '%)'); }
+      const pulse = flat('DriftboltPulse'), burst = flat('Driftbolt');
+      if (burst > 0) { const n = Math.floor(2.5 / 0.3 + 1e-9), kd = burst / 100 + n * pulse / 100; k *= kd; list.push('Driftbolt: the orb\'s burst ' + burst + '% and ' + n + ' strikes of ' + pulse + '% in place of the hit (x' + kd.toFixed(2) + ', the enemy within its 3 metres all 2.5 s)'); }
+      if (isBomb) {
+        if (sk.BombTolls > 1) { k *= sk.BombTolls; list.push('each bell tolls ' + sk.BombTolls + ' times, every toll a full hit (x' + sk.BombTolls + ')'); }
+        const seeds = flat('Seedburst'), seedPct = flat('SeedburstShare');
+        if (seeds > 0 && seedPct > 0) { k *= 1 + seedPct / 100; list.push('Seedburst: one bomblet of each blast, +' + seedPct + '%'); }
+        const link = flat('BombChainLink');
+        if (link > 0) { let n = 3; for (const m of pickMods(mods, 'TrapCount', 'Flat')) if (applies(ctx, m)) { n += m.v; use(m); } const kc = 1 + link / 100 * (n - 1) / n; k *= kc; list.push('Bomb chain: ' + (n - 1) + ' of ' + n + ' Bombs taken as set off by the first, ' + link + '% more each (x' + kc.toFixed(3) + ')'); }
+        const fan = lc(skillId) === 'bellstrike' ? flat('BellFan') : 0;
+        if (fan > 1) {
+          let aInc = 0, aMore = 1;
+          for (const m of pickMods(mods, 'Area', 'Inc')) if (applies(ctx, m)) aInc += m.v;
+          for (const m of pickMods(mods, 'Area', 'More')) if (applies(ctx, m)) aMore *= 1 + m.v / 100;
+          const r = ((sk.Area || {}).Burst || 300) / 100 * Math.sqrt(Math.max(0.1, aMore * (1 + aInc / 100))), d = o.enemyDistance > 0 ? +o.enemyDistance : 6;
+          let bells = 0; for (let i = 0; i < fan; i++) if (2 * d * Math.sin(Math.abs(i - (fan - 1) / 2) * 15 * Math.PI / 180) <= r) bells++;
+          k *= bells * 0.6; list.push('The Vesper Carillon: ' + bells + ' of ' + fan + ' bells reach an enemy at ' + d + ' m (toll radius ' + r.toFixed(1) + ' m), each 40% less (x' + (bells * 0.6).toFixed(2) + ')');
+        }
+      }
+
+
+      const cs = sk.CorpseSwell117;
+      if (cs && cs.MorePerCorpse > 0) {
+        const n = +o.corpsesPerSec > 0 && usesPerSec > 0 ? Math.min(cs.MaxCorpses || 12, +o.corpsesPerSec / usesPerSec) : 0;
+        if (n > 0) { k *= 1 + cs.MorePerCorpse * n / 100; list.push(n.toFixed(1) + ' corpses a wave, ' + cs.MorePerCorpse + '% more each'); }
+        else res.notes.push(sk.Name + ': ' + cs.MorePerCorpse + '% more damage for each fresh corpse the wave passes is not counted, as one lasting enemy leaves none. Type "Fresh corpses a second" in Configure Enemy to count them.');
+        res.corpseSwell = { n, more: cs.MorePerCorpse };
+      }
+      if (k !== 1) {
+        for (const d of Object.keys(byType)) byType[d] *= k; hitDpsVs *= k;
+        res.extra117 = { k, list };
+        res.notes.push(sk.Name + ', counted against the enemy only: ' + list.join('; ') + ' (game texts and data, not checked in a fight).');
+      }
+      if (pickMods(mods, 'MoveSetOffMore', 'Flat').length && isBomb) res.notes.push('Flintstride: its more damage for Bombs you set off with a Movement skill is not counted (it depends on how you dash).');
+      if (pickMods(mods, 'CrossFire', 'Flat').length && sk.Pyre117) res.notes.push('Ploughwright\'s Grips: the pillar where two burning lines cross is not counted (lines laid from one spot do not cross; it depends on how you move).');
+    }
     res.hitDpsByType = byType;
     res.hitDps = hitDpsVs;
 
@@ -9597,6 +9672,64 @@ self.BO_SIM_STAMP = 'e854bef8493e';
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
         ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, stack14: bleedStack14 ? bleedEach : 0, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
         if (!bleedStack14) res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
+      }
+    }
+
+
+
+
+
+
+
+    let groundBurn = 0, holyTaken = 0;
+    const avgHitOf = h => Object.values(h).reduce((s, x) => s + (x && x.avg > 0 ? x.avg : 0), 0);
+    if (!o._sheetPass && !auditOff('groundBurn') && A.IgniteFrac > 0 && avgHitOf(hit) > 0) {
+      let pct = (sk.Pyre117 || {}).IgnitePct || 0, secs = (sk.Pyre117 || {}).Duration || 3, from = sk.Name;
+      for (const m of pickMods(mods, 'TrailEmbers117', 'Flat')) if (applies(ctx, m)) { use(m); if (m.v > pct) { pct = m.v; secs = 3; from = 'Trail of Embers'; } }
+      if (pct > 0) {
+        groundBurn = Math.min(1, usesPerSec * secs);
+        const big = mitig.Fire || mitig[Object.keys(hit).filter(d => hit[d] && mitig[d]).sort((a, b) => hit[b].avg - hit[a].avg)[0]] || { k: 1, taken: 1 };
+        const own = ail.ignite, base = avgHitOf(hit) * pct / 100;
+        const one = base * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(sumMod('IgniteDamage', 'Inc') + dotInc(), 'Fire', 0) * sumMod('IgniteDamage', 'More') * Math.max(0, 1 + dotMultiOf('Ignite') / 100);
+        const ig = apiBuildAtLeast(GD, 100, '2026-12-01T03'), roll = big.k * takenOf('Fire', false, false, false, 'Sentence', true) * groundTaken; // big: the Fire cut, or the main type's where the hit has no Fire
+        const fireTaken = bSwitch(GD, 'r113.META.bFireTaken120', false) ? ruleNum(GD, 'r113.META.fFireTakenIgnite120', 0) : 0;
+        const tick = (ig ? takenOf(undefined, false, true) * dotShockF : dotTakenFor('Fire')) * (dotShockF + fireTaken) / dotShockF;
+        const dps = one * roll * tick, open = own ? clamp(own.stacks - own.burning, 0, 1) : 1;
+        const was = igniteDps, only = !own || own.stacks <= 1;
+        igniteDps = Math.max(igniteDps + dps * open * groundBurn, only ? dps * groundBurn : 0);
+        if (own) { own.dps = igniteDps; own.uptime = Math.max(own.uptime, groundBurn); }
+        res.groundBurn = { pct, dps: igniteDps - was, one: dps, up: groundBurn };
+        res.notes.push(from + ': the burning ground keeps the enemy Ignited for ' + pct + '% of the hit, ' + (igniteDps - was > 0.005 * Math.max(1, igniteDps) ? 'counted where your own hits\' Ignites leave room' : 'but your own hits\' Ignites already fill that place') + ' (game texts, not checked in a fight).');
+      }
+    }
+
+
+
+
+
+
+
+    if (ctx.tags.has('holy') && !o._sheetPass && hitDpsVs > 0) {
+      let shockedUp = 0;
+      {
+        const s = ail.shock; let miss = 1 - (s ? (s.up != null ? s.up : 1 - Math.exp(-s.rate * s.duration)) : 0);
+        for (const b of res.barShock || []) if (b.on && b.size > 0) miss *= 1 - clamp(b.uptime, 0, 1);
+        shockedUp = 1 - miss;
+      }
+      const burnUp = Math.max(groundBurn, ail.ignite ? ail.ignite.uptime : 0);
+      for (const [st, up, word] of [['HolyVsShockedTaken119', shockedUp, 'Shocked'], ['HolyVsBurningTaken113', burnUp, 'Burning']]) {
+        let v = 0; const ms = pickMods(mods, st, 'Inc').filter(m => applies(ctx, m));
+        for (const m of ms) v += m.v;
+        if (!(v > 0)) continue;
+        if (!(up > 0)) { for (const m of ms) idle.add(m); continue; }
+        for (const m of ms) use(m);
+        const pool = (o.extraTakenPct || 0) + (golemTaken - 1) * 100 + groundPct + exposePct;
+        let was = 0, now = 0;
+        for (const d of Object.keys(byType)) { const x = byType[d], p = 100 + pool + (d === 'Physical' ? maimPct : 0) + holyTaken; was += x; byType[d] = x * (1 + v * up / p); now += byType[d]; }
+        const k = was > 0 ? now / was : 1;
+        hitDpsVs *= k; res.hitDps = hitDpsVs; holyTaken += v * up;
+        (res.holyTaken = res.holyTaken || []).push({ stat: st, v, up, k });
+        res.notes.push('Holy skill against a ' + word + ' enemy: it takes ' + v + '% increased damage from your hits, ' + word + ' ' + Math.round(up * 100) + '% of the time, added with hallowed ground and the like = x' + k.toFixed(3) + ' (the developer\'s rule files, build 120; not checked in game).');
       }
     }
 
@@ -13053,7 +13186,24 @@ self.BO_SIM_STAMP = 'e854bef8493e';
     const tipStrikeK = panel111 && strikes > 1 && sheetK === 1 ? 0.865 : 1;
     res.panelDps = dps * sheetK * panelCurseK * hubK * tipStrikeK;
     res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, curseK: panelCurseK, dotK: panelDotK, marks: panelMarks, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
-    res.hitDps = res.totalDps = dps * gcK * patientK * curseK;
+
+
+
+
+
+    let musterK = 1;
+    const muster = lc(mi.MonsterId) === 'skeleton_warrior' ? pickMods(mods, 'SlamMuster', 'Flat') : [];
+    if (muster.length && !auditOff('extra117')) {
+      const hand = o.barHand ? new Set([...o.barHand].map(lc)) : null;
+      const slam = (ch.hotbar || []).map(lc).find(id => { const g = GD.skills[id]; return g && (g.Tags || []).includes('Slam') && !g.Minion && (!hand || hand.has(id)); });
+      if (slam) {
+        const v = muster.reduce((s, m) => s + m.v, 0) / 100;
+        for (const m of muster) use(m, 'minion, your Slams');
+        musterK = 1 + (v - 1) * Math.min(1, pace / 3);
+        res.notes.push('The Deadmarch Gauntlets: your ' + GD.skills[slam].Name + ' calls each Skeleton Warrior to slam for ' + Math.round(v * 100) + '% of a blow every 3 s, in place of one blow = x' + musterK.toFixed(3) + ' on their hits against the enemy (item text, not checked in game).');
+      } else res.notes.push('The Deadmarch Gauntlets: the Skeleton Warriors\' slam needs a Slam of your own on the bar' + (hand ? ', ticked as kept up' : '') + ', so it is not counted.');
+    }
+    res.hitDps = res.totalDps = dps * gcK * patientK * curseK * musterK;
 
 
 
@@ -13068,7 +13218,7 @@ self.BO_SIM_STAMP = 'e854bef8493e';
         const rl = guardianRL(GD, o, o.enemyLevel || ch.level);
         const chaosRes = Math.max(0, (+((GD.scaling || {}).Monster || {}).ChaosResPerRL || 0) * Math.max(0, rl || 0) - pickMods(mods, 'ChaosPen', 'Flat').reduce((a, m) => a + m.v, 0));
         const taken = curseTakenK(activeCurses, 'Chaos', false, takenRule(GD, isBoss), gExtra, curseOpts(GD));
-        const eDps = dps * gcK * patientK * share * Math.max(0, 1 + multi / 100) * more * taken * (1 - Math.min(90, chaosRes) / 100);
+        const eDps = dps * gcK * patientK * musterK * share * Math.max(0, 1 + multi / 100) * more * taken * (1 - Math.min(90, chaosRes) / 100);
         res.hitDps *= 1 - share; res.totalDps = res.hitDps + eDps; res.entropyDps = eDps;
         res.entropy = { share, multi, more, chaosRes, taken, dps: eDps };
         res.notes.push('Entropy (patch 88): ' + Math.round(share * 100) + '% of each minion blow is laid as your Entropy and implodes as Chaos damage: x' + Math.max(0, 1 + multi / 100).toFixed(2) + ' Entropy multiplier' + (more !== 1 ? ', x' + more.toFixed(2) + ' more' : '') + (taken !== 1 ? ', enemy takes x' + taken.toFixed(2) : '') + ', ' + +chaosRes.toFixed(2) + '% chaos resistance = ' + Math.round(eDps).toLocaleString('en-US') + ' DPS (early implosions from fallen minions and burst corpses not counted; from the 88 texts, not checked in game).');

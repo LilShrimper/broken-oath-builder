@@ -34467,8 +34467,13 @@ window.BOCharacter = function (ctx) {
 
 
     const kinds = oneKind ? 1 : Math.max(1, Math.min(4, o.minionKinds || new Set(ch.hotbar.map(id => { const k = GD.skills[lc(id)]; return isSummon(k) && k.Minion && k.Minion.MonsterId ? (harmonyByBody ? lc(k.Minion.MonsterId) : lc(id)) : ''; }).filter(Boolean)).size));
-    let kind = 1;
-    for (const m of pickMods(mods, 'MinionKindMore', 'Flat')) { kind *= 1 + m.v / 100 * kinds; use(m, 'minion, ' + kinds + ' kinds'); }
+
+
+
+
+    let kindPct = 0;
+    for (const m of pickMods(mods, 'MinionKindMore', 'Flat')) { kindPct += m.v; use(m, 'minion, ' + kinds + ' kinds'); }
+    const kind = 1 + kindPct / 100 * kinds;
 
 
     const golem = oneKind && !mi.GolemAuras ? null : golemBlessing(GD, ch, sk, o, mods, attr);
@@ -47290,4 +47295,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '5dd478dfec6a';
+;window.BO_SIM_STAMP = 'eae248694ee5';

@@ -17603,7 +17603,8 @@ window.BOFaq = function (ctx) {
           fold ? '<b>Imploding early:</b> with Debt of Ruin, your Entropy also implodes sooner when your Critical Strike, Slam, Sheathe, Vowbreak, 10 Hunter\'s Marks (the Marks stay) or a fallen minion sets it off (its hover). That adds no damage: every implosion counts the same, it only comes sooner, so less is lost when an enemy dies first (game log, 18 Dec 2026).' : '',
           fold ? '<b>Minions:</b> Grave Debt and the minion lines on reds lay part of your minions\' hit damage as your Entropy, by the same rules. Your other Entropy "more" lines count on it too. Their poisons come from the struck part only (game log, 18 Dec 2026).'
             : '<b>Minions:</b> Grave Debt lays part of your minions\' hit damage as your Entropy, by the same rules.',
-          fold ? 'Lines on reds and Oaths that still name an old trigger (Slams, Sheathe, spell crits, Vowbreak, fallen minions, fewer Hunter\'s Marks) add nothing on the Damage tab. Whether they still do anything in the game is not known yet.' : '',
+          fold ? (+GD.apiBuild >= 120 ? 'Since patch 120 the red and Oath lines about Slams, Critical Strikes, Sheathe, Vowbreak, Hunter\'s Marks and fallen minions name no keystone any more. The Damage tab counts the two kinds that add damage: Slams implode for more (Debtor\'s Maul, Oath of the Red Ledger) and Critical Strikes implode for more (Starless Crown). Both are read from their texts, not seen in a fight yet.'
+            : 'Lines on reds and Oaths that still name an old trigger (Slams, Sheathe, spell crits, Vowbreak, fallen minions, fewer Hunter\'s Marks) add nothing on the Damage tab. Whether they still do anything in the game is not known yet.') : '',
           'If the enemy dies before its Entropy implodes, the Entropy bursts onto the monsters around it. The Damage tab does not count that burst.',
           'Not checked yet: whether the curses\' general "takes more damage" counts on the implosion (the Damage tab counts it), and whether minion lays skip the ×0.8 rule. The patch 89 notes say implosions deal 20% less; the game log shows the same implosion step on builds 88 and 89, so if that cut is live it sits in some line value we cannot see.',
         ]));
@@ -18813,7 +18814,7 @@ window.BOFaq = function (ctx) {
       ['<b>Primal</b>', 'The rarer, stronger twin of a red', 'In the endgame any red can come Primal (about 1 in 5,000); Core Lords and Riven Lords far more often. Unswearing a red has a 5% chance to Transfigure it into its Primal twin or another red of its slot'],
       ['<b>Ashen base</b>', 'A socketed white item with 50% more base damage or defence and 15% lower attribute needs. The Forge never changes it: give it sockets, Oathwords, Unswearing or Regrading at the Cube', 'From Rupture Level 60 about 1 map in 20 gives one from its Guardian, twice as often in the Catacombs'],
       ['<b>Core-touched</b>', 'A twin of an endgame base with one more implicit. Its name shows in coral on the ground, and the loot filter has its own rule for it. Base Ascension at the Cube keeps the extra implicit', 'Only inside the Core; Core Pressure makes them more common'],
-      ['<b>Chaos reds</b>', 'Reds built on Entropy: most lines name a keystone and do nothing until you take it on the passive tree', 'Each in one place only, named on its hover: the Core, the Ancient Catacombs, the Gnome Realms or the Tundra Desert. The Heart of Entropy (an amulet) only sometimes, from the Guardian of a Sigil of the Unmade'],
+      ['<b>Chaos reds</b>', +GD.apiBuild >= 120 ? 'Reds built on Entropy. Since patch 120 their lines need no keystone, only something that lays Entropy (the Chaos support, for example)' : 'Reds built on Entropy: most lines name a keystone and do nothing until you take it on the passive tree', 'Each in one place only, named on its hover: the Core, the Ancient Catacombs, the Gnome Realms or the Tundra Desert. The Heart of Entropy (an amulet) only sometimes, from the Guardian of a Sigil of the Unmade'],
       ['<b>Oathmark Shard</b>', 'Cuts one jewel socket past an item\'s normal limit at Edda\'s Forge; its mods stay', 'Riven Lords from Rupture Level 180, the Weekly Oath chest (2), Pinnacle bosses (1 in 20), Catacomb Depth Caches from Rupture Level 200 (1 in 10), the Core Guardian (about 1 in 17)'],
     ], 'faq-wrap'));
     h += card('Oathwords and sockets', list([
@@ -30124,6 +30125,23 @@ window.BOCharacter = function (ctx) {
           const k = 1.2 * (1 + sumFlat('EntropyCritMore') / 100);
           trig = 1 + (k - 1) * p; panelTrig = k; why.push('spell crits implode it at once for x' + k.toFixed(2) + ' (Entropic Overload), ' + Math.round(p * 100) + '% of it');
         } else if (flag('EntropyMarks') && markPct > 0) { trig = 1.25; why.push('10 Hunter\'s Marks implode it at once for 25% more (Ruin Fletching)'); }
+
+
+
+
+
+
+
+
+        else if (sw119(GD, 'd17.TREE119.bChaosFold119') && apiBuildAtLeast(GD, 120, '2026-12-18T18')) {
+          const sm = ctx.tags.has('slam') ? sumFlat('EntropySlamMore') : 0, cm = !sm && critChance > 0 ? sumFlat('EntropyCritMore') : 0;
+          if (sm) { trig = 1 + sm / 100; pickMods(mods, 'EntropySlamMore', 'Flat').forEach(m => use(m, 'Slam implosions')); why.push('your Slam implodes it for ' + sm + '% more (item and Oath text, not seen in a fight yet)'); }
+          else if (cm) {
+            const p = 1 - Math.pow(1 - clamp(critChance, 0, 100) / 100, Math.max(0, hitsPerSec * perHitFactor) * 3);
+            trig = 1 + cm / 100 * p; pickMods(mods, 'EntropyCritMore', 'Flat').forEach(m => use(m, 'crit implosions'));
+            why.push('your crits implode it for ' + cm + '% more, ' + Math.round(p * 100) + '% of it (item text, not seen in a fight yet)');
+          }
+        }
         const rl = guardianRL(GD, o, lvl);
 
 
@@ -35211,12 +35229,16 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
   function woePerMinionK(GD, mods, minions, use, res) {
     const lines = pickMods(mods, 'WoeEffectPerMinion', 'Flat');
     if (!lines.length) return 1;
     const per = lines.reduce((s, m) => s + (+m.v || 0), 0);
     const tx = (lines.find(m => m.text) || {}).text || ((GD.nodes || {}).r113_persona_necr_hollowcrown || {}).Text || '';
-    const cm = /at most (\d+(?:\.\d+)?)%|(\d+(?:\.\d+)?)% at most/i.exec(tx), cap = cm ? +(cm[1] || cm[2]) : 20;
+    const cm = /at most (\d+(?:\.\d+)?)%|(\d+(?:\.\d+)?)% at most/i.exec(tx), cap = cm ? +(cm[1] || cm[2]) : tx ? Infinity : 20;
     const pct = Math.min(cap, per * Math.max(0, minions));
     lines.forEach(m => use(m, pct > 0 ? 'Woes stronger per minion' : 'Woes stronger per minion: no minions on your bar'));
     if (pct > 0) res.notes.push('Your Woes are ' + +pct.toFixed(1) + '% stronger: ' + per + '% for each of your ' + minions + ' minions' + (per * minions > cap ? ', at most ' + cap + '%' : '') + ' (the summons on your bar, counted as standing). Best guess from the line\'s text; not checked in game.');
@@ -47074,4 +47096,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '5fa36309c115';
+;window.BO_SIM_STAMP = 'e854bef8493e';

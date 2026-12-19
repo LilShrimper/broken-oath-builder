@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '5fa36309c115';
+self.BO_SIM_STAMP = 'e854bef8493e';
 
 
 
@@ -8283,6 +8283,23 @@ self.BO_SIM_STAMP = '5fa36309c115';
           const k = 1.2 * (1 + sumFlat('EntropyCritMore') / 100);
           trig = 1 + (k - 1) * p; panelTrig = k; why.push('spell crits implode it at once for x' + k.toFixed(2) + ' (Entropic Overload), ' + Math.round(p * 100) + '% of it');
         } else if (flag('EntropyMarks') && markPct > 0) { trig = 1.25; why.push('10 Hunter\'s Marks implode it at once for 25% more (Ruin Fletching)'); }
+
+
+
+
+
+
+
+
+        else if (sw119(GD, 'd17.TREE119.bChaosFold119') && apiBuildAtLeast(GD, 120, '2026-12-18T18')) {
+          const sm = ctx.tags.has('slam') ? sumFlat('EntropySlamMore') : 0, cm = !sm && critChance > 0 ? sumFlat('EntropyCritMore') : 0;
+          if (sm) { trig = 1 + sm / 100; pickMods(mods, 'EntropySlamMore', 'Flat').forEach(m => use(m, 'Slam implosions')); why.push('your Slam implodes it for ' + sm + '% more (item and Oath text, not seen in a fight yet)'); }
+          else if (cm) {
+            const p = 1 - Math.pow(1 - clamp(critChance, 0, 100) / 100, Math.max(0, hitsPerSec * perHitFactor) * 3);
+            trig = 1 + cm / 100 * p; pickMods(mods, 'EntropyCritMore', 'Flat').forEach(m => use(m, 'crit implosions'));
+            why.push('your crits implode it for ' + cm + '% more, ' + Math.round(p * 100) + '% of it (item text, not seen in a fight yet)');
+          }
+        }
         const rl = guardianRL(GD, o, lvl);
 
 
@@ -13370,12 +13387,16 @@ self.BO_SIM_STAMP = '5fa36309c115';
 
 
 
+
+
+
+
   function woePerMinionK(GD, mods, minions, use, res) {
     const lines = pickMods(mods, 'WoeEffectPerMinion', 'Flat');
     if (!lines.length) return 1;
     const per = lines.reduce((s, m) => s + (+m.v || 0), 0);
     const tx = (lines.find(m => m.text) || {}).text || ((GD.nodes || {}).r113_persona_necr_hollowcrown || {}).Text || '';
-    const cm = /at most (\d+(?:\.\d+)?)%|(\d+(?:\.\d+)?)% at most/i.exec(tx), cap = cm ? +(cm[1] || cm[2]) : 20;
+    const cm = /at most (\d+(?:\.\d+)?)%|(\d+(?:\.\d+)?)% at most/i.exec(tx), cap = cm ? +(cm[1] || cm[2]) : tx ? Infinity : 20;
     const pct = Math.min(cap, per * Math.max(0, minions));
     lines.forEach(m => use(m, pct > 0 ? 'Woes stronger per minion' : 'Woes stronger per minion: no minions on your bar'));
     if (pct > 0) res.notes.push('Your Woes are ' + +pct.toFixed(1) + '% stronger: ' + per + '% for each of your ' + minions + ' minions' + (per * minions > cap ? ', at most ' + cap + '%' : '') + ' (the summons on your bar, counted as standing). Best guess from the line\'s text; not checked in game.');

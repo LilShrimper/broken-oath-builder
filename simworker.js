@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '538fc15ba2c9';
+self.BO_SIM_STAMP = 'cdbd1f9d071d';
 
 
 
@@ -3603,6 +3603,51 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
 
+
+
+
+
+
+  const BAR_HELD = new Map();
+  function barShockPool121(GD, ch, skillId, o) {
+    const key = 'barpool121|' + lc(skillId) + '|' + memoVal(o.off);
+    if (CALC_MEMO) { const e = CALC_MEMO.get(key); if (e && e.ch === ch) return e.pool; }
+    let held1 = null;
+    if (AUDIT_OFF === null) {
+      let cj = null; try { cj = JSON.stringify(ch); } catch (e) { cj = null; }
+      if (cj) {
+        held1 = BAR_HELD.get(cj);
+        if (held1) { BAR_HELD.delete(cj); BAR_HELD.set(cj, held1); } // newest last
+        else { held1 = new Map(); BAR_HELD.set(cj, held1); if (BAR_HELD.size > 8) BAR_HELD.delete(BAR_HELD.keys().next().value); }
+      }
+    }
+    const seen = new Set([lc(skillId)]), list = []; let held = 0, top = 0;
+    for (const id of ch.hotbar || []) {
+      const lid = lc(id || ''); if (!lid || seen.has(lid)) continue; seen.add(lid);
+      const k = GD.skills[lid]; if (!k || isSummon(k) || (k.Tags || []).includes('Movement')) continue;
+      const ho = Object.assign({}, o, { _barProbe: true, _panelPass: true, _risen: true, _baseless: true, barShock: false, _noBrittle: true, coc: false, vsOnly: true, _early: true, _shockHeld: true });
+      for (const x of ['supportsOverride', 'gemLevel', 'projOnTarget', 'totemCount', 'hitsPerSecOverride', 'castsPerSecOverride', 'conduit', 'cocSource', '_col', '_searchMemo']) delete ho[x];
+      let p, hk = null;
+      if (held1) { try { hk = memoId(GD) + '|' + lid + '|' + memoVal(ho); } catch (e) { hk = null; } }
+      if (hk !== null && held1.has(hk)) p = held1.get(hk);
+      else {
+        let r; try { r = calcSkill(GD, ch, id, ho); } catch (e) { r = null; }
+        const q = r && !r.error && !r.unsupported && r.panelShock;
+        p = q ? { held: q.held, top: q.top } : null;
+        if (hk !== null) held1.set(hk, p);
+      }
+      if (!p || !(p.held > 0)) continue;
+      list.push({ id: lid, name: k.Name || id, held: p.held, top: p.top }); held += p.held; top = Math.max(top, p.top);
+    }
+    const pool = { held, top, list };
+    if (CALC_MEMO) CALC_MEMO.set(key, { ch, pool });
+    return pool;
+  }
+
+
+
+
+
   const totemCocSelf = GD => apiBuildAtLeast(GD, 114, '2026-12-14T03');
   const pulseNoProc = (GD, id) => (['unholy_void', 'pyre_of_faith'].includes(lc(id)) || !!(GD.skills[lc(id)] || {}).Totem) && apiBuildAtLeast(GD, 95, '2026-11-27T23'); // AuraNoProc109 + totem skills (Rangertest test 27 Nov), see cocSource
 
@@ -3745,6 +3790,13 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
     const stopEarly = !!o._early; if (stopEarly) { o = Object.assign({}, o); delete o._early; }
     res.skill = sk;
+
+
+
+
+
+
+    if (o._baseless && !sk.SpellMin && !(sk.Tags || []).includes('Attack') && (sk.Tags || []).includes('Spell') && !isSummon(sk)) sk = Object.assign({}, sk, { SpellMin: 1e-9, SpellMax: 1e-9 });
     const noSheet = skillNoSheet(sk); if (noSheet) return Object.assign(res, { unsupported: noSheet });
     const isAttack = (sk.Tags || []).includes('Attack');
 
@@ -6381,6 +6433,7 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
     }
 
     let hitFactor = 1; const desc = sk.Description || '';
+    let sparkClock = false; // a Spark's strikes on their own clock: Patch 121 prices them as blows a second (see copyK)
     let shapeWeight = 1, ownClock = false, ownRate = null; // ownRate: casts a second -> hits a second, for skills that strike on their own clock (Sparks, Winter Orb), so a Conduit's casts feed it; a delivery whose hits are not all the full hit (Winter Orb's burst); ownClock: repeats add no hits
     if (sk.Delivery === 'Aura' || (sk.Ground && sk.Ground.Tick && !sk.Ground.Duration)) {
 
@@ -6597,7 +6650,7 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
         }
         Object.defineProperty(res.brand, "throwN", { value: throwN });
         Object.defineProperty(res.brand, "trog", { value: trogChord }); // not enumerable: kept out of the result compare
-        ownRate = casts => strikeRate(sparksFor(casts));
+        ownRate = casts => strikeRate(sparksFor(casts)); sparkClock = true;
         if (allAtOnce && cap > 1) res.notes.push('One cast throws all ' + cap + ' Sparks (patch 0.56.5).' + (sparkRate ? ' Sparks strike ' + Math.round(sparkRate) + '% faster.' : ''));
         res.notes.push('Spark: ' + (sparks % 1 ? sparks.toFixed(1) : sparks) + ' on the target' + (cap ? ' (up to ' + cap + ', each lasting ' + dur.toFixed(1) + ' s, thrown ' + throwsPerSec.toFixed(2) + ' times a second)' : '') + ', each striking every ' + (gather ? strikeEvery.toFixed(2) : ev[1]) + ' s' + (gather ? ', every 3 gathered into one body (x0.85 per spark)' : '') + (poolKinds.includes(lc(skillId)) ? '.' : '. Different Spark skills stack on the same enemy.'));
         if (cap > totalBodies) res.notes.push("Wild Trog's Thunderchord throws every Spark as a body of its own, and the game keeps " + totalBodies + ' Spark bodies in all: ' + totalBodies + ' of your ' + cap + ' Sparks stand (x' + (totalBodies / cap).toFixed(2) + ', on the character sheet too; game log, 29 Nov 2026).');
@@ -7790,12 +7843,19 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
 
+
+
+
+
+
+
+
     let copyK = 1;
     if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
       const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
       const ring = ownClock && sk.Delivery === 'Orbit', all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
-      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows;
-      const echoes = (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
+      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows;
+      const echoes = sparkClock ? 0 : (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
       copyK = (1 + pB * Math.max(0, blows - 1)) / Math.max(1, blows) * (repFirst + pR * echoes) / (repFirst + echoes);
       if (Math.abs(copyK - 1) > 1e-6) {
         res.copies = { blows, echoes, k: copyK };
@@ -9105,6 +9165,63 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
 
+
+
+
+    function ownPanelShock() {
+      let panelShock = 0;
+      if (!(ail.shock && ail.shock.floor > 0 && apiBuildAtLeast(GD, 103, '2026-12-05T12'))) return 0;
+      {
+
+
+
+
+
+      const tip107 = apiBuildAtLeast(GD, 107, '2026-12-08T00');
+      const rateS = (ail.shock.rate || 0) * (tip107 && res.unusedChains && res.unusedChains.k > 1 ? res.unusedChains.k : 1);
+      const s = ail.shock, size = tip107 && s.floorSheet != null ? s.floorSheet : s.floor, slots = Math.max(1, s.stacks || 1), mu = rateS * (s.duration || 0);
+      const slotsUp = slots * (1 - Math.exp(-mu / slots)), upS = mu / (1 + mu);
+
+
+
+
+
+
+
+
+
+
+
+
+      const hitsS = tip107 && s.chance > 0 && s.chance < 100 ? rateS / (s.chance / 100) : rateS;
+      const avgS = size + (s.staticOn ? (s.staticPer || 0) * hitsS * (tip107 ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
+
+
+      let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (tip107 ? 1 + (pen[d] || 0) / 100 : 1); wSum += w * shockW(d); wAll += w; }
+      const share = wAll > 0 ? wSum / wAll : 1;
+
+
+
+
+
+
+
+      const othersK = apiBuildAtLeast(GD, 118, '2026-12-17T00') ? shockExtraShare(GD) : 1;
+
+
+
+
+
+
+
+
+      const top = is121(GD) ? avgS * Math.min(1, slotsUp) : avgS * upS;
+      panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size * othersK + top) / 100 * share);
+      if (panelShock > 0) res.panelShock = { size, rate: rateS, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock, top, held: top + Math.max(0, slotsUp - 1) * size };
+      }
+      return panelShock;
+    }
+    if (stopEarly && o._shockHeld) ownPanelShock();
     if (stopEarly && !(o._kindle === undefined && !o.armyProbe && res.supports.some(s => s.ok && !s.hostOnly && lc(s.id) === 'kindling_support' && !(o.off && o.off.has(s.key))))) return res;
     res.barShock = [];
 
@@ -10783,7 +10900,7 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
       const lazy = { Feed85_BlockChance: () => [defenceTotal(GD, ch, mods, attr, 'Block'), '% block, estimated'], Feed85_MinionCount: () => [minionsHeld(GD, ch, o), 'minions (the summons on your bar)'] };
-      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0, Fchoir = 0; const why = [];
+      let F = 0, Fnoig = 0, Fmark = 0, Fign = 0, Fchoir = 0, Fwoe = 0; const why = [];
       for (const st of Object.keys(COUNT).concat(Object.keys(lazy))) for (const m of pickMods(mods, st, 'Flat')) {
         if (splitTags(m.tags).conds.some(t => lc(t) === 'minion') || !applies(ctx, m)) continue;
 
@@ -10822,6 +10939,7 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
         if (st === 'Feed85_IgniteStacks' || st === 'Feed85_MarkStacks') Fnoig += m.v * n;
         if (st === 'Feed85_MarkStacks') Fmark += m.v * n;
+        if (st === 'Feed85_WoeEffectMatch') Fwoe += m.v * n;
         if (st === 'Feed85_IgniteStacks') Fign += m.v * n;
         use(m, 'engine feeder'); F += m.v * n; why.push((m.src || st).replace(/^[^·]*·\s*/, '') + ' ' + m.v + '% x ' + +n.toFixed(1) + ' ' + what);
       }
@@ -10862,6 +10980,24 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
         poisonDps *= kOf(F + ailF.poison); igniteDps *= kOf(F - Fnoig); bleedDps *= kOf(F + ailF.bleed);
         if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
         res.feeders = { F, marks: Fmark, ignites: Fign, choir: Fchoir, ail: ailF, engineU, hitFactor: kh };
+
+
+
+
+
+
+
+
+        if (Fwoe > 0 && is121(GD)) {
+          const pF = sq121(GD, 'fCopyPBlow121', 0.5), fq = (1 + pF * Fwoe / 100) / (1 + Fwoe / 100);
+          for (const d of Object.keys(hit)) if (hit[d]) { hit[d].min *= fq; hit[d].max *= fq; hit[d].avg *= fq; }
+          res.hitAvg *= fq; res.hitAvgCrit *= fq; res.sheetHitDps *= fq;
+          for (const d of Object.keys(byType)) byType[d] *= fq; if (ail.crackIn) ail.crackIn *= fq;
+          hitDpsVs *= fq; res.hitDps = hitDpsVs; poisonDps *= fq; igniteDps *= fq; bleedDps *= fq;
+          if (ail.poison) ail.poison.dps = poisonDps; if (ail.ignite) ail.ignite.dps = igniteDps; if (ail.bleed) ail.bleed.dps = bleedDps;
+          res.feeders.copyPrice = fq;
+          res.notes.push('Copies (patch 121): the Brand of the Woe feed counts as one more copy, so every hit deals x' + fq.toFixed(3) + ' (its +' + Fwoe.toFixed(1) + '% then gives x' + (kh * fq).toFixed(3) + ' in a fight; the character sheet shows the price but not the feed; game log and Copy stats, 20 Dec 2026).');
+        }
         res.notes.push('Engine feeders (patch 85/86 tree lines): ' + why.join(', ') + ' = +' + F.toFixed(1) + '% added into your damage engine (' + engineU.toFixed(1) + '% before), x' + kh.toFixed(3) + ' on hits' + (Fnoig > 0 && igniteDps > 0 ? ', x' + kOf(F - Fnoig).toFixed(3) + ' on the Ignite (the per-Ignite and per-Mark lines give it nothing: game test, 3 Dec 2026)' : '') + (ailF.bleed ? ', x' + kOf(F + ailF.bleed).toFixed(3) + ' on bleeds' : '') + (ailF.poison ? ', x' + kOf(F + ailF.poison).toFixed(3) + ' on poisons' : '') + ' (developer stacking table and formulas.md: they add, then the engine multiplies once). From the line texts; not checked in game.');
       }
     }
@@ -11654,17 +11790,7 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
 
-    let panelShock = 0;
-    if (ail.shock && ail.shock.floor > 0 && apiBuildAtLeast(GD, 103, '2026-12-05T12')) {
-
-
-
-
-
-      const tip107 = apiBuildAtLeast(GD, 107, '2026-12-08T00');
-      const rateS = (ail.shock.rate || 0) * (tip107 && res.unusedChains && res.unusedChains.k > 1 ? res.unusedChains.k : 1);
-      const s = ail.shock, size = tip107 && s.floorSheet != null ? s.floorSheet : s.floor, slots = Math.max(1, s.stacks || 1), mu = rateS * (s.duration || 0);
-      const slotsUp = slots * (1 - Math.exp(-mu / slots)), upS = mu / (1 + mu);
+    let panelShock = ownPanelShock();
 
 
 
@@ -11677,22 +11803,18 @@ self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
 
-      const hitsS = tip107 && s.chance > 0 && s.chance < 100 ? rateS / (s.chance / 100) : rateS;
-      const avgS = size + (s.staticOn ? (s.staticPer || 0) * hitsS * (tip107 ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
 
 
-      let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (tip107 ? 1 + (pen[d] || 0) / 100 : 1); wSum += w * shockW(d); wAll += w; }
-      const share = wAll > 0 ? wSum / wAll : 1;
-
-
-
-
-
-
-
-      const othersK = apiBuildAtLeast(GD, 118, '2026-12-17T00') ? shockExtraShare(GD) : 1;
-      panelShock = Math.max(0, (Math.max(0, slotsUp - 1) * size * othersK + avgS * upS) / 100 * share);
-      if (panelShock > 0) res.panelShock = { size, rate: rateS, slotsUp, up: upS, staticAvg: avgS, share, take: panelShock };
+    if (is121(GD) && bSwitch(GD, 'd19.FIX121.bBarShockPool121', true) && bSwitch(GD, 'd19.FIX121.bBarShock121', true) && !o._barProbe && !o.vsOnly && !o.armyProbe && !isSummon(sk)) {
+      const pool = barShockPool121(GD, ch, skillId, o);
+      if (pool && pool.list.length) {
+        let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (1 + (pen[d] || 0) / 100); wSum += w * shockW(d); wAll += w; }
+        const share = wAll > 0 ? wSum / wAll : 0, ps = res.panelShock || {};
+        const ownTop = ps.top || 0, ownHeld = ps.held || 0, ownPool = ownTop + shockExtraShare(GD) * (ownHeld - ownTop);
+        const best = Math.max(ownTop, pool.top), add = Math.max(0, best + shockExtraShare(GD) * (pool.held + ownHeld - best) - ownPool);
+        const barK = add / 100 * share;
+        if (barK > 0) { panelShock = (1 + panelShock) * (1 + barK) - 1; res.panelBarShock = { held: pool.held, top: pool.top, add, share, take: barK, list: pool.list }; }
+      }
     }
 
 

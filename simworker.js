@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'abbfaa1fc3a8';
+self.BO_SIM_STAMP = 'b32788c0fa12';
 
 
 
@@ -7510,20 +7510,30 @@ self.BO_SIM_STAMP = 'abbfaa1fc3a8';
 
 
 
+
+
+
+
     const currentMod = modsOf(mods, 'UnbrokenCurrent').find(m => m.v > 0), currentId = lc(sk.Id || skillId);
-    let unusedK = 1;
-    const current = currentMod && !notByHand && (GD.rules || {})['d20.ENGINE121.bCurrent121'] !== false && ['arc', 'zap', 'drain_life', 'thousand_sparks'].includes(currentId)
+    let unusedK = 1, ownBlows = 1; // ownBlows: the gem's own 7% strikes as CopyAdd121 blows (see copyK)
+    const current = currentMod && !o._noStill && !notByHand && (GD.rules || {})['d20.ENGINE121.bCurrent121'] !== false && ['arc', 'zap', 'drain_life', 'thousand_sparks'].includes(currentId)
       && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'totem_support' && shape !== 'trap_support' && !xh && !mLone;
+    const ownUnused = /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc);
     if (current) {
       const n = currentId === 'thousand_sparks' ? 0 : sk.Chains || 0, stacks = currentId === 'drain_life' || (currentId === 'thousand_sparks' && flights > 1) ? 5 : 0;
       const price = is121(GD) ? sq121(GD, 'fCopyPBlow121', 0.5) : 1, worth = 1 + 0.5 * n * price;
       if (n > 0 && currentId === 'drain_life') { hitsPerUse *= 1 + n; perHitFactor *= (1 + 0.5 * n) / (1 + n); }
-      else if (n > 0) { unusedK = worth; res.unusedChains = { chains: n, pct: 50 * price, k: worth }; }
+
+
+      else if (n > 0) {
+        if (ownUnused && is121(GD)) ownBlows = 1 + +ownUnused[1] * n / 100;
+        unusedK = worth * ownBlows / (1 + price * (ownBlows - 1)); res.unusedChains = { chains: n, pct: 50 * price, k: unusedK };
+      }
       if (stacks > 0) hitFactor *= 1 + 0.04 * stacks;
       use(currentMod, n ? 'strikes that come back' : 'Current');
       res.current = { returns: n, share: 0.5, stacks };
       res.notes.push('Unbroken Current: ' + [n ? 'on one enemy ' + n + ' unused ' + (currentId === 'drain_life' ? 'fork' : 'chain') + (n === 1 ? '' : 's') + ' strike' + (n === 1 ? 's' : '') + ' it again for 50% each, and extra blows count ' + Math.round(price * 100) + '% (patch 121; that it covers these is our reading), so the hits deal x' + worth.toFixed(2) + ( currentId === 'arc' ? ', in place of the gem\'s own 7% a chain' : '') : '',
-        stacks ? 'Current is counted at its full ' + 4 * stacks + '% more damage' : ''].filter(Boolean).join('; ') + '. Only spells you cast yourself (from its text and the game log, not checked in a fight).');
+        stacks ? 'Current is counted at its full ' + 4 * stacks + '% more damage' : ''].filter(Boolean).join('; ') + '. Only spells you cast yourself (from its text and the game log, not checked in a fight). The game\'s own sheet leaves it out (Copy stats, 20 Dec 2026), so it counts in the vs-enemy DPS only.');
     }
     const mUnused = !current && !xh && !mLone ? /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc) : null;
     if (mUnused && !(o.hitsPerSecOverride > 0)) {
@@ -7533,7 +7543,7 @@ self.BO_SIM_STAMP = 'abbfaa1fc3a8';
       const chains = sk.Chains || 0;
       if (chains > 0) {
         const w = 1 + chains * mUnused[1] / 100;
-        unusedK = w; res.unusedChains = { chains, pct: +mUnused[1], k: w };
+        unusedK = w; if (is121(GD)) ownBlows = w; res.unusedChains = { chains, pct: +mUnused[1], k: w };
         res.notes.push(sk.Name + ' on one enemy: its ' + chains + ' chain' + (chains === 1 ? '' : 's') + ' find no one to jump to, and each adds ' + mUnused[1] + '% of a hit to it = x' + w.toFixed(2) + ' on the hits (gem text; the game\'s skill panel counts it, tooltip 4 Dec 2026). Ailments are rolled from the hit itself.');
       }
     }
@@ -7768,11 +7778,14 @@ self.BO_SIM_STAMP = 'abbfaa1fc3a8';
 
 
 
+
+
+
     let copyK = 1;
     if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
       const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
       const ring = ownClock && sk.Delivery === 'Orbit', all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
-      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1;
+      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows;
       const echoes = (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
       copyK = (1 + pB * Math.max(0, blows - 1)) / Math.max(1, blows) * (repFirst + pR * echoes) / (repFirst + echoes);
       if (Math.abs(copyK - 1) > 1e-6) {
@@ -12261,12 +12274,12 @@ self.BO_SIM_STAMP = 'abbfaa1fc3a8';
 
 
 
-    if (!o.vsOnly && !o.moving && !o._noStill && !o._barProbe && res.hit && (res.stillSheetOut || mods.some(m => (m.tags || []).includes('StandingStill') && m.mode !== 'Flag' && res.used.has(m)))) {
+    if (!o.vsOnly && !o.moving && !o._noStill && !o._barProbe && res.hit && (res.stillSheetOut || res.current || mods.some(m => (m.tags || []).includes('StandingStill') && m.mode !== 'Flag' && res.used.has(m)))) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noStill: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {
         res.stillFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
         for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelPoisonStacks'].concat(res.stillSheetOut ? ['panelHitPart', 'panelBleedPart'] : [])) if (p[k] !== undefined) res[k] = p[k];
-        res.notes.push('Standing still lines are counted in the vs-enemy DPS only (you fight standing); the hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 27 Nov 2026).');
+        if (res.stillSheetOut || mods.some(m => (m.tags || []).includes('StandingStill') && m.mode !== 'Flag' && res.used.has(m))) res.notes.push('Standing still lines are counted in the vs-enemy DPS only (you fight standing); the hit, its breakdown and the panel DPS are the character sheet\'s, which leaves them out (Copy stats, 27 Nov 2026).');
       }
     }
     if (!o.vsOnly && !o._noFort && !o._barProbe && !(o.off && o.off.has('fortify')) && (res.sources || []).some(s => s.key === 'fortify') && res.hit) {

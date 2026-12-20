@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '62abf1887e37';
+self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
@@ -10705,6 +10705,9 @@ self.BO_SIM_STAMP = '62abf1887e37';
         if (key === 'poison') { poisonDps *= k; ail.poison.dps = poisonDps; } else if (key === 'ignite') { igniteDps *= k; ail.ignite.dps = igniteDps; } else { bleedDps *= k; ail.bleed.dps = bleedDps; }
         res.notes.push(name + ': your crits always cause it (patch 88 red line): chance ' + Math.round(p * 100) + '% -> ' + Math.round(p2 * 100) + '%, its damage taken as growing with the chance (x' + k.toFixed(3) + '; from the line\'s text, not checked in game).');
       }
+
+
+
 
 
 

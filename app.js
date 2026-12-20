@@ -11544,7 +11544,7 @@ window.BOItemSearch = function (ctx) {
     if (spellToo(sk)) info.push('Counts as a spell too: spell damage lines apply to it');
     const after = e.slots.length ? '<p class="is-into is-chips sc-home"><span>' + (e.slots.length > 1 ? 'Home classes:' : 'Home class:') + '</span>' + e.slots.map(c => '<span class="is-tag">' + esc(c) + '</span>').join('') + '</p>' : '';
     const desc = sk.Description ? (ctx.skillDesc ? ctx.skillDesc(sk, 1) : sk.Description) : '';
-    return { badges: addedBadge(e), desc, info, after, foot: histBox(e), home: e.slots, kind: skillKind(sk), detail: () => scaleFor(sk, e.key || e.id) };
+    return { badges: addedBadge(e), desc, info, after, foot: histBox(e), home: e.slots, kind: skillKind(sk), detail: () => scaleFor(sk, e.key || e.id), fitting: () => fittingFor(lc(e.key || e.id)) };
   }
 
 
@@ -11569,32 +11569,60 @@ window.BOItemSearch = function (ctx) {
 
 
   const need = (ok, text) => ok ? true : text;
+  const PHYS = 'Physical damage (gear or a support)';
   const STAT_RULE = {
     AttackSpeed: s => s.atk, CastSpeed: s => !s.atk, CastSpeedMore: s => !s.atk,
     TotemSpeed: s => need(s.tags.has('totem'), 'a Totem support'), TotemCount: s => need(s.tags.has('totem'), 'a Totem support'),
     SparkRate: s => s.del === 'Brand', BrandCount: s => s.del === 'Brand', OrbRate: s => s.del === 'Orb', OrbCount: s => s.del === 'Orb',
     OrbitRate: s => need(s.del === 'Orbit', 'the Orbit support'), OrbitCount: s => need(s.del === 'Orbit', 'the Orbit support'), OrbitMax: s => need(s.del === 'Orbit', 'the Orbit support'),
+    Afterimages: s => s.atk && s.tags.has('melee'), AfterimageDamage: s => s.atk && s.tags.has('melee'), // "each melee attack" (supports.json afterimage)
+    TickRate: s => s.del === 'Ground' || s.del === 'Aura', // "Auras and consecrated ground tick faster"
+    ChaosPen: s => need(s.deals.has('Chaos'), 'the Chaos support'), // "Implosions ignore ..."
     TrapRearm: () => 'the Trap support', TrapCount: () => 'the Trap support', WaveCount: s => need(s.del === 'Rain', 'the Rain support'),
-    SkyfallRepeat: s => need(s.del === 'Skyfall', 'the Skyfall support'), ConduitInterval: () => 'a Conduit',
-    Projectiles: s => s.tags.has('projectile'), Pierce: s => s.tags.has('projectile'), Fork: s => s.tags.has('projectile'),
-    Chains: s => s.tags.has('chain'), ChainJumpMore: s => s.tags.has('chain'), Area: s => s.tags.has('area'), SkillDuration: s => s.tags.has('duration'),
+    SkyfallRepeat: s => need(s.del === 'Skyfall', 'the Skyfall support'), ConduitInterval: s => s.tags.has('spell') && !s.atk && 'a Conduit', // only spells go in a Conduit (sim.js conduitHost)
+    Projectiles: s => s.tags.has('projectile') || s.del === 'Projectile', /* Rockslide has no Projectile tag */ Pierce: s => s.tags.has('projectile'), Fork: s => s.tags.has('projectile'),
+    Chains: (s, m) => s.tags.has('chain') || s.tags.has('projectile') && (m.Tags || []).includes('Projectile'), // "Your Projectiles Chain 1 more time"
+    ChainJumpMore: s => s.tags.has('chain'), Area: s => s.tags.has('area'),
+
+
+    SkillDuration: (s, m) => S.splitTags(m.Tags || []).conds.length ? true : need(s.del === 'Orb' || s.del === 'Brand' || s.tags.has('totem') || s.id === 'grave_call', 'a Totem or Trap support'),
     Cooldown: s => s.sk.Cooldown > 0, CooldownRecovery: s => s.sk.Cooldown > 0, ManaCost: s => s.sk.ManaCost > 0, ChannelCostLess: s => s.tags.has('channelling'),
     Reservation: s => ['vow', 'aura', 'herald'].some(t => s.tags.has(t)) || s.del === 'Aura',
-    BleedDamage: s => s.atk, BleedChance: s => s.atk, BleedStacks: s => s.atk,
+    BleedDamage: s => need(s.deals.has('Physical'), PHYS), BleedChance: s => need(s.deals.has('Physical'), PHYS), BleedStacks: s => need(s.deals.has('Physical'), PHYS), // spells bleed too (sim.js)
     IgniteDamage: s => need(s.deals.has('Fire'), 'Fire damage (gear or a support)'), IgniteChance: s => need(s.deals.has('Fire'), 'Fire damage (gear or a support)'), IgniteStacks: s => need(s.deals.has('Fire'), 'Fire damage (gear or a support)'),
     ShockChance: s => need(s.deals.has('Lightning'), 'Lightning damage (gear or a support)'), ShockEffect: s => need(s.deals.has('Lightning'), 'Lightning damage (gear or a support)'), ShockStacks: s => need(s.deals.has('Lightning'), 'Lightning damage (gear or a support)'),
     ChillEffect: s => need(s.deals.has('Cold'), 'Cold damage (gear or a support)'), FreezeDuration: s => need(s.deals.has('Cold'), 'Cold damage (gear or a support)'),
+  };
+
+
+  const NEED_SUP = { 'a Totem support': ['totem_support', 'arrow_totem'], 'the Orbit support': ['orbit'], 'the Trap support': ['trap_support'], 'the Rain support': ['rain_support'], 'the Skyfall support': ['skyfall'], 'a Totem or Trap support': ['totem_support', 'arrow_totem', 'trap_support'], 'the Chaos support': ['chaos'] };
+
+  const COND_SUP = { trap: [['trap_support'], 'the Trap support'], skyfall: [['skyfall'], 'the Skyfall support'], totem: [['totem_support', 'arrow_totem'], 'a Totem support'], orbit: [['orbit'], 'the Orbit support'], rain: [['rain_support'], 'the Rain support'] };
+
+
+  const ONE_HAND = ['OneHandSword', 'OneHandAxe', 'OneHandMace', 'Dagger', 'Claw', 'Fist', 'Wand'];
+  const HELD = { wieldingstaff: ['Staff'], wieldingbow: ['Bow'], wieldingwand: ['Wand'], wieldingscythe: ['Scythe'], wieldingonehandsword: ['OneHandSword'], wieldingdagger: ['Dagger'],
+    twohanded: ['TwoHandSword', 'Scythe', 'Staff'], holdingshield: ONE_HAND, holdingtome: ONE_HAND, dualwielding: ONE_HAND };
+  const kindOfClass = c => c === 'Greatsword' ? 'TwoHandSword' : c; // as sim.js
+
+  const canHold = (kinds, b) => {
+    if (!kinds || !b) return true;
+    const one = kinds.some(k => ONE_HAND.includes(k));
+    if (b.Slot === 'MainHand') { const k = kindOfClass(b.Class); return kinds.includes(k) || one && ONE_HAND.includes(k); }
+    return b.Class === 'Quiver' ? kinds.includes('Bow') : b.Class === 'Shield' || b.Class === 'Tome' ? one : true;
   };
   let lineIx = null, lineIxFor = null;
   function allLines() {
     const GD = ctx.gd(); if (lineIxFor === GD) return lineIx;
     entries(); lineIxFor = GD; lineIx = [];
-    const push = (m, text, src) => { if (m && STAT_GROUP[m.Stat] && text) lineIx.push({ m, g: STAT_GROUP[m.Stat], text, src }); };
+    const push = (m, text, src, bases) => { if (m && STAT_GROUP[m.Stat] && text) lineIx.push({ m, g: STAT_GROUP[m.Stat], text, src, bases }); };
     const modLine = m => S.modText(GD, { stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: m.Value || 0, v2: m.Value2 || 0 }).replace(/\+-/g, '-');
+
+    const perClass = list => [...new Map(list.map(b => [b.Class, b])).values()];
     for (const e of ALL) {
-      if (e.cat === 'mod') push(e.a.Mod, e.name, 'Item mod · ' + (e.a.Kind ? e.a.Kind + ' · ' : '') + (e.slots.join(', ') || 'no slot'));
-      else if (e.cat === 'unique') (e.u.Mods || []).forEach((um, i) => { if (!um.Gone) push(um.Mod, uniqueLine(GD, S.uniqueLineShown(e.u.Id, i, um)), 'Unique · ' + e.name); });
-      else if (e.cat === 'oathword' && !e.secret) [...(e.w.Mods || []), ...(e.w.PowerMods || [])].forEach(mm => push(mm.Mod, wordLine(GD, mm), 'Oathword · ' + e.name));
+      if (e.cat === 'mod') push(e.a.Mod, e.name, 'Item mod · ' + (e.a.Kind ? e.a.Kind + ' · ' : '') + (e.slots.join(', ') || 'no slot'), perClass(affixBases(GD, e.a)));
+      else if (e.cat === 'unique') (e.u.Mods || []).forEach((um, i) => { if (!um.Gone) push(um.Mod, uniqueLine(GD, S.uniqueLineShown(e.u.Id, i, um)), 'Unique · ' + e.name, e.b ? [e.b] : null); });
+      else if (e.cat === 'oathword' && !e.secret) { const bs = perClass(wordBases(GD, e.w)); [...(e.w.Mods || []), ...(e.w.PowerMods || [])].forEach(mm => push(mm.Mod, wordLine(GD, mm), 'Oathword · ' + e.name, bs)); }
       else if (e.cat === 'rune') { (e.r.Weapon || []).forEach(m => push(m, plain(GD, m), (e.jewel ? 'Jewel · ' : 'Rune · ') + e.name + ' in a weapon')); (e.r.Armour || []).forEach(m => push(m, plain(GD, m), (e.jewel ? 'Jewel · ' : 'Rune · ') + e.name + ' in armour')); }
     }
     for (const n of Object.values(GD.nodes || {})) for (const m of n.Mods || []) push(m, n.Text && !S.hasStatText(GD, m) ? n.Text : modLine(m), 'Passive tree · ' + (n.Name || n.Id) + (n.Kind && n.Kind !== 'Small' ? ' (' + n.Kind + ')' : ''));
@@ -11602,37 +11630,98 @@ window.BOItemSearch = function (ctx) {
     return lineIx;
   }
   const spaced = t => String(t).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+
+  let fitGd = null, fitMap = null;
+  function fittingFor(lid) {
+    const GD = ctx.gd(); if (fitGd !== GD) { fitGd = GD; fitMap = new Map(); }
+    if (!fitMap.has(lid)) fitMap.set(lid, new Set(S.supportChoices(GD, { level: 1, gear: {}, items: [], nodes: [], passives: [], sockets: [], hotbar: [] }, lid).filter(c => !c.notInGame).map(c => c.id)));
+    return fitMap.get(lid);
+  }
   let skTagsFor = null, skTags = null;
   function scaleFor(sk, id) {
     const GD = ctx.gd();
     if (skTagsFor !== GD) { skTagsFor = GD; skTags = new Set(); Object.values(GD.skills || {}).forEach(s => (s.Tags || []).forEach(t => skTags.add(lc(t)))); }
     const own = new Set([...(sk.Tags || []), sk.DamageType].filter(Boolean).map(lc).concat(S.kindTags ? S.kindTags(sk) : [])), lid = lc(id || sk.Id);
+
+    if (sk.Mirage && sk.Mirage.Hops > 0) own.add('movement');
+    if (own.has('movement') && !own.has('channelling')) own.add('dash');
+    if (sk.Kind === 'Gem') own.add('gem');
     const atk = own.has('attack'), minion = own.has('minion') && (sk.Delivery === 'Summon' || !!sk.Minion);
     const deals = new Set([sk.DamageType, ...(sk.Tags || [])]); if (atk || sk.ConvertShare) deals.add('Physical');
-    const ruleOf = { atk, tags: own, del: sk.Delivery, deals, sk };
-    const fit = m => {
-      const rule = STAT_RULE[m.Stat] ? STAT_RULE[m.Stat](ruleOf) : true; if (!rule) return null;
+    const ruleOf = { atk, tags: own, del: sk.Delivery, deals, sk, id: lid };
+    const kinds = (sk.WeaponKinds || []).length ? sk.WeaponKinds : null;
+
+
+    const noHit = !S.skillSimmable(GD, lid) && !own.has('herald');
+    const fitting = fittingFor(lid);
+    const takes = list => !list || list.some(s => fitting.has(s));
+    const fit = L => {
+      const m = L.m, tree = L.src.startsWith('Passive tree');
+      if (L.bases && L.bases.length && !L.bases.some(b => canHold(kinds, b))) return null; // on a weapon this skill cannot use
+      const rule = STAT_RULE[m.Stat] ? STAT_RULE[m.Stat](ruleOf, m) : true; if (!rule || (typeof rule === 'string' && !takes(NEED_SUP[rule]))) return null;
       const { types, conds } = S.splitTags(m.Tags || []), need = typeof rule === 'string' ? [rule] : [];
-      for (const c of conds) {
-        const t = lc(c);
-        if (own.has(t) || t === lid) continue;
-        if (GD.skills[t] || t === 'melee' || skTags.has(t)) return null; // another skill's line, or a kind of skill this is not
-        need.push(GD.supports[t] ? 'the ' + (GD.supports[t].Name || t) + ' support' : spaced(c));
+
+
+      if (m.bLocal && !atk) {
+        const caster = (L.bases || []).filter(b => b.Class === 'Staff' || b.Class === 'Wand');
+        if (m.Stat !== 'CritChance' || !caster.length) return null;
+        if (caster.length < L.bases.length) need.push('a staff or wand');
       }
 
-      if (types.length && m.Stat !== 'AddedDamage' && !types.some(t => deals.has(t))) need.push([...new Set(types)].join(' / ') + ' damage (gear or a support)');
+      if (m.Stat === 'SkillLevel' && !types.every(t => own.has(lc(t)))) return null;
+
+
+      if (m.Stat === 'Convert' && !types.slice(1).every(t => own.has(lc(t)))) return null;
+      if (m.Stat === 'Convert' && types.length === 1 && !conds.length && !tree && !deals.has('Physical')) need.push(PHYS);
+      if (m.Stat === 'DamageAsExtra' && types.length && !deals.has(types[0])) need.push(types[0] + ' damage (gear or a support)');
+      for (const c of conds) {
+        const t = lc(c);
+        if (own.has(t) || t === lid || t === lc(sk.Delivery)) continue; // Delivery counts as a tag, as in sim.js makeCtx (a Skyfall spell takes Skyfall lines)
+        if (t === 'spell' && spellToo(sk) && ['Damage', 'AddedDamage'].includes(m.Stat)) continue; // Glacial Shards, Thunderfall (sim.js spellDamageAttack)
+        if (t === 'conduit' && (atk || !own.has('spell'))) return null;
+        if (minionKinds.has(t)) { if (t === lc((sk.Minion || {}).MonsterId || '')) continue; return null; } // Skeleton Warriors, Zombies ...: that summon only
+        if (t === 'bothhands' && !sk.bBothHands) return null;
+        if (t === 'martial' && !atk) return null; // "Attacks with Fists and Claws" and the like (sim.js condsOk)
+        if (t === 'melee113') { // local lines of melee weapons
+          const melee = (kinds || []).filter(k => k !== 'Bow' && k !== 'Wand').length; if (kinds && !melee) return null;
+          if (!kinds || melee < kinds.length) need.push('a melee weapon');
+          continue;
+        }
+        if (kinds && HELD[t]) {
+          if (!kinds.some(k => HELD[t].includes(k))) return null;
+          if (!['holdingshield', 'holdingtome', 'dualwielding'].includes(t) && kinds.every(k => HELD[t].includes(k))) continue; // a bow skill always has a bow
+        }
+        if (kinds && (t === 'martial' || t === 'unarmed') && !own.has('melee') && !kinds.some(k => k === 'Fist' || k === 'Claw')) return null;
+        if (kinds && t === 'freehand' && !kinds.some(k => ONE_HAND.includes(k))) return null;
+        const bySup = COND_SUP[t] || (GD.supports[t] && [[t], 'the ' + (GD.supports[t].Name || t) + ' support']);
+        if (bySup) { if (!takes(bySup[0])) return null; if (!need.includes(bySup[1])) need.push(bySup[1]); continue; } // null: its support cannot go into this skill
+        if (GD.skills[t] || t === 'melee' || t === 'dash' || skTags.has(t)) return null; // another skill's line, or a kind of skill this is not
+        need.push(spaced(c));
+      }
+
+      if (types.length && !['AddedDamage', 'Convert', 'DamageAsExtra'].includes(m.Stat) && !types.some(t => deals.has(t))) need.push([...new Set(types)].join(' / ') + ' damage (gear or a support)');
       return need;
     };
+
+
+    const minionTakes = m => {
+      if ((m.Tags || []).includes('Minion')) return true; if (m.bLocal) return false;
+      if (['Convert', 'DamageAsExtra', 'PoisonChance', 'IgniteChance', 'DotMulti'].includes(m.Stat)) return true;
+      const { types, conds } = S.splitTags(m.Tags || []);
+      return m.Stat === 'Damage' && types.length <= 1 && types[0] !== 'Elemental' && types.length + conds.length === 1 && (types.length === 1 || conds[0] === 'Holy');
+    };
+    const minionKinds = new Set(Object.values(GD.skills).map(x => lc((x.Minion || {}).MonsterId || '')).filter(Boolean));
     const groups = {};
     for (const L of allLines()) {
-      if (L.g === 'minion' ? !minion : minion && HERO_ONLY[L.g] && !(L.m.Tags || []).includes('Minion')) continue;
-      const need = fit(L.m); if (!need) continue;
+      if (L.g === 'minion' ? !minion : minion && HERO_ONLY[L.g] && !minionTakes(L.m)) continue;
+      if (noHit && L.g !== 'speed' && HERO_ONLY[L.g]) continue;
+      const need = fit(L); if (!need) continue;
       const k = L.text + '|' + L.src + '|' + need.join(','), list = groups[L.g] = groups[L.g] || { rows: [], at: {} };
       if (list.at[k]) list.at[k].n++; else list.rows.push(list.at[k] = { text: L.text, src: L.src, need, n: 1 });
     }
     for (const g of Object.values(groups)) g.rows.sort((a, b) => (a.need.length > 0) - (b.need.length > 0)); // lines that work as they are first
 
-    const supports = ALL.filter(e => e.cat === 'support' && !e.sd.NotInGame && (!(e.sd.RequiresAnyTag || []).length || e.sd.RequiresAnyTag.some(t => own.has(lc(t)))) && !(e.exShown || []).some(t => own.has(lc(t))))
+    const supports = ALL.filter(e => e.cat === 'support' && fitting.has(lc(e.id)))
       .map(e => ({ id: e.id, name: e.name, color: e.color })).sort((a, b) => a.name.localeCompare(b.name));
     return { groups: SCALE_GROUPS.map(([g, label]) => ({ g, label, rows: (groups[g] || { rows: [] }).rows })).filter(x => x.rows.length || x.g !== 'minion' || minion), supports, tags: [...new Set([...(sk.Tags || []), sk.DamageType].filter(Boolean))] };
   }
@@ -16018,7 +16107,7 @@ window.BOScaling = function (ctx) {
       h += addedHow(sk, G, k, adLv, f, aAdd).replace('<details class="sc-scale sc-added-how"', '<details class="sc-scale sc-added-how" data-how="' + esc(id) + '"' + (openHow.has(id) ? ' open' : ''));
     }
 
-    const tpc = trapPriceRow(sk, id, k), cbc = classBonusRow(id || sk.Id);
+    const tpc = trapPriceRow(sk, id, k, x), cbc = classBonusRow(id || sk.Id);
     if (tpc) h += '<p class="sc-meta sc-price" title="' + esc(tpc.tip) + '"><b>' + esc(tpc.label) + ':</b> ' + esc(tpc.value) + '</p>';
     if (cbc) h += '<p class="sc-meta sc-classbonus" title="' + esc(cbc.tip) + '"><b>' + esc(cbc.label) + ':</b> ' + esc(cbc.value) + '</p>';
     if (x.after) h += x.after;
@@ -16147,7 +16236,7 @@ window.BOScaling = function (ctx) {
     row('Damage type', sk.DamageType || '');
     const conv = ctx.convRule ? ctx.convRule(id) : ''; row('Conversion', conv);
     const ad = addedShare(sk, id); if (ad && ad.pct != null) row('Added damage', ad.pct + '%' + (ad.known ? '' : ' (not confirmed)'));
-    const tp = trapPriceRow(sk, id, k); if (tp) row(tp.label, tp.value, tp.tip);
+    const tp = trapPriceRow(sk, id, k, x); if (tp) row(tp.label, tp.value, tp.tip);
     const cb = classBonusRow(id || sk.Id); if (cb) row(cb.label, cb.value, cb.tip);
     if (sk.CastTime) row('Cast time', sk.CastTime + ' s');
     if (sk.ActionSpeed && sk.ActionSpeed !== 1) row('Speed', 'x' + sk.ActionSpeed);
@@ -16166,16 +16255,19 @@ window.BOScaling = function (ctx) {
 
 
 
-  function trapPriceRow(sk, id, k) {
+
+  function trapPriceRow(sk, id, k, x) {
     if (k !== 'attack' && k !== 'spell') return null;
     const tbl = (ctx.gd() || {}).trapPrice || {}, p = tbl[String(id || sk.Id).toLowerCase()];
     if (k === 'spell' && !(p > 0)) return null; // only a listed spell is priced (on a Totem); every other spell casts in full
     const pct = p > 0 ? Math.round(p * 1000) / 10 : 100;
-    const bow = (sk.WeaponKinds || []).includes('Bow');
+    const fit = x && x.fitting ? x.fitting() : null, can = s => !fit || fit.has(s);
+    const trap = can('trap_support'), bow = (sk.WeaponKinds || []).includes('Bow') && can('arrow_totem');
+    if (k === 'attack' ? !trap && !bow : !can('totem_support')) return null;
     if (k === 'attack') return {
-      label: bow ? 'Trap / totem price' : 'Trap price',
+      label: trap && bow ? 'Trap / totem price' : bow ? 'Totem price' : 'Trap price',
       value: pct + '% of a hand use' + (p > 0 && p !== 1 ? '' : ' (full damage)'),
-      tip: 'When Trap Support throws this attack' + (bow ? ', or Arrow Totem fires it,' : ',') + ' each strike deals ' + pct + '% of the damage of the same attack used by hand. The game sets this per skill; attacks it does not list deal 100%. The sim counts it on trap and totem sheets.',
+      tip: 'When ' + [trap && 'Trap Support throws this attack', bow && 'Arrow Totem fires ' + (trap ? 'it' : 'this attack')].filter(Boolean).join(', or ') + ',' + ' each strike deals ' + pct + '% of the damage of the same attack used by hand. The game sets this per skill; attacks it does not list deal 100%. The sim counts it on trap and totem sheets.',
     };
     return {
       label: 'Totem price',
@@ -32601,6 +32693,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
       {
         const sentRot = activeCurses.some(r => lc(r.id) === 'sentence_of_rot');
         const why90 = []; let k90 = 1;
@@ -47359,4 +47454,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '62abf1887e37';
+;window.BO_SIM_STAMP = '489cc8feb658';

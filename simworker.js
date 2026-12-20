@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'a2c0f26abb6e';
+self.BO_SIM_STAMP = 'fc8690c07bdf';
 
 
 
@@ -607,7 +607,7 @@ self.BO_SIM_STAMP = 'a2c0f26abb6e';
     166: 2479392, 167: 2320821, 177: 1616738, 178: 1587041, 179: 1557858 };
   const GUARDIAN_GATE = { 20: 50215, 30: 180780, 40: 1859922, 50: 4765650, 60: 20298676, 70: 50760000, 80: 59345324, 90: 20122266, 100: 14464526,
     110: 13417916, 120: 10282982, 129: 9644728, 130: 14774400, 150: 6932148, 160: 5099384, 162: 4811808, 180: 4247640 };
-  const GUARDIAN_LORDS = new Set([80, 130]);
+  const GUARDIAN_LORDS = new Set([80, 130, 180]); // 180: switch d11.PACEPOWER bPaceLORDLIFE114113, "Riven Lord life x1.8 / x1.35 / x4.0 at RL 80 / 130 / 180" (read 20 Dec 2026); FAQ label only
   const DEEP_ZONE = { 80: [1, 1], 83: [2.32, 1.32], 86: [2.68, 1.4], 89: [3.1, 1.48], 90: [3.26, 1.51], 93: [3.77, 1.6], 96: [4.37, 1.69], 99: [5.05, 1.79],
     100: [5.31, 1.82], 103: [6.14, 1.93], 106: [7.11, 2.04], 109: [8.23, 2.16], 110: [8.64, 2.2], 113: [10.01, 2.33], 116: [11.58, 2.46],
     119: [13.41, 2.6], 120: [14.08, 2.65], 123: [16.3, 2.81], 126: [18.87, 2.97], 129: [21.84, 3.14], 130: [22.93, 3.2], 133: [57.78, 4.1],
@@ -809,13 +809,27 @@ self.BO_SIM_STAMP = 'a2c0f26abb6e';
     const t = gate ? GATE_LIFE_D8 : GUARDIAN_LIFE_D8;
     return t.length && apiBuildAtLeast(GD, 108, '2026-12-09T01') ? flatLine(t, rl) : 1;
   };
+
+
+
+
+
+
+
+  const pace121At = (GD, rl, gate) => {
+    const P = (GD.pace || {}).life121 || {}, row = k => (P[k] || []).find(r => r[0] === rl);
+    const own = row(gate ? 'gate' : 'guard'), base = own ? own[1] : logLine(gate ? GATE_PACE_121 : GUARDIAN_PACE_121, rl);
+    if (!gate || !GUARDIAN_LORDS.has(rl)) return base;
+    const lord = row('lord');
+    return base * (rl >= 100 ? 0.6 : 1) * (lord && lord[2] > 0 ? lord[1] / lord[2] : 1);
+  };
   const guardianLifeAt = (GD, rl, kind) => {
     rl = Math.max(1, Math.round(+rl || 1));
     const gate = kind === 'gate' || (kind !== 'guardian' && guardianIsGate(rl));
 
 
 
-    const pace121 = is121(GD) ? logLine(gate ? GATE_PACE_121 : GUARDIAN_PACE_121, rl) : 1;
+    const pace121 = is121(GD) ? pace121At(GD, rl, gate) : 1;
     if (guardianTables(GD)) return guardianModelAt(GD, rl, gate) * deepZoneNew(rl)[0] * guardianLife8(GD, rl, gate) * pace121;
     const model = gate ? (GUARDIAN_GATE[rl] || logLine(rl <= 30 ? GATE_PTS : GATE_PTS.slice(2), rl)) : (GUARDIAN_MODEL[rl] || logLine(MODEL_PTS, rl));
     return model * deepZoneAt(rl)[0];
@@ -6546,6 +6560,17 @@ self.BO_SIM_STAMP = 'a2c0f26abb6e';
         const sparksFor = rate => Math.min(totalBodies, !(cap && dur) ? 1 : allAtOnce ? cap * Math.min(1, dur * rate) : Math.max(1, Math.min(cap, dur * rate))) / poolK;
         const sparks = sparksFor(throwsPerSec);
         usesPerSec = strikeRate(sparks); useTime = 1 / usesPerSec;
+
+
+
+
+        const choir = modsOf(mods, 'SigilChoir').find(m => m.v > 0), choirTop = choir && modsOf(mods, 'Damage').find(m => m.mode === 'More' && m.src === choir.src && (m.tags || []).some(t => lc(t) === 'brand'));
+        if (choirTop) {
+          use(choir, 'Sparks on the enemy');
+          const choirPct = shape === 'totem_support' || shape === 'trap_support' ? 0 : Math.min(choirTop.v, 8 * Math.max(0, sparks - 1));
+          hitFactor *= (1 + choirPct / 100) / (1 + choirTop.v / 100);
+          res.notes.push('Sigil Choir: ' + (choirPct ? +sparks.toFixed(1) + ' Sparks on the enemy, so each deals ' + +choirPct.toFixed(1) + '% more (8% for each other Spark, up to ' + choirTop.v + '%)' : 'no bonus damage here: only Sparks you cast yourself count') + ' (from its text, not checked in game).');
+        }
         res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null, total: isFinite(totalBodies) ? totalBodies : null };
         let throwN = 0; // the bodies a cast throws (SparkTwo92, see SparkAil28 in the ailment block)
         if (ruleNum(GD, 'r92.SPARKTWO.bOn', 0)) {
@@ -7507,6 +7532,15 @@ self.BO_SIM_STAMP = 'a2c0f26abb6e';
       hitsPerUse *= xh.n; perHitFactor *= xh.w / xh.n; res.extraHits = { hits: xh.n, weight: xh.w };
       if (xh.panelOff) res.notes.push('The game\'s own skill panel does not count ' + sk.Name + '\'s extra strike, so its DPS reads about ' + Math.round((1 - 1 / xh.w) * 100) + '% lower than this sheet (tooltip, 11 Nov 2026).');
       res.notes.push(sk.Name + ': ' + xh.t + ' (' + xh.w.toFixed(2) + ' full hits per use). From the game\'s skill ' + (sk.Channel && sk.Channel.bStrike || !/sheathe cut|each landing arrow|cut again for half|come back into that enemy/i.test(desc) ? 'data' : 'text') + '; not checked in a fight.');
+    }
+
+
+
+
+    const steel = modsOf(mods, 'WheelOfSteel').find(m => m.v > 0);
+    if (steel && ctx.tags.has('thrown') && !sk.bReturnFlight && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'trap_support' && shape !== 'arrow_totem') {
+      hitsPerUse *= 2; perHitFactor *= 1.8 / 2; use(steel, 'the flight back');
+      res.notes.push('Returning Steel: ' + sk.Name + ' flies back once and hits for 80% on the way back (x1.80 hits; from its text, not checked in game).');
     }
 
 

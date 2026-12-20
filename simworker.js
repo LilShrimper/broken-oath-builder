@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '489cc8feb658';
+self.BO_SIM_STAMP = '159c7011c3c8';
 
 
 
@@ -710,6 +710,48 @@ self.BO_SIM_STAMP = '489cc8feb658';
     [1,1], [66,1], [67,1.0779], [68,1.1619], [69,1.2524], [70,1.35], [71,1.35], [72,1.35], [73,1.35], [74,1.35], [75,1.35], [76,1.35],
     [77,1.35], [78,1.35], [79,1.35], [80,1], [81,1.7], [82,1.7], [83,1.7], [84,1.7], [85,1.7], [86,1.7], [87,1.7], [88,1.7],
     [89,1.7], [90,1.9], [91,1.9], [92,1.9], [93,1.9], [94,1.1875], [95,1], [96,1], [97,1], [98,1], [99,1], [100,1]];
+  const GUARDIAN_PACE_121 = [
+    [1,0.02035], [2,0.0215149], [3,0.0258482], [4,0.0311988], [5,0.0302204], [6,0.0394299], [7,0.0345857], [8,0.0301968], [9,0.0367293], [10,0.0341874],
+    [11,0.0444984], [12,0.0504306], [13,0.0587449], [14,0.0741038], [15,0.0942808], [16,0.102035], [17,0.0992027], [18,0.0944316], [19,0.100649], [20,0.111544],
+    [21,0.0776717], [22,0.0739114], [23,0.0703423], [24,0.0671369], [25,0.0642203], [26,0.0633026], [27,0.0632661], [28,0.0636154], [29,0.0640683], [30,0.066951],
+    [31,0.0587639], [32,0.0537487], [33,0.0508645], [34,0.0558545], [35,0.062463], [36,0.0683989], [37,0.0770337], [38,0.091458], [39,0.0906061], [40,0.0778274],
+    [41,0.0542962], [42,0.0517712], [43,0.0506381], [44,0.0506934], [45,0.0530141], [46,0.0645288], [47,0.0771404], [48,0.0922236], [49,0.109215], [50,0.127737],
+    [51,0.126606], [52,0.122611], [53,0.120134], [54,0.118842], [55,0.118559], [56,0.118879], [57,0.120064], [58,0.124743], [59,0.130601], [60,0.137739],
+    [61,0.13533], [62,0.134049], [63,0.133848], [64,0.12851], [65,0.123897], [66,0.121212], [67,0.110366], [68,0.100784], [69,0.0922942], [70,0.0826969],
+    [71,0.0799227], [72,0.0775192], [73,0.0754347], [74,0.0736262], [75,0.0720597], [76,0.0730155], [77,0.0743104], [78,0.0759504], [79,0.0779472], [80,0.090223],
+    [81,0.05316], [82,0.0565786], [83,0.0602873], [84,0.0643443], [85,0.068782], [86,0.0722025], [87,0.0760111], [88,0.080283], [89,0.0850735], [90,0.0840789],
+    [91,0.0866388], [92,0.0893334], [93,0.0921757], [94,0.0951872], [95,0.0904142], [96,0.0774952], [97,0.0687656], [98,0.0591452], [99,0.0526145], [100,0.0490739],
+    [101,0.0444723], [102,0.0405635], [103,0.0372152], [104,0.0343143], [105,0.0320742], [106,0.0316808], [107,0.031298], [108,0.0309336], [109,0.0305779], [110,0.0283461],
+    [111,0.0287795], [112,0.0296127], [113,0.0304707], [114,0.031364], [115,0.0322913], [116,0.033197], [117,0.0341366], [118,0.0351004], [119,0.0361044], [120,0.0375508],
+    [121,0.0378797], [122,0.0382118], [123,0.0385464], [124,0.0388878], [125,0.0392307], [126,0.0403645], [127,0.0415684], [128,0.0428486], [129,0.0442121], [130,0.0894231],
+    [131,0.0445525], [132,0.0423127], [133,0.04025], [134,0.0383643], [135,0.036638], [136,0.0352718], [137,0.0340512], [138,0.0329649], [139,0.031864], [140,0.0317029],
+    [141,0.0315953], [142,0.0318194], [143,0.0323831], [144,0.0332871], [145,0.0345782], [146,0.03382], [147,0.0332121], [148,0.0327151], [149,0.0323225], [150,0.0293017],
+    [151,0.0301967], [152,0.0311412], [153,0.0321116], [154,0.0331313], [155,0.0342118], [156,0.03339], [157,0.0326099], [158,0.0318778], [159,0.0311806], [160,0.0320442],
+    [161,0.0316003], [162,0.0311959], [163,0.0308004], [164,0.030448], [165,0.0301688], [166,0.0305063], [167,0.0308606], [168,0.0312986], [169,0.0318234], [170,0.0325612],
+    [171,0.0333312], [172,0.0341474], [173,0.035054], [174,0.0359957], [175,0.0370469], [176,0.039756], [177,0.0427587], [178,0.044129], [179,0.0453811], [180,0.0584892],
+    [181,0.0336487], [182,0.034822], [183,0.0362427], [184,0.0380043], [185,0.0401581], [186,0.0386141], [187,0.0372159], [188,0.0359051], [189,0.0347127], [190,0.0366733],
+    [191,0.0346033], [192,0.032503], [193,0.030503], [194,0.0286504], [195,0.0269133], [196,0.0258024], [197,0.0265971], [198,0.027435], [199,0.0283083], [200,0.0308344]];
+  const GATE_PACE_121 = [
+    [1,0.02035], [2,0.0219817], [3,0.026982], [4,0.0332739], [5,0.0329296], [6,0.0326767], [7,0.0317537], [8,0.031473], [9,0.0348098], [10,0.0325458],
+    [11,0.0419461], [12,0.0549015], [13,0.0737137], [14,0.0993429], [15,0.134736], [16,0.138046], [17,0.144064], [18,0.153234], [19,0.165927], [20,0.182587],
+    [21,0.190852], [22,0.161715], [23,0.144715], [24,0.13494], [25,0.129962], [26,0.128681], [27,0.130425], [28,0.134612], [29,0.138214], [30,0.137735],
+    [31,0.104092], [32,0.0836638], [33,0.0706297], [34,0.0692991], [35,0.0696339], [36,0.0689809], [37,0.0699243], [38,0.0746217], [39,0.0770477], [40,0.0691943],
+    [41,0.0633732], [42,0.0599366], [43,0.058269], [44,0.0581158], [45,0.0610946], [46,0.0710209], [47,0.0830272], [48,0.0976972], [49,0.115837], [50,0.138588],
+    [51,0.129779], [52,0.127074], [53,0.125899], [54,0.125953], [55,0.127089], [56,0.128905], [57,0.131713], [58,0.138465], [59,0.146702], [60,0.156593],
+    [61,0.156368], [62,0.157417], [63,0.159749], [64,0.155883], [65,0.152741], [66,0.151873], [67,0.140541], [68,0.130436], [69,0.121399], [70,0.110552],
+    [71,0.112998], [72,0.116105], [73,0.119903], [74,0.12444], [75,0.129783], [76,0.140462], [77,0.153088], [78,0.168045], [79,0.185823], [80,0.18703],
+    [81,0.239571], [82,0.215622], [83,0.199958], [84,0.189623], [85,0.18301], [86,0.175651], [87,0.170796], [88,0.167992], [89,0.166971], [90,0.155695],
+    [91,0.163661], [92,0.172161], [93,0.181229], [94,0.190906], [95,0.185004], [96,0.161769], [97,0.146457], [98,0.128502], [99,0.116634], [100,0.106909],
+    [101,0.0952238], [102,0.0855657], [103,0.0774892], [104,0.070666], [105,0.0665631], [106,0.066291], [107,0.0660831], [108,0.0659386], [109,0.0658585], [110,0.0617275],
+    [111,0.0625078], [112,0.0641502], [113,0.0658587], [114,0.0676369], [115,0.0694889], [116,0.0712949], [117,0.0731684], [118,0.0751119], [119,0.0771284], [120,0.0788778],
+    [121,0.0821635], [122,0.0859021], [123,0.0901848], [124,0.0951319], [125,0.100899], [126,0.111717], [127,0.124724], [128,0.140615], [129,0.160412], [130,0.211017],
+    [131,0.0904284], [132,0.0729162], [133,0.0610354], [134,0.0524879], [135,0.0460763], [136,0.0413624], [137,0.0376631], [138,0.0347212], [139,0.0322017], [140,0.0340479],
+    [141,0.0362654], [142,0.038919], [143,0.0420501], [144,0.0457398], [145,0.0501422], [146,0.0516685], [147,0.0533696], [148,0.0552721], [149,0.0574057], [150,0.0551449],
+    [151,0.0565718], [152,0.0581019], [153,0.0597458], [154,0.0615131], [155,0.0634147], [156,0.0618698], [157,0.0600136], [158,0.0583216], [159,0.056785], [160,0.0581306],
+    [161,0.0561581], [162,0.0543265], [163,0.0520168], [164,0.0498589], [165,0.0497565], [166,0.0507932], [167,0.0519989], [168,0.0533942], [169,0.0550034], [170,0.0569948],
+    [171,0.0564922], [172,0.0560443], [173,0.0556531], [174,0.055314], [175,0.0550261], [176,0.0568846], [177,0.0589504], [178,0.0612594], [179,0.0638539], [180,0.031593],
+    [181,0.0464408], [182,0.0476211], [183,0.0490638], [184,0.0508444], [185,0.0530732], [186,0.0503385], [187,0.0477645], [188,0.0453423], [189,0.0430579], [190,0.0422516],
+    [191,0.0407515], [192,0.0391047], [193,0.0375141], [194,0.0359982], [195,0.0345544], [196,0.0338587], [197,0.0356649], [198,0.0375862], [199,0.0396314], [200,0.0441202]];
 
 
 
@@ -770,7 +812,11 @@ self.BO_SIM_STAMP = '489cc8feb658';
   const guardianLifeAt = (GD, rl, kind) => {
     rl = Math.max(1, Math.round(+rl || 1));
     const gate = kind === 'gate' || (kind !== 'guardian' && guardianIsGate(rl));
-    if (guardianTables(GD)) return guardianModelAt(GD, rl, gate) * deepZoneNew(rl)[0] * guardianLife8(GD, rl, gate);
+
+
+
+    const pace121 = is121(GD) ? logLine(gate ? GATE_PACE_121 : GUARDIAN_PACE_121, rl) : 1;
+    if (guardianTables(GD)) return guardianModelAt(GD, rl, gate) * deepZoneNew(rl)[0] * guardianLife8(GD, rl, gate) * pace121;
     const model = gate ? (GUARDIAN_GATE[rl] || logLine(rl <= 30 ? GATE_PTS : GATE_PTS.slice(2), rl)) : (GUARDIAN_MODEL[rl] || logLine(MODEL_PTS, rl));
     return model * deepZoneAt(rl)[0];
   };
@@ -1170,7 +1216,9 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-  const crackPct = GD => +GD.apiBuild >= 102 && (GD.rules || {})['r103.AILMENTS.CrackPctFlatNG'] != null ? ruleNum(GD, 'r103.AILMENTS.CrackPctFlatNG', 40) : p80(GD, 'r103.AILMENTS.CrackPct103', 25);
+
+  const crackPct = GD => (apiBuildAtLeast(GD, 121, '2026-12-20T00') ? ruleNum(GD, 'd18.SQUISH121.fAilScaleCrack121', 0.2) : 1) * crackStore(GD);
+  const crackStore = GD => +GD.apiBuild >= 102 && (GD.rules || {})['r103.AILMENTS.CrackPctFlatNG'] != null ? ruleNum(GD, 'r103.AILMENTS.CrackPctFlatNG', 40) : p80(GD, 'r103.AILMENTS.CrackPct103', 25);
   const STACK_POOL_STATS = new Set(['Damage', 'BleedDamage', 'PoisonDamage', 'IgniteDamage']);
 
   const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && kind === 'Notable' && m && m.Mode === 'More' && (STACK_POOL_STATS.has(m.Stat) || (m.Stat === 'MinionDamage' && apiBuildAtLeast(GD, 103, '2026-12-05T12')));
@@ -1188,7 +1236,37 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-  const heroDamage = GD => ruleNum(GD, 'r108.BAL.fHeroDamage108', 1);
+
+
+
+
+
+  const heroCut = GD => ruleNum(GD, 'r108.BAL.fHeroDamage108', 1);
+  const heroDamage = GD => heroCut(GD) * ruleNum(GD, 'd18.SQUISH121.fUnit121', 1);
+
+
+  const is121 = GD => apiBuildAtLeast(GD, 121, '2026-12-20T00');
+  const sq121 = (GD, key, def) => is121(GD) ? ruleNum(GD, 'd18.SQUISH121.' + key, def) : 1;
+
+
+
+  const AIL121 = new WeakMap();
+  const ailRules = GD => {
+    const A = GD.scaling.Ailments; if (!A || !is121(GD)) return A;
+    let r = AIL121.get(GD);
+    if (!r) {
+      const all = sq121(GD, 'fAilScale121', 0.85), of = k => ruleNum(GD, 'd18.SQUISH121.' + k, all);
+      AIL121.set(GD, r = Object.assign({}, A, { PoisonFracPerSec: (A.PoisonFracPerSec || 0) * of('fAilScalePoison121'), IgniteFrac: (A.IgniteFrac || 0) * of('fAilScaleIgnite121'), BleedFracPerSec: (A.BleedFracPerSec || 0.5) * of('fAilScaleBleed121') }));
+    }
+    return r;
+  };
+
+
+  const shockHalf = GD => is121(GD) ? 0.5 : 1;
+
+
+
+  const curseBoost = (GD, pool, parts) => is121(GD) ? pool + parts.reduce((a, k) => a + (k - 1), 0) : parts.reduce((a, k) => a * k, pool);
 
 
 
@@ -2308,6 +2386,11 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     const limitedOnce = (GD.rules || {})['d15.IDOLFIX.bLimitedIdols15'] != null ? ruleNum(GD, 'd15.IDOLFIX.bLimitedIdols15', 0) > 0 : apiBuildAtLeast(GD, 116, '2026-12-15T21'), limitedSeen = new Set();
+
+
+
+
+    const dupOne = is121(GD), dupSeen = new Set();
     for (const it of ch.items) {
       const key = 'item:' + it.slot; const label = itemLabel(GD, it); const base = GD.bases[lc(it.base)];
       const rw = runewordFor(GD, it, base);
@@ -2317,6 +2400,12 @@ self.BO_SIM_STAMP = '489cc8feb658';
         const uid = lc(it.unique);
         if (limitedSeen.has(uid)) { notes.push(label + ': a second copy of a Limited red idol counts nothing (game build 116: Limited red idols count once).'); continue; }
         limitedSeen.add(uid);
+      }
+      let dupRed = false;
+      if (dupOne && it.rarity === 'Unique' && it.unique && it.unique !== 'None' && !/\bStackable\b/i.test(((GD.uniques[lc(it.unique)] || {}).Mods || []).map(m => m.Text || '').join(' '))) {
+        const uid = lc(it.unique);
+        if (dupSeen.has(uid)) { dupRed = true; notes.push(label + ': you wear this red twice, and a red worn twice counts once (patch 121), so ' + (it.slot === 'Idol' ? 'this one counts nothing.' : 'its red lines count nothing here.')); if (it.slot === 'Idol') continue; }
+        dupSeen.add(uid);
       }
       const relK = it === relicRune ? 1 + relicPct / 100 : 1; // Gloomsilver Reliquary's rune: every line of it but counts and flags
       const relOn = m => relK !== 1 && m && m.Mode !== 'Flag' && !RELIC_COUNT_STATS.has(m.Stat);
@@ -2367,7 +2456,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-          if (a.off) continue;
+          if (a.off || dupRed) continue; // dupRed: the second copy of a red (Patch 121)
           const u = GD.uniques[lc(it.unique)]; const ui = +a.id.slice(7), um = u && u.Mods[ui];
           if (um && um.Gone) continue; // a line the game took off this red: counts 0 (src/gamedata.js goneLine)
 
@@ -2439,7 +2528,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-      if (it.rarity === 'Unique' && it.unique && apiBuildAtLeast(GD, 98, '2026-11-30')) {
+      if (it.rarity === 'Unique' && it.unique && !dupRed && apiBuildAtLeast(GD, 98, '2026-11-30')) {
         const u = GD.uniques[lc(it.unique)];
         if (u) {
           const have = new Set(it.affixes.filter(a => a.id.startsWith('unique:')).map(a => +a.id.slice(7)));
@@ -3605,7 +3694,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
   function calcSkillRaw(GD, ch, skillId, o) {
     o = o || {};
     ch = socketedRunes(GD, ch); // worn Dwarven runes without a socket give nothing (see socketedRunes)
-    const H = GD.scaling.Hero, G = GD.scaling.Gem, A = GD.scaling.Ailments, M = GD.scaling.Monster;
+    const H = GD.scaling.Hero, G = GD.scaling.Gem, A = ailRules(GD), M = GD.scaling.Monster;
     let sk = GD.skills[lc(skillId)];
     const res = { skillId, notes: [], used: new Map() };
     if (!sk) return Object.assign(res, { error: 'Unknown skill ' + skillId });
@@ -5439,8 +5528,12 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
       let hitOnlyK = 1;
-      let moreL = moreFor.get(sKey);
-      if (!moreL) { moreFor.set(sKey, moreL = dmgMore.filter(e => !e.types.length || e.types.some(t => p.scales.has(t)))); for (const e of moreL) use(e.m); }
+
+
+
+      const moreKey = is121(GD) ? p.type : sKey;
+      let moreL = moreFor.get(moreKey);
+      if (!moreL) { moreFor.set(moreKey, moreL = dmgMore.filter(e => !e.types.length || (is121(GD) ? e.types.includes(p.type) : e.types.some(t => p.scales.has(t))))); for (const e of moreL) use(e.m); }
       const pools = {}; // StackPool1 (game data 102): notable more lines add into one more (see stackPoolOf); CrownSlot9: the crowns' into another
       for (const e of moreL) {
         if (e.m.stackPool) { const q = pools[e.m.stackPool] || (pools[e.m.stackPool] = [0, 0]); q[0] += e.m.v; if (e.m.hitOnly) q[1] += e.m.v; continue; }
@@ -5760,6 +5853,10 @@ self.BO_SIM_STAMP = '489cc8feb658';
         if (over > 1) {
           let cyc = TC_CYCLE[0][1];
           for (let i = 1; i < TC_CYCLE.length; i++) if (over > TC_CYCLE[i - 1][0]) { const [a, ta] = TC_CYCLE[i - 1], [b, tb] = TC_CYCLE[i]; cyc = ta + (tb - ta) * Math.min(1, (over - a) / (b - a)); }
+
+
+
+          cyc = Math.max(0.12, cyc - Math.max(0, 5 - mirage.Hops) * gap);
           speedOverTC = Math.sqrt(over); useTime = cyc; usesPerSec = 1 / useTime; res.speedCapped = true;
           res.speedOver = { over, damage: speedOverTC };
           res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second' + (rate >= TC_RATE_TOP ? ', the most the game counts' : '') + '), so a use takes ' + cyc.toFixed(3) + ' s and the speed past the cap becomes damage: x' + speedOverTC.toFixed(3) + ' (the square root of x' + over.toFixed(3) + '; game logs and Copy stats, 5 and 6 Dec 2026).');
@@ -6974,15 +7071,19 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     const repFlat = sw119(GD, 'bRepeatFlat119'), noHalf = repFull || repFlat;
+
+
+
+    const aiNoHalf = is121(GD) ? repFull : noHalf;
     const gearRepK = repFlat ? 1 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
 
-    const supSmall = repSup < gearSide, aiStackK = aiSide > 0 && !noHalf && !supSmall ? repShare : 1;
+    const supSmall = repSup < gearSide, aiStackK = aiSide > 0 && !aiNoHalf && !supSmall ? repShare : 1;
     let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !noHalf
       ? (1 + (!supSmall ? repSup + 0.5 * repGear * gearRepK : repGear * gearRepK + 0.5 * repSup)) / (1 + repeats)
       : aiSide > 0 && !noHalf && supSmall && !repGear ? (1 + repShare * repSup) / (1 + repeats)
       : repGear > 0 && gearRepK < 1 ? (1 + repSup + repGear * gearRepK) / (1 + repeats) : 1;
     if (repFlat && repSup + repGear + aiSide > 0 && !chanGear) res.notes.push('Repeats (patch 119): every repeat from gear, passives and supports deals the full hit; a support keeps only its own less damage (patch notes; not seen in a fight yet).');
-    if (aiSide > 0 && !noHalf) res.notes.push('Afterimages and a repeat support (the game\'s AiStack rule): ' + aiSide + ' Afterimage' + (aiSide > 1 ? 's' : '') + (repGear ? ' + ' + repGear + ' gear repeat' + (repGear > 1 ? 's' : '') : '') + ' against ' + repSup + ' support repeat' + (repSup > 1 ? 's' : '') + '; the ' + (supSmall ? 'support repeat' + (repSup > 1 ? 's deal' : ' deals') : (repGear ? 'Afterimages and gear repeats deal' : aiSide > 1 ? 'Afterimages deal' : 'Afterimage deals')) + ' ' + Math.round((1 - repShare) * 100) + '% less (launch log, 12 Dec 2026; not seen on a tooltip yet).');
+    if (aiSide > 0 && !aiNoHalf && repSup > 0) res.notes.push('Afterimages and a repeat support (the game\'s AiStack rule): ' + aiSide + ' Afterimage' + (aiSide > 1 ? 's' : '') + (repGear ? ' + ' + repGear + ' gear repeat' + (repGear > 1 ? 's' : '') : '') + ' against ' + repSup + ' support repeat' + (repSup > 1 ? 's' : '') + '; the ' + (supSmall ? 'support repeat' + (repSup > 1 ? 's deal' : ' deals') : (repGear ? 'Afterimages and gear repeats deal' : aiSide > 1 ? 'Afterimages deal' : 'Afterimage deals')) + ' ' + Math.round((1 - repShare) * 100) + '% less (launch log, 12 Dec 2026; not seen on a tooltip yet).');
     if (repGear > 0 && gearRepK < 1) res.notes.push('Repeats (patch 102): the ' + repGear + ' repeat' + (repGear > 1 ? 's' : '') + ' from your gear or passives deal' + (repGear > 1 ? '' : 's') + ' ' + Math.round(gearRepK * 100) + '% of the hit (patch notes; not checked in game).');
 
 
@@ -6991,6 +7092,9 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     let repFirst = 1; // what the first strike is worth inside repeatWeight x (1 + repeats)
+    let aiTerm = 0; // what the Afterimages are worth, in first strikes (Patch 121 copies)
+    let echoPriced = false; // Patch 121: these repeats already carry their copy price
+    let brandEcho = 0; // Patch 121: repeats that hold up one more body of 3 Sparks each (priced as repeats, see copyK)
     if (is073(GD) && repSup > 0 && repGear > 0) {
       let undo = 1, own = 0, plain = 0;
       for (const [key, n] of Object.entries(repByKey)) {
@@ -7039,8 +7143,11 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     if (siegeTotem && !o._sheetPass && repeats > 0 && !ballistaRepeats && apiBuildAtLeast(GD, 118, '2026-12-17T00')) {
-      repeatWeight = (1 + 0.8 * repeats) / (1 + repeats); repFirst = 1;
-      res.notes.push('Totem repeats in a fight: each repeat is an echo at 80% of the cast, and a repeat support\'s less damage stays on every cast (game log and two Guardian Post fights, 17 Dec 2026). The skill panel prices them its own way.');
+
+
+      const echo = is121(GD) ? ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', 0.5) : 0.8; echoPriced = is121(GD);
+      repeatWeight = (1 + echo * repeats) / (1 + repeats); repFirst = 1;
+      res.notes.push('Totem repeats in a fight: each repeat is an echo at ' + Math.round(echo * 100) + '% of the cast, and a repeat support\'s less damage stays on every cast (game log and two Guardian Post fights, 17 Dec 2026). The skill panel prices them its own way.');
     } else
     if (repeatWeight < 1 && !ballistaRepeats && !repFlat) res.notes.push('Repeats: ' + repSup + ' from supports and ' + repGear + ' from gear or passives stack; the ' + (supSmall ? 'support' : 'gear/passive') + ' repeat' + (Math.min(repSup, repGear) > 1 ? 's deal' : ' deals') + ' 50% less (patch 0.56.5).');
     if (cocNoEcho && pickMods(mods, 'Repeats', 'Flat').some(m => applies(ctx, m))) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' does not repeat a spell cast by Cast on Crit (the game log shows one cast per trigger, never an echo), so it only costs this spell 15% damage here. The skill panel still shows it, as the game\'s tooltip does.');
@@ -7399,6 +7506,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
       const echoAdd = (res.brand.total != null || res.brand.trog) && apiBuildAtLeast(GD, 99, '2026-11-30T15') ? 1 : 3; // from data 101 the wand has no body total (trog), Echo still adds one Spark
+      if (echoAdd === 3) brandEcho = repeats;
       const echoTotal = res.brand.total != null ? res.brand.total + repeats : ruleNum(GD, 'r80.CAPS.Sparks', 27);
       const sp = Math.min(echoAdd === 1 ? echoTotal / (res.brand.pool ? res.brand.pool.kinds : 1) : ruleNum(GD, 'r80.CAPS.Sparks', 27), res.brand.sparks + echoAdd * repeats * (res.brand.pool ? res.brand.pool.share : 1)); // the Echo body is part of this kind's max, so the shared pool splits it too
       usesPerSec = res.brand.rate(sp); useTime = 1 / usesPerSec; hitsPerUse = projOnTarget * strikes * falls;
@@ -7411,7 +7519,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     if (shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
-      perHitFactor *= (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) / (1 + repeats);
+      perHitFactor *= (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) / (1 + repeats); echoPriced = true;
       res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Spell Totem: the totem\'s casts are echoed, each echo at ' + Math.round(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * 100) + '% of the cast (patch notes 4 Nov; the echoes fire in a fight, log 9 Nov). The game\'s skill panel counts them too.');
 
 
@@ -7469,6 +7577,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
         const extra = is0564(GD) ? Math.max(0, n - cap) : 0, tail = ruleNum(GD, 'r90.METAFIX.fAfterimageTail90', 0.5);
         const blow = hitsPerUse / (1 + repeats), full = perHitFactor * hitsPerUse;
+        aiTerm = (afterimages * pct + extra * pct * tail) * repeatWeight;
         hitsPerUse += afterimages * blow; perHitFactor = (full + (afterimages * pct + extra * pct * tail) * full / (1 + repeats)) / hitsPerUse;
         res.notes.push('Afterimages: ' + afterimages + (extra ? ' + ' + extra + ' past the cap, each adding ' + +(pct * tail * 100).toFixed(1) + '% of the blow to those swings' : n > afterimages ? ' (capped from ' + n + ')' : '') + ', each repeats the blow for ' + Math.round(pct * 100) + '% of its damage.');
       }
@@ -7546,6 +7655,28 @@ self.BO_SIM_STAMP = '489cc8feb658';
       countFactor *= 1 + totemOver * overF;
       res.notes.push((res.sparkOver ? 'Spark limit: ' : shape === 'trap_support' && !sk.Totem ? 'Trap limit: ' : (sk.Totem && sk.Totem.Kind === 'Ballista') || shape === 'arrow_totem' ? 'Bow engine limit: ' : 'Totem limit: ') + totemOver + ' count' + (totemOver > 1 ? 's' : '') + ' past it, so ' + (bowOver ? 'every bow engine deals ' + Math.round(totemOver * overF * 100) + '% more (Ballista text; checked in game).' : 'each deals ' + Math.round(totemOver * overF * 100) + '% more (game launch log OverflowNG, build 102+; not checked in game).'));
     }
+
+
+
+
+
+
+
+
+
+
+    let copyK = 1;
+    if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
+      const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
+      const ring = ownClock && sk.Delivery === 'Orbit', all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
+      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1;
+      const echoes = (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
+      copyK = (1 + pB * Math.max(0, blows - 1)) / Math.max(1, blows) * (repFirst + pR * echoes) / (repFirst + echoes);
+      if (Math.abs(copyK - 1) > 1e-6) {
+        res.copies = { blows, echoes, k: copyK };
+        res.notes.push('Copies (patch 121): ' + (blows > 1.005 ? +blows.toFixed(2) + (ring ? ' strikes a second' : ' blows a use') : '') + (blows > 1.005 && echoes > 0 ? ' and ' : '') + (echoes > 0 ? 'repeats and Afterimages worth ' + +echoes.toFixed(2) : '') + ' count for less each, so every hit deals x' + copyK.toFixed(3) + ' (game log, 20 Dec 2026).');
+      }
+    }
     if (res.totem) Object.assign(res.totem, { share: countFactor, over: totemOver });
     perHitFactor *= countFactor * shapeWeight;
 
@@ -7596,7 +7727,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     const hit = {}; let hitAvg = 0;
-    for (const d of Object.keys(scaled)) { const a = scaled[d][0] * hitFactor * speedOverK, b = scaled[d][1] * hitFactor * speedOverK; hit[d] = { min: a, max: b, avg: (a + b) / 2 }; hitAvg += hit[d].avg; }
+    for (const d of Object.keys(scaled)) { const a = scaled[d][0] * hitFactor * speedOverK * copyK, b = scaled[d][1] * hitFactor * speedOverK * copyK; hit[d] = { min: a, max: b, avg: (a + b) / 2 }; hitAvg += hit[d].avg; }
     res.hit = hit;
     res.hitAvg = hitAvg; res.hitAvgCrit = hitAvg * critFactor;
     res.sheetHitDps = hitAvg * critFactor * hitsPerSec * perHitFactor * unusedK * (res.convSheetK || 1); // convSheetK: the panel's half Convergence (see Convergence)
@@ -7736,12 +7867,16 @@ self.BO_SIM_STAMP = '489cc8feb658';
       const curseSk = c.Skill && GD.skills[lc(c.Skill)];
       const curseLv = curseSk && (c.Kind === 'Woe' || c.Kind === 'Sentence') && apiBuildAtLeast(GD, 118, '2026-12-17T10') ? levelBonus(curseSk, curseSk.Kind === 'Gem', mods, GD) : 0;
       const curseLvK = curseLv > 0 ? Math.pow(1.04, curseLv) : 1;
-      const eff = unr ? 1 : (stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1)) * echoCurse * curseLvK * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1);
+      const isMark = stack && c.Kind === 'Mark', woeK = c.Kind === 'Woe';
+      const effPool = isMark ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseEffInc, mods), dreadPct);
+      const effParts = [isMark ? 1 : 1 + curseMore / 100, !isMark && woeK ? woeMinK : 1, echoCurse, curseLvK, woeK ? swornResonance(GD, ch, c, o) : 1]; // each multiplied until Patch 121, added from it (curseBoost)
+      const effBoss = !isMark && isBoss ? curseBossK(GD, c) : 1;
+      const eff = unr ? 1 : curseBoost(GD, effPool, effParts) * effBoss;
 
 
 
 
-      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, lv: curseLv, lvK: curseLvK, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 };
+      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc, echo: echoCurse } : { inc: curseIncFor(GD, c, curseEffInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, echo: echoCurse, lv: curseLv, lvK: curseLvK, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1, adds: is121(GD) };
 
 
 
@@ -7755,7 +7890,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-        dot: (c.DotTakenPct || 0) * eff * (c.Kind === 'Sentence' ? woeMinK : 1) };
+        dot: (c.DotTakenPct || 0) * (c.Kind === 'Sentence' && !unr && is121(GD) ? curseBoost(GD, effPool, effParts.concat(woeMinK)) * effBoss : eff * (c.Kind === 'Sentence' ? woeMinK : 1)) };
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff * (unr || 1);
 
       if (c.ChaosTakenPct) row.elem.Chaos = c.ChaosTakenPct * eff;
@@ -8276,7 +8411,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-        const layLift = shape === 'totem_support' ? 1 : 1 / (heroDamage(GD) || 1);
+        const layLift = shape === 'totem_support' ? 1 : 1 / (heroCut(GD) || 1);
         const echoK = d => mods.reduce((k, m) => /^charge:ns103_echo_/.test(m.key || '') && m.stat === 'Damage' && m.mode === 'More' && (!(m.tags || []).length || m.tags.includes(d)) ? k * (1 + m.v / 100) : k, 1);
         const raw = Object.keys(hit).reduce((a, d) => a + hit[d].avg / echoK(d), 0) * layCritFactor * hitsPerSec * perHitFactor * layLift * layVuln;
         let multi = 0;
@@ -8387,12 +8522,22 @@ self.BO_SIM_STAMP = '489cc8feb658';
         const chaosRes = Math.max(0, (+M.ChaosResPerRL || 0) * Math.max(0, rl || 0) - sumFlat('ChaosPen')) - carriedPen;
         if (carriedPen > 0) why.push('its lays carry the hit\'s own penetration, ' + +carriedPen.toFixed(1) + '% (chaos resistance can go below 0)');
         const taken = takenOf('Chaos', false, false, true);
-        const dps = raw * share * Math.max(0, 1 + multi / 100) * more * trig * taken * (1 - Math.min(90, chaosRes) / 100);
+
+
+
+        const entE = 1 - share + share * Math.max(0, 1 + multi / 100) * more * panelTrig;
+        const entK = is121(GD) && entE > 1 ? (1 + sq121(GD, 'fCopyPEntropy121', 0.15) * (entE - 1)) / entE : 1;
+        if (entK < 1) {
+          for (const d of Object.keys(hit)) { hit[d] = Object.assign({}, hit[d], { avg: hit[d].avg * entK, min: hit[d].min * entK, max: hit[d].max * entK }); byType[d] *= entK; }
+          hitDpsVs *= entK; hitAvg *= entK; res.hitAvg = hitAvg; res.hitAvgCrit *= entK; res.sheetHitDps *= entK;
+          res.notes.push('Entropy counts as copies of the hit (patch 121): with it the hit is worth x' + entE.toFixed(2) + ', so the whole hit deals x' + entK.toFixed(3) + ' (program text; not seen in a fight yet).');
+        }
+        const dps = entK * raw * share * Math.max(0, 1 + multi / 100) * more * trig * taken * (1 - Math.min(90, chaosRes) / 100);
         const keep = 1 - share;
         res.hit = Object.assign({}, hit); // the page shows the full hit; the struck part below is what lands
         for (const d of Object.keys(hit)) { hit[d] = Object.assign({}, hit[d], { avg: hit[d].avg * keep, min: hit[d].min * keep, max: hit[d].max * keep }); byType[d] *= keep; }
         hitDpsVs *= keep;
-        res.entropy = { share, multi, more, trig, panelTrig, chaosRes, taken, dps, raw: raw * share, rl, why }; // rl, why: for the page's Stats panel
+        res.entropy = { share, multi, more, trig, panelTrig, chaosRes, taken, dps, raw: raw * share * entK, rl, why }; // rl, why: for the page's Stats panel
         res.notes.push('Entropy (patch 88): ' + Math.round(share * 100) + '% of each hit is laid as Entropy instead of striking (no ailments from it) and implodes as Chaos damage, ignoring Armour and elemental resistance: x' + Math.max(0, 1 + multi / 100).toFixed(2) + ' Entropy multiplier' + (more !== 1 ? ', x' + more.toFixed(2) + ' more' : '') + (taken !== 1 ? ', enemy takes x' + taken.toFixed(2) : '') + ', ' + +chaosRes.toFixed(2) + '% chaos resistance (Rupture ' + rl + ')' + (why.length ? '; ' + why.join('; ') : '') + ' = ' + shownN(GD, dps) + ' DPS. Every implosion counted (a lasting enemy); from the 88 texts and data, not checked in game.');
       }
     }
@@ -8415,7 +8560,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
         const w1 = (sv('woeweaver').find(m => m.Stat === 'WoeWeave103') || {}).Value || 25, wl = (sv('woeweaver').find(m => m.Stat === 'WoeWeaveLess103') || {}).Value || 15;
         const more = woes === 1 ? w1 : woes === 2 ? w1 - wl : 0;
         woeWeaveK = 1 + more / 100;
-        k *= 1 + more / 100; why.push('Woeweaver: ' + woes + ' Woe' + (woes === 1 ? '' : 's') + ' on the enemy, ' + more + '% more' + (woes ? '' : ' (lay one Woe for 25%)'));
+        k *= 1 + more / 100; why.push('Woeweaver: ' + woes + ' Woe' + (woes === 1 ? '' : 's') + ' on the enemy, ' + more + '% more' + (woes ? '' : ' (lay one Woe for ' + w1 + '%)'));
       }
       if (lit('haemorrhage')) {
         const bleeds = id => { const so = (ch.sockets || []).find(x => lc(x.skill) === lc(id)); return !!so && so.supports.some(sid => sv(lc(sid)).some(m => m.Stat === 'BleedChance')); };
@@ -8575,16 +8720,18 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     const shockOther = bSwitch(GD, 'r113.META.bShockType119', false) ? ruleNum(GD, 'r113.META.fShockOtherShare119', 0.5) : 1;
-    const shockW = d => (d === 'Lightning' ? 1 : shockOther);
+
+    const shock121 = shockHalf(GD), shockW = d => (d === 'Lightning' ? 1 : shockOther) * shock121;
+    if (shock121 < 1) res.shockHalf = shock121;
     let shockRaw = 0, shockMean = 0; // shock counted (full size, %) and its part of shockF
     const shockFOf = d => shockF - shockMean + shockRaw / 100 * shockW(d);
     const addShock = (pct, byType) => { // pct: % more taken in full; returns the hit's raise
       const before = Object.values(byType).reduce((a, v) => a + v, 0);
       for (const d of Object.keys(byType)) byType[d] *= (shockFOf(d) + pct / 100 * shockW(d)) / shockFOf(d);
       const after = Object.values(byType).reduce((a, v) => a + v, 0);
-      const k = before > 0 ? after / before : 1 + pct / 100 * shockOther;
+      const k = before > 0 ? after / before : 1 + pct / 100 * shockOther * shock121;
       const meanAdd = shockF * (k - 1);
-      shockF += meanAdd; shockMean += meanAdd; shockRaw += pct; dotShockF += pct / 100 * shockOther;
+      shockF += meanAdd; shockMean += meanAdd; shockRaw += pct; dotShockF += pct / 100 * shockOther * shock121;
       return k;
     };
 
@@ -8797,7 +8944,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
-        if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119): this hit x' + kShock.toFixed(3) + '.');
+        if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119)' + (shock121 < 1 ? ', and from Patch 121 every Shock counts half (game log, 20 Dec 2026)' : '') + ': this hit x' + kShock.toFixed(3) + '.');
         res.notes.push('Shock: ' + Math.round(chance) + '% chance a hit, each shock ' + size.toFixed(1) + '% more damage taken (' + (raw < floorPct ? "the game's floor, " + (lShare < 0.999 ? shockMin + '% x ' + Math.round(lShare * 100) + '% of the hit being Lightning = ' + floorPct.toFixed(1) + '% (game log 21 Nov 2026)' : shockMin + '%') + ': your lightning hit is small next to its ~' + Math.round(life).toLocaleString('en-US') + ' life' : 'from your lightning hit vs its ~' + Math.round(life).toLocaleString('en-US') + ' life') + (effK !== 1 ? ', shock effect x' + effK.toFixed(2) : '') + '), ' + avg.toFixed(2) + ' of ' + stacks + ' on it on average = +' + pct.toFixed(1) + '%.' + (stacks > 1 && extraK < 1 ? ' Patch 106: the strongest Shock counts in full, each other Shock adds ' + Math.round(extraK * 100) + '% of its size (patch notes, 7 Dec 2026; not checked in a fight).' : '') + (isBoss ? (stackLines > 1 ? (stacks > 1 ? (extraK < 1 ? '' : ' Stacked shocks add on a Guardian too (game log 26 Nov 2026, Guardian Post).') : ' On a Guardian only one shock counts (game log 13 Nov), so your extra shock stacks do nothing here.') : '') + (o.enemyLife ? '' : ' Guardian life is an estimate from the Rupture level; type the real one in the life box for an exact shock.' + (apiBuildAtLeast(GD, 106, '2026-12-08T00') && guardianRL(GD, o, lvl) >= 94 ? ' Patch 106 gave Guardians from Rupture Level 94 4 to 7 times the life (patch notes, 7 Dec 2026); this estimate is still the older, lower one.' : '')) : ' Not checked against the game yet.'));
       }
     }
@@ -9504,7 +9651,10 @@ self.BO_SIM_STAMP = '489cc8feb658';
       }
       const bleedChance = clamp(bleedChanceRaw, 0, 100);
       if (bleedChance > 0 && hit.Physical) {
-        const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + dotInc() + bSpill, bMore = sumMod('BleedDamage', 'More') * wheelMore;
+
+
+        const stackInc121 = is121(GD) ? pickMods(mods, 'BleedStacks', 'Flat').reduce((a, m) => a + m.v, 0) * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10) : 0;
+        const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + dotInc() + bSpill + stackInc121, bMore = sumMod('BleedDamage', 'More') * wheelMore;
         let baseDur = A.BleedSeconds > 0 ? +A.BleedSeconds : 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
@@ -9572,7 +9722,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
         const onAtOf = (m, cap) => { let on = 0, p = Math.exp(-m), cum = 0; for (let k = 0; k < cap; k++) { cum += p; on += 1 - cum; p *= m / (k + 1); } return on; };
         let bleedEach = 1;
         if (bleedStack14) {
-          bleedEach = ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * (1 + bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10) / 100);
+          bleedEach = ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * (stackInc121 ? 1 : 1 + bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10) / 100); // 121: in bInc above
           stackCap = STACK115;
 
 
@@ -9583,7 +9733,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
           const mu = rollsPerSec * dur, onAt = onAtOf(mu, stackCap), stackDps = (eTop != null ? eTop * coef : dps1 * onAt) * bleedEach;
-          res.notes.push('Bleeds stack (Patch 115): every bleed laid is its own stack at ' + Math.round(ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * 100) + '% of its hit\'s bleed' + (bStacks > 0 ? ', ' + Math.round(bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10)) + '% more from your Bleed stack lines' : '') + ': ' + onAt.toFixed(2) + ' of at most ' + stackCap + ' on the enemy on average, ' + shownN(GD, stackDps) + '/s (game launch log, 15 Dec 2026).');
+          res.notes.push('Bleeds stack (Patch 115): every bleed laid is its own stack at ' + Math.round(ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * 100) + '% of its hit\'s bleed' + (bStacks > 0 ? ', ' + Math.round(bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10)) + (stackInc121 ? '% increased' : '% more') + ' from your Bleed stack lines' : '') + ': ' + onAt.toFixed(2) + ' of at most ' + stackCap + ' on the enemy on average, ' + shownN(GD, stackDps) + '/s (game launch log, 15 Dec 2026).');
           dpsKept = stackDps / Math.max(uptime, 1e-9);
         } else if (bStacks > 0) {
 
@@ -9679,7 +9829,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
         let tear = 0, tearCash = 0;
         if (is079(GD) && uptime > 0) {
-          const tearPct = p80(GD, 'r103.AILMENTS.TearPct103', 50) / 100, tearCd = p80(GD, 'r103.AILMENTS.TearCd103', 1), TEAR_KEEP = apiBuildAtLeast(GD, 91, '2026-11-25') ? 0.2 : 0.4;
+          const tearPct = p80(GD, 'r103.AILMENTS.TearPct103', 50) / 100, tearCd = p80(GD, 'r103.AILMENTS.TearCd103', 1), TEAR_KEEP = is121(GD) ? 0 : apiBuildAtLeast(GD, 91, '2026-11-25') ? 0.2 : 0.4; // 121: "a Tear pays back all it cashes" (AilRole121), "TearDebt110 ... keeps 0%" (launch log 20 Dec 2026)
           const landing = hitsPerSec * perHitFactor / bleedShare / arrowShare * hitFactor; // hits a second that can roll a bleed
           const slam = ctx.tags.has('slam'), x = landing * (slam ? 1 : clamp(critChance, 0, 100) / 100);
           if (x > 0) {
@@ -10070,7 +10220,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-        if (t.shape === 'DawnPillar' && t.when === 'Hit') size *= heroDamage(GD) / (critFactor || 1);
+        if (t.shape === 'DawnPillar' && t.when === 'Hit') size *= heroCut(GD) / (critFactor || 1);
 
 
 
@@ -10384,7 +10534,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
           let grow = 1;
           if (bSwitch(GD, 'r112.CORPSE.bCorpseScale124', false)) {
             const si = (res.scaleInfo || {}).Fire || Object.values(res.scaleInfo || {}).sort((a, b) => (b.scaledAvg || 0) - (a.scaledAvg || 0))[0];
-            if (si) grow = Math.max(0, 1 + (si.inc || 0) / 100) * (si.more || 1) / (heroDamage(GD) || 1);
+            if (si) grow = Math.max(0, 1 + (si.inc || 0) / 100) * (si.more || 1) / (heroCut(GD) || 1);
           }
           if (noCorpse) res.notes.push(sk.Name + ': every cast needs a corpse or one of your minions; the corpse is set to "none" in Configure Enemy, so the ' + +share.toFixed(1) + '% of the slain\'s life is left out.');
           else {
@@ -10437,7 +10587,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
             const dK = mitig[sk.DamageType] ? sk.DamageType : 'Physical';
             const si = (res.scaleInfo || {})[dK] || Object.values(res.scaleInfo || {}).sort((a, b) => (b.scaledAvg || 0) - (a.scaledAvg || 0))[0];
             for (const m of pickMods(mods, 'Damage', 'Inc')) if ((m.tags || []).some(t => lc(t) === 'corpse')) { corpseInc += m.v; use(m, 'corpse bursts'); }
-            if (si) grow = Math.max(0, 1 + ((si.inc || 0) + corpseInc) / 100) * (si.more || 1) / (heroDamage(GD) || 1);
+            if (si) grow = Math.max(0, 1 + ((si.inc || 0) + corpseInc) / 100) * (si.more || 1) / (heroCut(GD) || 1);
             band *= grow;
           }
           if (!(have > 0)) { if (!pyreTakes) res.notes.push('Kindled Remains: bursts a fresh corpse next to you or the enemy for ' + +band.toFixed(1) + '% of its life (at this Rupture Level). No corpses are counted in this fight: set "Fresh corpses a second" in Configure Enemy, or link Gravesown for Husks.'); }
@@ -11334,11 +11484,11 @@ self.BO_SIM_STAMP = '489cc8feb658';
         const v = b.panelRolls > 0 ? b.panelRolls : u, keptK = b.pAvg > 0 ? Math.max(1, (b.pMin + (b.pMax - b.pMin) * v / (v + 1)) / b.pAvg) : 1;
         const S = b.dps1 * keptK * b.stack14, n = Math.min(b.cap, Math.max(u, b.uptime));
         const wound = Math.min(S * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * S);
-        return (S * n + wound * Math.min(1, u)) * heroDamage(GD);
+        return (S * n + wound * Math.min(1, u)) * heroCut(GD);
       }
       if (b.cap > 1) {
         const wound = Math.min(b.dps1 * room, Math.max(0, u - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100 * b.dps1);
-        return (b.dps1 * b.uptime * (1 + 0.35 * Math.min(b.cap - 1, Math.max(0, u - 1))) + wound * Math.min(1, u)) * heroDamage(GD);
+        return (b.dps1 * b.uptime * (1 + 0.35 * Math.min(b.cap - 1, Math.max(0, u - 1))) + wound * Math.min(1, u)) * heroCut(GD);
       }
 
 
@@ -12555,8 +12705,16 @@ self.BO_SIM_STAMP = '489cc8feb658';
     if (lc(sk.Id) === 'summon_bone_golem' && modsOf(mods, 'Dragonling').some(m => m.stat === 'Dragonling' && (m.tags || []).includes('Asc71_Abomination'))) {
       const ab = (((GD.dragon || {}).rules || {}).Abomination) || {};
       const feeds = (ch.hotbar || []).some(id => ['summon_skeletons', 'summon_zombie'].includes(lc(id)));
-      const n = feeds ? (ab.MaxFused ?? 12) : 0, k = 1 + (ab.DamagePer ?? 0.05) * n;
+      const n = feeds ? (ab.MaxFused ?? 12) : 0, k = ab.CrownMore > 0 ? 1 : 1 + (ab.DamagePer ?? 0.05) * n;
       if (k > 1) { minionMore *= k; res.notes.push('The Abomination: ' + n + ' Skeleton Warriors and Zombies fused into the golem, x' + k.toFixed(2) + ' damage (counted full while one of them is on your bar).'); }
+    }
+
+
+
+
+    if (['summon_bone_golem', 'summon_skeletons', 'summon_zombie'].includes(lc(sk.Id)) && modsOf(mods, 'Dragonling').some(m => m.stat === 'Dragonling' && (m.tags || []).includes('Asc71_Abomination'))) {
+      const crown = +((((GD.dragon || {}).rules || {}).Abomination) || {}).CrownMore || 0, bar = id => (ch.hotbar || []).some(h => lc(h) === id);
+      if (crown > 1 && (lc(sk.Id) === 'summon_bone_golem' ? bar('summon_skeletons') || bar('summon_zombie') : bar('summon_bone_golem'))) { minionMore *= crown; res.notes.push('The Abomination: your Skeleton Warriors and Zombies fight from inside the Grave Golem, and all of them deal ' + Math.round((crown - 1) * 100) + '% more damage (patch 121 notes; not checked in a fight).'); }
     }
 
 
@@ -12760,7 +12918,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     const incPool29 = apiBuildAtLeast(GD, 111, '2026-12-10T12');
-    const minionIncK = (inc, pool) => incPool29 ? (1 + (pool + inc) / 100) / (1 + pool / 100) / (heroDamage(GD) || 1) : 1 + inc / 100;
+    const minionIncK = (inc, pool) => incPool29 ? (1 + (pool + inc) / 100) / (1 + pool / 100) / (heroCut(GD) || 1) : 1 + inc / 100;
     const hit = {}; let avg = 0; const sheetAvg = {};
     for (const d of DT) {
       if (!(scaled[d][1] > 0)) continue;
@@ -12772,7 +12930,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-      for (const cf of convFrom) if (cf.to === d) { const es = elemSpecFor(cf.from); if (es) { const k2 = base * (incPool29 ? 1 / (heroDamage(GD) || 1) : 1 + incFor(d) / 100) * (es / 100) / (1 + specInc / 100); hit[d].min += cf.amt[0] * k2; hit[d].max += cf.amt[1] * k2; sheetAvg[d] += (cf.amt[0] + cf.amt[1]) / 2 * (es / 100) / (1 + specInc / 100); } } hit[d].avg = (hit[d].min + hit[d].max) / 2; avg += hit[d].avg;
+      for (const cf of convFrom) if (cf.to === d) { const es = elemSpecFor(cf.from); if (es) { const k2 = base * (incPool29 ? 1 / (heroCut(GD) || 1) : 1 + incFor(d) / 100) * (es / 100) / (1 + specInc / 100); hit[d].min += cf.amt[0] * k2; hit[d].max += cf.amt[1] * k2; sheetAvg[d] += (cf.amt[0] + cf.amt[1]) / 2 * (es / 100) / (1 + specInc / 100); } } hit[d].avg = (hit[d].min + hit[d].max) / 2; avg += hit[d].avg;
     }
 
 
@@ -12793,7 +12951,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
       let F = 0, P = 0, M = 0;
       for (const d of Object.keys(hit)) { const f = (scaled[d][0] + scaled[d][1]) / 2; F += f; P += f * (1 + hit[d].spec / 100); M += f * incFor(d); }
       if (A > 0 && F > 0 && P > 0) {
-        const total = base / (heroDamage(GD) || 1) * A * (1 + M / F / 100 / (P / F));
+        const total = base / (heroCut(GD) || 1) * A * (1 + M / F / 100 / (P / F));
         for (const d of Object.keys(hit)) { const f = hit[d].avg > 0 ? total * sheetAvg[d] / A / hit[d].avg : 1; hit[d].min *= f; hit[d].max *= f; hit[d].avg *= f; }
         avg = total;
       }
@@ -12928,6 +13086,13 @@ self.BO_SIM_STAMP = '489cc8feb658';
         armyK *= overK;
         res.notes.push('Your summons\' maximum is ' + (army.total - AR.total) + ' past the army of ' + AR.total + ': each point past it adds a quarter of a body (x' + overK.toFixed(3) + ', game switch OverArmy113; spread over the army is our reading, not checked in game).');
       }
+    }
+
+
+
+    if (is121(GD) && alive > 1) {
+      const p = sq121(GD, 'fArmyP121', 0.58), k = (1 + (alive - 1) * p) / alive; armyK *= k;
+      res.notes.push('Minions of one kind add less (patch 121): your ' + alive + ' deal the damage of ' + (1 + (alive - 1) * p).toFixed(1) + ', each blow x' + k.toFixed(3) + ' (game log, 20 Dec 2026).');
     }
     let strikes = 1;
 
@@ -13132,8 +13297,11 @@ self.BO_SIM_STAMP = '489cc8feb658';
       const woeSups = c.Skill && lc(c.Skill) === lc(sk.Id) && o.supportsOverride ? o.supportsOverride : ((ch.sockets || []).find(s => c.Skill && lc(s.skill) === lc(c.Skill)) || {}).supports || [];
       let curseMore = 0;
       for (const sid of woeSups) for (const m of ((GD.supports[lc(sid)] || {}).Mods || [])) if (m.Stat === 'CurseMore' && m.Mode === 'Flat') curseMore += m.Value;
-      const eff = unr ? 1 : stack && c.Kind === 'Mark' ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct) * (1 + curseMore / 100) * (c.Kind === 'Woe' ? woeMinK : 1) * (isBoss ? curseBossK(GD, c) : 1) * (c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1); // Resonance: see swornResonance
-      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1 }; // for the page's line under the curse, as on the hero's sheet
+      const isMark = stack && c.Kind === 'Mark', woeK = c.Kind === 'Woe', effPool = isMark ? 1 + stack.inc / 100 : curseEffK(GD, curseIncFor(GD, c, curseInc, mods), dreadPct);
+      const effParts = isMark ? [] : [1 + curseMore / 100, woeK ? woeMinK : 1, woeK ? swornResonance(GD, ch, c, o) : 1], effBoss = !isMark && isBoss ? curseBossK(GD, c) : 1; // Resonance: see swornResonance
+      const eff = unr ? 1 : curseBoost(GD, effPool, effParts) * effBoss; // the parts add from Patch 121 (curseBoost)
+      const echoDot = woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1;
+      const why = unr ? { unravel: unr, per: Object.values(c.ElementTakenPct || {})[0] || 0 } : stack && c.Kind === 'Mark' ? { per: c.TakenPct || 0, inc: stack.inc } : { inc: curseIncFor(GD, c, curseInc, mods), dreadPct, more: curseMore, minK: c.Kind === 'Woe' ? woeMinK : 1, boss: isBoss ? curseBossK(GD, c) : 1, reson: c.Kind === 'Woe' ? swornResonance(GD, ch, c, o) : 1, adds: is121(GD) }; // for the page's line under the curse, as on the hero's sheet
       const row = { id, kind: c.Kind || '', name: c.Name, taken: (stack ? stack.base : c.TakenPct || 0) * eff, elem: {}, eff, why, dread: unr ? unr : stack ? stack.n : dreadPct ? dreadPct / c.Dread.EffectPct : 0, dreadCap, aura: !!aura, more: curseMore, resDown: {},
 
 
@@ -13146,7 +13314,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
 
-        dot: (c.DotTakenPct || 0) * eff * (woeSups.some(sid => lc(String(sid).replace('@granted', '')) === 'spell_echo') ? SPELL_ECHO_CURSE : 1) * (c.Kind === 'Sentence' ? woeMinK : 1) }; // the Hollow Crown too: see the hero's curse rows (WoeMoreNG)
+        dot: (c.DotTakenPct || 0) * (is121(GD) && !unr ? curseBoost(GD, effPool, effParts.concat(echoDot, c.Kind === 'Sentence' ? woeMinK : 1)) * effBoss : eff * echoDot * (c.Kind === 'Sentence' ? woeMinK : 1)) }; // the Hollow Crown too: see the hero's curse rows (WoeMoreNG)
       for (const [d, v] of Object.entries(c.ElementTakenPct || {})) row.elem[d] = v * eff * (unr || 1);
       for (const [d, v] of Object.entries(c.ResistDown || {})) row.resDown[d] = v * eff; // read by the hover number only (panelCut below)
       curseRows.push(row);
@@ -13375,7 +13543,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     {
-      const A = GD.scaling.Ailments || {};
+      const A = ailRules(GD) || {};
       let pChance = 0, dotMulti = 0, pRing = 0;
       let minionAilDur = (attr && attr.Int || 0) / 10 * (H.IntAilmentDurPer10 || 0); // the hero's ailment duration (see minionPoisonSec)
       for (const m of pickMods(mods, 'AilmentDuration', 'Inc')) if (!m.local && splitTags(m.tags).conds.every(c => tags.has(lc(c)))) minionAilDur += m.v;
@@ -13529,7 +13697,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
     {
-      const A = GD.scaling.Ailments || {};
+      const A = ailRules(GD) || {};
       const fireAvg = hit.Fire ? hit.Fire.avg : 0;
       let iChance = 0, iDot = 0, iMore = 1;
       if (A.bEnabled && A.bMinionAilments && fireAvg > 0 && A.IgniteFrac && A.IgniteSeconds) {
@@ -14864,6 +15032,7 @@ self.BO_SIM_STAMP = '489cc8feb658';
 
 
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
+
   const freeApex = (GD, ch) => !!((GD.dragon || {}).tree || {}).d119 && apiBuildAtLeast(GD, 120, '2026-12-18T18') && freeCrowns(GD, ch);
   const api = { freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, curveAnchor, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 

@@ -26195,6 +26195,11 @@ window.BOCharacter = function (ctx) {
     const idle = new Set();
 
     const coc = (isSpell || isAttack) && o.coc !== false ? cocSource(GD, ch, skillId, res.supports.filter(s => s.ok && !(o.off && o.off.has(s.key))).map(s => s.id), o) : null;
+
+
+
+
+    const notByHand = !!(host || (coc && coc.counted && !coc.source && !coc.selfRepeat));
     if (coc && coc.counted) {
       ctx.tags.add('triggered');
       const own = modsOf(mods, 'TrigDamage').filter(m => m.stat === 'TrigDamage' && m.mode === 'More');
@@ -26896,7 +26901,7 @@ window.BOCharacter = function (ctx) {
     bonus = Math.floor(bonus) + Math.floor(halves + 0.5 + 1e-9);
     const L = own + bonus;
 
-    const linkOwn = res.gemPlay && res.gemPlay.held ? res.gemPlay.own : own, linkL = linkOwn + bonus;
+    const linkOwn = res.gemPlay && res.gemPlay.held ? res.gemPlay.own : own;
     res.gem = { own, bonus, total: L };
 
     if (o._gemOnly) return res;
@@ -26935,9 +26940,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-
       const w = from === 9 ? linkRamp(linkOwn) : clamp((linkOwn - from) / Math.max(1, 20 - from), 0, 1);
-      const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => linkL >= l).length);
+
+
+
+      const open = Math.min(6, (G.SocketsAtLevel || [1, 2, 5, 12, 15, 20]).filter(l => linkOwn >= l).length);
 
 
 
@@ -28452,7 +28459,9 @@ window.BOCharacter = function (ctx) {
         const dur = baseDur * Math.max(0, 1 + durInc / 100) * durMore;
 
 
-        let extra = 0; for (const m of pickMods(mods, 'BrandCount', 'Flat')) if (applies(ctx, m)) { extra += m.v; use(m); }
+
+        const choirFlag = modsOf(mods, 'SigilChoir').find(m => m.v > 0), choirOff = choirFlag && (notByHand || shape === 'totem_support' || shape === 'trap_support') ? choirFlag.src : null;
+        let extra = 0; for (const m of pickMods(mods, 'BrandCount', 'Flat')) if (applies(ctx, m) && !(choirOff && m.src === choirOff)) { extra += m.v; use(m); }
         const cap = capM ? Math.min(ruleNum(GD, 'r80.CAPS.Sparks', 27), +capM[1] + extra) : 0;
 
         if (capM && apiBuildAtLeast(GD, 102, '2026-12-04T12') && +capM[1] + extra > cap) { totemOver = +capM[1] + extra - cap; res.sparkOver = true; }
@@ -28478,7 +28487,7 @@ window.BOCharacter = function (ctx) {
         const sparkSpeedCap = is079(GD) && floor > 0 ? (sk.CastTime || 0.5) / floor : Infinity;
         if (speedRate > sparkSpeedCap) res.notes.push('Spark strikes: your cast speed (x' + speedRate.toFixed(2) + ') is past the cast speed cap (x' + sparkSpeedCap.toFixed(2) + '), and from patch 79 the strikes stop speeding up there.');
         let strikeEvery = gather ? +ev[1] / Math.pow(Math.max(Math.min(speedRate, sparkSpeedCap), 1), ruleNum(GD, 'r87.SPARKS.CastSpeedExp', 0.7)) : +ev[1];
-        let sparkRate = 0; for (const m of pickMods(mods, 'SparkRate', 'Inc')) if (applies(ctx, m)) { sparkRate += m.v; use(m); }
+        let sparkRate = 0; for (const m of pickMods(mods, 'SparkRate', 'Inc')) if (applies(ctx, m) && !(choirOff && m.src === choirOff)) { sparkRate += m.v; use(m); }
         if (sparkRate) strikeEvery /= Math.max(0.1, 1 + sparkRate / 100);
 
 
@@ -28586,9 +28595,9 @@ window.BOCharacter = function (ctx) {
         const choir = modsOf(mods, 'SigilChoir').find(m => m.v > 0), choirTop = choir && modsOf(mods, 'Damage').find(m => m.mode === 'More' && m.src === choir.src && (m.tags || []).some(t => lc(t) === 'brand'));
         if (choirTop) {
           use(choir, 'Sparks on the enemy');
-          const choirPct = shape === 'totem_support' || shape === 'trap_support' ? 0 : Math.min(choirTop.v, 8 * Math.max(0, sparks - 1));
+          const choirPct = choirOff ? 0 : Math.min(choirTop.v, 8 * Math.max(0, sparks - 1));
           hitFactor *= (1 + choirPct / 100) / (1 + choirTop.v / 100);
-          res.notes.push('Sigil Choir: ' + (choirPct ? +sparks.toFixed(1) + ' Sparks on the enemy, so each deals ' + +choirPct.toFixed(1) + '% more (8% for each other Spark, up to ' + choirTop.v + '%)' : 'no bonus damage here: only Sparks you cast yourself count') + ' (from its text, not checked in game).');
+          res.notes.push('Sigil Choir: ' + (choirPct ? +sparks.toFixed(1) + ' Sparks on the enemy, so each deals ' + +choirPct.toFixed(1) + '% more (8% for each other Spark, up to ' + choirTop.v + '%)' : 'nothing here: only Sparks you cast yourself count') + ' (from its text, not checked in game).');
         }
         res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null, total: isFinite(totalBodies) ? totalBodies : null };
         let throwN = 0; // the bodies a cast throws (SparkTwo92, see SparkAil28 in the ailment block)
@@ -29509,8 +29518,33 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+    const currentMod = modsOf(mods, 'UnbrokenCurrent').find(m => m.v > 0), currentId = lc(sk.Id || skillId);
     let unusedK = 1;
-    const mUnused = !xh && !mLone ? /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc) : null;
+    const current = currentMod && !notByHand && (GD.rules || {})['d20.ENGINE121.bCurrent121'] !== false && ['arc', 'zap', 'drain_life', 'thousand_sparks'].includes(currentId)
+      && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'totem_support' && shape !== 'trap_support' && !xh && !mLone;
+    if (current) {
+      const n = currentId === 'thousand_sparks' ? 0 : sk.Chains || 0, stacks = currentId === 'drain_life' || (currentId === 'thousand_sparks' && flights > 1) ? 5 : 0;
+      const price = is121(GD) ? sq121(GD, 'fCopyPBlow121', 0.5) : 1, worth = 1 + 0.5 * n * price;
+      if (n > 0 && currentId === 'drain_life') { hitsPerUse *= 1 + n; perHitFactor *= (1 + 0.5 * n) / (1 + n); }
+      else if (n > 0) { unusedK = worth; res.unusedChains = { chains: n, pct: 50 * price, k: worth }; }
+      if (stacks > 0) hitFactor *= 1 + 0.04 * stacks;
+      use(currentMod, n ? 'strikes that come back' : 'Current');
+      res.current = { returns: n, share: 0.5, stacks };
+      res.notes.push('Unbroken Current: ' + [n ? 'on one enemy ' + n + ' unused ' + (currentId === 'drain_life' ? 'fork' : 'chain') + (n === 1 ? '' : 's') + ' strike' + (n === 1 ? 's' : '') + ' it again for 50% each, and extra blows count ' + Math.round(price * 100) + '% (patch 121; that it covers these is our reading), so the hits deal x' + worth.toFixed(2) + ( currentId === 'arc' ? ', in place of the gem\'s own 7% a chain' : '') : '',
+        stacks ? 'Current is counted at its full ' + 4 * stacks + '% more damage' : ''].filter(Boolean).join('; ') + '. Only spells you cast yourself (from its text and the game log, not checked in a fight).');
+    }
+    const mUnused = !current && !xh && !mLone ? /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc) : null;
     if (mUnused && !(o.hitsPerSecOverride > 0)) {
 
 
@@ -29557,7 +29591,7 @@ window.BOCharacter = function (ctx) {
 
 
     const steel = modsOf(mods, 'WheelOfSteel').find(m => m.v > 0);
-    if (steel && ctx.tags.has('thrown') && !sk.bReturnFlight && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'trap_support' && shape !== 'arrow_totem') {
+    if (steel && !notByHand && ctx.tags.has('thrown') && !sk.bReturnFlight && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'trap_support' && shape !== 'arrow_totem') {
       hitsPerUse *= 2; perHitFactor *= 1.8 / 2; use(steel, 'the flight back');
       res.notes.push('Returning Steel: ' + sk.Name + ' flies back once and hits for 80% on the way back (x1.80 hits; from its text, not checked in game).');
     }
@@ -34546,7 +34580,15 @@ window.BOCharacter = function (ctx) {
     const pet = Math.max(1, Math.round(zone + (hero - zone) * share));
     const lifeMult = Math.exp(K * (Math.pow(pet, P) - 1)); // the MonsterLife curve at the pet's level over level 1
     const lvl = Math.max(1, gemLevel || 1), b = Math.min(bonus || 0, lvl - 1);
-    const gemGrow = on121(GD, 'd18.SQUISH121.bMinionGrow121') ? summonGrowth(GD, sk, lvl - b, b) : Math.pow(1 + (sk.SpellGrowth != null ? sk.SpellGrowth : 0.12), lvl - 1);
+
+
+
+
+
+
+
+    const gemG = GD.scaling.Gem || {}, gearStep = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? Math.log(gemG.BonusLevelGrowth || 1.04) / Math.log(gemG.DamageGrowth || 1.19) : 1;
+    const gemGrow = on121(GD, 'd18.SQUISH121.bMinionGrow121') ? summonGrowth(GD, sk, lvl - b, b) : Math.pow(1 + (sk.SpellGrowth != null ? sk.SpellGrowth : 0.12), lvl - 1 - b + b * gearStep);
     const gap = Math.max(1, lifeMult / gemGrow);
     return 1 + mi.LevelDamage * (gap - 1);
   }
@@ -35040,7 +35082,13 @@ window.BOCharacter = function (ctx) {
 
 
     const incPool29 = apiBuildAtLeast(GD, 111, '2026-12-10T12');
-    const minionIncK = (inc, pool) => incPool29 ? (1 + (pool + inc) / 100) / (1 + pool / 100) / (heroCut(GD) || 1) : 1 + inc / 100;
+
+
+
+
+
+    const cut118 = apiBuildAtLeast(GD, 118, '2026-12-17T12'), noCut = cut118 ? 1 : 1 / (heroCut(GD) || 1);
+    const minionIncK = (inc, pool) => incPool29 ? (1 + (pool + inc) / 100) / (1 + pool / 100) * noCut : 1 + inc / 100;
     const hit = {}; let avg = 0; const sheetAvg = {};
     for (const d of DT) {
       if (!(scaled[d][1] > 0)) continue;
@@ -35052,7 +35100,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      for (const cf of convFrom) if (cf.to === d) { const es = elemSpecFor(cf.from); if (es) { const k2 = base * (incPool29 ? 1 / (heroCut(GD) || 1) : 1 + incFor(d) / 100) * (es / 100) / (1 + specInc / 100); hit[d].min += cf.amt[0] * k2; hit[d].max += cf.amt[1] * k2; sheetAvg[d] += (cf.amt[0] + cf.amt[1]) / 2 * (es / 100) / (1 + specInc / 100); } } hit[d].avg = (hit[d].min + hit[d].max) / 2; avg += hit[d].avg;
+      for (const cf of convFrom) if (cf.to === d) { const es = elemSpecFor(cf.from); if (es) { const k2 = base * (incPool29 ? noCut : 1 + incFor(d) / 100) * (es / 100) / (1 + specInc / 100); hit[d].min += cf.amt[0] * k2; hit[d].max += cf.amt[1] * k2; sheetAvg[d] += (cf.amt[0] + cf.amt[1]) / 2 * (es / 100) / (1 + specInc / 100); } } hit[d].avg = (hit[d].min + hit[d].max) / 2; avg += hit[d].avg;
     }
 
 
@@ -35073,7 +35121,7 @@ window.BOCharacter = function (ctx) {
       let F = 0, P = 0, M = 0;
       for (const d of Object.keys(hit)) { const f = (scaled[d][0] + scaled[d][1]) / 2; F += f; P += f * (1 + hit[d].spec / 100); M += f * incFor(d); }
       if (A > 0 && F > 0 && P > 0) {
-        const total = base / (heroCut(GD) || 1) * A * (1 + M / F / 100 / (P / F));
+        const total = base * noCut * A * (1 + M / F / 100 / (P / F));
         for (const d of Object.keys(hit)) { const f = hit[d].avg > 0 ? total * sheetAvg[d] / A / hit[d].avg : 1; hit[d].min *= f; hit[d].max *= f; hit[d].avg *= f; }
         avg = total;
       }
@@ -35549,7 +35597,9 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const tipStrikeK = panel111 && strikes > 1 && sheetK === 1 ? 0.865 : 1;
+
+
+    const tipStrikeK = panel111 && !cut118 && strikes > 1 && sheetK === 1 ? 0.865 : 1;
     res.panelDps = dps * sheetK * panelCurseK * hubK * tipStrikeK;
     res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, curseK: panelCurseK, dotK: panelDotK, marks: panelMarks, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
 
@@ -47787,4 +47837,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'fc8690c07bdf';
+;window.BO_SIM_STAMP = 'abbfaa1fc3a8';

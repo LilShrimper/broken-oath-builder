@@ -14728,8 +14728,8 @@ window.BOPatches = function (ctx) {
     [/^Dread Boss Cap$/, 'curses', v => 'Up to ' + v + ' stacks on a Guardian'],
     [/^Dread Cap$/, 'curses', v => 'Up to ' + v + ' stacks on other enemies'],
 
-    [/^Spell Min$/, 'skills', v => 'Lowest base spell damage: ' + v],
-    [/^Spell Max$/, 'skills', v => 'Highest base spell damage: ' + v],
+    [/^Spell Min$/, 'skills', v => 'Lowest base spell damage (before gem level growth): ' + v],
+    [/^Spell Max$/, 'skills', v => 'Highest base spell damage (before gem level growth): ' + v],
     [/^Damage Min$/, '', v => 'Lowest base damage: ' + v],
     [/^Damage Max$/, '', v => 'Highest base damage: ' + v],
     [/^Mana Cost$/, 'skills', v => 'Mana cost: ' + v],
@@ -17595,7 +17595,7 @@ window.BOFaq = function (ctx) {
         ['Count', (s.Delivery === 'Summon' ? m.Count + (m.CountEvery ? ', +1 every ' + m.CountEvery + ' gem levels' : '') + ', cap ' + m.Cap : 'up to ' + m.Cap + (m.PerLevels && m.PerLevels.length ? ', +1 at gem levels ' + m.PerLevels.join(', ') : '') + ' (raised from kills, the oldest is replaced)')],
         ['Base attack every', m.AttackEvery + ' s <span class="faq-note">the minion\'s pace is this × 0.72 ÷ minion speed (measured in the game log, not in the data files)</span>'],
         ['Damage', 'gem hit ' + dmg(s) + ' × minion multiplier ' + m.DamageMult],
-        m.LevelDamage && SIM.minionLevelFactor ? ['Zone level', ZONES.map(z => 'level ' + z + ': ×' + SIM.minionLevelFactor(GD, s, z, z, 20).toFixed(2)).join(' · ') + ' <span class="faq-note">at gem level 20, hero at the zone\'s level; LevelDamage ' + m.LevelDamage + ', gem growth ' + (s.SpellGrowth != null ? s.SpellGrowth : 0.12) + ' (formula above)</span>'] : null,
+        m.LevelDamage && SIM.minionLevelFactor ? ['Zone level', ZONES.map(z => 'level ' + z + ': ×' + SIM.minionLevelFactor(GD, s, z, z, 20).toFixed(2)).join(' · ') + ' <span class="faq-note">at gem level 20, hero at the zone\'s level; LevelDamage ' + m.LevelDamage + ', gem growth ' + ((GD.rules || {})['d18.SQUISH121.bMinionGrow121'] === true ? +(((GD.scaling.Gem || {}).DamageGrowth || 1.19) - 1).toFixed(4) : s.SpellGrowth != null ? s.SpellGrowth : 0.12) + ' (formula above)</span>'] : null,
         m.Affinity ? ['Affinity', '+' + pct(m.AffinityDamage) + '% minion damage per 10 ' + esc(m.Affinity) + (m.AffinityCap ? ', up to ' + m.AffinityCap : '')] : null,
         s.ManaCost ? ['Cast', (s.CastTime !== undefined ? s.CastTime + ' s, ' : '') + s.ManaCost + ' mana' + (s.Cooldown ? ', ' + s.Cooldown + ' s cooldown' : '')] : null,
       ].filter(Boolean);
@@ -22975,7 +22975,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175, blade_vortex: 1.32, flurry: 1.169, shuriken_fan: 1.196, thunderfall: 1.401 };
+
+
+
+
+  const ATK_LATE_LIFT_101 = { power_shot: 1.272, lightning_arrow: 1.278, split_shot: 1.193, fuse_arrow: 1.18, caustic_arrow: 1.072, summon_ballista: 1.175, blade_vortex: 1.32, flurry: 1.169, shuriken_fan: 1.196, thunderfall: 1.401, crescent_slash: 1.168, viper_fang: 1.402 };
   const atkAddLift = (GD, sk) => (bSwitch(GD, 'r103.META.bAtkAdd103', false) && ATK_LATE_LIFT_101[lc(sk.Id || '')]) || 1;
 
 
@@ -23280,6 +23284,8 @@ window.BOCharacter = function (ctx) {
     return r;
   };
 
+  const on121 = (GD, key) => is121(GD) && (GD.rules || {})[key] !== false;
+
 
   const shockHalf = GD => is121(GD) ? 0.5 : 1;
 
@@ -23552,17 +23558,32 @@ window.BOCharacter = function (ctx) {
     'power_shot', 'punch', 'pyre_burst', 'rending_slam', 'shield_charge', 'shield_throw', 'shuriken_fan', 'split_shot', 'thousand_cuts', 'thousand_sparks', 'toll_of_dread',
     'twin_cuts', 'unholy_void', 'vampire_dash', 'venom_spark', 'viper_fang', 'wayward_orb', 'wheeling_axe', 'wind_vault', 'zap']);
 
+
+
+
+
+  const CURVE121_AT = {
+    arcane_bolt: 8, arrow_rain: 10, blade_vortex: 7, caustic_arrow: 16, consecrated_ground: 10, crescent_slash: 13, cyclone: 19, earthshatter: 9, ember_spark: 10,
+    flame_dash: 11, flurry: 6, fuse_arrow: 9, glacial_shards: 13, hammer_blow: 8, hoarfrost_volley: 9, holy_charge: 4, holy_slash: 7, iaido_thrust: 7,
+    leap_slam: 8, moonfall: 7, ns103_ancestral_warrior: 13, punch: 8, pyre_burst: 9, quick_shot: 8, reap: 1, rime_spark: 10, shield_charge: 7,
+    shuriken_fan: 8, slash: 1, storm_brand: 10, summon_ballista: 7, thousand_cuts: 15, thousand_sparks: 9, toll_of_dread: 14, twin_cuts: 8, unholy_void: 10,
+    vampire_dash: 11, venom_spark: 15, viper_fang: 11, wayward_orb: 14, wind_vault: 12, winter_orb: 8 };
+
   const curveAnchor = (GD, sk) => {
     if (!sk || !sk.Id || !sw119(GD, 'bOneCurve119') || isG117(GD, sk) || isSummon(sk)) return 0;
-    const id = lc(sk.Id); if (CURVE119_HOLD.has(id)) return 0;
-    return (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? CURVE119_AT[id] || 20 : 0;
+    const id = lc(sk.Id), b121 = is121(GD); if (!b121 && CURVE119_HOLD.has(id)) return 0;
+    return (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? (b121 ? CURVE121_AT : CURVE119_AT)[id] || 20 : 0;
   };
 
   const ownLaw = (GD, sk, kind, l) => { const G = GD.scaling.Gem; return kind === 'Attack' ? 1 + (G.AttackEffectivenessPerLevel || 0) * (l - 1) : Math.pow(G.DamageGrowth || (1 + (sk.SpellGrowth || 0)), l - 1); };
   const curveOwn = (GD, sk, kind, own) => {
     if (isG117(GD, sk)) return g117At(sk, kind, own) / ownLaw(GD, sk, kind, own);
     const a = curveAnchor(GD, sk);
-    return a ? ownLaw(GD, sk, kind, a) * g117At(sk, kind, own) / g117At(sk, kind, a) / ownLaw(GD, sk, kind, own) : 1;
+
+
+
+    const at = Math.min(own, 20);
+    return a ? ownLaw(GD, sk, kind, a) * g117At(sk, kind, at) / g117At(sk, kind, a) / ownLaw(GD, sk, kind, at) : 1;
   };
   function spellLevelGrowth(g, own, bonus, fade, flat) {
     if (flat > 0) return Math.pow(g, own - 1) * Math.pow(flat, bonus);
@@ -28162,8 +28183,11 @@ window.BOCharacter = function (ctx) {
       const spellEvery = fightFloor ? TOTEM_CHAIN_FLOOR : sheetEvery;
       if (fightFloor) { res.totemFloor = { sheet: sheetEvery, fight: TOTEM_CHAIN_FLOOR }; res.notes.push(floorSheet ? 'Totem floor: these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, not every ' + sheetEvery.toFixed(2) + ' s; from game build 114 the tooltip and panel DPS count the same floor as a fight.' : 'Totem floor: in a fight these totems cast every ' + TOTEM_CHAIN_FLOOR + ' s at the fastest, though the tooltip counts ' + sheetEvery.toFixed(2) + ' s (game log, Chain Lightning totems on the Guardian Post, 7 Dec 2026). The vs-enemy DPS uses ' + TOTEM_CHAIN_FLOOR + ' s; the panel DPS keeps the clock of the tooltip.'); }
       usesPerSec = tcount / spellEvery; useTime = 1 / usesPerSec;
+
+
+
       const tLife = /\(\d+ at a time, (?:lasts )?([\d.]+) s(?:econds)?\)/i.exec((GD.supports[shape] || {}).Description || '');
-      res.totem = { count: tcount, every: spellEvery, baseLife: tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery };
+      res.totem = { count: tcount, every: spellEvery, baseLife: on121(GD, 'd18.NEWSKILLS120.bTotemLife120') ? ruleNum(GD, 'd18.NEWSKILLS120.TotemLifeSec120', 12) : tLife ? +tLife[1] : 8, shotsPerSec: 1 / spellEvery };
 
 
 
@@ -28176,7 +28200,9 @@ window.BOCharacter = function (ctx) {
 
       if (is0565(GD) && tcount > 1) {
         const tt = /each past the first adds (\d+)% of one's damage/i.exec((GD.supports.multiple_totems || {}).Description || '');
-        const tNext = is0568(GD) ? (tt ? +tt[1] / 100 : ruleNum(GD, 'r85.METASYS.fTotemExtraShare', 0.5)) : 0.8, tPast = is0568(GD) ? tNext : 0.2; // 0.56.8 text: 50% each, no second step
+
+
+        const tNext = is0568(GD) ? (tt && !is121(GD) ? +tt[1] / 100 : ruleNum(GD, 'r85.METASYS.fTotemExtraShare', 0.5)) : 0.8, tPast = is0568(GD) ? tNext : 0.2; // 0.56.8 text: 50% each, no second step
         countFactor = countShare(tcount, tNext, tPast);
         res.notes.push('Totems share their damage (patch 0.56.5): each past the first adds ' + Math.round(tNext * 100) + '% of one' + (tPast !== tNext ? ', past the sixth 20%' : '') + ' (x' + countFactor.toFixed(3) + ' on average over ' + tcount + ').');
       }
@@ -28357,6 +28383,15 @@ window.BOCharacter = function (ctx) {
         const pct = /(\d+)% of the damage shown/i.exec(desc); scale = pct ? +pct[1] / 100 : 1;
       }
       hitFactor = scale;
+
+
+
+
+      if (lc(sk.Id || skillId) === 'pyre_of_faith' && on121(GD, 'd18.SQUISH121.bPyreBurn121')) {
+        const k = ruleNum(GD, 'd18.SQUISH121.fAilScaleIgnite121', sq121(GD, 'fAilScale121', 0.85));
+        hitFactor *= k;
+        res.notes.push('Pyre of Faith burns at x' + +k.toFixed(3) + ' of its hit since patch 121, as Ignite does (game files, not checked in game).');
+      }
 
       let tickInc = 0; for (const m of pickMods(mods, 'TickRate', 'Inc')) if (applies(ctx, m)) { tickInc += m.v; use(m); }
 
@@ -32788,10 +32823,12 @@ window.BOCharacter = function (ctx) {
 
 
     if (!is088(GD) && pickMods(mods, 'EntropyShare').some(m => applies(ctx, m))) res.notes.push('Chaos support: Entropy is switched off in the game for now (build 87 launch log: "Entropy114: off"), so the support changes nothing but the mana cost.');
+    let critVsChilled = 0; // "% more from crits to Chilled enemies", for the sheet (VsChill121)
     {
       const sentenced = activeCurses.some(r => r.kind === 'Sentence'), faltering = activeCurses.some(r => lc(r.id) === 'woe_of_faltering');
       const sumOf = st => { let s = 0; for (const m of pickMods(mods, st)) if (applies(ctx, m)) { s += m.v; use(m); } return s; };
       const sure = sumOf('SureCritVsSentenced113'), fal = sumOf('SpellCritVsFaltering113'), cvc = sumOf('CritVsChilled113');
+      critVsChilled = cvc;
       const bal = sumOf('BallistaVsSentenced113'), igu = sumOf('IgniteVsUnique113'), bds = sumOf('BleedDotVsSentenced113');
       let c2 = critChance, m2 = effectiveMulti; const why87 = [];
       if (fal && isSpell && faltering) { const add = fal * (1 + critInc / 100) * critMore; c2 = Math.min(95, c2 + add); why87.push('+' + fal + '% base crit against Woe of Faltering (' + critChance.toFixed(1) + '% -> ' + c2.toFixed(1) + '%)'); }
@@ -33309,8 +33346,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const noPhysPenSheet = apiBuildAtLeast(GD, 115, '2026-12-15T15');
-      for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0 && pen[d] > 0 && !(noPhysPenSheet && d === 'Physical')) panelPen += hit[d].avg / (hitAvg || 1) * pen[d] / 100;
+
+
+
+
+
+      const noPhysPenSheet = apiBuildAtLeast(GD, 115, '2026-12-15T15') && !is121(GD);
+      for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0 && pen[d] > 0 && !(noPhysPenSheet && d === 'Physical')) panelPen += hit[d].avg / (hitAvg || 1) * (d === 'Physical' ? Math.min(100, pen[d]) : pen[d]) / 100;
       const bRow = activeCurses.find(r => r.kind === 'Banner'), bC = bRow && GD.curses[bRow.id], mRow = activeCurses.find(r => r.kind === 'Mark');
       let bPct = 0;
       if (bC && bC.Dread && bRow.eff > 0) {
@@ -33665,7 +33707,18 @@ window.BOCharacter = function (ctx) {
     const crackChillK = panelCrack > 0 && panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
     const panelCold = (coldPen16 ? res.sheetMoonK || 1 : 1) * (panelCrack * (1 + crackChillK) + panelChill);
     const panelAilSum = panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * (ail.poison.panelStackK || 1) * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0));
-    const panelHitSide = sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen;
+
+
+
+
+
+
+
+
+
+    const multiNoMoon = effectiveMulti / (moonMore > 0 ? 1 + moonMore / 100 : 1), critShare121 = critChance / 100 * multiNoMoon / 100;
+    const panelVsChill = critVsChilled > 0 && is121(GD) && ail.chill && hit.Cold && hit.Cold.avg > 0 && critFactor > 0 ? (hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock) * (1 + chillK17) * (critShare121 / ((1 - critChance / 100) * nonCritMult + critShare121 || 1)) * critVsChilled / 100 : 0;
+    const panelHitSide = panelVsChill + (sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen);
 
 
 
@@ -34437,7 +34490,20 @@ window.BOCharacter = function (ctx) {
     robo_steam_warden: { blow: 0.4, clip: 1 } };
   const MINION_ANIM_RATE = 1.45, MINION_SWING_REST = 0.15, MINION_CLIP_SHARE = 0.5, MINION_CLIP_REST = 0.05, MINION_SHEET_REST = 0.06;
 
-  function minionLevelFactor(GD, sk, zoneLevel, heroLevel, gemLevel) {
+
+
+
+
+
+
+
+  const summonGrowth = (GD, sk, own, bonus) => {
+    const G = GD.scaling.Gem;
+    if ((sk.Tags || []).includes('Attack')) return (isG117(GD, sk) || curveAnchor(GD, sk) ? g117At(sk, 'Attack', own) / g117At(sk, 'Attack', 1) : ownLaw(GD, sk, 'Attack', own)) * Math.pow(G.BonusLevelAttackMore || 1, bonus || 0);
+    return spellLevelGrowth(G.DamageGrowth || 1.19, own, bonus || 0, minionFade(GD), flatBonus(GD));
+  };
+
+  function minionLevelFactor(GD, sk, zoneLevel, heroLevel, gemLevel, bonus) {
     const mi = sk && sk.Minion;
     if (!mi || !mi.LevelDamage) return 1;
     const SC = GD.scaling || {}, ML = (SC.Monster || {}).Life || {}, K = ML.K || 0.4577, P = ML.P || 0.55;
@@ -34445,7 +34511,9 @@ window.BOCharacter = function (ctx) {
     const zone = Math.max(1, zoneLevel || 1), hero = Math.max(1, heroLevel || zone);
     const pet = Math.max(1, Math.round(zone + (hero - zone) * share));
     const lifeMult = Math.exp(K * (Math.pow(pet, P) - 1)); // the MonsterLife curve at the pet's level over level 1
-    const gap = Math.max(1, lifeMult / Math.pow(1 + (sk.SpellGrowth != null ? sk.SpellGrowth : 0.12), Math.max(1, gemLevel || 1) - 1));
+    const lvl = Math.max(1, gemLevel || 1), b = Math.min(bonus || 0, lvl - 1);
+    const gemGrow = on121(GD, 'd18.SQUISH121.bMinionGrow121') ? summonGrowth(GD, sk, lvl - b, b) : Math.pow(1 + (sk.SpellGrowth != null ? sk.SpellGrowth : 0.12), lvl - 1);
+    const gap = Math.max(1, lifeMult / gemGrow);
     return 1 + mi.LevelDamage * (gap - 1);
   }
   function minionSheet(GD, ch, sk, res, mods, use, attr, L, o) {
@@ -34861,7 +34929,8 @@ window.BOCharacter = function (ctx) {
     const near = o.minionNear === false && !marchOn ? 1 : 1 + MINION_NEAR / 100;
     const zoneLevel = o.enemyLevel || ch.level;
     const minionGem = res.gem ? res.gem.own + res.gem.bonus : L;
-    const lvlK = minionLevelFactor(GD, sk, zoneLevel, ch.level, minionGem);
+    const gemBonus = res.gem ? res.gem.bonus : 0;
+    const lvlK = minionLevelFactor(GD, sk, zoneLevel, ch.level, minionGem, gemBonus);
 
 
 
@@ -35413,7 +35482,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const hubK = lvlK > 0 ? minionLevelFactor(GD, sk, o.tipZoneLevel || ch.level, ch.level, minionGem) / lvlK : 1; // o.tipZoneLevel: test-tooltips.js, a hover read in a Rupture (its monster level)
+    const hubK = lvlK > 0 ? minionLevelFactor(GD, sk, o.tipZoneLevel || ch.level, ch.level, minionGem, gemBonus) / lvlK : 1; // o.tipZoneLevel: test-tooltips.js, a hover read in a Rupture (its monster level)
     res.sheetHitDps = dps * sheetK;
 
 
@@ -47682,4 +47751,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '159c7011c3c8';
+;window.BO_SIM_STAMP = 'a2c0f26abb6e';

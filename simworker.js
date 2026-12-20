@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'b32788c0fa12';
+self.BO_SIM_STAMP = '538fc15ba2c9';
 
 
 
@@ -1280,6 +1280,15 @@ self.BO_SIM_STAMP = 'b32788c0fa12';
   };
 
   const on121 = (GD, key) => is121(GD) && (GD.rules || {})[key] !== false;
+
+
+
+
+
+
+
+
+  const placedPrice = (GD, id) => on121(GD, 'd18.SQUISH121.bPlacedPrice121') ? ruleNum(GD, 'd18.SQUISH121.fPlacedP121', 0.6) : (GD.trapPrice || {})[lc(id)] || 1;
 
 
   const shockHalf = GD => is121(GD) ? 0.5 : 1;
@@ -6361,7 +6370,7 @@ self.BO_SIM_STAMP = 'b32788c0fa12';
         const arm = 0.5, beat = rearm + trapLock, life = traps * handCycle; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line
         const perTrap = 1 + Math.max(0, (life - arm) / beat - 0.5);
         const perThrow = perTrap + ambush / 100;
-        const ambK = res.trapSheet.ambushK || 1, price = (GD.trapPrice || {})[lc(skillId)] || 1;
+        const ambK = res.trapSheet.ambushK || 1, price = placedPrice(GD, skillId);
         if (perThrow / handCycle > traps / beat * ambK) {
           usesPerSec = 1 / handCycle; useTime = handCycle;
           countFactor *= perThrow / ambK * price;
@@ -7799,10 +7808,13 @@ self.BO_SIM_STAMP = 'b32788c0fa12';
 
 
 
-    const strikePrice = (GD.trapPrice || {})[skillId];
-    if (strikePrice > 0 && strikePrice !== 1 && (isAttack ? ((shape === 'trap_support' && !totemAttack) || shape === 'arrow_totem') : shape === 'totem_support')) {
+
+
+    const strikePrice = placedPrice(GD, skillId), flat121 = on121(GD, 'd18.SQUISH121.bPlacedPrice121');
+    const trapStrike = shape === 'trap_support' && !totemAttack && (isAttack || (flat121 && sk.Delivery !== 'Brand' && !res.trapSky));
+    if (strikePrice > 0 && strikePrice !== 1 && (trapStrike || shape === (isAttack ? 'arrow_totem' : 'totem_support'))) {
       hitFactor *= strikePrice; res.strikePrice = strikePrice;
-      res.notes.push('A ' + (shape === 'trap_support' ? 'trap' : 'totem') + ' strike of ' + sk.Name + ' deals ' + Math.round(strikePrice * 100) + '% of your own ' + (isAttack ? 'throw' : 'cast') + ' (the game\'s trap and totem price table).');
+      res.notes.push('A ' + (shape === 'trap_support' ? 'trap' : 'totem') + ' strike of ' + sk.Name + ' deals ' + Math.round(strikePrice * 100) + '% of your own ' + (isAttack ? 'throw' : 'cast') + (flat121 ? ' (Patch 121: every trap and totem strike; game log, 20 Dec 2026).' : ' (the game\'s trap and totem price table).'));
     }
 
 
@@ -15200,7 +15212,7 @@ self.BO_SIM_STAMP = 'b32788c0fa12';
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
 
   const freeApex = (GD, ch) => !!((GD.dragon || {}).tree || {}).d119 && apiBuildAtLeast(GD, 120, '2026-12-18T18') && freeCrowns(GD, ch);
-  const api = { freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, curveAnchor, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { placedPrice, flatPlaced: GD => on121(GD, 'd18.SQUISH121.bPlacedPrice121'), freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, curveAnchor, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;

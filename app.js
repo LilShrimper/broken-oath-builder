@@ -16304,11 +16304,21 @@ window.BOScaling = function (ctx) {
 
   function trapPriceRow(sk, id, k, x) {
     if (k !== 'attack' && k !== 'spell') return null;
-    const tbl = (ctx.gd() || {}).trapPrice || {}, p = tbl[String(id || sk.Id).toLowerCase()];
+    const GD = ctx.gd() || {}, sim = window.BOSim, flat = !!(sim && sim.flatPlaced && sim.flatPlaced(GD)); // Patch 121: one price for every skill, spells on a Trap too
+    const tbl = GD.trapPrice || {}, p = flat ? sim.placedPrice(GD, id || sk.Id) : tbl[String(id || sk.Id).toLowerCase()];
     if (k === 'spell' && !(p > 0)) return null; // only a listed spell is priced (on a Totem); every other spell casts in full
     const pct = p > 0 ? Math.round(p * 1000) / 10 : 100;
     const fit = x && x.fitting ? x.fitting() : null, can = s => !fit || fit.has(s);
     const trap = can('trap_support'), bow = (sk.WeaponKinds || []).includes('Bow') && can('arrow_totem');
+    if (flat) {
+      const tr = trap && (k === 'attack' || sk.Delivery !== 'Brand'), to = k === 'attack' ? bow : can('totem_support');
+      if (!tr && !to) return null;
+      return {
+        label: tr && to ? 'Trap / totem price' : to ? 'Totem price' : 'Trap price',
+        value: pct + (k === 'attack' ? '% of a hand use' : '% of your own cast'),
+        tip: 'From Patch 121 every hit from a trap or totem deals ' + pct + '% of the damage of the same skill used by hand. The sim counts it on trap and totem sheets.',
+      };
+    }
     if (k === 'attack' ? !trap && !bow : !can('totem_support')) return null;
     if (k === 'attack') return {
       label: trap && bow ? 'Trap / totem price' : bow ? 'Totem price' : 'Trap price',
@@ -23301,6 +23311,15 @@ window.BOCharacter = function (ctx) {
   const on121 = (GD, key) => is121(GD) && (GD.rules || {})[key] !== false;
 
 
+
+
+
+
+
+
+  const placedPrice = (GD, id) => on121(GD, 'd18.SQUISH121.bPlacedPrice121') ? ruleNum(GD, 'd18.SQUISH121.fPlacedP121', 0.6) : (GD.trapPrice || {})[lc(id)] || 1;
+
+
   const shockHalf = GD => is121(GD) ? 0.5 : 1;
 
 
@@ -28380,7 +28399,7 @@ window.BOCharacter = function (ctx) {
         const arm = 0.5, beat = rearm + trapLock, life = traps * handCycle; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line
         const perTrap = 1 + Math.max(0, (life - arm) / beat - 0.5);
         const perThrow = perTrap + ambush / 100;
-        const ambK = res.trapSheet.ambushK || 1, price = (GD.trapPrice || {})[lc(skillId)] || 1;
+        const ambK = res.trapSheet.ambushK || 1, price = placedPrice(GD, skillId);
         if (perThrow / handCycle > traps / beat * ambK) {
           usesPerSec = 1 / handCycle; useTime = handCycle;
           countFactor *= perThrow / ambK * price;
@@ -29818,10 +29837,13 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const strikePrice = (GD.trapPrice || {})[skillId];
-    if (strikePrice > 0 && strikePrice !== 1 && (isAttack ? ((shape === 'trap_support' && !totemAttack) || shape === 'arrow_totem') : shape === 'totem_support')) {
+
+
+    const strikePrice = placedPrice(GD, skillId), flat121 = on121(GD, 'd18.SQUISH121.bPlacedPrice121');
+    const trapStrike = shape === 'trap_support' && !totemAttack && (isAttack || (flat121 && sk.Delivery !== 'Brand' && !res.trapSky));
+    if (strikePrice > 0 && strikePrice !== 1 && (trapStrike || shape === (isAttack ? 'arrow_totem' : 'totem_support'))) {
       hitFactor *= strikePrice; res.strikePrice = strikePrice;
-      res.notes.push('A ' + (shape === 'trap_support' ? 'trap' : 'totem') + ' strike of ' + sk.Name + ' deals ' + Math.round(strikePrice * 100) + '% of your own ' + (isAttack ? 'throw' : 'cast') + ' (the game\'s trap and totem price table).');
+      res.notes.push('A ' + (shape === 'trap_support' ? 'trap' : 'totem') + ' strike of ' + sk.Name + ' deals ' + Math.round(strikePrice * 100) + '% of your own ' + (isAttack ? 'throw' : 'cast') + (flat121 ? ' (Patch 121: every trap and totem strike; game log, 20 Dec 2026).' : ' (the game\'s trap and totem price table).'));
     }
 
 
@@ -37219,7 +37241,7 @@ window.BOCharacter = function (ctx) {
   const freeCrowns = (GD, ch) => (ch && ch.items || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && (u.Mods || []).some(x => ((x && x.Mod) || x || {}).Stat === 'FreeCrownsNG'); });
 
   const freeApex = (GD, ch) => !!((GD.dragon || {}).tree || {}).d119 && apiBuildAtLeast(GD, 120, '2026-12-18T18') && freeCrowns(GD, ch);
-  const api = { freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, curveAnchor, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
+  const api = { placedPrice, flatPlaced: GD => on121(GD, 'd18.SQUISH121.bPlacedPrice121'), freeApex, inlayDrop, aspectOf, kindTags, freeCrowns, isG117, curveAnchor, auditOff: set => { AUDIT_OFF = set && set.size ? set : null; }, curseBossK, socketedRunes, runeSeats, gearRuneRoom, runeHoldOk,dragonIds, dragonClass, lineageCost, aspectId, rareBoostOf, flatBonus, fadeSteps: GD => ({ spell: [].concat(spellFade(GD)), minion: [].concat(minionFade(GD)), attack: attackFade(GD, GD.scaling.Gem) }), bannerValourMax, bannerGuardianValour, woeAuraOn, hallowedSources, RARE_COUNT_STATS, oneKindLost, noFitWhy, defenceTotal, evasionBase, gradeMult, armourQuality, gemPlayLevel, slotNeeds, attrsFrom,minionLevelFactor, MINION_NEAR, MINION_PACE, dealsNoHits, heroMaxLife, heroMaxMana, heroReservation, isBloodMagic, gemLevelGrowth, rampEff, spellEff, lifeBaseK, addedEffOf, classBonusOf, late2K: (GD, id, lvl) => late2K(GD, id, lvl), vowShare, vowLevelShare, wordPower2H, uniqueLineScale, uniqueLineValue, uniqueLineShown, affixLineShown, localDefText, heldRoll, cocSource, cocAttacks, freePoints, wardAt, guardianVariantResist, guardianLifeAt: (GD, rl, kind) => guardianLifeAt(GD, rl, kind) * dmgUnit(GD), dmgUnit, deepZoneAt: (rl, GD) => GD && guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl), guardianIsGate, GUARDIAN_LORDS, counted, damageStat: stat => (HANDLED.has(stat) || ENTROPY_DAMAGE.has(stat)) && !['Str', 'Dex', 'Int', 'Attributes'].includes(stat), extractCharacter, characterFromCode, swornOaths, conduitHost, conduitInterval, collectMods, calcSkill, skillSimmable, listSkills, weaponStats: (GD, item, base, mods) => weaponStats(GD, item, base, mods, () => {}), statWeights, modText, critLineK, hasStatText, trigCounted, skillDesc, splitTags, DT, supportSearch, supportChoices, ownedSupports, socketsFor, execDefaultOn, LEECH_UPTIME, arrangeShapes, shapesClash, NO_SINGLE_TARGET,
 
     minionEngineShare: (GD, id) => MINION_ENGINE.has(lc(id)) ? minionEngShare(GD) : 0 };
   root.BOSim = api;
@@ -40834,6 +40856,7 @@ window.BOStartApp = function () {
       (sp.animRate && sp.animRate !== 1 ? kv('Animation speed', '×' + num(sp.animRate, 2) + " (this skill's own clip speed)") : '') +
       kv('Uses per second', num(sp.usesPerSec, 2) + (sp.cooldown ? ' (cooldown ' + num(sp.cooldown, 2) + ' s)' : '')) +
       (r.totem ? kv(r.skill.Totem && r.skill.Totem.Kind === 'Ballista' ? 'Ballistas standing' : 'Totems standing', r.totem.count + (st.totemCount > 0 ? ' (set by hand)' : ' (the most you can have)') + ', each every ' + num(r.totem.every, 2) + ' s' + (r.totem.count > 1 && r.totem.share ? ', ×' + num(r.totem.share, 3) + ' each for sharing' : '')) : '') +
+      (r.strikePrice ? kv('Trap / totem price', num(r.strikePrice * 100, 0) + '% of a hand use') : '') +
       (hs.repeats ? kv('Repeats per use', '+' + hs.repeats) : '') +
       (hs.projectiles ? kv('Projectiles', hs.projectiles + ' (' + hs.projOnTarget + ' on this target)') : '') +
       (hs.strikes > 1 ? kv('Strikes per use', hs.strikes) : '') +
@@ -47850,4 +47873,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'b32788c0fa12';
+;window.BO_SIM_STAMP = '538fc15ba2c9';

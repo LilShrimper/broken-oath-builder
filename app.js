@@ -17213,7 +17213,14 @@ window.BOAdvanced = function (ctx) {
     let h = '';
     if (b.kind === 'attack' && w) h += row('Weapon', esc(w.name || 'Unarmed'));
     else if (b.min != null) h += row(r.minion ? 'Gem base' : 'Spell base', num(b.min, 0) + '–' + num(b.max, 0));
-    if (b.effectiveness) h += row('Skill effectiveness', times(b.effectiveness, 2), { tip: textTip('Skill effectiveness', 'How much of added damage the skill deals ("of added damage" in the game\'s tooltip), at the level the gem plays at.') });
+
+
+    if (b.effectiveness && b.kind === 'attack' && b.levelFactor) {
+      h += row('Weapon damage multiplier', times(b.effectiveness, 2), { tip: textTip('Weapon damage multiplier', 'What the skill multiplies your weapon\'s damage by: its own effectiveness × the growth from gem levels.') }) +
+        row('Skill effectiveness', times(b.effectiveness / b.levelFactor, 2), { tip: textTip('Skill effectiveness', 'The skill\'s own number from the game data, at the level the gem plays at, before the growth from gem levels.') }) +
+        row('Growth from gem levels', times(b.levelFactor, 2), { tip: textTip('Growth from gem levels', 'The gem\'s own levels and the bonus levels from gear and the tree.') });
+    } else if (b.effectiveness) h += row('Skill effectiveness', times(b.effectiveness, 2), { tip: textTip('Skill effectiveness', 'The skill\'s own number from the game data, at the level the gem plays at. It multiplies the base damage, besides the growth from gem levels.') });
+    if (!r.minion && (b.kind === 'attack' || b.kind === 'spell')) h += row('Share of added damage', num(S.addedEffOf(ctx.gd(), r.skill.Id) * 100, 0) + '%', { tip: textTip('Share of added damage', 'How much of flat "Adds X to Y damage" lines on gear and the tree the skill takes. The game\'s tooltip calls it Damage Effectiveness.') });
     for (const d of types) {
 
       const si = (r.scaleInfo || {})[d] || {}, p = (r.convertedParts || {})[d];

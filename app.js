@@ -14986,9 +14986,17 @@ window.BOPatches = function (ctx) {
       if (a[i] !== m[0]) {
         const tail = (n.slice(m.index + m[0].length).match(/^(?:\s+[^\s.,;:()·]+){0,8}/) || [''])[0];
         const head = tail.trim().split(/\s+/).filter(Boolean).length < 2 ? (n.slice(0, m.index).match(/(?:[^\s.,;:()·]+\s+){0,4}$/) || [''])[0] : '';
-        out.push(head + m[0] + tail + ' (was ' + a[i] + ')');
+
+        const u = /^\)%/.test(n.slice(m.index + m[0].length)) ? '%' : '';
+        out.push({ t: head + m[0] + tail + ' (was ' + a[i] + u + ')', w: lc(head + '#' + tail), o: a[i] + u, n: m[0] + u, at: m.index, len: m[0].length });
       }
       i++;
+    }
+
+    const hint = / \((?:adds with similar bonuses|[^()]{25,})\)$/;
+    if (out.length === 1 && n.replace(hint, '').length <= 100) {
+      const d = out[0], line = n.replace(hint, '');
+      if (d.at + d.len <= line.length) { d.t = line + ' (was ' + d.o + ')'; d.w = lc((line.slice(0, d.at) + '#' + line.slice(d.at + d.len)).replace('(#)%', '#').replace('#%', '#')); }
     }
     return out.length && out.length <= 4 ? out : null;
   }
@@ -15026,17 +15034,36 @@ window.BOPatches = function (ctx) {
       return [{ t: fa[1] + ' ' + fa[2] + ' → ' + fb[2], s: 0 }];
     }
     const d = numDiff(o, n);
-    if (d) return d.map(t => ({ t, s: 0 }));
+    if (d) return d.map(x => ({ t: x.t, s: 0, k: x.w, o: x.o, v: x.n }));
     if (o.length <= 60 && n.length <= 60) return [{ t: o + ' → ' + n, s: 0 }];
     return [{ t: 'wording changed', s: 0, w: 1 }];
+  }
+
+
+  const near = (a, b) => {
+    const x = a.match(/[\d.]+/g) || [], y = b.match(/[\d.]+/g) || [], dec = t => (t.split('.')[1] || '').length;
+    return x.length === y.length && x.every((t, i) => Math.abs(t - y[i]) <= 0.5 * Math.pow(10, -Math.min(dec(t), dec(y[i]))) * (dec(t) === dec(y[i]) ? 0 : 1) + 1e-9);
+  };
+  function sayLines(c) {
+    const out = []; let told = [];
+    c.lines.forEach((l, i) => {
+      let ps = sayLine(l[0], l[1], c.lines, c.sec);
+      if (i && c.sec === 'supports') ps = ps.filter(p => !p.k || !told.some(q => near(q.o, p.o) && near(q.v, p.v)));
+
+      if (c.sec === 'supports') ps = ps.filter(p => !p.k || !out.some(q => q.k && q.o === p.o && q.v === p.v && p.k.startsWith(q.k)));
+      if (!i && /\.$/.test(l[1] || '')) told = ps.filter(p => p.k);
+      out.push(...ps);
+    });
+    return out;
   }
 
   function sayEntries(rows) {
     const by = new Map();
     for (const c of rows) {
-      const e = by.get(c.name) || { c, n: 0, parts: [], seen: new Set(), s: 0 };
+      const e = by.get(c.name) || { c, n: 0, parts: [], seen: new Map(), s: 0 };
       e.n++;
-      for (const l of c.lines) for (const p of sayLine(l[0], l[1], c.lines, c.sec)) { if (e.seen.has(p.t)) continue; e.seen.add(p.t); e.parts.push(p); if (e.n === 1) e.s += p.s; }
+      const mine = new Set(); // p.n: how many of the copies have this line
+      for (const p of sayLines(c)) { if (mine.has(p.t)) continue; mine.add(p.t); const had = e.seen.get(p.t); if (had) { had.n++; continue; } p.n = 1; e.seen.set(p.t, p); e.parts.push(p); if (e.n === 1) e.s += p.s; }
       by.set(c.name, e);
     }
     return [...by.values()].filter(e => e.parts.length);
@@ -15084,17 +15111,21 @@ window.BOPatches = function (ctx) {
         '<p class="hint">Stronger and weaker are read from each skill’s own damage numbers (its Effectiveness) only. A skill can also move through a rule that is not in its own data.</p></div>';
     }
 
+
     for (const s of secs) {
       if (s[0] === 'skills') continue;
       const ch = all.filter(c => c.sec === s[0] && c.kind === 'changed'), ent = sayEntries(ch), wt = ch.filter(c => c.lines.some(l => WEIGHT.test(l[0] || '') || WEIGHT.test(l[1] || ''))).length;
       if (!ent.length && !wt) continue;
       const share = new Map();
-      for (const e of ent) for (const p of e.parts) if (!p.w) { const g = share.get(p.t) || []; g.push(e); share.set(p.t, g); }
+      for (const e of ent) for (const p of e.parts) if (!p.w) { const k = p.k || p.t, g = share.get(k) || { who: new Set(), parts: [] }; g.who.add(e); g.parts.push(p); share.set(k, g); }
       let body = '';
-      for (const [t, g] of share) {
-        if (g.length < 4) continue;
-        body += '<li><b>' + g.reduce((n, e) => n + e.n, 0) + ' ' + esc(s[0] === 'nodes' ? 'nodes' : s[0] === 'dragon' ? 'Dragonling nodes' : s[1].toLowerCase()) + ':</b> ' + esc(t) + ' <span class="pt-who">(' + names(g.map(e => e.c.name), 6) + ')</span></li>';
-        for (const e of g) e.parts = e.parts.filter(p => p.t !== t);
+      const folds = [...share.values()].filter(g => g.who.size >= 4).map(g => ({ g, n: g.parts.reduce((n, p) => n + p.n, 0) })).sort((x, y) => y.n - x.n);
+      for (const { g, n } of folds) {
+        const sizes = new Map(); for (const p of g.parts) { const z = sizes.get(p.t) || { p, n: 0 }; z.n += p.n; sizes.set(p.t, z); }
+        const by = [...sizes.values()].sort((x, y) => y.n - x.n), top = by[0].p;
+        const text = esc(top.t) + (by.length > 1 ? '; ' + by.slice(1, 5).map(z => esc(z.p.v + ' (was ' + z.p.o + ')')).join('; ') + (by.length > 5 ? '; <span class="pt-more">' + (by.length - 5) + ' more</span>' : '') : '');
+        body += '<li><b>' + n + ' ' + esc(s[0] === 'nodes' ? 'nodes' : s[0] === 'dragon' ? 'Dragonling nodes' : s[1].toLowerCase()) + ':</b> ' + text + ' <span class="pt-who">(' + names([...g.who].map(e => e.c.name), 6) + ')</span></li>';
+        const gone = new Set(g.parts); for (const e of g.who) e.parts = e.parts.filter(p => !gone.has(p));
       }
       const left = ent.filter(e => e.parts.some(p => !p.w)), words = ent.filter(e => e.parts.length && e.parts.every(p => p.w)), MAX = 16;
       body += left.slice(0, MAX).map(e => entryLine(e, 4)).join('');

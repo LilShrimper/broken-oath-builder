@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'cdbd1f9d071d';
+self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
@@ -1446,8 +1446,14 @@ self.BO_SIM_STAMP = 'cdbd1f9d071d';
     wayward_orb: 0.96, orbiting_hammers: 0.83, storm_brand: 0.8, thousand_sparks: 0.59, ember_bolt: 1.5, frost_nova: 1.5,
     venom_spark: 0.64, flame_dash: 1.5, death_coil: 1.5, arcane_bolt: 1.5,
   };
+
+
+
+
+
   const addedEffOf = (GD, id) => {
     id = lc(id);
+    if (GD.addedEff && apiBuildAtLeast(GD, 101, '2026-12-02')) return GD.addedEff[id] != null ? GD.addedEff[id] : 1;
     if (apiBuildAtLeast(GD, 101, '2026-12-02')) return ADDED_EFF_101[id] != null ? ADDED_EFF_101[id] : 1;
     if (ADDED_EFF_98[id] != null && apiBuildAtLeast(GD, 98, '2026-11-30')) return ADDED_EFF_98[id];
     const s = (GD.rules || {})['r99.META.sAddedEff99'], txt = s && typeof s === 'object' ? s.value : s;
@@ -1555,6 +1561,7 @@ self.BO_SIM_STAMP = 'cdbd1f9d071d';
 
 
 
+
   const CURVE119_AT = { arcane_bolt: 8, blade_vortex: 7, earthshatter: 9, ember_spark: 10, hammer_blow: 8, hoarfrost_volley: 9, iaido_thrust: 7,
     leap_slam: 8, quick_shot: 8, reap: 1, rime_spark: 10, slash: 1, storm_brand: 10, summon_ballista: 7, winter_orb: 8 };
   const CURVE119_HOLD = new Set(['arrow_rain', 'caustic_arrow', 'consecrated_ground', 'crescent_slash', 'cyclone', 'death_coil', 'drain_life', 'flame_dash', 'flurry', 'fuse_arrow',
@@ -1575,7 +1582,12 @@ self.BO_SIM_STAMP = 'cdbd1f9d071d';
 
   const curveAnchor = (GD, sk) => {
     if (!sk || !sk.Id || !sw119(GD, 'bOneCurve119') || isG117(GD, sk) || isSummon(sk)) return 0;
-    const id = lc(sk.Id), b121 = is121(GD); if (!b121 && CURVE119_HOLD.has(id)) return 0;
+    const id = lc(sk.Id), C = GD.curve119;
+
+
+
+    if (C) return C.hold.includes(id) ? 0 : (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? C.at[id] || 20 : 0;
+    const b121 = is121(GD); if (!b121 && CURVE119_HOLD.has(id)) return 0;
     return (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? (b121 ? CURVE121_AT : CURVE119_AT)[id] || 20 : 0;
   };
 

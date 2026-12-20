@@ -251,9 +251,9 @@ window.PAGE_LANGS = {
     'Gameplay/potions.json', 'Gameplay/forge.json', 'Items/cube_recipes.json', 'Rifts/sigils.json', 'Gameplay/monster_affixes.json', 'Gameplay/monsters.json', 'Gameplay/oath_masteries.json'];
   const PART_FILES = ['skills.json', 'classes.json', 'animsets.json'];
 
-  const OPTIONAL = ['Gameplay/trap_price95.json', 'Rifts/deep_wound93.json', 'Items/affixes_riven95.json', 'Items/mythic_lines.json', 'Gameplay/guardian_resist95.json', 'Items/quality_stones.json', 'Gameplay/league_rules.json', 'Gameplay/new_gems85.json', 'Items/base_implicits95.json', 'Gameplay/late2_98.json', 'Gameplay/archetypes.json', 'Gameplay/stacking.json'];
+  const OPTIONAL = ['Gameplay/trap_price95.json', 'Rifts/deep_wound93.json', 'Items/affixes_riven95.json', 'Items/mythic_lines.json', 'Gameplay/guardian_resist95.json', 'Items/quality_stones.json', 'Gameplay/league_rules.json', 'Gameplay/new_gems85.json', 'Items/base_implicits95.json', 'Gameplay/late2_98.json', 'Gameplay/archetypes.json', 'Gameplay/stacking.json', 'Gameplay/added_eff100.json', 'Gameplay/curve119.json'];
 
-  const SCHEMA = 35; // 35: skill base area (skills.json Radius, Range, Angle and the sub-areas; display only); 34: the game's negative-value line wording (stat_text.json Negative; every line text); 33: Red Tier levels (cube_recipes.json RedTierLevels; Database, Market, tooltips); 32: Guardian signature runes (Grail, Item Search tabs); 31: armour / shield / axe family lines (base_implicits95.json; Damage tab); 30: per-gem base poison chance (new_gems85.json; Damage tab); 29: the game's rule numbers (rules.json, switches.json; Damage tab); 28: quality stones and custom league settings (FAQ tab); 27: Riven mods and Mythic lines (planner, Item Search), Guardian strong / weak element (FAQ tab); 26: Tundra Desert wave arena (FAQ tab); 25: trap / totem strike prices, Winter Orb, Storm Whirl strike, Wheeling Axe return (Damage tab); 24: Oath Masteries (Skill tree tab); 23: minion monster stats (Skills & Minions reference, FAQ tab); 22: Guardian signature and chase drops (Grail tab); 21: rune upgrade path and fuse cost (Item Search tab); 20: item levels, flavour, rarity flags, rune glyphs (Item Search tab); 19: Guardian fight rules, the Deep, XP penalty (FAQ tab); 18: monster affixes + Guardian mod counts (FAQ tab); 17: Dragonling class Aspect (Creator copy); 16: Riven Lord levels (Creator Rupture level); 15: forge recipes, cube recipes and sigil parts (Creator fill); 14: Vow shares (cube_recipes.json); 13: Brewmaw's potions (Brewery tab); 12: rune tier and level (Creator rune search); 11: passive tree version (Creator tab); 10: Rupture map rules (Creator tab); 9: item sizes, node Fp and the XP table (Creator tab); 8: Mirage hops (Thousand Cuts); 7: affix tiers and item tags, rune sockets (build planner); 3: runeword power bands (item level 56/70/84); 4: orbit ring timing, Guardian element variants and Ward; 5: animation speed (Rate) per skill; 6: Rain waves, totem fire interval, Meta59 rules
+  const SCHEMA = 36; // 36: the game's added-damage shares and curve anchors (added_eff100.json, curve119.json; sim); 35: skill base area (skills.json Radius, Range, Angle and the sub-areas; display only); 34: the game's negative-value line wording (stat_text.json Negative; every line text); 33: Red Tier levels (cube_recipes.json RedTierLevels; Database, Market, tooltips); 32: Guardian signature runes (Grail, Item Search tabs); 31: armour / shield / axe family lines (base_implicits95.json; Damage tab); 30: per-gem base poison chance (new_gems85.json; Damage tab); 29: the game's rule numbers (rules.json, switches.json; Damage tab); 28: quality stones and custom league settings (FAQ tab); 27: Riven mods and Mythic lines (planner, Item Search), Guardian strong / weak element (FAQ tab); 26: Tundra Desert wave arena (FAQ tab); 25: trap / totem strike prices, Winter Orb, Storm Whirl strike, Wheeling Axe return (Damage tab); 24: Oath Masteries (Skill tree tab); 23: minion monster stats (Skills & Minions reference, FAQ tab); 22: Guardian signature and chase drops (Grail tab); 21: rune upgrade path and fuse cost (Item Search tab); 20: item levels, flavour, rarity flags, rune glyphs (Item Search tab); 19: Guardian fight rules, the Deep, XP penalty (FAQ tab); 18: monster affixes + Guardian mod counts (FAQ tab); 17: Dragonling class Aspect (Creator copy); 16: Riven Lord levels (Creator Rupture level); 15: forge recipes, cube recipes and sigil parts (Creator fill); 14: Vow shares (cube_recipes.json); 13: Brewmaw's potions (Brewery tab); 12: rune tier and level (Creator rune search); 11: passive tree version (Creator tab); 10: Rupture map rules (Creator tab); 9: item sizes, node Fp and the XP table (Creator tab); 8: Mirage hops (Thousand Cuts); 7: affix tiers and item tags, rune sockets (build planner); 3: runeword power bands (item level 56/70/84); 4: orbit ring timing, Guardian element variants and Ward; 5: animation speed (Rate) per skill; 6: Rain waves, totem fire interval, Meta59 rules
 
   function buildGameData(J, parts, meta) {
     const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
@@ -954,6 +954,20 @@ window.PAGE_LANGS = {
       const sw = ((J('Gameplay/switches.json') || {}).switches || []).find(s => /^r\d+\.SUPPORTS$/.test(s.section) && s.key === 'bTrapSky87');
       if (sw && ruleVal(sw.value) === true && skills.judgement) skills.judgement.AcceptsSupports = [...new Set([...(skills.judgement.AcceptsSupports || []), 'trap_support'])];
     } catch (e) { /* not served */ }
+
+
+
+
+
+    let addedEff = null, curve119 = null;
+    try { const t = J('Gameplay/added_eff100.json'), sk = t && t.skills; if (sk && typeof sk === 'object') { addedEff = {}; for (const [k, v] of Object.entries(sk)) if (+v > 0) addedEff[k.toLowerCase()] = +v; } } catch (e) { /* not served: the sim's own table */ }
+    try {
+      const c = J('Gameplay/curve119.json');
+      if (c && c.AnchorAt && typeof c.AnchorAt === 'object') {
+        const at = {}; for (const [k, v] of Object.entries(c.AnchorAt)) if (+v > 0) at[k.toLowerCase()] = +v;
+        curve119 = { at, hold: (Array.isArray(c.Hold) ? c.Hold : Object.keys(c.Hold || {})).map(x => String(x).toLowerCase()) };
+      }
+    } catch (e) { /* not served: the sim's own lists */ }
     let trapPrice = {};
     try { const tp = J('Gameplay/trap_price95.json'); for (const [k, v] of Object.entries((tp && tp.prices) || {})) if (v > 0) trapPrice[k.toLowerCase()] = +v; } catch (e) { /* older game files: no price table */ }
 
@@ -1010,7 +1024,7 @@ window.PAGE_LANGS = {
 
     return Object.assign({ builtAt: new Date().toISOString(), dataDir: '', schema: SCHEMA }, meta || {}, { loot },
       { skills, classes, supports, nodes, masteries, oaths, moved: tree.Moved || {}, treeVersion: tree.Version, // treeVersion: a save holding an older TreeVersion gets its passives refunded on login (log, 6 Nov 2026: "passive tree v14 - 104 allocations returned")
-        affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, dropSources, sigGone: [...new Set(sigGone)], sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, gemPoison, guides, rules: gameRules,
+        affixes, late2, uniques, bases, qualityStones, leagueRules, runes, runeSockets, runeFuse, runewords, dragon, curses, blessings, scaling, statText, statTextNeg, guardians, dropSources, sigGone: [...new Set(sigGone)], sigRuneRule, vowRunes, idolRecipes, archetypes, ward, monsterAffixes, guardianMods, minionMonsters, fights, deep, tundra, xpPenalty, animRate, xpLevels, rupture, potions, materials, vowShares, redTierLevels, saveIds, trapPrice, addedEff, curve119, gemPoison, guides, rules: gameRules,
 
         unit: (() => { try { const u = (J('Gameplay/stacking.json') || {}).Unit; return u && +u.SizeStep > 0 ? { SizeStep: +u.SizeStep, HeroDamage: +u.HeroDamage, Hero: +u.Hero } : undefined; } catch (e) { return undefined; } })(),
 
@@ -23475,8 +23489,14 @@ window.BOCharacter = function (ctx) {
     wayward_orb: 0.96, orbiting_hammers: 0.83, storm_brand: 0.8, thousand_sparks: 0.59, ember_bolt: 1.5, frost_nova: 1.5,
     venom_spark: 0.64, flame_dash: 1.5, death_coil: 1.5, arcane_bolt: 1.5,
   };
+
+
+
+
+
   const addedEffOf = (GD, id) => {
     id = lc(id);
+    if (GD.addedEff && apiBuildAtLeast(GD, 101, '2026-12-02')) return GD.addedEff[id] != null ? GD.addedEff[id] : 1;
     if (apiBuildAtLeast(GD, 101, '2026-12-02')) return ADDED_EFF_101[id] != null ? ADDED_EFF_101[id] : 1;
     if (ADDED_EFF_98[id] != null && apiBuildAtLeast(GD, 98, '2026-11-30')) return ADDED_EFF_98[id];
     const s = (GD.rules || {})['r99.META.sAddedEff99'], txt = s && typeof s === 'object' ? s.value : s;
@@ -23584,6 +23604,7 @@ window.BOCharacter = function (ctx) {
 
 
 
+
   const CURVE119_AT = { arcane_bolt: 8, blade_vortex: 7, earthshatter: 9, ember_spark: 10, hammer_blow: 8, hoarfrost_volley: 9, iaido_thrust: 7,
     leap_slam: 8, quick_shot: 8, reap: 1, rime_spark: 10, slash: 1, storm_brand: 10, summon_ballista: 7, winter_orb: 8 };
   const CURVE119_HOLD = new Set(['arrow_rain', 'caustic_arrow', 'consecrated_ground', 'crescent_slash', 'cyclone', 'death_coil', 'drain_life', 'flame_dash', 'flurry', 'fuse_arrow',
@@ -23604,7 +23625,12 @@ window.BOCharacter = function (ctx) {
 
   const curveAnchor = (GD, sk) => {
     if (!sk || !sk.Id || !sw119(GD, 'bOneCurve119') || isG117(GD, sk) || isSummon(sk)) return 0;
-    const id = lc(sk.Id), b121 = is121(GD); if (!b121 && CURVE119_HOLD.has(id)) return 0;
+    const id = lc(sk.Id), C = GD.curve119;
+
+
+
+    if (C) return C.hold.includes(id) ? 0 : (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? C.at[id] || 20 : 0;
+    const b121 = is121(GD); if (!b121 && CURVE119_HOLD.has(id)) return 0;
     return (sk.Tags || []).includes('Attack') || sk.SpellMax > 0 ? (b121 ? CURVE121_AT : CURVE119_AT)[id] || 20 : 0;
   };
 
@@ -47995,4 +48021,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'cdbd1f9d071d';
+;window.BO_SIM_STAMP = '08ed8703adac';

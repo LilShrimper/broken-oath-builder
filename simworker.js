@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '830fd571f652';
+self.BO_SIM_STAMP = '6764a3c53fe8';
 
 
 
@@ -5954,7 +5954,7 @@ self.BO_SIM_STAMP = '830fd571f652';
       && CLIP_SHAPES.has(sk.Delivery) ? clipSetFor(GD, ch, skillId, sk) : null;
     const animOn = !clip && animRate !== 1 && !(sk.Channel && sk.Channel.Tick);
     if (animOn) rateMult *= animRate;
-    let usesPerSec, useTime, countFactor = 1, totemOver = 0; // totemOver: bow engines past the limit (see the Ballista block)
+    let usesPerSec, useTime, countFactor = 1, countOnly = 1, totemOver = 0; // totemOver: bow engines past the limit (see the Ballista block)
     if (sk.Channel && sk.Channel.Tick) { usesPerSec = rateMult / sk.Channel.Tick; useTime = sk.Channel.Tick / rateMult; }
     else if (isAttack) { const aps = weapon ? weapon.aps : 1.2; usesPerSec = aps * rateMult; useTime = 1 / usesPerSec; }
     else { const ct = sk.CastTime || 0.5; usesPerSec = rateMult / ct; useTime = ct / rateMult; }
@@ -6337,7 +6337,7 @@ self.BO_SIM_STAMP = '830fd571f652';
 
 
         const tNext = is0568(GD) ? (tt && !is121(GD) ? +tt[1] / 100 : ruleNum(GD, 'r85.METASYS.fTotemExtraShare', 0.5)) : 0.8, tPast = is0568(GD) ? tNext : 0.2; // 0.56.8 text: 50% each, no second step
-        countFactor = countShare(tcount, tNext, tPast);
+        countFactor = countOnly = countShare(tcount, tNext, tPast);
         res.notes.push('Totems share their damage (patch 0.56.5): each past the first adds ' + Math.round(tNext * 100) + '% of one' + (tPast !== tNext ? ', past the sixth 20%' : '') + ' (x' + countFactor.toFixed(3) + ' on average over ' + tcount + ').');
       }
     } else if (shape === 'trap_support' && !totemAttack && sk.Delivery !== 'Brand') { // a Spark thrown as a trap (AcceptsSupports, build 89) latches on and strikes on its own Spark clock below: Trap adds its numbers and Trap tag only (the traps' re-arm, count share and Chain Detonation are about trap strikes, which a latched Spark does not make; our reading of the Sparks' text, not checked in game)
@@ -6412,10 +6412,10 @@ self.BO_SIM_STAMP = '830fd571f652';
         const swShare = (GD.rules || {})['r86.ARROWFIX.fTrapExtraShare86'] != null;
         const t68 = is0568(GD) && !swShare ? /each Trap past the first adds (\d+)%/i.exec(d) : null;
         const a = is0568(GD) && swShare ? ruleNum(GD, 'r86.ARROWFIX.fTrapExtraShare86', 0.2) : t68 ? +t68[1] / 100 : tx ? +tx[1] / 100 : is0568(GD) ? ruleNum(GD, 'r86.ARROWFIX.fTrapExtraShare86', 0.2) : 0.9, b = is0568(GD) && swShare ? a : t68 ? a : tx ? +tx[2] / 100 : is0568(GD) ? a : is0567(GD) ? 0.25 : 0.4;
-        countFactor = countShare(traps, a, b);
+        countFactor = countOnly = countShare(traps, a, b);
         res.notes.push('Traps share their damage (patch 0.56.5): each past the first adds ' + Math.round(a * 100) + '% of one, past the sixth ' + Math.round(b * 100) + '% (x' + countFactor.toFixed(3) + ' on average over ' + traps + '; other Trap skills count toward the six in game, not here).');
       } else if (extraLess && traps > 1) {
-        countFactor = (1 + (traps - 1) * (1 - extraLess / 100)) / traps;
+        countFactor = countOnly = (1 + (traps - 1) * (1 - extraLess / 100)) / traps;
         res.notes.push('Trap: each trap past the first deals ' + extraLess + '% less (x' + countFactor.toFixed(3) + ' on average over ' + traps + ' traps, patch 0.56).');
       }
 
@@ -6713,9 +6713,30 @@ self.BO_SIM_STAMP = '830fd571f652';
 
 
         const totalBodies = trogChord && ruleNum(GD, 'r113.META.bSparkTotal25', 0) && !apiBuildAtLeast(GD, 101, '2026-12-01T18') ? Math.floor(ruleNum(GD, 'r80.CAPS.Sparks', 27) / Math.max(1, ruleNum(GD, 'r87.SPARKS.PerBody', 3))) : Infinity;
-        const sparksFor = rate => Math.min(totalBodies, !(cap && dur) ? 1 : allAtOnce ? cap * Math.min(1, dur * rate) : Math.max(1, Math.min(cap, dur * rate))) / poolK;
+
+
+
+
+
+
+
+
+        const freeSparkMods = modsOf(mods, 'Trigger').filter(m => { const t = m.tags || []; return t.includes('Pulse') && t.includes('Spark') && m.v2 > 0; });
+        const freeSpark123 = freeSparkMods.length > 0 && swOn(GD, 'bItemSpark123', () => apiBuildAtLeast(GD, 123, '2026-12-21T12'));
+        const freeStand = freeSpark123 && cap && dur && !o._sheetPass && !auditOff('itemSparks') ? dur * freeSparkMods.reduce((a, m) => a + 1 / m.v2, 0) : 0;
+        const ownSparksFor = rate => Math.min(totalBodies, !(cap && dur) ? 1 : allAtOnce ? cap * Math.min(1, dur * rate) : Math.max(1, Math.min(cap, dur * rate))) / poolK;
+        const freeFill = own => freeStand > 0 ? Math.min(freeStand, Math.max(0, Math.min(totalBodies, cap) / poolK - own)) : 0;
+        const sparksFor = rate => { const own = ownSparksFor(rate); return own + freeFill(own); };
         const sparks = sparksFor(throwsPerSec);
         usesPerSec = strikeRate(sparks); useTime = 1 / usesPerSec;
+        if (freeSparkMods.length) {
+          const fill = freeFill(ownSparksFor(throwsPerSec));
+          freeSparkMods.forEach(m => use(m, fill > 0 ? 'free Sparks in the room under your Spark limit' : 'free Sparks: no room under your Spark limit'));
+          const fName = freeSparkMods[0].src || 'Stormwake Treads';
+          if (!freeSpark123) res.notes.push(fName + ': its free Sparks are not counted on game data before Patch 123 (one could put out a fuller Spark body then).');
+          else if (fill > 0) res.notes.push(fName + ': a free Spark every ' + freeSparkMods[0].v2 + ' s fills the room your casts leave under the Spark limit, ' + +fill.toFixed(1) + ' more on the enemy (Patch 123: they never put out one of yours). Counted against the enemy only; from the line\'s text and the 123 rule, not checked in game.');
+          else if (freeStand > 0) res.notes.push(fName + ': your casts keep the Spark limit full, so its free Sparks find no room and add nothing (Patch 123: an item Spark never puts out one of yours).');
+        }
 
 
 
@@ -6946,10 +6967,10 @@ self.BO_SIM_STAMP = '830fd571f652';
         const k = 1 - totemLess / 100;
 
         const bNext = is0568(GD) ? ruleNum(GD, 'r85.METASYS.fTotemExtraShare', 0.5) : 0.8, bPast = is0568(GD) ? bNext : 0.2;
-        countFactor = (1 + ((Math.min(count, 6) - 1) * bNext + Math.max(0, count - 6) * bPast) * k) / count;
+        countFactor = countOnly = (1 + ((Math.min(count, 6) - 1) * bNext + Math.max(0, count - 6) * bPast) * k) / count;
         res.notes.push('Totems share their damage (patch 0.56.5): each past the first adds ' + Math.round(bNext * 100) + '% of one' + (bPast !== bNext ? ', past the sixth 20%' : '') + (totemLess ? ', and your keystone makes each past the first deal ' + totemLess + '% less' : '') + ' (x' + countFactor.toFixed(3) + ' on average over ' + count + ').');
       } else if (totemLess && count > 1) {
-        countFactor = (1 + (count - 1) * (1 - totemLess / 100)) / count;
+        countFactor = countOnly = (1 + (count - 1) * (1 - totemLess / 100)) / count;
         res.notes.push('Totems: your keystone makes each one past the first deal ' + totemLess + '% less (x' + countFactor.toFixed(3) + ' on average over ' + count + ').');
       }
       res.notes.push(sk.Name + ': ' + count + ' totem' + (count > 1 ? 's' : '') + ', each firing every ' + every.toFixed(2) + ' s (' + (heroK !== 1 ? Math.round(tsInc) + '% increased totem speed plus ' + Math.round((heroK - 1) * 100) + '% from your attack speed, added together (patch 104; proven on Arrow Totems, Ballistas taken the same)' : 'attack speed only places them faster') + '); assumes every totem shoots this enemy.');
@@ -8939,10 +8960,16 @@ self.BO_SIM_STAMP = '830fd571f652';
       if ((lc(skillId) === 'caustic_arrow' || hallow) && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('causticCloud')) {
         const laid = hallow ? usesPerSec / Math.max(1, Math.ceil(usesPerSec - 1e-9)) : Math.min(1, hitsPerSec), ticks = laid * g.Duration / g.Tick;
         cloud = { laid, ticks, scale: g.TickScale, k: ticks * g.TickScale / (hitsPerSec * perHitFactor), hallow };
+
+
+
+
+
+        if (!hallow && countOnly !== 1 && !swOn(GD, 'bCloudShare123', () => apiBuildAtLeast(GD, 123, '2026-12-21T12'))) { cloud.k *= countOnly; cloud.share = countOnly; }
         for (const d of Object.keys(byType)) byType[d] *= 1 + cloud.k; hitDpsVs *= 1 + cloud.k;
         res.cloud = cloud;
         if (hallow) res.notes.push(sk.Name + '\'s ground: one ground a second at most (every ' + Math.max(1, Math.ceil(usesPerSec - 1e-9)) + (Math.ceil(usesPerSec - 1e-9) === 2 ? 'nd' : Math.ceil(usesPerSec - 1e-9) === 3 ? 'rd' : 'th') + ' slam), each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the slam = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own ailments (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 11 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
-        else res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
+        else res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026' + (cloud.share ? '; before Patch 123 the count share of your traps or totems rides the cloud, x' + cloud.share.toFixed(3) : '') + '). Counted against the enemy only: the skill panel has its own count.');
       }
 
 

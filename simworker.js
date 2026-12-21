@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd2e9f58a1e66';
+self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
@@ -4101,6 +4101,8 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
         if (!o._gfHeld) res.notes.push('Defiant Roar on ' + GD.skills[lc(cry.skill)].Name + ': counted as ' + FURY_MAX + ' Fury charges held (one per roar, game log 23 Nov 2026).');
       }
 
+      if (fb && o._furyBleed121 && o._sheetPass) for (const m of fb.Mods || []) if (m.Stat === 'Damage') mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? FURY_MAX : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + FURY_MAX + ' (the sheet\'s bleed)', key: 'charge:fury' });
+
 
 
 
@@ -4124,6 +4126,25 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
           const n = FURY_MAX - furyHeldN; furyHeldN = FURY_MAX;
           for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: (m.Value || 0) * (m.PerStack ? n : 1), v2: m.Value2 || 0, local: false, src: 'Fury x' + n + ' (' + givers[0] + ')', key: 'charge:fury' });
           if (!o._gfHeld) res.notes.push(givers.join(', ') + ': counted as ' + FURY_MAX + ' Fury charges held (it gives Fury on a hit, so a lone enemy feeds it; counted like Defiant Roar, which the game log showed building to 5 and holding). From the line text; not checked in game.');
+        }
+      }
+
+
+
+
+
+
+
+
+
+
+      {
+        const sp = modsOf(mods, 'Trigger').find(m => (m.tags || []).includes('Spend=Fury') && (m.tags || []).some(t => lc(t) === lc(skillId)));
+        if (sp && fb && furyHeldN > 0 && !o._sheetPass) {
+          const cryCd = cry && !(o.off && o.off.has('charge:cryfury')) ? +(GD.skills[lc(cry.skill)] || {}).Cooldown || 0 : 0;
+          for (const m of fb.Mods || []) mods.push({ stat: m.Stat, mode: m.Mode, tags: m.Tags || [], v: -(m.Value || 0) * (m.PerStack ? furyHeldN : 1), v2: 0, local: false, src: 'Fury x' + furyHeldN + ' spent (' + (sp.src || 'a Fury spending line') + ')', key: sp.key });
+          res.furySpend = { income: cryCd > 0 ? 1 / cryCd : 0, held: furyHeldN, src: sp.src || 'A line' };
+          furyHeldN = 0;
         }
       }
     }
@@ -6379,6 +6400,17 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
 
       let link = 0; for (const m of pickMods(mods, 'TrapChainLink', 'Flat')) if (applies(ctx, m)) { link += m.v; use(m); }
+
+
+
+
+
+
+
+      if (link > 0 && traps > 1 && o._sheetPass && apiBuildAtLeast(GD, 122, '2026-12-20T10')) {
+        const chainK = 1 + link / 100 * (traps - 1) / traps;
+        countFactor *= chainK; res.trapSheet.chainK = chainK;
+      }
       if (link > 0 && traps > 1) {
         res.notes.push('Chain Detonation: on one enemy standing on your traps each trap goes off on its own, so the ' + link + '% more per trap down the chain never applies (game log, 30 Nov 2026: no chain waves with the traps at the Guardian, "link 0" otherwise). It only helps traps that are out of reach of the enemy.');
       }
@@ -8842,6 +8874,8 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
 
 
+
+
     let cloud = null;
     {
       const g = sk.Ground, hallow = lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10');
@@ -10518,6 +10552,13 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
         if (t.shape === 'DawnPillar' && t.when === 'Hit') size *= heroCut(GD) / (critFactor || 1);
 
+        if (t.params && t.params.Spend === 'Fury' && res.furySpend && events > 0) {
+          const more = +t.params.SpendMore || 0, got = Math.min(1, res.furySpend.income / events);
+          size *= 1 + more / 100 * got; res.furySpend.share = got;
+          res.notes.push(res.furySpend.src + ': each proc spends a Fury charge for ' + more + '% more (game log, 20 Dec 2026), so your Fury does not build: its own damage and speed are left out, and ' + Math.round(got * 100) + '% of the procs find a charge (' + res.furySpend.income.toFixed(2) + ' Fury a second from your war cry against ' + events.toFixed(2) + ' procs; the war cry\'s pace is our reading).');
+        }
+
+
 
 
 
@@ -11021,6 +11062,10 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
       for (const m of pickMods(mods, 'Feed85Ail_MarkStacks', 'Flat')) if (ailOk(m)) { use(m, 'engine feeder, poison'); ailF.poison += m.v * markHeld; if (markHeld && poisonDps) why.push('Venom Mark: poisons ' + m.v + '% x ' + markHeld + ' Marks'); }
       for (const m of pickMods(mods, 'Feed85Ail_RepeatIndex', 'Flat')) if (ailOk(m)) { const r = (res.hits.repeats || 0) / 2; use(m, 'engine feeder, bleed'); ailF.bleed += m.v * r; if (r && bleedDps) why.push('A Thousand Wounds: bleeds ' + m.v + '% x ' + r.toFixed(1) + ' repeats on average'); }
       const kOf = x => (1 + (engineU + x) / 100) / (1 + engineU / 100);
+
+
+
+      if (is121(GD)) { let fs121 = 0; for (const m of pickMods(mods, 'Feed85Ail_FuryCharges', 'Flat')) if (ailOk(m)) fs121 += m.v * 5; /* the Fury cap, 5 (the line's own "5 at most") */ if (fs121 > 0) res.bleedSheetFeed = kOf(fs121); }
 
 
 
@@ -11802,6 +11847,34 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      if (b.stack14 > 0 && is121(GD)) {
+        const feed = res.bleedSheetFeed || 1;
+        let fury = 1;
+        if (feed > 1 && o._sheetPass && !o._furyBleed121) { try { const q = calcSkill(GD, ch, skillId, Object.assign({}, o, { _furyBleed121: true })).ailments.bleed; if (q && q.dps1 > 0 && b.dps1 > 0) fury = q.dps1 / b.dps1; } catch (e) { fury = 1; } }
+        const perUse = hitAvg > 0 && critFactor > 0 && hitsPerSec > 0 && perHitFactor > 0 ? res.sheetHitDps / (hitAvg * critFactor * hitsPerSec * perHitFactor) : 1;
+        const K = b.panelRolls > 0 && u > 0 ? b.panelRolls / u : Math.max(1, perUse), n0 = Math.max(u, b.uptime);
+        const S = b.dps1 * fury * b.stack14 * feed * (1 + (pen.Physical || 0) / 100);
+        const wound = Math.min(room, Math.max(0, n0 - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100) * feed;
+        return S * K * (Math.min(b.cap, n0) + wound * Math.min(1, n0));
+      }
       if (b.stack14 > 0) {
         const v = b.panelRolls > 0 ? b.panelRolls : u, keptK = b.pAvg > 0 ? Math.max(1, (b.pMin + (b.pMax - b.pMin) * v / (v + 1)) / b.pAvg) : 1;
         const S = b.dps1 * keptK * b.stack14, n = Math.min(b.cap, Math.max(u, b.uptime));
@@ -12721,6 +12794,14 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
 
   const PET_GROW_118 = Object.assign({}, PET_GROW_102, { summon_skeletons: { to: 21, steps: [1, 1, 3, 7, 20] }, summon_skeletal_mage: { to: 24, steps: [1, 10, 20] } });
+  const HUB_ML_MAX = 84; // the top monster level ("ML 84" at Rupture 200 in the log): see hubLevel in minionSheet
+
+
+
+
+
+
+  const PET_GROW_BOOST_102 = { summon_zombie: [2, 2] };
   const MINION_PULSE_STEP = 0.21; // minion pulses from red items: see res.pulses in minionSheet (log 14 Nov 2026)
 
 
@@ -13182,7 +13263,13 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
       Object.entries(o.curses || {}).some(([id, cfg]) => cfg && cfg.on && (GD.curses[id] || {}).Kind === 'Sentence');
     if (marchOn) res.notes.push('March on the Sentenced: your minions keep the ' + MINION_NEAR + '% more of fighting at your side near the enemy you Sentenced (best guess from the node text, not checked in game).');
     const near = o.minionNear === false && !marchOn ? 1 : 1 + MINION_NEAR / 100;
-    const zoneLevel = o.enemyLevel || ch.level;
+
+
+
+
+
+    const hubLevel = Math.min(ch.level, HUB_ML_MAX);
+    const zoneLevel = o.enemyLevel || hubLevel;
     const minionGem = res.gem ? res.gem.own + res.gem.bonus : L;
     const gemBonus = res.gem ? res.gem.bonus : 0;
     const lvlK = minionLevelFactor(GD, sk, zoneLevel, ch.level, minionGem, gemBonus);
@@ -13369,7 +13456,8 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
     let growK = 1;
     if (grow && L <= grow.to) {
       const n = grow.steps.filter(l => L >= l).length;
-      growK = Math.max(1, dataCount(grow.to) / n);
+      const boost = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_BOOST_102[lc(sk.Id)] : null;
+      growK = boost ? boost[L - 1] || 1 : Math.max(1, dataCount(grow.to) / n);
       alive = n;
       if (growK !== 1) { for (const d of Object.keys(hit)) { hit[d].min *= growK; hit[d].max *= growK; hit[d].avg *= growK; } avg *= growK; }
       res.notes.push(sk.Name + ' at gem level ' + L + ': ' + n + ' raised by the gem (patch 94)' + (growK !== 1 ? ', each dealing x' + growK.toFixed(2) + ' (' + dataCount(grow.to) + ' / ' + n + ', fewer minions hit harder until gem level ' + grow.to + ')' : '') + '. Game log, build 94, 27 Nov 2026.');
@@ -13743,7 +13831,7 @@ self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
 
 
-    const hubK = lvlK > 0 ? minionLevelFactor(GD, sk, o.tipZoneLevel || ch.level, ch.level, minionGem, gemBonus) / lvlK : 1; // o.tipZoneLevel: test-tooltips.js, a hover read in a Rupture (its monster level)
+    const hubK = lvlK > 0 ? minionLevelFactor(GD, sk, o.tipZoneLevel || hubLevel, ch.level, minionGem, gemBonus) / lvlK : 1; // o.tipZoneLevel: test-tooltips.js, a hover read in a Rupture (its monster level)
     res.sheetHitDps = dps * sheetK;
 
 

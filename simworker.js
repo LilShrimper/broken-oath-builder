@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '08ed8703adac';
+self.BO_SIM_STAMP = 'd2e9f58a1e66';
 
 
 
@@ -2120,6 +2120,7 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
   const AFFIX_SCALE = { riven95_area: 0.83, riven95_attack_speed_local: 0.89, riven95_cast_speed: 0.85, riven95_cast_speed_2h: 0.86, riven95_cold_added_local: 0.83, riven95_cold_dmg_inc: 0.83, riven95_cold_dmg_inc_2h: 0.83, riven95_cold_spell_added: 0.84, riven95_cold_spell_added_2h: 0.84, riven95_cooldown_recovery: 0.77, riven95_crit_global: 0.87, riven95_crit_local: 0.87, riven95_crit_multi: 0.87, riven95_dot_multi: 0.78, riven95_fire_added_local: 0.83, riven95_fire_dmg_inc: 0.83, riven95_fire_dmg_inc_2h: 0.83, riven95_fire_spell_added: 0.84, riven95_fire_spell_added_2h: 0.84, riven95_lightning_added_local: 0.83, riven95_lightning_dmg_inc: 0.83, riven95_lightning_dmg_inc_2h: 0.83, riven95_lightning_spell_added: 0.84, riven95_lightning_spell_added_2h: 0.84, riven95_minion_dmg: 0.84, riven95_minion_dmg_2h: 0.84, riven95_minion_dmg_jewel: 0.84, riven95_phys_added_local: 0.84, riven95_phys_inc_local: 0.84, riven95_poison_dmg_inc: 0.83, riven95_poison_dmg_inc_2h: 0.83, riven95_poison_spell_added: 0.84, riven95_poison_spell_added_2h: 0.84, riven95_skill_level: 0.66, riven95_skill_level_2h: 0.5, riven95_skill_level_bow: 0.66, riven95_spell_inc: 0.85, riven95_spell_inc_2h: 0.85 };
   const AFFIX_SCALE_PREFIX = { skill_level: 0.75, mythic_breaker_world: 0.3 };
+
 
 
 
@@ -4453,7 +4454,12 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
-      const farTotem = arrowTotemArrow && ascFlag('Asc71_FarShot') && (o._sheetPass ? apiBuildAtLeast(GD, 118, '2026-12-17T00') : apiBuildAtLeast(GD, 115, '2026-12-15T15'));
+
+
+
+
+      const farTotem121 = is121(GD) && bSwitch(GD, 'd19.META121.bFarTotem121', true);
+      const farTotem = arrowTotemArrow && !farTotem121 && ascFlag('Asc71_FarShot') && (o._sheetPass ? apiBuildAtLeast(GD, 118, '2026-12-17T00') : apiBuildAtLeast(GD, 115, '2026-12-15T15'));
       if (proj && (own ? ascFlag('Asc71_FarShot') || ascFlag('Asc71_PointBlank') : farTotem)) {
         const F = R.FarShot || {}, P = R.PointBlank || {}, near = (F.Near || 300) / 100, far = (F.Far || 900) / 100;
         const t = clamp((dist - near) / Math.max(0.1, far - near), 0, 1);
@@ -6408,6 +6414,8 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
+
+
       const skyTrap = sk.Delivery === 'Skyfall' && !isAttack && acceptsSup(GD.supports.trap_support, sk);
       if (apiBuildAtLeast(GD, 105, '2026-12-07') && !skyTrap && trapPoolK <= 1 && handCycle > 0 && traps >= 1 && !(o.hitsPerSecOverride > 0)) {
         const beat = rearm + trapLock, land = 0.2, ambK = res.trapSheet.ambushK || 1;
@@ -7288,6 +7296,8 @@ self.BO_SIM_STAMP = '08ed8703adac';
     if (siegeTotem && !o._sheetPass && repeats > 0 && !ballistaRepeats && apiBuildAtLeast(GD, 118, '2026-12-17T00')) {
 
 
+
+
       const echo = is121(GD) ? ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', 0.5) : 0.8; echoPriced = is121(GD);
       repeatWeight = (1 + echo * repeats) / (1 + repeats); repFirst = 1;
       res.notes.push('Totem repeats in a fight: each repeat is an echo at ' + Math.round(echo * 100) + '% of the cast, and a repeat support\'s less damage stays on every cast (game log and two Guardian Post fights, 17 Dec 2026). The skill panel prices them its own way.');
@@ -7461,7 +7471,16 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
-    const totemSky = shape === 'totem_support' && !totemAttack && activeSup.includes('skyfall') && !o._sheetPass;
+
+
+
+
+
+
+
+
+    const skySheet121 = is121(GD) && bSwitch(GD, 'd18.FIX121.bSkySheet121', true) && sk.Delivery === 'Nova';
+    const totemSky = shape === 'totem_support' && !totemAttack && activeSup.includes('skyfall') && (!o._sheetPass || skySheet121);
     const placedSky = (shape === 'trap_support' && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall')) || totemSky;
 
     if ((sk.Delivery === 'Skyfall' || shape === 'skyfall' || placedSky) && sk.Delivery !== 'Brand' && !ownClock) {
@@ -7475,7 +7494,7 @@ self.BO_SIM_STAMP = '08ed8703adac';
       if (ownFall && res.gem && res.gem.own >= +ownFall[1]) { skyRep += +ownFall[2]; res.notes.push(sk.Name + ': from gem level ' + ownFall[1] + ' its strikes fall again for ' + ownFall[2] + '% (the gem\'s own line; added to other second-fall lines).'); }
 
       skyRep = (apiBuildAtLeast(GD, 102, '2026-12-04T12') ? skyRep : Math.min(SKYFALL_REPEAT_CAP, skyRep)) / 100;
-      if (skyRep > 0 && totemSky && !(sk.Delivery === 'Skyfall' || shape === 'skyfall')) res.totemSkyFight = true;
+      if (skyRep > 0 && totemSky && !skySheet121 && !(sk.Delivery === 'Skyfall' || shape === 'skyfall')) res.totemSkyFight = true;
       if (skyRep > 0) res.notes.push('Skyfall falls again 0.4 s later for ' + Math.round(skyRep * 100) + '% of the damage' + (skyRep >= SKYFALL_REPEAT_CAP / 100 ? ' (the game caps this at ' + SKYFALL_REPEAT_CAP + '%)' : '') + ': the target is struck a second time each cast.');
     }
     const falls = skyRep > 0 ? 2 : 1;
@@ -8179,15 +8198,21 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
+
+
+
+
+
     if (lc(sk.Id || skillId) === 'toll_of_dread' && apiBuildAtLeast(GD, 99, '2026-11-30T15')) {
       const per = +((/(\d+(?:\.\d+)?)% more per Dread/.exec(sk.Description || '') || [])[1] || 10);
-      const woes = activeCurses.filter(r => r.kind === 'Woe').map(r => r.dread || 0).sort((a, b) => b - a).slice(0, 2);
-      const dreadSum = woes.reduce((a, b) => a + b, 0);
+      const tollShare = apiBuildAtLeast(GD, 109, '2026-12-09'), allWoes = activeCurses.filter(r => r.kind === 'Woe').map(r => r.dread || 0).sort((a, b) => b - a);
+      const woes = tollShare ? allWoes : allWoes.slice(0, 2);
+      const dreadSum = woes.reduce((a, b) => a + b, 0) * (tollShare && woes.length > 2 ? 2 / woes.length : 1);
       if (dreadSum > 0) {
         const k = 1 + per / 100 * dreadSum;
         hitAvg = 0; for (const d of Object.keys(hit)) { hit[d].min *= k; hit[d].max *= k; hit[d].avg *= k; hitAvg += hit[d].avg; }
         res.tollDread = { dread: dreadSum, more: k };
-        res.notes.push('Toll of Dread: ' + per + '% more per Dread on the enemy\'s Woes, ' + +dreadSum.toFixed(1) + ' Dread on ' + woes.length + ' Woe' + (woes.length === 1 ? '' : 's') + ' = x' + k.toFixed(2) + ' against the enemy (gem text, game data 99; three or more Woes count as two). The Toll then removes those Woes; they are counted as cast again.');
+        res.notes.push('Toll of Dread: ' + per + '% more per Dread on the enemy\'s Woes, ' + +dreadSum.toFixed(1) + ' Dread on ' + woes.length + ' Woe' + (woes.length === 1 ? '' : 's') + ' = x' + k.toFixed(2) + ' against the enemy (gem text, game data 99; ' + (tollShare ? 'three or more Woes each count at 2 / their number, the game\'s rule line TollWoes109' : 'three or more Woes count as two') + '). The Toll then removes those Woes; they are counted as cast again.');
       } else res.notes.push('Toll of Dread deals ' + per + '% more per Dread on the enemy\'s Woes (game data 99): tick your Woes in the enemy setup to count it.');
     }
 
@@ -8811,6 +8836,12 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
+
+
+
+
+
+
     let cloud = null;
     {
       const g = sk.Ground, hallow = lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10');
@@ -8822,6 +8853,8 @@ self.BO_SIM_STAMP = '08ed8703adac';
         if (hallow) res.notes.push(sk.Name + '\'s ground: one ground a second at most (every ' + Math.max(1, Math.ceil(usesPerSec - 1e-9)) + (Math.ceil(usesPerSec - 1e-9) === 2 ? 'nd' : Math.ceil(usesPerSec - 1e-9) === 3 ? 'rd' : 'th') + ' slam), each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the slam = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own ailments (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 11 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
         else res.notes.push(sk.Name + '\'s cloud: one cloud a second, each hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the hit = ' + +ticks.toFixed(1) + ' more hits a second, each rolling its own Poisons (+' + Math.round(cloud.k * 100) + '% hit damage; game log, 6 Dec 2026). Counted against the enemy only: the skill panel has its own count.');
       }
+
+
 
 
 
@@ -9589,6 +9622,8 @@ self.BO_SIM_STAMP = '08ed8703adac';
 
 
 
+
+
         let pbInc = 0, pbMore = 1;
         if (sw119(GD, 'd17.ITEMBUILD119.bPoisonBleed119') && pickMods(mods, 'PoisonAsBleed119', 'Flat').some(m => applies(ctx, m) && (use(m), true))) { pbInc = sumMod('BleedDamage', 'Inc'); pbMore = sumMod('BleedDamage', 'More'); }
         const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pbInc + dotInc() + pSpill, pMore = sumMod('PoisonDamage', 'More') * pbMore;
@@ -9981,6 +10016,10 @@ self.BO_SIM_STAMP = '08ed8703adac';
         if (bleedStack14) {
           bleedEach = ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * (stackInc121 ? 1 : 1 + bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10) / 100); // 121: in bInc above
           stackCap = STACK115;
+
+
+
+
 
 
 

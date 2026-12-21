@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'f747df69efec';
+self.BO_SIM_STAMP = '1601998508f4';
 
 
 
@@ -1203,11 +1203,14 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
+
+
   const STATIC_FADE_SEC = 1.0;
-  const staticFadeOn = GD => apiBuildAtLeast(GD, 103, '2026-12-05T12');
-  const staticFaded = (g, room, T, up) => {
+  const staticFadeSec = GD => { const v = swAny(GD, 'StaticFadeSecNG'); return v != null && +v > 0 ? +v : STATIC_FADE_SEC; };
+  const staticFadeOn = GD => swOn(GD, 'bStaticFadeNG', () => apiBuildAtLeast(GD, 103, '2026-12-05T12'));
+  const staticFaded = (g, room, T, up, fadeSec) => {
     if (!(g > 0) || !(T > 0) || !(room > 0) || !(up > 0)) return 0;
-    const tau = STATIC_FADE_SEC, mu = up >= 1 ? Infinity : -Math.log(1 - up);
+    const tau = fadeSec > 0 ? fadeSec : STATIC_FADE_SEC, mu = up >= 1 ? Infinity : -Math.log(1 - up);
 
 
     const L = !isFinite(mu) ? Infinity : mu > 1e-9 ? T * Math.expm1(mu) / mu : T;
@@ -1356,7 +1359,8 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
-  const earlyOwn = GD => bSwitch(GD, 'EARLYOWN.bEarlyOwn13', apiBuildAtLeast(GD, 114, '2026-12-14T03'));
+
+  const earlyOwn = GD => swOn(GD, 'bEarlyOwn13', () => apiBuildAtLeast(GD, 114, '2026-12-14T03'));
   const spellEff = (GD, sk, lvl, earlyLvl) => {
     const E = sk.Effectiveness > 0 && apiBuildAtLeast(GD, 117, '2026-12-16T19') ? sk.Effectiveness : 0;
     return E ? rampEff(GD, sk, E, lvl, earlyLvl) / E : rampEff(GD, sk, 1, lvl, earlyLvl);
@@ -1383,6 +1387,18 @@ self.BO_SIM_STAMP = 'f747df69efec';
   const ruleNum = (GD, key, def) => { const v = (GD.rules || {})[key]; const n = typeof v === 'object' && v ? +v.value : +v; return v != null && isFinite(n) ? n : def; };
 
   const bSwitch = (GD, key, def) => { const v = (GD.rules || {})[key]; const x = v && typeof v === 'object' ? v.value : v; return x == null ? !!def : String(x).toLowerCase() === 'true'; };
+
+
+  const SW_ANY = new WeakMap();
+  const swAny = (GD, key) => {
+    const R = GD && GD.rules; if (!R) return undefined;
+    let m = SW_ANY.get(R);
+    if (!m) { m = new Map(); for (const k of Object.keys(R)) { const n = k.slice(k.lastIndexOf('.') + 1); if (!m.has(n)) m.set(n, R[k]); } SW_ANY.set(R, m); }
+    const v = m.get(key);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v.value : v;
+  };
+
+  const swOn = (GD, key, fallback) => { const v = swAny(GD, key); return v == null ? !!fallback() : String(v).toLowerCase() === 'true'; };
 
 
 
@@ -3661,7 +3677,8 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
-  const totemCocSelf = GD => apiBuildAtLeast(GD, 114, '2026-12-14T03');
+
+  const totemCocSelf = GD => swOn(GD, 'bTotemCoc173', () => apiBuildAtLeast(GD, 114, '2026-12-14T03'));
   const pulseNoProc = (GD, id) => (['unholy_void', 'pyre_of_faith'].includes(lc(id)) || !!(GD.skills[lc(id)] || {}).Totem) && apiBuildAtLeast(GD, 95, '2026-11-27T23'); // AuraNoProc109 + totem skills (Rangertest test 27 Nov), see cocSource
 
 
@@ -6449,7 +6466,8 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
       const skyTrap = sk.Delivery === 'Skyfall' && !isAttack && acceptsSup(GD.supports.trap_support, sk);
-      if (apiBuildAtLeast(GD, 105, '2026-12-07') && !skyTrap && trapPoolK <= 1 && handCycle > 0 && traps >= 1 && !(o.hitsPerSecOverride > 0)) {
+
+      if (swOn(GD, 'bTrapFar2FS', () => apiBuildAtLeast(GD, 105, '2026-12-07')) && !skyTrap && trapPoolK <= 1 && handCycle > 0 && traps >= 1 && !(o.hitsPerSecOverride > 0)) {
         const beat = rearm + trapLock, land = 0.2, ambK = res.trapSheet.ambushK || 1;
         const wait = Math.min(beat, Math.max(beat - Math.max(0, handCycle - land), beat * (traps - 1) / traps));
         const rate = traps / beat + (wait - land) / (beat * handCycle);
@@ -7258,7 +7276,10 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
     const aiNoHalf = is121(GD) ? repFull : noHalf;
-    const gearRepK = repFlat ? 1 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
+
+
+    const gearRepServed = swAny(GD, 'fGearRepeatShareNG');
+    const gearRepK = repFlat ? 1 : gearRepServed != null && isFinite(+gearRepServed) ? +gearRepServed : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? 0.75 : 1;
 
     const supSmall = repSup < gearSide, aiStackK = aiSide > 0 && !aiNoHalf && !supSmall ? repShare : 1;
     let repeatWeight = is0565(GD) && repSup > 0 && repGear > 0 && !noHalf
@@ -9199,7 +9220,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)
-        const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
+        const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1, staticFadeSec(GD)) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
 
         const up = stacks === 1 && staticAvg > 0 ? mu / (1 + mu) : up1; // share of the time at least one shock is on it
         const avg = stacks > 1 ? many : up; // shocks on it on average
@@ -9208,7 +9229,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
         const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
         ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, hpsStatic, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
-        if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + STATIC_FADE_SEC.toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * STATIC_FADE_SEC).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
+        if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + staticFadeSec(GD).toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * staticFadeSec(GD)).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
         if (shockOther < 1) res.notes.push('Shock (patch 97): Lightning damage takes it in full, every other type and ailment ticks ' + Math.round(shockOther * 100) + '% of it (switch r113.META fShockOtherShare119)' + (shock121 < 1 ? ', and from Patch 121 every Shock counts half (game log, 20 Dec 2026)' : '') + ': this hit x' + kShock.toFixed(3) + '.');
@@ -9273,7 +9294,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
       const hitsS = tip107 && s.chance > 0 && s.chance < 100 ? rateS / (s.chance / 100) : rateS;
-      const avgS = size + (s.staticOn ? (s.staticPer || 0) * hitsS * (tip107 ? STATIC_FADE_SEC : (s.duration || 0) / 2) : 0);
+      const avgS = size + (s.staticOn ? (s.staticPer || 0) * hitsS * (tip107 ? staticFadeSec(GD) : (s.duration || 0) / 2) : 0);
 
 
       let wSum = 0, wAll = 0; for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const w = hit[d].avg * (tip107 ? 1 + (pen[d] || 0) / 100 : 1); wSum += w * shockW(d); wAll += w; }
@@ -9346,7 +9367,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
-      if (!o._barProbe && (bSwitch(GD, 'r113.META.bFamiliarShock247', false) || apiBuildAtLeast(GD, 115, '2026-12-15T15'))) {
+      if (!o._barProbe && swOn(GD, 'bFamiliarShock247', () => apiBuildAtLeast(GD, 115, '2026-12-15T15'))) {
         for (const id of ch.hotbar || []) {
           const lid = id && lc(id), k = lid && GD.skills[lid];
           if (!k || lid === lc(skillId) || !isSummon(k) || !(k.Tags || []).includes('Companion') || k.DamageType !== 'Lightning' || !/\bShocks?\b/.test(k.Description || '')) continue;
@@ -9355,7 +9376,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
           const key = 'barshock:' + lid, rate = m.alive / m.pace, dur = snap(A.ShockSeconds * (1 + ailDur / 100));
           const up = 1 - Math.exp(-rate * dur), base = (A.ShockMin || 7) * 0.5;
           const per = is079(GD) && (rarity === 'rare' || isBoss) ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0;
-          const grown = staticFadeOn(GD) ? staticFaded(rate * per, Infinity, dur, up) : 0;
+          const grown = staticFadeOn(GD) ? staticFaded(rate * per, Infinity, dur, up, staticFadeSec(GD)) : 0;
           res.barShock.push({ id, key, name: k.Name || id, size: base + grown, uptime: up, familiar: true, on: shockOn(lid, key),
             src: { size: base, cap: Infinity, slots: 1, count: 1, up, hps: rate, dur, allCap: 75 } });
           res.notes.push(k.Name + ': ' + m.alive + ' of them pulse every ' + m.pace.toFixed(2) + ' s, each pulse a Shock of ' + base.toFixed(1) + '% (7% at the minion share, the game\'s log, 15 Dec 2026), +' + grown.toFixed(1) + '% from Static Build on their own hits, up ' + Math.round(up * 100) + '% of the time.');
@@ -9385,7 +9406,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
           const extraK = shockExtraShare(GD);
           if (extraK < 1) pct = Math.min(pct, best) + extraK * Math.max(0, pct - best);
           const top = srcs[0], per = own && own.staticPer ? own.staticPer : (is079(GD) && (rarity === 'rare' || isBoss) ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0);
-          pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
+          pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss, staticFadeSec(GD)) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
           pct = Math.min(Math.max(...srcs.filter(x => x.slots > 1).map(x => x.allCap || 75)), pct);
         } else {
 
@@ -9625,6 +9646,19 @@ self.BO_SIM_STAMP = 'f747df69efec';
       const bodies = res.brand.total != null ? Math.max(1, sp) : Math.max(1, Math.ceil(sp / per - 1e-9), Math.min(Math.ceil(sp - 1e-9), res.brand.throwN || 0));
       sparkAilK = sp * ruleNum(GD, 'r87.SPARKS.DamageMult', 0.85) / bodies;
       res.sparkAil = { bodies, sparks: sp, strike: sparkAilK };
+
+
+
+
+
+
+
+
+      const perN = Math.round(per);
+      if (res.brand.total == null && Math.abs(sp - Math.round(sp)) < 1e-9 && bodies === Math.ceil(sp / perN - 1e-9) && sp % perN) {
+        const m = ruleNum(GD, 'r87.SPARKS.DamageMult', 0.85), full = Math.floor(sp / perN);
+        Object.defineProperty(res.sparkAil, 'bodyMix', { value: Array(full).fill(perN * m).concat([(Math.round(sp) - full * perN) * m]) }); // not enumerable: kept out of the result compare
+      }
       res.notes.push('Spark ailments (game build 96 on): each body strike rolls its ailments from the whole strike, ' + +sp.toFixed(1) + ' Sparks in ' + bodies + (bodies === 1 ? ' body' : ' bodies') + ' = x' + sparkAilK.toFixed(2) + ' a strike, ' + (hitsPerSec / sparkAilK).toFixed(2) + ' ailment strikes a second (game log "SparkAil28", 30 Nov 2026).');
     }
     if (A.bEnabled && !pyreNoAil) {
@@ -9850,6 +9884,25 @@ self.BO_SIM_STAMP = 'f747df69efec';
           igTop1 = (r + (1 - r) * (1 - 1 / (mu + 1))) / ((1 + r) / 2); // the strongest one roll of the burn's life (KindleStrong36 below)
           if (igTop > 1.001) res.notes.push('Ignites kept (game build 96 on): the ' + stacks + ' strongest of ' + mu.toFixed(1) + ' ignites rolled in a burn\'s life = x' + igTop.toFixed(3) + ' the average ignite (game log "IgniteTop262"; the hit\'s roll range taken as even, crits left out).');
         }
+
+
+
+
+        let igPanelTop = null;
+        const mix = res.sparkAil && res.sparkAil.bodyMix;
+        if (mix && apiBuildAtLeast(GD, 96, '2026-11-27') && mu > stacks && hit.Fire.max > 0) {
+          const lo = hit.Fire.min || 0, hi = Math.max(hit.Fire.max, lo + 1e-9), B = mix.length, sMean = mix.reduce((a, b) => a + b, 0) / B;
+          const above = x => mix.reduce((a, s) => a + clamp((s * hi - x) / (s * (hi - lo)), 0, 1), 0) / B; // share of rolls above x
+          let sum = 0;
+          for (let i = 1; i <= stacks; i++) {
+            const q = i / (mu + 1); let a = 0, b = Math.max(...mix) * hi;
+            for (let it = 0; it < 60; it++) { const x = (a + b) / 2; if (above(x) > q) a = x; else b = x; }
+            sum += (a + b) / 2;
+          }
+          igPanelTop = igTop;
+          igTop = sum / stacks / (sMean * (lo + hi) / 2);
+          res.notes.push('Spark bodies: in a fight the Sparks fill bodies of 3 (' + mix.map(s => 'x' + s.toFixed(2)).join(', ') + ' a strike), so the strongest ignites come from the full bodies: the ' + stacks + ' kept = x' + igTop.toFixed(3) + ' the average ignite (the skill panel takes every body at the average, x' + igPanelTop.toFixed(3) + '; game log "SparkFill90", 20 Dec 2026).');
+        }
         const kindle = is079(GD) ? feedsOnTop(mu, ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20)) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
 
 
@@ -9916,6 +9969,7 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
         const igPanelKindle = is079(GD) && apiBuildAtLeast(GD, 92, '2026-11-26') ? Math.min(ruleNum(GD, 'r103.AILMENTS.KindleMax103', 20) * igTop1, mu) * p80(GD, 'r103.AILMENTS.KindlePct103', 25) / 100 : 0;
         ail.ignite = { chance: igChance, dps1, uptime, duration: dur, dps: igniteDps, stacks, burning, top: igTop, dealtK: igDealtK, panelKindle: igPanelKindle, panelBurning: Math.min(stacks, mu), mu, rr: hit.Fire.max > 0 ? clamp((hit.Fire.min || 0) / hit.Fire.max, 0, 1) : 1 };
+        if (igPanelTop != null) ail.ignite.panelTop = igPanelTop; // the panel keeps the averaged body strike (Spark bodies above)
         if (stacks > 1) res.notes.push('Ignites stack: up to ' + stacks + ' burn at once, ' + burning.toFixed(2) + ' on average (from how often you ignite in ' + (+dur.toFixed(2)) + ' s). The count matches the game\'s "N kept" and its tooltip\'s "up to N at once" (2 Dec 2026).');
 
 
@@ -11507,7 +11561,8 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
         const ts = res.trigSheet;
-        if (more && ts && ts.add > 0 && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+
+        if (more && ts && ts.add > 0 && swOn(GD, 'bTrigWoe10', () => apiBuildAtLeast(GD, 114, '2026-12-14T03'))) {
           const W = 1 + more / 100; k *= (1 + ts.add / W) / (1 + ts.add);
           for (const p of ts.parts) p.a /= W; ts.add /= W; ts.woe = W;
         }
@@ -11806,7 +11861,8 @@ self.BO_SIM_STAMP = 'f747df69efec';
       res.trigElemK = 1;
       const kOfP = d => kOfW ? kOfW(d) : 1;
       const tsh = res.trigSheet;
-      if (tsh && tsh.parts.some(p => p.el && p.el !== 'Main') && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+
+      if (tsh && tsh.parts.some(p => p.el && p.el !== 'Main') && swOn(GD, 'bTrigElem10', () => apiBuildAtLeast(GD, 114, '2026-12-14T03'))) {
         let fh = 0, th = 0;
         for (const d of Object.keys(hit)) if (hit[d] && hit[d].avg > 0) { const f = kOfP(d) * (1 + (pen[d] || 0) / 100); fh += hit[d].avg * f; th += hit[d].avg; }
         const F = th > 0 ? fh / th : 0;
@@ -12802,6 +12858,31 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
   const PET_GROW_BOOST_102 = { summon_zombie: [2, 2] };
+
+
+
+
+
+
+
+
+
+
+  const PET_GROW_SERVED = new WeakMap();
+  const petGrowServed = GD => {
+    const R = GD && GD.rules; if (!R) return null;
+    if (PET_GROW_SERVED.has(R)) return PET_GROW_SERVED.get(R);
+    let out = null;
+    const v = R['r126.PETGROW.Grow'], on = R['r126.PETGROW.bOn'];
+    if (Array.isArray(v) && String(on == null ? true : on).toLowerCase() !== 'false') {
+      out = {};
+      for (const line of v) {
+        const [id, c, b] = String(line).split('|'), counts = String(c || '').split(',').map(Number).filter(x => x > 0);
+        if (id && counts.length) out[lc(id)] = { to: counts.length, counts, boost: String(b || '').split(',').filter(Boolean).map(Number) };
+      }
+    }
+    PET_GROW_SERVED.set(R, out); return out;
+  };
   const MINION_PULSE_STEP = 0.21; // minion pulses from red items: see res.pulses in minionSheet (log 14 Nov 2026)
 
 
@@ -13302,8 +13383,14 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
-    const youngK = sk.EffectivenessEarly != null ? sk.EffectivenessEarly + (1 - sk.EffectivenessEarly) * clamp((minionGem - (sk.EffectivenessEarlyHold || 1)) / Math.max(1, (sk.EffectivenessEarlyFull || (sk.EffectivenessEarlyHold || 1) + 1) - (sk.EffectivenessEarlyHold || 1)), 0, 1) : 1;
-    if (youngK !== 1) res.notes.push(sk.Name + ': x' + youngK.toFixed(3) + ' young gem damage at gem level ' + minionGem + ' (x' + sk.EffectivenessEarly + ' up to gem ' + sk.EffectivenessEarlyHold + ', none from gem ' + sk.EffectivenessEarlyFull + '); checked against the game log, 18 Nov 2026.');
+
+
+
+
+
+    const youngAt = earlyOwn(GD) && res.gem ? res.gem.own : minionGem;
+    const youngK = sk.EffectivenessEarly != null ? sk.EffectivenessEarly + (1 - sk.EffectivenessEarly) * clamp((youngAt - (sk.EffectivenessEarlyHold || 1)) / Math.max(1, (sk.EffectivenessEarlyFull || (sk.EffectivenessEarlyHold || 1) + 1) - (sk.EffectivenessEarlyHold || 1)), 0, 1) : 1;
+    if (youngK !== 1) res.notes.push(sk.Name + ': x' + youngK.toFixed(3) + ' young gem damage at gem level ' + youngAt + (youngAt !== minionGem ? ' (its own level: the edge leaves gear levels out from build 114)' : '') + ' (x' + sk.EffectivenessEarly + ' up to gem ' + sk.EffectivenessEarlyHold + ', none from gem ' + sk.EffectivenessEarlyFull + '); checked against the game log, 18 Nov 2026.');
 
 
 
@@ -13452,15 +13539,17 @@ self.BO_SIM_STAMP = 'f747df69efec';
 
 
 
-    const grow = !oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 118, '2026-12-17T00') ? PET_GROW_118 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null;
+
+    const servedGrow = !oneOnly ? (petGrowServed(GD) || {})[lc(sk.Id)] : null;
+    const grow = servedGrow || (!oneOnly && apiBuildAtLeast(GD, 94, '2026-11-27') ? (apiBuildAtLeast(GD, 118, '2026-12-17T00') ? PET_GROW_118 : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_102 : PET_GROW)[lc(sk.Id)] : null);
     let growK = 1;
     if (grow && L <= grow.to) {
-      const n = grow.steps.filter(l => L >= l).length;
-      const boost = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_BOOST_102[lc(sk.Id)] : null;
+      const n = grow.counts ? grow.counts[L - 1] : grow.steps.filter(l => L >= l).length;
+      const boost = grow.counts ? grow.boost : apiBuildAtLeast(GD, 102, '2026-12-04T12') ? PET_GROW_BOOST_102[lc(sk.Id)] : null;
       growK = boost ? boost[L - 1] || 1 : Math.max(1, dataCount(grow.to) / n);
       alive = n;
       if (growK !== 1) { for (const d of Object.keys(hit)) { hit[d].min *= growK; hit[d].max *= growK; hit[d].avg *= growK; } avg *= growK; }
-      res.notes.push(sk.Name + ' at gem level ' + L + ': ' + n + ' raised by the gem (patch 94)' + (growK !== 1 ? ', each dealing x' + growK.toFixed(2) + ' (' + dataCount(grow.to) + ' / ' + n + ', fewer minions hit harder until gem level ' + grow.to + ')' : '') + '. Game log, build 94, 27 Nov 2026.');
+      res.notes.push(sk.Name + ' at gem level ' + L + ': ' + n + ' raised by the gem (patch 94)' + (growK !== 1 ? ', each dealing x' + growK.toFixed(2) + (grow.counts ? ' (the game\'s own table: fewer minions hit harder at low gem levels)' : ' (' + dataCount(grow.to) + ' / ' + n + ', fewer minions hit harder until gem level ' + grow.to + ')') : '') + '. Game log, build 94, 27 Nov 2026.');
     }
 
 
@@ -14940,8 +15029,8 @@ self.BO_SIM_STAMP = 'f747df69efec';
   function bulwarkOn(GD) { return (GD.rules || {})['d8.BULWARK.bBulwarkD8'] != null ? bSwitch(GD, 'd8.BULWARK.bBulwarkD8', true) : apiBuildAtLeast(GD, 108, '2026-12-09T01'); }
 
   function trigMarkHalf(GD) {
-    const k = Object.keys(GD.rules || {}).find(x => /\.bTrigMarkD8$/.test(x));
-    return k ? bSwitch(GD, k, true) : apiBuildAtLeast(GD, 108, '2026-12-09T01');
+
+    return swOn(GD, 'bTrigMarkD8', () => apiBuildAtLeast(GD, 108, '2026-12-09T01'));
   }
   function markText(GD) { return /([\d.]+)% more damage(?: taken)?(?: (?:for each|per) Mark)?, up to (\d+)/i.exec((GD.supports.hunters_mark_support || {}).Description || ''); }
   const armyMarkPct = (GD, ch, mods, use) => {

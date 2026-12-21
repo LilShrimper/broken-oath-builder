@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '6764a3c53fe8';
+self.BO_SIM_STAMP = 'aaab612cc3e9';
 
 
 
@@ -5423,6 +5423,18 @@ self.BO_SIM_STAMP = '6764a3c53fe8';
       const fromTree = /^Passive/.test(m.src);
       if (tags.length > 1) from = t => 1; // any skill condition, the Physical one too (also when patch 99 dropped it above)
       else if (fromSupport || fromTree) from = t => 1;
+
+
+
+
+
+
+
+
+      else if (/ of (?:(?:Physical|Fire|Cold|Lightning)(?:, | and )?)+ ?damage Converted/i.test(m.text || '')) {
+        const named = DT.filter(t => new RegExp('\\b' + t + '\\b', 'i').test(/ of (.*?)damage Converted/i.exec(m.text)[1]));
+        from = t => (named.includes(t) ? 1 : 0);
+      }
       else from = t => (t === 'Physical' ? 1 : 0);
 
 

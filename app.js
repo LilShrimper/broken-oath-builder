@@ -743,7 +743,15 @@ window.PAGE_LANGS = {
         for (const [k, v] of Object.entries(d.Rules || {})) dragon.rules[k] = Object.assign({}, dragon.rules[k] || {}, v);
       }
       const d121 = Object.values(dragon.classes).some(T => Object.values(T).some(n => n.Kind === 'PathCore') && Object.values(T).some(n => n.Kind === 'WarCrown'));
-      Object.assign(dragon.tree, { asc2: true, d119: true, d121, version: d121 ? Math.max(...Object.values(d119).map(d => +d.TreeVersion || 0)) : 119, crownKinds: [], freeKinds: d121 ? ['WarCrown', 'WardCrown'] : ['Apex'] });
+
+
+
+
+
+
+      const crown121 = d121 && Object.values(Object.values(dragon.classes)[0] || {}).find(n => n.Kind === 'WarCrown');
+      Object.assign(dragon.tree, { asc2: true, d119: true, d121, version: d121 ? Math.max(...Object.values(d119).map(d => +d.TreeVersion || 0)) : 119,
+        crownKinds: d121 ? ['WarCrown', 'WardCrown'] : [], freeKinds: d121 ? [] : ['Apex'], heartCrowns: d121 ? 1 : 0, crownCost: crown121 ? +crown121.Cost || 3 : dragon.tree.crownCost });
     }
 
     const curses = {};
@@ -2835,7 +2843,9 @@ window.PAGE_LANGS = {
 
     function* dragonStep(pset) {
       const R = GD.dragon.tree, CL = GD.dragon.classes || {}, ownC = String(ch.classId).toLowerCase();
-      const crowns = new Set(R.crownKinds || []), crownCost = S.freeCrowns && S.freeCrowns(GD, ch) ? 0 : R.crownCost || 3; // 0 with The Wyrmling's Second Heart worn (sim.js freeCrowns, game data 102)
+      const heart = !!(S.freeCrowns && S.freeCrowns(GD, ch)), crowns = new Set(R.crownKinds || []), crownCost = heart && !R.heartCrowns ? 0 : R.crownCost || 3; // 0 with The Wyrmling's Second Heart worn (sim.js freeCrowns, game data 102)
+
+      const freeCrownN = 1 + (heart && R.heartCrowns ? +R.heartCrowns : 0);
 
 
 
@@ -2855,7 +2865,7 @@ window.PAGE_LANGS = {
 
 
         const freeA = !!(S.freeApex && S.freeApex(GD, ch));
-        const cost = set => { let n = 0, c = 0, fa = freeA; for (const id of set) { if (isCrown(id)) c++; else if (fa && T[id] && (R.freeKinds || ['Apex']).includes(T[id].Kind)) fa = false; else n += T[id] && T[id].Cost != null ? +T[id].Cost : 1; } return n + Math.max(0, c - 1) * crownCost; };
+        const cost = set => { let n = 0, c = 0, fa = freeA; for (const id of set) { if (isCrown(id)) c++; else if (fa && T[id] && (R.freeKinds || ['Apex']).includes(T[id].Kind)) fa = false; else n += T[id] && T[id].Cost != null ? +T[id].Cost : 1; } return n + Math.max(0, c - freeCrownN) * crownCost; };
 
 
 
@@ -5323,7 +5333,10 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const dCrownNeed = ch => ch && window.BOSim && BOSim.freeCrowns && BOSim.freeCrowns(GD, ch) ? 0 : dRules().crownCost || 3;
+
+  const dHeart = ch => !!(ch && window.BOSim && BOSim.freeCrowns && BOSim.freeCrowns(GD, ch));
+  const dCrownNeed = ch => !dRules().heartCrowns && dHeart(ch) ? 0 : dRules().crownCost || 3;
+  const dFreeCrowns = ch => 1 + (dRules().heartCrowns && dHeart(ch) ? +dRules().heartCrowns : 0);
   const dCrowns = ch => { const T = dTree(ch); let c = 0; for (const id of dTaken(ch)) if (T[id] && isCrown(T[id])) c++; return c; };
 
 
@@ -5334,7 +5347,7 @@ window.BOPlanner = function (ctx) {
   const freeApexOf = ch => !!(ch && window.BOSim && BOSim.freeApex && BOSim.freeApex(GD, ch));
   const dApexes = ch => { const T = dTree(ch); let c = 0; for (const id of dTaken(ch)) if (isFreeKind(T[id])) c++; return c; };
   const dCost = (n, ch) => { if (isFreeKind(n) && freeApexOf(ch)) return dApexes(ch) - (dTaken(ch).has(n.Id) ? 1 : 0) > 0 ? nCost(n) : 0;
-    if (!(asc2() && n && isCrown(n))) return nCost(n); if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) > 0 ? dCrownNeed(ch) : 0; };
+    if (!(asc2() && n && isCrown(n))) return nCost(n); if (!ch) return 0; const c = dCrowns(ch), held = dTaken(ch).has(n.Id); return (held ? c - 1 : c) >= dFreeCrowns(ch) ? dCrownNeed(ch) : 0; };
 
 
 
@@ -5376,7 +5389,7 @@ window.BOPlanner = function (ctx) {
   }
 
   const dTaken = ch => new Set(S.dragonIds ? S.dragonIds(GD, ch) : (ch.dragonNodes || []).filter(id => dTree(ch)[id]));
-  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : T[id] ? nCost(T[id]) : 1; if (freeApexOf(ch)) { const a = [...dTaken(ch)].map(id => T[id]).find(isFreeKind); if (a) n -= nCost(a); } return n + (asc2() ? Math.max(0, dCrowns(ch) - 1) * dCrownNeed(ch) : 0) + dLineCost(ch); };
+  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : T[id] ? nCost(T[id]) : 1; if (freeApexOf(ch)) { const a = [...dTaken(ch)].map(id => T[id]).find(isFreeKind); if (a) n -= nCost(a); } return n + (asc2() ? Math.max(0, dCrowns(ch) - dFreeCrowns(ch)) * dCrownNeed(ch) : 0) + dLineCost(ch); };
 
   function dConnected(T, set, drop) {
     const core = dCore(T); if (!core) return true;
@@ -5442,7 +5455,7 @@ window.BOPlanner = function (ctx) {
 
 
     let h = '<div class="card dl-card"><div class="dl-side"><h2>Dragonling <small>' + used + ' / ' + pts + ' points' + (paths.length ? ' · ' + esc(paths.join(' + ')) + (paths.length > 1 ? ' paths' : ' path') : '') + '</small></h2>';
-    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most' + (dRules().d119 ? ', with 1 for the Seal of 80 from Rupture Level 80' : '') + '). This box follows the nodes you take.' + (dRules().d119 ? '' : ' Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + '.')) + '"><span>Dragon Ruptures</span><input'
+    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most' + (dRules().d119 ? ', with 1 for the Seal of 80 from Rupture Level 80' : '') + '). This box follows the nodes you take.' + (dRules().d119 && !dRules().d121 ? '' : ' Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + (dFreeCrowns(ch) > 1 ? " (the second is free with The Wyrmling's Second Heart)" : '') + '.')) + '"><span>Dragon Ruptures</span><input'
         : '<label class="field inline" title="' + esc('Points: one at levels ' + (dRules().milestones || []).join(', ') + ', +' + (dRules().hatch || 0) + ' once hatched, +1 each for Gates 4 to 7' + (dSeal80() ? ', the Seal of 80' : '') + ' and the Pinnacle (' + (dBase({ level: 100 }) + dExtraMax()) + ' at most). This box follows the nodes you take.') + '"><span>Gate kills + Pinnacle</span><input') + ' type="number" min="0" max="' + dExtraMax() + '" data-f="dextra" value="' + dExtra(ch) + '"' + dis + '></label>' +
       '<span class="dl-acts">' + (edit && used ? '<button class="btn small ghost" type="button" data-act="dreset">Refund all</button>' : '') +
 
@@ -5475,7 +5488,7 @@ window.BOPlanner = function (ctx) {
     h += asp ? '<p class="dl-aspect"><b>' + esc(asp.Name || ch.dragonAspect) + ' Aspect:</b> ' + esc(asp.Text || '') + '</p>'
       : '<p class="hint">No Aspect chosen: each one gives its own bonuses (pick one above to see them).</p>';
     h += '<p class="hint' + (over ? ' bad' : '') + '">' + (over ? (asc2() ? 'Not a valid tree: these nodes cost ' + used + ' points but the Dragonling has ' + pts + ' at most (one for each Dragon Rupture cleared), so the game would not allow it. Refund ' + (used - pts) + ' point' + (used - pts === 1 ? '' : 's') + '. The damage numbers still count every node taken.' : 'This uses ' + used + ' points but the Dragonling has ' + pts + ' at level ' + ch.level + ': raise the level or Gate kills, or refund some.') :
-      (asc2() && pts > dEarned(ch) ? 'Dragon Ruptures raised from ' + dEarned(ch) + ' to ' + pts + ' to hold these nodes. ' : '') + (edit ? 'Click a node next to one you hold to take it, click again to refund. ' : '') + (dRules().d121 ? 'Dragonling tree of patch 121: each path is an Entry (1 point), a Core (2), six notables (1 each), a War crown and a Ward crown (3 each' + (freeApexOf(ch) ? ", the first free with The Wyrmling's Second Heart" : '') + '); a crown opens from any of its three notables. Keystones cost 2. Take as many as your points pay for. Points: one for each Dragon Rupture and 1 for the Seal of 80.' : dRules().d119 ? 'Dragonling tree of patch ' + (+GD.apiBuild >= 120 ? '120' : '119') + ': each path is an Entry (1 point), a Core (2), four notables (2 each' + (+GD.apiBuild >= 120 ? ', the utility one 1' : '') + ') and an Apex (4' + (freeApexOf(ch) ? ", the first free with The Wyrmling's Second Heart" : '') + '); take nodes from any of your paths. Points: one for each Dragon Rupture and 1 for the Seal of 80.' : asc2() ? 'Ascension 2.0 (patch 86): take nodes from any of your paths; your first crown is free, each further crown costs ' + dCrownNeed(ch) + ' points.' : 'Paths can be mixed; one Keystone or Capstone at a time.')) + '</p>';
+      (asc2() && pts > dEarned(ch) ? 'Dragon Ruptures raised from ' + dEarned(ch) + ' to ' + pts + ' to hold these nodes. ' : '') + (edit ? 'Click a node next to one you hold to take it, click again to refund. ' : '') + (dRules().d121 ? 'Dragonling tree of patch 121: each path is an Entry (1 point), a Core (2), six notables (1 each), a War crown and a Ward crown (3 each; your first crown is free' + (dFreeCrowns(ch) > 1 ? ", and one more with The Wyrmling's Second Heart" : '') + '); a crown opens from any of its three notables. Keystones cost 2. Take as many as your points pay for. Points: one for each Dragon Rupture and 1 for the Seal of 80.' : dRules().d119 ? 'Dragonling tree of patch ' + (+GD.apiBuild >= 120 ? '120' : '119') + ': each path is an Entry (1 point), a Core (2), four notables (2 each' + (+GD.apiBuild >= 120 ? ', the utility one 1' : '') + ') and an Apex (4' + (freeApexOf(ch) ? ", the first free with The Wyrmling's Second Heart" : '') + '); take nodes from any of your paths. Points: one for each Dragon Rupture and 1 for the Seal of 80.' : asc2() ? 'Ascension 2.0 (patch 86): take nodes from any of your paths; your first crown is free, each further crown costs ' + dCrownNeed(ch) + ' points.' : 'Paths can be mixed; one Keystone or Capstone at a time.')) + '</p>';
 
     h += '<div class="dl-best" data-dl-best hidden></div>';
     if (list) h += '<h3 class="dl-list-h">Taken</h3><ul class="dl-list">' + list + '</ul>';
@@ -27484,6 +27497,18 @@ window.BOCharacter = function (ctx) {
       const fromTree = /^Passive/.test(m.src);
       if (tags.length > 1) from = t => 1; // any skill condition, the Physical one too (also when patch 99 dropped it above)
       else if (fromSupport || fromTree) from = t => 1;
+
+
+
+
+
+
+
+
+      else if (/ of (?:(?:Physical|Fire|Cold|Lightning)(?:, | and )?)+ ?damage Converted/i.test(m.text || '')) {
+        const named = DT.filter(t => new RegExp('\\b' + t + '\\b', 'i').test(/ of (.*?)damage Converted/i.exec(m.text)[1]));
+        from = t => (named.includes(t) ? 1 : 0);
+      }
       else from = t => (t === 'Physical' ? 1 : 0);
 
 
@@ -44924,7 +44949,7 @@ window.BOStartApp = function () {
     const nm = k => esc((dNode(k.id) || { Name: k.id }).Name), must = d.kept.filter(k => k.why === 'marked must take'), stay = d.kept.filter(k => k.why !== 'marked must take');
     const kept = (stay.length ? ' Dragonling nodes left where they are: ' + stay.map(k => nm(k) + ' (' + esc(k.why) + ')').join(', ') + '.' : '') +
       (must.length ? ' Taken because you marked ' + (must.length > 1 ? 'them' : 'it') + ' must take: ' + must.map(nm).join(', ') + '.' : '');
-    const note = '<p class="hint">Dragonling picks are green and red on the Dragonling panel.' + ((GD.dragon.tree || {}).d119 ? '' : ' They may include keystones and crowns: the first crown is free, each further one costs ' + (S.freeCrowns && S.freeCrowns(GD, st.ch) ? "nothing while you wear The Wyrmling's Second Heart" : ((GD.dragon.tree || {}).crownCost || 3) + ' points') + '.') + '</p>';
+    const note = '<p class="hint">Dragonling picks are green and red on the Dragonling panel.' + ((GD.dragon.tree || {}).d119 && !(GD.dragon.tree || {}).d121 ? '' : ' They may include keystones and crowns: the first crown is free, each further one costs ' + (S.freeCrowns && S.freeCrowns(GD, st.ch) && !(GD.dragon.tree || {}).heartCrowns ? "nothing while you wear The Wyrmling's Second Heart" : ((GD.dragon.tree || {}).crownCost || 3) + ' points' + (S.freeCrowns && S.freeCrowns(GD, st.ch) && (GD.dragon.tree || {}).heartCrowns ? " (the second is free with The Wyrmling's Second Heart)" : '')) + '.') + '</p>';
     if (o.addOnly) {
       let n = d.before;
       const rows = d.steps.map(s => { const from = n + 1; n += s.cost;
@@ -48325,4 +48350,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '6764a3c53fe8';
+;window.BO_SIM_STAMP = 'aaab612cc3e9';

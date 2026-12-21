@@ -951,13 +951,15 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247']);
+    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123']);
     try {
       for (const s of (J('API/rule_lines.json') || {}).switches || []) {
         const k = s && s.section + '.' + s.key;
 
         const pet = s && /\.PETGROW$/.test(s.section) && (s.key === 'Grow' || s.key === 'bOn');
-        if (!s || !(RULE_LINE_KEYS.has(s.key) || pet) || (k in gameRules && !pet)) continue;
+
+        const placed = s && /\.PLACED123$/.test(s.section);
+        if (!s || !(RULE_LINE_KEYS.has(s.key) || pet || placed) || (k in gameRules && !pet)) continue;
         gameRules[k] = typeof s.value === 'boolean' || Array.isArray(s.value) ? s.value : ruleVal(s.value);
       }
     } catch (e) { /* no rule lines file for this build */ }
@@ -22131,6 +22133,9 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
     'FortifyMax', 'FortifyEffect', 'CryFury', 'PotionSpendFury', 'CryLinger', 'BannerStartValour', 'BannerKeepValour', 'VowReserveLess',
     'AuraDrainLess', 'PoisonSpreadOnKill', 'HeraldKillRadius',
 
@@ -25283,6 +25288,18 @@ window.BOCharacter = function (ctx) {
     if (isGem) tags.add('gem');
 
     if (sk && sk.Id) tags.add('skill_' + lc(sk.Id));
+
+
+
+
+
+
+
+    if (sk && sk.DamageType) {
+      const el = lc(sk.DamageType);
+      if (sk.Brand && swOn(GD, 'bSparkElTag123', () => false)) tags.add(el + 'spark');
+      if (swOn(GD, 'bSkillElTag123', () => false)) tags.add(el + 'skill');
+    }
     const NOT_TWO_HANDED = new Set(['Bow', 'DualBlades', 'MaceShield']);
     const gear = new Set();
     for (const b of [mainBase, offBase]) if (b) for (const t of [...(b.Tags || []), b.Class]) gear.add(lc(t));
@@ -28774,8 +28791,16 @@ window.BOCharacter = function (ctx) {
         res.brand = { sparks, every: strikeEvery, duration: dur, cap: cap || 1, rate: strikeRate, sparksFor, allAtOnce, castsPerSec: throwsPerSec, pool: poolK > 1 ? { kinds: poolK, share: 1 / poolK } : null, total: isFinite(totalBodies) ? totalBodies : null };
         let throwN = 0; // the bodies a cast throws (SparkTwo92, see SparkAil28 in the ailment block)
         if (ruleNum(GD, 'r92.SPARKTWO.bOn', 0)) {
-          throwN = ruleNum(GD, 'r92.SPARKTWO.Base', 2) + (((res.gem || {}).total || own) >= ruleNum(GD, 'r92.SPARKTWO.ThreeAtGem', 20) ? 1 : 0);
+
+
+
+
+
+          const p123 = ruleNum(GD, 'd20.PLACED123.bOn', 0), gemT = (res.gem || {}).total || own;
+          throwN = p123 ? (gemT >= ruleNum(GD, 'd20.PLACED123.ThreeAt', 20) ? 3 : gemT >= ruleNum(GD, 'd20.PLACED123.TwoAt', 10) ? 2 : 1)
+            : ruleNum(GD, 'r92.SPARKTWO.Base', 2) + (gemT >= ruleNum(GD, 'r92.SPARKTWO.ThreeAtGem', 20) ? 1 : 0);
           for (const m of pickMods(mods, 'SparkThrow', 'Flat')) if (applies(ctx, m)) throwN += m.v;
+          if (p123) throwN = Math.min(throwN, ruleNum(GD, 'd20.PLACED123.Most', 3));
         }
         Object.defineProperty(res.brand, "throwN", { value: throwN });
         Object.defineProperty(res.brand, "trog", { value: trogChord }); // not enumerable: kept out of the result compare
@@ -29445,7 +29470,12 @@ window.BOCharacter = function (ctx) {
 
 
       const ballistaRain = !!(sk.Totem && sk.Totem.Kind === 'Ballista');
-      projOnTarget = o.projOnTarget || (ballistaRain ? 2 : projectiles >= 4 ? 4 : 3); projWeight = projOnTarget;
+
+
+
+
+      const rainFlat = swOn(GD, 'bRainFlatNG', () => !/\bfour\b/i.test((GD.supports.rain_support || {}).Description || 'four'));
+      projOnTarget = o.projOnTarget || (ballistaRain ? 2 : projectiles >= 4 && !rainFlat ? 4 : 3); projWeight = projOnTarget;
       res.notes.push('Rain: the target is struck ' + projOnTarget + ' times per use' + (ballistaRain ? ' (a Ballista\'s bolts rain down twice)' : '') + '.');
     } else if (projectiles && shape === 'skyfall') {
       projOnTarget = 1; projWeight = 1;
@@ -29725,7 +29755,15 @@ window.BOCharacter = function (ctx) {
       && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'totem_support' && shape !== 'trap_support' && !xh && !mLone;
     const ownUnused = /each unused chain adds (\d+(?:\.\d+)?)% of a hit to the last enemy/i.exec(desc);
     if (current) {
-      const n = currentId === 'thousand_sparks' ? 0 : sk.Chains || 0, stacks = currentId === 'drain_life' || (currentId === 'thousand_sparks' && flights > 1) ? 5 : 0;
+
+
+
+
+
+
+      let moreChains = 0;
+      if (currentId !== 'drain_life' && currentId !== 'thousand_sparks' && swOn(GD, 'bCurrentAllChains123', () => false)) for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) { moreChains += m.v; use(m, 'unused chains (Unbroken Current)'); }
+      const n = currentId === 'thousand_sparks' ? 0 : (sk.Chains || 0) + moreChains, stacks = currentId === 'drain_life' || (currentId === 'thousand_sparks' && flights > 1) ? 5 : 0;
       const price = is121(GD) ? sq121(GD, 'fCopyPBlow121', 0.5) : 1, worth = 1 + 0.5 * n * price;
       if (n > 0 && currentId === 'drain_life') { hitsPerUse *= 1 + n; perHitFactor *= (1 + 0.5 * n) / (1 + n); }
 
@@ -34988,7 +35026,10 @@ window.BOCharacter = function (ctx) {
 
 
     const gemG = GD.scaling.Gem || {}, gearStep = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? Math.log(gemG.BonusLevelGrowth || 1.04) / Math.log(gemG.DamageGrowth || 1.19) : 1;
-    const gemGrow = on121(GD, 'd18.SQUISH121.bMinionGrow121') ? summonGrowth(GD, sk, lvl - b, b) : Math.pow(1 + (sk.SpellGrowth != null ? sk.SpellGrowth : 0.12), lvl - 1 - b + b * gearStep);
+
+
+
+    const gemGrow = on121(GD, 'd18.SQUISH121.bMinionGrow121') && (GD.rules || {})['d18.SQUISH121.bMinionGrow121'] === true ? summonGrowth(GD, sk, lvl - b, b) : Math.pow(1 + (sk.SpellGrowth != null ? sk.SpellGrowth : 0.12), lvl - 1 - b + b * gearStep);
     const gap = Math.max(1, lifeMult / gemGrow);
     return 1 + mi.LevelDamage * (gap - 1);
   }
@@ -37197,7 +37238,10 @@ window.BOCharacter = function (ctx) {
   const meleeWave = sk => sk.Delivery === 'Melee' && (sk.Tags || []).includes('Projectile');
   const flownOrb = sk => !!(sk.Mirage && sk.Mirage.Hops > 0) && (sk.Tags || []).includes('Spell');
   const TOTEM_SPELL_KINDS = ['Projectile', 'Chain', 'Nova', 'Skyfall'];
-  function shapeMissWhy(sp, sk) {
+
+
+
+  function shapeMissWhy(sp, sk, GD) {
     if (!sp || !sk) return '';
     const id = lc(sp.Id);
     if (['orbit', 'totem_support', 'rain_support', 'trap_support', 'skyfall'].includes(id)) {
@@ -37207,7 +37251,8 @@ window.BOCharacter = function (ctx) {
     if (['orbit', 'rain_support', 'trap_support', 'skyfall'].includes(id) && meleeWave(sk)) return sk.Name + '\'s wave cannot take a shape';
     if (id === 'totem_support') {
       if (sk.Delivery === 'Brand') return 'a Spark cannot become a totem';
-      if (!TOTEM_SPELL_KINDS.some(t => (sk.Tags || []).includes(t) || sk.Delivery === t)) return 'only Projectile, Chain, Nova and Skyfall spells can become a totem';
+      const bombFits = !!GD && swOn(GD, 'bTotemBomb123', () => false) && ((sk.Tags || []).includes('Bomb') || sk.Delivery === 'Bomb');
+      if (!bombFits && !TOTEM_SPELL_KINDS.some(t => (sk.Tags || []).includes(t) || sk.Delivery === t)) return 'only Projectile, Chain, Nova and Skyfall spells can become a totem';
     }
     if (id === 'focused_volley' && sk.Delivery === 'Rain') return 'it does not work on rain'; // Ballista and Arrow Totem bolts are allowed since the 17 Nov 2026 gem text
     return '';
@@ -37241,7 +37286,7 @@ window.BOCharacter = function (ctx) {
     if (meleeOnlyMiss(sp, sk)) return 'shooting minions cannot use it';
     if (brandTrapMiss(sp, sk)) return 'a Spark cannot be thrown as a trap';
     if (noHitMiss(sp, sk)) return sk.Name + ' deals no hits';
-    return shapeMissWhy(sp, sk);
+    return shapeMissWhy(sp, sk, GD);
   }
   const noFit = (sp, sk, GD) => !!noFitWhy(sp, sk, GD);
 
@@ -48253,4 +48298,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '1601998508f4';
+;window.BO_SIM_STAMP = '830fd571f652';

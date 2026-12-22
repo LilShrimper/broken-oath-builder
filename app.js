@@ -15957,6 +15957,36 @@ window.BOScaling = function (ctx) {
     return '<div class="sc-row sc-catch">' + CATCH_HEROES.map(hl => '<div><span>Hero ' + hl + '</span><b>×' + f(ctx.gd(), sk, CATCH_ML, hl, gem).toFixed(2) + '</b></div>').join('') + '</div>' +
       '<p class="sc-unit">Zone catch-up at monster level ' + CATCH_ML + ' (Rupture ' + CATCH_ML + ' and up), gem LV ' + gem + ': the base hit above is multiplied by this. Minions are taken halfway between the zone\'s level and yours, and a higher gem gets less of it.</p>';
   }
+
+
+
+
+
+  function landsNote(sk, id) {
+    const g = ctx.gd() || {}, pct = x => Math.round(x * 100) + '%', n1 = x => +x.toFixed(1), key = String(id || sk.Id || '').toLowerCase();
+    const lands = (n, how) => 'Lands ' + n + ' times per cast on the same enemy: ' + how;
+
+    const half = +g.apiBuild >= 121 ? ' Since Patch 121 the hits after the first in one cast count half (game log, 20 Dec 2026).' : '';
+    const G = sk.Ground, ticks = G && G.Duration > 0 && G.Tick > 0 ? n1(G.Duration / G.Tick) : 0, every = G ? 'every ' + G.Tick + ' s for ' + G.Duration + ' s' : '';
+    if (sk.BombTolls > 1) return lands(sk.BombTolls, 'every toll is a full hit while the enemy stays in the ring. From the game\'s text and data, not checked in a fight yet.');
+    if (sk.Strikes && sk.Strikes.Count > 1) return lands(sk.Strikes.Count, sk.Strikes.Count + ' strikes, ' + (sk.Strikes.FinalScale > 0 ? 'the last at ' + pct(sk.Strikes.FinalScale) + ' of the hit.' : 'each a full hit.') + half);
+    if (sk.Mirage && sk.Mirage.Hops > 1) return sk.Delivery === 'Melee'
+      ? lands(sk.Mirage.Hops, sk.Mirage.Hops + ' cuts, the last at ' + pct(sk.Mirage.FinalScale || 1) + ' of the hit.' + half)
+      : lands(sk.Mirage.Hops, sk.Mirage.Hops + ' flights (one more at gem level 10 and at 20), the last at ' + pct(sk.Mirage.FinalScale || 1) + ' of the hit. A lone enemy is taken to be hit by every flight (gem text, not checked in a fight).' + half);
+    if (sk.Rain && sk.Rain.Waves > 1) return lands(sk.Rain.Waves, sk.Rain.Waves + ' waves, each a full hit while the enemy stays in it.' + half);
+    if (ticks && sk.Delivery === 'Ground') return lands(ticks, 'the ground hits ' + every + ', each ' + pct(G.TickScale || 1) + ' of the hit, while the enemy stays on it. The cast itself does not hit.' + half);
+    if (ticks && sk.Delivery === 'Bomb') return lands('1 + ' + ticks, 'the blast, then its smoke ' + every + ' at ' + pct(G.TickScale || 1) + ' of the blast each, while the enemy stays in it.' + half);
+    if (ticks && (key === 'caustic_arrow' || key === 'hallowed_slam')) return lands('1 + ' + ticks, 'the hit, then its ground ' + every + ' at ' + pct(G.TickScale || 1) + ' of the hit each, while the enemy stays on it. At most one new ground a second (game log, Dec 2026).');
+    if (sk.Orb && sk.Orb.Interval > 0) return 'Hits on its own clock, not once per cast: it strikes every ' + sk.Orb.Interval + ' s (faster with cast speed) for up to ' + sk.Orb.Duration + ' s, then bursts for ' + pct(sk.Orb.ExplodeScale || 1) + ' of the hit. At most ' + (sk.Orb.Max || 1) + ' at a time: a cast past that bursts the oldest early.';
+    if (sk.Brand && sk.BrandInterval > 0) return 'Hits on its own clock, not once per cast: it strikes every ' + sk.BrandInterval + ' s (faster with cast speed) for as long as it lasts.';
+    if (sk.OnLandArrows > 0) return lands(sk.OnLandArrows, sk.OnLandArrows + ' landing arrows, each ' + pct(sk.OnLandScale || 1) + ' of the hit (game data, not checked in a fight).' + half);
+    if (sk.SheatheScale > 0) return lands(2, 'the hit, then a second cut at ' + pct(sk.SheatheScale) + ' of it (game data, not checked in a fight).' + half);
+    if (sk.Needle117 && sk.Needle117.StorePct > 0) return lands(2, 'the needle, then its stored burst ' + sk.Needle117.Fuse + ' s later at ' + sk.Needle117.StorePct + '% of the hit (game log, 16 Dec 2026). No burst from a Spell Totem.');
+    if (sk.Pyre117 && sk.Pyre117.FrontShare > 0) return lands(2, 'the arrow, then the fire that runs down its furrow at ' + pct(sk.Pyre117.FrontShare) + ' of one arrow\'s hit, once a shot. From the game\'s text and data, not checked in a fight yet.');
+    if (sk.ChannelWave) return 'While you channel, a tide every ' + sk.ChannelWave.Every + ' s also hits for ' + pct(sk.ChannelWave.Scale) + ' of the hit. From the game\'s text and data, not checked in a fight yet.';
+    if (sk.Winds117 && sk.Winds117.MaxLines > 0) return 'Lands up to ' + (1 + sk.Winds117.MaxLines) + ' times per cast on the same enemy: the hit, then one cut at ' + pct(sk.Winds117.LineShare) + ' for each path your other Movement skills left (up to ' + sk.Winds117.MaxLines + '). That the enemy stands on every path is our reading.';
+    return '';
+  }
   const SORTS = [['name', 'Name'], ['flat', 'Flat damage'], ['eff', 'Damage effectiveness']];
   const mana = (sk, G, L) => sk.ManaCost ? num(sk.ManaCost * ((G.ManaCostAtGemLevel || [])[L - 1] || 1)) : '';
   const unitOf = k => k === 'attack' ? '% of weapon damage' : k === 'spell' ? 'damage per hit' : k === 'summon' ? 'the minion\'s base hit (gem hit × its damage multiplier), before affinity, the more near you, zone level and your lines' : '';
@@ -16206,6 +16236,8 @@ window.BOScaling = function (ctx) {
     }
     const tn = tickNote(sk);
     if (tn) h += '<p class="sc-unit sc-tick">' + esc(tn) + '</p>';
+    const ln = landsNote(sk, id);
+    if (ln) h += '<p class="sc-unit sc-tick">' + esc(ln) + '</p>';
     const meta = [];
     if (sk.CastTime) meta.push('Cast ' + sk.CastTime + 's');
     if (sk.Cooldown) meta.push('Cooldown ' + sk.Cooldown + 's');
@@ -16454,7 +16486,7 @@ window.BOScaling = function (ctx) {
     }
     dlg.innerHTML = '<div class="sc-dt sc-' + col + '"><button type="button" class="sc-dt-x" data-dt-close aria-label="Close">×</button>' +
       '<header>' + (ctx.skillIcon ? ctx.skillIcon(id) : '') + '<div><h2 id="scDtTitle">' + esc(sk.Name) + '</h2><span class="sc-tags">' + esc([(x.home || []).length ? (x.home.length > 1 ? 'Home classes: ' : 'Home class: ') + x.home.join(', ') : 'Any class', x.kind || ''].concat(sk.Tags || []).filter(Boolean).join(' · ')) + '</span>' + (x.badges || '') + '</div></header>' +
-      (x.desc ? '<p class="sc-desc">' + esc(x.desc) + '</p>' : '') + lv + (tn ? '<p class="sc-unit sc-tick">' + esc(tn) + '</p>' : '') +
+      (x.desc ? '<p class="sc-desc">' + esc(x.desc) + '</p>' : '') + lv + (tn ? '<p class="sc-unit sc-tick">' + esc(tn) + '</p>' : '') + (landsNote(sk, id) ? '<p class="sc-unit sc-tick">' + esc(landsNote(sk, id)) + '</p>' : '') +
       '<div class="sc-dt-cols"><section><h3 class="sc-dt-h">Stats</h3>' + detailStats(sk, G, max, id, x) + '</section>' +
       '<section><h3 class="sc-dt-h">Scaling</h3><ul class="sc-dt-scale">' + sc.map(([l, t]) => '<li><b>' + esc(l === 'Also' ? 'Also scales' : l) + ':</b> ' + sentences(t) + '</li>').join('') + '</ul>' +
       '<h3 class="sc-dt-h">Scaling tags</h3><p class="is-chips">' + info.tags.map(t => '<span class="is-tag">' + esc(t) + '</span>').join('') + '</p>' +

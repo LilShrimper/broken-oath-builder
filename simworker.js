@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'aaab612cc3e9';
+self.BO_SIM_STAMP = 'c83c4bbb5dc7';
 
 
 
@@ -6042,7 +6042,12 @@ self.BO_SIM_STAMP = 'aaab612cc3e9';
 
 
 
-          cyc = Math.max(0.12, cyc - Math.max(0, 5 - mirage.Hops) * gap);
+
+
+
+
+
+          cyc = Math.max(0.12, cyc - Math.max(0, 5 - mirage.Hops) * (is121(GD) ? 0.08 : gap));
           speedOverTC = Math.sqrt(over); useTime = cyc; usesPerSec = 1 / useTime; res.speedCapped = true;
           res.speedOver = { over, damage: speedOverTC };
           res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second' + (rate >= TC_RATE_TOP ? ', the most the game counts' : '') + '), so a use takes ' + cyc.toFixed(3) + ' s and the speed past the cap becomes damage: x' + speedOverTC.toFixed(3) + ' (the square root of x' + over.toFixed(3) + '; game logs and Copy stats, 5 and 6 Dec 2026).');
@@ -10290,9 +10295,18 @@ self.BO_SIM_STAMP = 'aaab612cc3e9';
         if (is079(GD) && uptime > 0) {
           const tearPct = p80(GD, 'r103.AILMENTS.TearPct103', 50) / 100, tearCd = p80(GD, 'r103.AILMENTS.TearCd103', 1), TEAR_KEEP = is121(GD) ? 0 : apiBuildAtLeast(GD, 91, '2026-11-25') ? 0.2 : 0.4; // 121: "a Tear pays back all it cashes" (AilRole121), "TearDebt110 ... keeps 0%" (launch log 20 Dec 2026)
           const landing = hitsPerSec * perHitFactor / bleedShare / arrowShare * hitFactor; // hits a second that can roll a bleed
-          const slam = ctx.tags.has('slam'), x = landing * (slam ? 1 : clamp(critChance, 0, 100) / 100);
+          const slam = ctx.tags.has('slam'), xRoll = landing * (slam ? 1 : clamp(critChance, 0, 100) / 100);
+
+
+
+
+
+
+
+          const drawUses = !slam && finalDrawK > 1 && res.speed && res.speed.usesPerSec > 0 ? res.speed.usesPerSec : 0;
+          const x = xRoll + drawUses * (1 - clamp(critChance, 0, 100) / 100);
           if (x > 0) {
-            const perSecUp = x / (1 + x * tearCd), gap = 1 / perSecUp;
+            const perSecUp = drawUses > 0 && !(xRoll > 0) ? drawUses / Math.max(1, Math.ceil(tearCd * drawUses - 1e-9)) : x / (1 + x * tearCd), gap = 1 / perSecUp;
 
 
 
@@ -10315,7 +10329,7 @@ self.BO_SIM_STAMP = 'aaab612cc3e9';
             const coming = (dpsKept + wound / uptime) * comingSec;
             tearCash = tearFull ? uptime * perSecUp * tearPct * coming : Math.min(uptime * perSecUp * tearPct * coming, (dpsKept * uptime + wound) / (1 - TEAR_KEEP));
             tear = TEAR_KEEP * tearCash;
-            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each finding about ' + shownN(GD, coming) + ' still coming: ' + shownN(GD, tearCash) + ' cashed a second as Physical bursts (no Sentence of Rot on them). The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (' + (TEAR_KEEP < 0.4 ? 'the game\'s launch log, builds 91 to 102' : 'game log, 19 Nov 2026') + '): +' + shownN(GD, tear) + '/s.');
+            res.notes.push('Tear: ' + (slam ? 'every Slam hit' : drawUses > 0 ? 'crits (' + Math.round(critChance) + '%, and The Final Draw\'s sure crit each use)' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each finding about ' + shownN(GD, coming) + ' still coming: ' + shownN(GD, tearCash) + ' cashed a second as Physical bursts (no Sentence of Rot on them). The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (' + (TEAR_KEEP < 0.4 ? 'the game\'s launch log, builds 91 to 102' : 'game log, 19 Nov 2026') + '): +' + shownN(GD, tear) + '/s.');
           }
         }
 

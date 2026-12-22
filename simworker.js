@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '17b19c4e6ec5';
+self.BO_SIM_STAMP = '2729e359663f';
 
 
 
@@ -8502,7 +8502,7 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
 
 
 
-    let exposePct = 0;
+    let exposePct = 0, exposeOwn = false; // exposeOwn: this skill's own Trap / Bomb hits carry it (its Poisons then do too, see poisonDps)
     if (ascFlag('Asc71_FirstStrike') && !o.noShadeWyrm) {
       const FS = (((GD.dragon || {}).rules || {}).FirstStrike) || {};
       const xp = +FS.ExposePct || 0, xs = +FS.ExposeSeconds || 4;
@@ -8515,7 +8515,7 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
       const helper = (ch.hotbar || []).filter(id => id && lc(id) !== lc(skillId)).find(id => isBomb(GD.skills[lc(id)]) || (ch.sockets || []).some(s => lc(s.skill || '') === lc(id) && trapSock(s)));
       const name = dragonFlagName(GD, 'Asc71_FirstStrike', 'Shade Wyrm');
       if (xp > 0 && (ownKeeps || helper)) {
-        exposePct = xp;
+        exposePct = xp; exposeOwn = ownKeeps;
         res.notes.push(name + ': ' + (ownKeeps ? (isBomb(sk) ? 'your bomb hits' : 'your trap hits') : 'the ' + (isBomb(GD.skills[lc(helper)]) ? 'bomb' : 'trap') + ' hits of ' + ((GD.skills[lc(helper)] || {}).Name || helper) + ' (on your bar, counted as hitting at least every ' + xs + ' s)') + ' Expose the enemy: it takes ' + xp + '% more damage from your hits (node text and the game\'s rule file, game data 102; counted with Maim as vulnerability, not checked in game).');
       } else if (xp > 0) res.notes.push(name + ': ' + (selfTrap ? 'this ' + (isBomb(sk) ? 'bomb' : 'trap') + ' hits less than once every ' + xs + ' s and no other Trap skill is on your bar' : 'no Trap skill on your bar (a skill linked to Trap Support, no totem)') + ', so its Expose (' + xp + '% more damage taken from your hits) is not counted.');
     }
@@ -9795,6 +9795,7 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
       return frzHelpers;
     };
     let poisonDps = 0, igniteDps = 0, bleedDps = 0;
+    let poisonRefill = null; const trigPoison = []; // the Poisons a Poison burst lays (see poisonRefill in the Poison block and the trigger loop)
 
 
 
@@ -9979,6 +9980,9 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
 
 
 
+
+
+
         const cloudN = cloud && cloud.scale > 0 ? cloudRolls / cloud.scale * dur : 0, countRaw = rolls * dur + cloudN;
         let stacks = Math.min(stacksRaw, cap);
         const m = A.bPoisonTakesDamageTaken ? dotTakenFor('Poison') : 1;
@@ -9997,6 +10001,43 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
           res.notes.push('Poison: ' + Math.round(countRaw) + ' Poisons laid over their time' + (cloudN > 0 ? ' (' + Math.round(cloudN) + ' of them the small ones of the ' + (cloud.bomb ? 'smoke' : 'cloud') + '\'s ticks)' : '') + ', the enemy holds ' + cap + (cap < capGame ? ' (your setting under More fight settings)' : ' (game log, 11 Dec 2026)') + '; the strongest stay.');
         }
         poisonDps = keptDmg * m;
+
+
+
+
+
+
+
+
+
+
+
+        if (exposeOwn && exposePct > 0) poisonDps *= 1 + exposePct / 100;
+
+
+
+
+
+
+
+
+
+
+        const exposeK = exposeOwn && exposePct > 0 ? 1 + exposePct / 100 : 1, one0 = perStack * virK;
+        poisonRefill = extra => {
+          const groups = [];
+          if (rollShares && rollShares.length > 1) for (const s of rollShares) groups.push([one0 * s, rolls / rollShares.length * dur]);
+          else groups.push([stackAvg, rolls * dur]);
+          if (cloudN > 0) groups.push([stackAvg * cloud.scale, cloudN]);
+          let bursts = 0;
+          for (const x of extra) { const n = x.events * pChance / 100 * dur; if (n > 0 && x.ratio > 0) { groups.push([one0 * x.ratio, n]); bursts += n; } }
+          const count = groups.reduce((a, g) => a + g[1], 0);
+          let left = cap, kept = 0;
+          for (const [size, n] of groups.sort((a, b) => b[0] - a[0])) { const k = Math.min(left, n); kept += k * size; left -= k; }
+          const i = res.notes.findIndex(n => /^Poison: \d+ Poisons laid over their time/.test(n)); if (i >= 0) res.notes.splice(i, 1);
+          if (count > cap) res.notes.push('Poison: ' + Math.round(count) + ' Poisons laid over their time' + (cloudN > 0 ? ' (' + Math.round(cloudN) + ' of them the small ones of the ' + (cloud.bomb ? 'smoke' : 'cloud') + '\'s ticks' + (bursts > 0 ? ', ' + Math.round(bursts) + ' from your Poison bursts' : '') + ')' : bursts > 0 ? ' (' + Math.round(bursts) + ' from your Poison bursts)' : '') + ', the enemy holds ' + cap + (cap < capGame ? ' (your setting under More fight settings)' : ' (game log, 11 Dec 2026)') + '; the strongest stay.');
+          return { dps: kept * m * exposeK + (burstUsesUp(GD) ? 0 : burstDps), stacks: stackAvg > 0 ? kept / stackAvg : 0 };
+        };
 
 
 
@@ -10740,7 +10781,15 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
 
 
 
-        if ((f === 'Asc71_DragonsBreath' || f === 'Asc71_PlagueWings') && apiBuildAtLeast(GD, 112, '2026-12-12T03')) {
+
+
+
+
+
+
+
+        const sigUnit124 = apiBuildAtLeast(GD, 124, '2026-12-22T00');
+        if (!sigUnit124 && (f === 'Asc71_DragonsBreath' || f === 'Asc71_PlagueWings') && apiBuildAtLeast(GD, 112, '2026-12-12T03')) {
           pct *= 0.0143;
           res.notes.push('Dragon\'s Heart: in the game its dive lands about 70 times smaller than its text says (game log, 12 Dec 2026, build 112: a 31,417 Fire breath dealt 1,631), so it adds almost nothing. Counted as the game deals it.');
         }
@@ -10749,12 +10798,12 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
 
 
 
-        if (f === 'Asc71_HoarfrostDive' && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
+        if (!sigUnit124 && f === 'Asc71_HoarfrostDive' && apiBuildAtLeast(GD, 114, '2026-12-14T03')) {
           pct *= 0.021;
           res.notes.push('Dragon\'s Heart, Hoarfrost Dive: in the game it lands about 48 times smaller than its text says (game log, 14 Dec 2026, build 114: a 1,729,457 Cold dive dealt 168,291 where the hit\'s own rate gives 8.1 million), so it adds almost nothing. Counted as the game deals it.');
         }
         trig.push({ m: Object.assign({}, m, { src: 'Dragonling · ' + (m.src || '').replace(/^Dragonling · /, '') }), share: 1, // nth below from dv (rule file or text)
-          t: { when: dv.need === 'Crit' ? 'Crit' : 'Hit', nth: dv.nth, pct, count: 1, element: dv.element === 'Main' ? main : dv.element, cooldown: 0, perTarget: 0, state: [], conds: [], types: [] } });
+          t: { when: dv.need === 'Crit' ? 'Crit' : 'Hit', nth: dv.nth, pct, count: 1, element: dv.element === 'Main' ? main : dv.element, cooldown: 0, perTarget: 0, state: [], conds: [], types: [], smokeTicks: dv.need !== 'Crit' } });
       }
 
 
@@ -10838,8 +10887,17 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
 
         let events, size;
         if (t.when === 'Hit') { events = hitsPerSec * share / t.nth; size = avgHit * t.pct / 100 * t.count; }
+
+
+
+
+
+
+        const smokeDive = t.when === 'Hit' && t.smokeTicks && cloud && cloud.bomb && cloud.k > 0;
+        if (t.when === 'Hit') { /* set above */ }
         else if (t.when === 'Crit') { events = hitsPerSec * share * critChance / 100 / t.nth; size = avgHit / (critFactor || 1) * effectiveMulti / 100 * t.pct / 100 * t.count; if (t.shape === 'DawnPillar') size /= critSpellMore || 1; } // a crit pillar takes no Spell-only crit price (keystone hover, 8 Dec 2026; see "Dawn Pillar on crits" below)
         else { events = usesPerSec * share / t.nth; size = avgHit * t.pct / 100 * t.count; }
+        if (smokeDive) size *= 1 + cloud.k;
 
 
 
@@ -11019,6 +11077,12 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
         use(m, 'trigger');
         const name = (m.src || '').replace(/^(Passive|Support) · /, '');
         (res.triggers = res.triggers || []).push({ src: name, when: t.when, nth: t.nth, pct: t.pct, count: t.count, element: t.element, perSec: events, dps });
+
+        if (t.element === 'Poison' && t.when === 'Hit' && events > 0 && avgHit > 0 && size > 0) {
+          const r0 = size / avgHit / (smokeDive ? 1 + cloud.k : 1) / (t.count || 1);
+          trigPoison.push({ events: events * (t.count || 1), ratio: r0 });
+          if (smokeDive && hitsPerSec > 0) trigPoison.push({ events: events * cloud.ticks / (hitsPerSec * perHitFactor || 1), ratio: r0 * cloud.scale });
+        }
         const nth = t.nth === 2 ? 'second' : t.nth === 3 ? 'third' : t.nth + 'th';
         const what = t.when === 'Hit' ? (t.nth > 1 ? 'every ' + nth + ' hit' : 'every hit') + (t.state.length ? ' on a ' + (t.state.includes('VsBurningOrShocked') ? 'Burning or Shocked' : 'Burning') + ' enemy (' + Math.round(share * 100) + '% of the time)' : '')
           : t.when === 'Crit' ? (t.nth > 1 ? 'every ' + nth + ' crit' : 'every crit') : (t.nth > 1 ? 'every ' + nth + ' use' : 'every use');
@@ -11037,6 +11101,7 @@ self.BO_SIM_STAMP = '17b19c4e6ec5';
 
 
 
+      if (poisonRefill && trigPoison.length && ail.poison && !o._sheetPass) { const pr = poisonRefill(trigPoison); poisonDps = pr.dps; ail.poison.dps = pr.dps; ail.poison.stacks = pr.stacks; }
       if (poisonSheetAdd > 0 && ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * (1 + poisonSheetAdd), Math.max(ail.poison.panelStacks, poisonCap(GD)));
 
 

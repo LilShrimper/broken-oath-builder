@@ -959,7 +959,9 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123', 'fPoisonCount121']);
+    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123', 'fPoisonCount121',
+
+      'bQualCaster114', 'bRepeatShare124', 'bSustainRep124', 'bAilRep124', 'bRallyAvg124']);
     try {
       for (const s of (J('API/rule_lines.json') || {}).switches || []) {
         const k = s && s.section + '.' + s.key;
@@ -18521,7 +18523,7 @@ window.BOFaq = function (ctx) {
         'On a weapon, quality counts as increased physical damage of that weapon. The sim counts weapon quality only.',
 
 
-        +GD.apiBuild >= 114 ? 'Since Patch 114, quality on a caster weapon also adds increased Spell Damage (the game\'s own rule; how much is not known yet). The sim does not count it yet.' : '',
+        +GD.apiBuild >= 114 ? 'Since Patch 114, quality on a staff or wand makes its own increased Spell Damage line that much bigger (a 37% line at 30% quality counts 48%). From game data 124 a Rune Dagger gets the same. The sim counts it.' : '',
       ]));
       if (E.stones_per_map && E.kill_mix_per_map) h += card('How long it takes', list([
         'A map with about ' + E.kill_mix_per_map.white + ' normal, ' + E.kill_mix_per_map.magic + ' magic and ' + E.kill_mix_per_map.rare + ' rare kills and ' + E.kill_mix_per_map.guardian + ' Guardian gives about <b>' + r1(E.stones_per_map) + '</b> stones.',
@@ -22157,7 +22159,7 @@ window.BOCharacter = function (ctx) {
     'ShockDurVsSentenced114', 'PersistReservation',
     'ManaBeforeLife', 'ShatterOnKill', 'LeechVsBleeding113', 'MaxBlock113', 'BlockRestorePct113', 'ShockDurVsUnique113', 'PierceBleed113',
     'LifeRegen', 'LifeRegenPct', 'ManaRegen', 'MinionReservation', 'LifeLeech', 'ManaLeech', 'LifeOnKill', 'LifeOnKillPct', 'ManaOnKill', 'ManaOnHit', 'LifeOnBlock',
-    'MoveSpeed', 'GoldFind', 'ItemRarity', 'EsRecharge', 'EsRechargeDelay', 'DamageTaken', 'PhysTakenAsElemental', 'ManaCost',
+    'MoveSpeed', 'ChannelMoveFull124', 'GoldFind', 'ItemRarity', 'EsRecharge', 'EsRechargeDelay', 'DamageTaken', 'PhysTakenAsElemental', 'ManaCost',
     'Reservation', 'StunKnockback', 'Str', 'Dex', 'Int', 'Attributes', 'MinionLife', 'TotemLife', 'ChannelCostLess', 'Area',
     'Chains', 'Pierce', 'Fork', 'ChillEffect', 'FreezeDuration', 'SkillDuration', 'CurseLimit', 'MinionCap', 'MinionSpeed',
     'Phys70', 'BloodlustDuration', 'BloodlustMax', 'BloodlustOnKill', 'BloodlustOnBossCrit', 'MinionGuard', 'MinionHunt', 'MinionDeathRecover', 'SkyfallDelay', 'TrapRearm',
@@ -22294,7 +22296,7 @@ window.BOCharacter = function (ctx) {
 
 
     'Feed85_MinionCount', 'Feed85Crit_IgniteStacks', 'Feed85Exp_MarkStacks', 'WoeEffectPerMinion', 'CritAilSure', 'FurySpender59', 'FuryOnMoonfallHit113',
-    'RepStackFull', 'RepeatMore', 'PoisonAsBleed119', 'PierceToChain119', 'CocOneMore119', 'MinionEngineShare', 'StormMore', 'StormLonger', 'WheelBleedMore', 'RentMore', 'RendChop', 'FangStab', 'ShockFromChillPct113', 'PoisonDurVsMaimed113',
+    'RepStackFull', 'RepeatMore', 'RepeatShare124', 'PoisonAsBleed119', 'PierceToChain119', 'CocOneMore119', 'MinionEngineShare', 'StormMore', 'StormLonger', 'WheelBleedMore', 'RentMore', 'RendChop', 'FangStab', 'ShockFromChillPct113', 'PoisonDurVsMaimed113',
     'WarBanner', 'ReliquaryEffect124', 'CoreSplinter124', 'AlwaysLowLife124', 'SelfLowLifeMore', 'MirrorRing112', // MirrorRing112: The Mirror Oath (collectMods)
 
 
@@ -24592,7 +24594,21 @@ window.BOCharacter = function (ctx) {
       }
       const relK = it === relicRune ? 1 + relicPct / 100 : 1; // Gloomsilver Reliquary's rune: every line of it but counts and flags
       const relOn = m => relK !== 1 && m && m.Mode !== 'Flag' && !RELIC_COUNT_STATS.has(m.Stat);
-      if (base) for (const m of base.Implicits || []) add(m, relOn(m) ? (m.Value || 0) * relK : m.Value, m.Value2, label + ' · implicit', key);
+
+
+
+
+
+
+
+
+
+
+
+      const qualSpell = base && it.quality > 0 && (((base.Tags || []).includes('Caster') && base.Class !== 'Tome' && swOn(GD, 'bQualCaster114', () => apiBuildAtLeast(GD, 114, '2026-12-13T22'))) || ((base.Tags || []).includes('RuneDagger') && swOn(GD, 'bQualRune121', () => false)))
+        ? 1 + Math.min(QUALITY_CAP, +it.quality) / 100 : 1;
+      const qualOn = m => qualSpell !== 1 && m.Stat === 'Damage' && m.Mode === 'Inc' && (m.Tags || []).length === 1 && m.Tags[0] === 'Spell';
+      if (base) for (const m of base.Implicits || []) add(m, (relOn(m) ? (m.Value || 0) * relK : m.Value) * (qualOn(m) ? qualSpell : 1), m.Value2, label + ' · implicit' + (qualOn(m) ? ' (x' + qualSpell.toFixed(2) + ' Quality)' : ''), key);
       if (corePct > 0 && it.slot === 'MainHand' && base && /^Core Touched /i.test(base.Name || '')) {
         const twin = Object.values(GD.bases).find(b => b.Name === base.Name.replace(/^Core Touched /i, '') && !/^ct_/i.test(b.Id));
         const has = new Set(((twin || {}).Implicits || []).map(m => JSON.stringify(m)));
@@ -27024,6 +27040,7 @@ window.BOCharacter = function (ctx) {
 
 
       const statAdds = [];
+
 
 
 
@@ -29540,6 +29557,21 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+    if (repeats > 0 && repGear > 0 && !ballistaRepeats && swOn(GD, 'bRepeatShare124', () => false)) {
+      let rs = 0; for (const m of pickMods(mods, 'RepeatShare124', 'Flat')) if (applies(ctx, m)) { rs += m.v; use(m); }
+      if (rs) {
+        const all = repeatWeight * (1 + repeats), one = (all - repFirst) / repeats * Math.min(1, repeats);
+        repeatWeight = Math.max(repFirst, all + one * Math.max(-100, rs) / 100) / (1 + repeats);
+        res.notes.push('The Mirage Bowyer: its repeat deals ' + Math.abs(rs) + '% ' + (rs < 0 ? 'less' : 'more') + ' damage (game data 124; not checked in game).');
+      }
+    }
+
+
+
     if (repeats > 0) {
       let rm = 0; for (const m of pickMods(mods, 'RepeatMore', 'Flat')) if (applies(ctx, m)) { rm += m.v; use(m); }
       if (rm) { const all = repeatWeight * (1 + repeats); repeatWeight = (repFirst + (all - repFirst) * (1 + rm / 100)) / (1 + repeats); res.notes.push('Repeats deal ' + rm + '% more damage (The Mirror Oath, patch 120; not seen in a fight yet).'); }
@@ -30145,13 +30177,23 @@ window.BOCharacter = function (ctx) {
 
 
     const smokeBlows = sk.Delivery === 'Bomb' && sk.Ground && sk.Ground.Duration > 0 && sk.Ground.Tick > 0 && sk.Ground.TickScale > 0 ? 1 + sk.Ground.Duration / sk.Ground.Tick * sk.Ground.TickScale : 1;
-    let copyK = 1;
+
+
+
+
+
+
+
+    let copyK = 1, ailRepK = 1;
     if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
       const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
       const ring = sk.Delivery === 'Orbit' && !!(res.orbitRing && res.orbitRing.count > 0), all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
       const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = auraBlows > 0 ? auraBlows : sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows * smokeBlows;
       const echoes = sparkClock ? 0 : (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
-      copyK = (1 + pB * Math.max(0, blows - 1)) / Math.max(1, blows) * (repFirst + pR * echoes) / (repFirst + echoes);
+      const sustain = (ring || auraBlows > 0) && echoes > 0 && repFirst > 0 && swOn(GD, 'bSustainRep124', () => false);
+      const blowsAll = sustain ? blows * (repFirst + echoes) / repFirst : blows, repK = sustain ? 1 : (repFirst + pR * echoes) / (repFirst + echoes);
+      copyK = (1 + pB * Math.max(0, blowsAll - 1)) / Math.max(1, blowsAll) * repK;
+      if (repK > 0 && repK < 1 && swOn(GD, 'bAilRep124', () => false)) ailRepK = 1 / repK;
       if (Math.abs(copyK - 1) > 1e-6) {
         res.copies = { blows, echoes, k: copyK };
         res.notes.push('Copies (patch 121): ' + (blows > 1.005 ? +blows.toFixed(2) + (ring ? ' strikes a second' : ' blows a use') : '') + (blows > 1.005 && echoes > 0 ? ' and ' : '') + (echoes > 0 ? 'repeats and Afterimages worth ' + +echoes.toFixed(2) : '') + ' count for less each, so every hit deals x' + copyK.toFixed(3) + ' (game log, 20 Dec 2026).');
@@ -30388,6 +30430,10 @@ window.BOCharacter = function (ctx) {
 
 
     let woeExtra = 0; for (const m of pickMods(mods, 'CurseLimit', 'Flat')) { woeExtra += m.v; use(m); }
+
+
+
+
     const LIMIT = { Sentence: 1, Woe: 2 + woeExtra };
     const hitTotal = Object.values(hit).reduce((a, h) => a + h.avg, 0) || 1;
 
@@ -32071,7 +32117,7 @@ window.BOCharacter = function (ctx) {
       if (hit.Fire && igChance > 0) {
         const iSpill = ailSpill(igChanceRaw, 'Ignite'), iInc = sumMod('IgniteDamage', 'Inc') + dotInc() + iSpill, iMore = sumMod('IgniteDamage', 'More');
         const dur = snap(A.IgniteSeconds * (1 + ailDur / 100));
-        const dps1 = hit.Fire.avg * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMultiOf('Ignite') / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
+        const dps1 = hit.Fire.avg * ailRepK * sparkAilK * ailCrit('Ignite') * A.IgniteFrac / A.IgniteSeconds * ailIncK(iInc - iSpill, 'Fire', iSpill) * iMore * Math.max(0, 1 + dotMultiOf('Ignite') / 100); // sparkAilK: a Spark's ignite is the body strike's (SparkAil28)
 
 
 
@@ -32286,13 +32332,15 @@ window.BOCharacter = function (ctx) {
       if (bleedChance > 0 && hit.Physical) {
 
 
+
+
         const stackInc121 = is121(GD) ? pickMods(mods, 'BleedStacks', 'Flat').reduce((a, m) => a + m.v, 0) * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10) : 0;
         const bSpill = ailSpill(bleedChanceRaw, 'Bleed'), bInc = sumMod('BleedDamage', 'Inc') + dotInc() + bSpill + stackInc121, bMore = sumMod('BleedDamage', 'More') * wheelMore;
         let baseDur = A.BleedSeconds > 0 ? +A.BleedSeconds : 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
         const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMultiOf('Bleed') / 100); // sparkAilK: a Spark's bleed is the body strike's
-        const dps1 = hit.Physical.avg / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
+        const dps1 = hit.Physical.avg * ailRepK / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
 
@@ -36270,7 +36318,12 @@ window.BOCharacter = function (ctx) {
 
 
     const tipStrikeK = panel111 && !cut118 && strikes > 1 && sheetK === 1 ? 0.865 : 1;
-    res.panelDps = dps * sheetK * panelCurseK * hubK * tipStrikeK;
+
+
+
+
+    const rallyAvgK = gcK !== 1 && swOn(GD, 'bRallyAvg124', () => false) ? gcK : 1;
+    res.panelDps = dps * sheetK * panelCurseK * hubK * tipStrikeK * rallyAvgK;
     res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, curseK: panelCurseK, dotK: panelDotK, marks: panelMarks, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
 
 
@@ -36479,7 +36532,7 @@ window.BOCharacter = function (ctx) {
 
       if (row.lay > 0 && row.stack > 0 && !o.armyProbe && res.minionPanel) {
         const pStacks = Math.min(poisonCap(GD), row.lay / gcPace * pChance / (pChance + pRing) * sheetK * minionPoisonSec); // the hover: unrallied, without the Venom Golem's blessing
-        const pPanel = pStacks * row.stack / entKeep / gcMore / patientK / critFactor * res.minionPanel.hubK;
+        const pPanel = pStacks * row.stack / entKeep / gcMore / patientK / critFactor * res.minionPanel.hubK * rallyAvgK;
         res.minionPanel.poison = pPanel; res.minionPanel.stacks = pStacks;
         res.panelDps += pPanel * (res.minionPanel.dotK || 1);
       }
@@ -36559,7 +36612,7 @@ window.BOCharacter = function (ctx) {
 
       if (irow.lay > 0 && irow.burn > 0 && !o.armyProbe && res.minionPanel) {
         const burning = Math.min(1, irow.lay * sheetK * A.IgniteSeconds);
-        res.minionPanel.ignite = burning * irow.burn * res.minionPanel.hubK; res.minionPanel.igniteBurning = burning;
+        res.minionPanel.ignite = burning * irow.burn * res.minionPanel.hubK * rallyAvgK; res.minionPanel.igniteBurning = burning;
         res.panelDps += res.minionPanel.ignite;
       }
       if (irow.lay > 0 && irow.burn > 0 && !o.armyProbe && !dismissed) {
@@ -48512,4 +48565,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '9024b3be546b';
+;window.BO_SIM_STAMP = 'd11057296d4a';

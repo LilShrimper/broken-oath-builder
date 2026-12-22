@@ -35426,7 +35426,15 @@ window.BOCharacter = function (ctx) {
 
 
     for (const [st, sid] of [['HolyElementalMore', 'summon_holy_elemental'], ['SkeletalMageMore', 'summon_skeletal_mage']]) {
-      for (const m of pickMods(mods, st, 'Flat')) if (lc(sk.Id) === sid) { minionMore *= 1 + m.v / 100; use(m, 'minion more'); }
+
+
+
+
+
+
+      let pool = 0;
+      for (const m of pickMods(mods, st, 'Flat')) if (lc(sk.Id) === sid) { pool += m.v; use(m, 'minion more'); }
+      if (pool) minionMore *= Math.max(0, 1 + pool / 100);
     }
 
 
@@ -35915,7 +35923,13 @@ window.BOCharacter = function (ctx) {
     const swingBound = heldBy !== 'cadence';
 
 
-    if (mi.ShareBeyond > 0 && mi.SharePerBody > 0 && alive > mi.ShareBeyond) {
+
+
+
+
+
+
+    if (mi.ShareBeyond > 0 && mi.SharePerBody > 0 && alive > mi.ShareBeyond && !apiBuildAtLeast(GD, 121, '2026-12-20T00')) {
       const sk2 = Math.max(0, 1 - mi.SharePerBody * (alive - mi.ShareBeyond));
       for (const d of Object.keys(hit)) { hit[d].min *= sk2; hit[d].max *= sk2; hit[d].avg *= sk2; }
       avg *= sk2;
@@ -48401,4 +48415,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'dc81336a0a8d';
+;window.BO_SIM_STAMP = '2ab467dde62d';

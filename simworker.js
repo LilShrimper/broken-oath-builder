@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '127cb6ccfb9b';
+self.BO_SIM_STAMP = '17b19c4e6ec5';
 
 
 
@@ -9968,20 +9968,33 @@ self.BO_SIM_STAMP = '127cb6ccfb9b';
 
         const cloudRolls = cloud ? cloud.ticks * cloud.scale * hitFactor * pChance / 100 / arrowShare : 0;
         const stacksRaw = (rolls + cloudRolls) * dur;
-        const stacks = Math.min(stacksRaw, cap);
+
+
+
+
+
+
+
+
+
+
+
+        const cloudN = cloud && cloud.scale > 0 ? cloudRolls / cloud.scale * dur : 0, countRaw = rolls * dur + cloudN;
+        let stacks = Math.min(stacksRaw, cap);
         const m = A.bPoisonTakesDamageTaken ? dotTakenFor('Poison') : 1;
 
 
 
         let keptDmg = stacks * stackAvg;
-        if (stacksRaw > cap) {
+        if (countRaw > cap) {
           const one = perStack * virK, groups = [];
           if (rollShares && rollShares.length > 1) for (const s of rollShares) groups.push([one * s, rolls / rollShares.length * dur]);
           else groups.push([stackAvg, rolls * dur]);
-          if (cloudRolls > 0) groups.push([stackAvg, cloudRolls * dur]);
+          if (cloudN > 0) groups.push([stackAvg * cloud.scale, cloudN]);
           let left = cap; keptDmg = 0;
           for (const [size, n] of groups.sort((a, b) => b[0] - a[0])) { const k = Math.min(left, n); keptDmg += k * size; left -= k; }
-          res.notes.push('Poison: ' + Math.round(stacksRaw) + ' stacks laid over their time, the enemy holds ' + cap + (cap < capGame ? ' (your setting under More fight settings)' : ' (game log, 11 Dec 2026)') + '; the strongest stay.');
+          if (stackAvg > 0) stacks = keptDmg / stackAvg; // in full-size stacks, as before
+          res.notes.push('Poison: ' + Math.round(countRaw) + ' Poisons laid over their time' + (cloudN > 0 ? ' (' + Math.round(cloudN) + ' of them the small ones of the ' + (cloud.bomb ? 'smoke' : 'cloud') + '\'s ticks)' : '') + ', the enemy holds ' + cap + (cap < capGame ? ' (your setting under More fight settings)' : ' (game log, 11 Dec 2026)') + '; the strongest stay.');
         }
         poisonDps = keptDmg * m;
 

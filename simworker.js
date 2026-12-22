@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'b96125dcec4c';
+self.BO_SIM_STAMP = 'b0ae5c1b9bc3';
 
 
 
@@ -8613,7 +8613,7 @@ self.BO_SIM_STAMP = 'b96125dcec4c';
     const unrOf = d => unrTyped.has(d) ? 0 : unravel[d] || 0;
     {
       const ks = Object.keys(unravel).filter(d => !unrTyped.has(d));
-      if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase() + (unravelFrom[d] ? ' (stacks laid by ' + unravelFrom[d] + ' on your bar)' : '')).join(', ') + ' damage at full stacks (counted for this skill\'s hits, added with your other "takes more damage" effects; ailments left out).');
+      if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase() + (unravelFrom[d] ? ' (stacks laid by ' + unravelFrom[d] + ' on your bar)' : '')).join(', ') + ' damage at full stacks (counted for this skill\'s hits, added with your other "takes more damage" effects; ailments left out' + (ks.includes('Poison') ? ', except Poison ticks, which take Poison Unravel' : '') + ').');
     }
     res.unravel = Object.keys(unravel).length ? unravel : null;
     res.unravelFrom = Object.keys(unravelFrom).length ? unravelFrom : null;
@@ -8627,7 +8627,24 @@ self.BO_SIM_STAMP = 'b96125dcec4c';
 
       const onHit = !dot && !nohit;
 
-      const rowsIn = activeCurses.filter(r => r.kind !== skipKind && (onHit || r.kind !== 'Unravel'));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      const unrTick = dot && d === 'Poison' && !!(GD.curses || {}).unravel_poison, unrIn = onHit || unrTick;
+      const rowsIn = activeCurses.filter(r => r.kind !== skipKind && (onHit || r.kind !== 'Unravel' || (unrTick && r.elem && r.elem.Poison > 0)));
 
       const golemTaken = igRoll ? 1 : golemTakenAll, markPct = igRoll && !marksOnDot ? 0 : markPctAll;
 
@@ -8651,7 +8668,7 @@ self.BO_SIM_STAMP = 'b96125dcec4c';
 
       const markV = dot && !marksOnDot ? 0 : markPct;
       const extras = [o.extraTakenPct || 0, markV]; if (phys) extras.push(maimPct);
-      if (onHit && unrOf(d)) extras.push(unrOf(d));
+      if (unrIn && unrOf(d)) extras.push(unrOf(d));
       if (onHit && exposePct) extras.push(exposePct); // Shade Wyrm's Expose: hits only
 
 
@@ -8674,7 +8691,7 @@ self.BO_SIM_STAMP = 'b96125dcec4c';
 
 
 
-        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'elem', v: onHit ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
+        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'elem', v: unrIn ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
       }
       if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
 

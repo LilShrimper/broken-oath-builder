@@ -8896,7 +8896,12 @@ window.BOBrewery = function (ctx) {
   const P = () => ctx.gd().potions || null;
   const ROLE_NAME = { Life: 'Life potion', Mana: 'Mana potion', Utility: 'Utility potion' };
   const PRICE = [['Steep', 'Steep'], ['Distil', 'Distil'], ['ResteepMagic', 'Re-steep (magic)'], ['ResteepRare', 'Re-steep (rare)'], ['Tincture', 'Tincture'],
-    ['Seal', 'Seal'], ['Oath', 'Oath line'], ['Core', 'Core line'], ['Pour', 'Pour'], ['Imbue', 'Imbue'], ['QualityPer2', 'Quality, each 2%']]; // Imbue: potions.json Costs.Imbue + Imbue113.GoldPerRL, API game data 87
+
+
+
+
+
+    ['Pour', 'Pour'], ['Imbue', 'Imbue'], ['QualityPer2', 'Quality, each 2%']]; // Imbue: potions.json Costs.Imbue + Imbue113.GoldPerRL, API game data 87
 
 
   const emptySlot = () => ({ type: '', unique: '', vessel: '', pre: [], suf: [], oath: null, core: null, pour: '', q: 20 }); // q: quality (Brewmaw sells up to 20%)
@@ -9029,7 +9034,10 @@ window.BOBrewery = function (ctx) {
     const name = u ? u.Name : [firstPre && firstPre.m.Name, t.Name, firstSuf && firstSuf.m.Name].filter(Boolean).join(' ');
     const lines = [{ text: t.Text, base: true }];
     if (u) lines.push({ text: u.Text, unique: true });
-    for (const x of picks) lines.push({ text: fill(x.m.Text, x.t.Value, x.t.Value2), kind: x.m.Kind, tier: x.t.Tier, mat: x.m.Kind === 'Oath' && x.m.Material ? matName(x.m.Material) : '' });
+
+
+    const shown = x => x.m.Price72 > 0 ? Math.round(x.t.Value * x.m.Price72 * 100) / 100 : x.t.Value;
+    for (const x of picks) lines.push({ text: fill(x.m.Text, shown(x), x.t.Value2), kind: x.m.Kind, tier: x.t.Tier });
 
     const out = { name, type: t, unique: u, lines, mods: [], notes: [], role };
     if (role === 'Utility') {
@@ -9123,8 +9131,10 @@ window.BOBrewery = function (ctx) {
 
 
 
+
+
   function rollChance(m, list) {
-    if (!(m.Weight > 0) || m.Recipe || (m.Kind !== 'Prefix' && m.Kind !== 'Suffix')) return null;
+    if (!(m.Weight > 0) || m.Recipe || !['Prefix', 'Suffix', 'Oath', 'Core'].includes(m.Kind)) return null;
     const tot = list.reduce((t, x) => t + (x.Weight > 0 && !x.Recipe ? x.Weight : 0), 0); if (!tot) return null;
     const p = m.Weight / tot * 100;
     return [(p >= 10 ? p.toFixed(0) : p.toFixed(1)) + '%', '(' + m.Weight + '/' + tot + ')'];
@@ -9138,7 +9148,7 @@ window.BOBrewery = function (ctx) {
     const m = pick && modById(pick.id);
     const label = x => x.Name + (x.Recipe ? ' (recipe)' : '') + ' · ' + fill(x.Text, (x.Tiers[0] || {}).Value, (x.Tiers[0] || {}).Value2).replace(/\d+(\.\d+)?/g, '#');
     const optC = (x, sel, dis) => '<option value="' + esc(x.Id) + '"' + (sel ? ' selected' : '') + (dis ? ' disabled' : '') + (rollChance(x, list) ? ' data-c="' + esc(rollChance(x, list).join('|')) + '"' : '') + '>' + esc(label(x)) + '</option>';
-    const name = kind + ' ' + (k + 1), none = 'No ' + kind.toLowerCase() + ' line';
+    const name = kind + ' ' + (k + 1), none = kind === 'Oath' ? 'No oathline' : 'No ' + kind.toLowerCase() + ' line'; // "Oathline": the game's word on the potion card
     let h = '<div class="bw-mod"><div class="io-pick bw-pick"><select hidden data-slot="' + i + '" data-f="' + f + '" data-k="' + k + '" aria-label="' + esc(name) + '">' + opt('', none, !pick) +
       list.map(x => optC(x, pick && pick.id === x.Id, used.has(x.Id) && !(pick && pick.id === x.Id))).join('') + '</select>' +
       '<input type="search" class="io-add bw-add' + (m ? '' : ' empty') + '" autocomplete="off" spellcheck="false" aria-label="' + esc(name) + '" placeholder="' + esc(none) + '  (type to search)" value="' + esc(m ? label(m) : '') + '" data-shown="' + esc(m ? label(m) : '') + '">' +
@@ -9206,7 +9216,7 @@ window.BOBrewery = function (ctx) {
     h += '</div>';
     if (!s.unique && (s.type || role !== 'Utility')) {
       const ves = p.Vessels.filter(v => gate(v.MinRL) <= B.rl);
-      h += field('Vessel', '<select data-slot="' + i + '" data-f="vessel">' + ves.map(v => opt(v.Id, v.Name + ' · ' + [v.Prefixes + ' prefix' + (v.Prefixes === 1 ? '' : 'es'), v.Suffixes + ' suffix' + (v.Suffixes === 1 ? '' : 'es')].concat(v.Oath ? ['Oath line'] : [], v.Core ? ['Core line'] : []).join(', ') + (v.CoreOnly ? ' (Core drops only)' : ''), s.vessel === v.Id)).join('') + '</select>');
+      h += field('Vessel', '<select data-slot="' + i + '" data-f="vessel">' + ves.map(v => opt(v.Id, v.Name + ' · ' + [v.Prefixes + ' prefix' + (v.Prefixes === 1 ? '' : 'es'), v.Suffixes + ' suffix' + (v.Suffixes === 1 ? '' : 'es')].concat(v.Oath ? ['Oathline'] : [], v.Core ? ['Core line'] : []).join(', ') + (v.CoreOnly ? ' (Core drops only)' : ''), s.vessel === v.Id)).join('') + '</select>');
       const v = vesselById(s.vessel) || { Prefixes: 0, Suffixes: 0 };
       const used = new Set([...s.pre, ...s.suf].filter(Boolean).map(x => x.id));
       for (let k = 0; k < v.Prefixes; k++) h += modRow(i, 'pre', k, 'Prefix', s.pre[k], role, used);
@@ -9221,7 +9231,7 @@ window.BOBrewery = function (ctx) {
 
 
     h += '<div class="bw-potion"><b class="bw-name' + (po.unique ? ' unique' : '') + '">' + esc(po.name) + '</b><ul class="bw-lines">' +
-      po.lines.map(l => '<li class="' + (l.unique ? 'unique' : l.kind ? lc(l.kind) : 'base') + '">' + esc(l.text) + (l.tier ? ' <small>T' + l.tier + '</small>' : '') + (l.mat ? ' <small>needs ' + esc(l.mat) + '</small>' : '') + '</li>').join('') + '</ul>';
+      po.lines.map(l => '<li class="' + (l.unique ? 'unique' : l.kind ? lc(l.kind) : 'base') + '">' + esc(l.text) + (l.tier ? ' <small>T' + l.tier + '</small>' : '') + '</li>').join('') + '</ul>';
     if (po.seconds != null) h += '<dl class="kv"><dt>Lasts</dt><dd>' + fmt(Math.floor(po.seconds * 10 + 1e-9) / 10) + ' s a drink</dd><dt>Charges</dt><dd>' + po.charges.max + ' held, ' + po.charges.use + ' a drink</dd><dt>Charges a kill <small>by enemy rarity</small></dt><dd>' + po.charges.kill.map(k => fmt(Math.round(k * 100) / 100)).join(' / ') + '</dd></dl>';
     if (po.recover) h += '<dl class="kv"><dt>Recovers</dt><dd>' + fmt(Math.round(po.recover.pct * 10) / 10) + '% of maximum ' + po.role + (po.recover.instant ? ' (' + po.recover.instant + '% of it at once)' : '') + ' over ' + fmt(Math.round(po.recover.sec * 10) / 10) + ' s</dd></dl>';
     const dmg = damageWords(po.mods);
@@ -9251,7 +9261,7 @@ window.BOBrewery = function (ctx) {
     h += '<div class="bw-grid">' + [0, 1, 2, 3].map(slotCard).join('') + '</div>';
     const c = p.Costs || {};
     h += '<div class="card"><h2>Brewmaw\'s prices</h2><dl class="kv bw-prices">' + PRICE.filter(([k]) => c[k] && Object.keys(c[k]).length).map(([k, label]) =>
-      '<div><dt>' + label + '</dt><dd>' + Object.entries(c[k]).map(([m, n]) => n + ' ' + esc(matName(m))).join(', ') + (k === 'QualityPer2' && c.QualityMax ? ', up to ' + c.QualityMax + '%' : '') + (k === 'Oath' ? ' + the line\'s material' : '') + (k === 'Imbue' && p.Imbue113 && p.Imbue113.GoldPerRL ? ' + ' + p.Imbue113.GoldPerRL.toLocaleString('en-US') + ' gold per Rupture Level' : '') + '</dd></div>').join('') +
+      '<div><dt>' + label + '</dt><dd>' + Object.entries(c[k]).map(([m, n]) => n + ' ' + esc(matName(m))).join(', ') + (k === 'QualityPer2' && c.QualityMax ? ', up to ' + c.QualityMax + '%' : '') + (k === 'Imbue' && p.Imbue113 && p.Imbue113.GoldPerRL ? ' + ' + p.Imbue113.GoldPerRL.toLocaleString('en-US') + ' gold per Rupture Level' : '') + '</dd></div>').join('') +
       '<div><dt>Equip</dt><dd>Free</dd></div></dl></div>';
     el.innerHTML = h;
     fxFill(el);
@@ -9506,7 +9516,7 @@ window.BOBrewery = function (ctx) {
     if (f === 'unique') { const u = uniqueById(v); return u ? top(u.Name, 'Unique potion' + (u.Source ? ' · ' + u.Source : '')) + '<span class="pl-tip-desc">' + esc(fill(u.Text)) + '</span>' : none; }
     if (f === 'vessel') {
       const ve = vesselById(v); if (!ve) return none;
-      const lines = [ve.Prefixes + ' prefix' + (ve.Prefixes === 1 ? '' : 'es'), ve.Suffixes + ' suffix' + (ve.Suffixes === 1 ? '' : 'es')].concat(ve.Oath ? ['Oath line'] : [], ve.Core ? ['Core line'] : [], ve.CoreOnly ? ['Core drops only'] : []);
+      const lines = [ve.Prefixes + ' prefix' + (ve.Prefixes === 1 ? '' : 'es'), ve.Suffixes + ' suffix' + (ve.Suffixes === 1 ? '' : 'es')].concat(ve.Oath ? ['Oathline'] : [], ve.Core ? ['Core line'] : [], ve.CoreOnly ? ['Core drops only'] : []);
       return top(ve.Name, 'Vessel') + '<ul class="pl-tip-base">' + lines.map(li).join('') + '</ul>';
     }
     if (f === 'pour') { const x = (p.Pour || []).find(y => y.Id === v); return x ? top(cap(x.name), 'Pours itself') : '<span class="pl-tip-sub">You drink it yourself.</span>'; }
@@ -9515,7 +9525,7 @@ window.BOBrewery = function (ctx) {
     const pick = isTier ? (['pre', 'suf'].includes(slotKey) ? s[slotKey][k] : s[slotKey]) : null;
     const m = modById(isTier ? pick && pick.id : v); if (!m) return none;
     const ts = tiersOk(m), cur = isTier ? ts.find(t => String(t.Tier) === v) : null;
-    let h = top(m.Name, m.Kind + ' line' + (m.Recipe ? ' · recipe' : '')) + '<span class="pl-tip-tags"><i>' + esc(m.Kind) + '</i>' + (m.Material ? '<i>needs ' + esc(matName(m.Material)) + '</i>' : '') + '</span>';
+    let h = top(m.Name, (m.Kind === 'Oath' ? 'Oathline' : m.Kind + ' line') + (m.Recipe ? ' · recipe' : '')) + '<span class="pl-tip-tags"><i>' + esc(m.Kind) + '</i>' + '</span>';
     h += '<span class="pl-tip-desc">' + esc(cur ? fill(m.Text, cur.Value, cur.Value2) : rangeText(m)) + '</span>';
     if (ts.length > 1) h += '<span class="pl-tip-head">Tiers</span><ul class="pl-tip-base">' + ts.map(t => '<li' + (cur && t.Tier === cur.Tier ? ' class="on"' : '') + '><span class="pl-tier">T' + t.Tier + '</span> ' + esc(fill(m.Text, t.Value, t.Value2)) + '</li>').join('') + '</ul>';
     return h;
@@ -30747,7 +30757,7 @@ window.BOCharacter = function (ctx) {
     const unrOf = d => unrTyped.has(d) ? 0 : unravel[d] || 0;
     {
       const ks = Object.keys(unravel).filter(d => !unrTyped.has(d));
-      if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase() + (unravelFrom[d] ? ' (stacks laid by ' + unravelFrom[d] + ' on your bar)' : '')).join(', ') + ' damage at full stacks (counted for this skill\'s hits, added with your other "takes more damage" effects; ailments left out).');
+      if (ks.length) res.notes.push('Unravel: the enemy takes ' + ks.map(d => +unravel[d].toFixed(1) + '% more ' + d.toLowerCase() + (unravelFrom[d] ? ' (stacks laid by ' + unravelFrom[d] + ' on your bar)' : '')).join(', ') + ' damage at full stacks (counted for this skill\'s hits, added with your other "takes more damage" effects; ailments left out' + (ks.includes('Poison') ? ', except Poison ticks, which take Poison Unravel' : '') + ').');
     }
     res.unravel = Object.keys(unravel).length ? unravel : null;
     res.unravelFrom = Object.keys(unravelFrom).length ? unravelFrom : null;
@@ -30761,7 +30771,24 @@ window.BOCharacter = function (ctx) {
 
       const onHit = !dot && !nohit;
 
-      const rowsIn = activeCurses.filter(r => r.kind !== skipKind && (onHit || r.kind !== 'Unravel'));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      const unrTick = dot && d === 'Poison' && !!(GD.curses || {}).unravel_poison, unrIn = onHit || unrTick;
+      const rowsIn = activeCurses.filter(r => r.kind !== skipKind && (onHit || r.kind !== 'Unravel' || (unrTick && r.elem && r.elem.Poison > 0)));
 
       const golemTaken = igRoll ? 1 : golemTakenAll, markPct = igRoll && !marksOnDot ? 0 : markPctAll;
 
@@ -30785,7 +30812,7 @@ window.BOCharacter = function (ctx) {
 
       const markV = dot && !marksOnDot ? 0 : markPct;
       const extras = [o.extraTakenPct || 0, markV]; if (phys) extras.push(maimPct);
-      if (onHit && unrOf(d)) extras.push(unrOf(d));
+      if (unrIn && unrOf(d)) extras.push(unrOf(d));
       if (onHit && exposePct) extras.push(exposePct); // Shade Wyrm's Expose: hits only
 
 
@@ -30808,7 +30835,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'elem', v: onHit ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
+        return curseTakenK(rowsIn, d, dot, 'kinds', [{ k: 'mark', v: markV }, { k: 'elem', v: unrIn ? unrOf(d) : 0 }].concat(vuln), curseOpts(GD));
       }
       if (rule === 'add') return curseTakenK(rowsIn, d, dot, 'add',extras.concat(golemTaken - 1 ? [(golemTaken - 1) * 100] : [], onHit && groundPct ? [groundPct] : []));
 
@@ -40876,7 +40903,7 @@ window.BOStartApp = function () {
 
 
           const unr = c.Kind === 'Unravel';
-          const tip = unr ? 'Unravel stacks on the enemy (' + (Object.values(c.ElementTakenPct || {})[0] || 0) + '% more damage of this element taken each, max ' + max + '). Blank = full stacks, ' + max + '. Hits only, not ailment ticks. It stands in place of the stacks your own Unravel lays, not on top of them'
+          const tip = unr ? 'Unravel stacks on the enemy (' + (Object.values(c.ElementTakenPct || {})[0] || 0) + '% more damage of this element taken each, max ' + max + '). Blank = full stacks, ' + max + '. ' + ((c.ElementTakenPct || {}).Poison ? 'Hits and Poison ticks, no other ailment ticks' : 'Hits only, not ailment ticks') + '. It stands in place of the stacks your own Unravel lays, not on top of them'
             : c.Kind === 'Mark' ? 'Hunter\'s Marks on the enemy (' + c.TakenPct + '% more damage taken each; blank = your max, ' + max + '). A bigger number is counted as typed, to test. Hits only, not ailment ticks'
             : c.Kind === 'Banner' ? 'Valour on the banner (+' + c.Dread.EffectPct + '% more damage taken each, on top of its ' + c.TakenPct + '%; max ' + max + '). Blank = ' + max + ' off a Guardian (monsters die near it), on a Guardian the game\'s own average for a 30 second fight: the Valour it lands with (5 with Rallying Standard, else 0) + 7, as nothing dies near it and it grows 1 every 2 seconds (game logs, 4 and 9 Dec 2026). A banner that has stood for a minute is full: type the number. Curse effect does not raise the banner (in-game tooltip, 3 Dec 2026). A number you type counts as typed'
             : 'Dread on the enemy (+' + c.Dread.EffectPct + '% effect each, max ' + max + ', bosses ' + c.Dread.BossCap + ')' + (aura ? '. Woebringer aura: blank = full Dread, ' + max + ' (a sworn aura keeps the Woe on every enemy near you, so Dread never fades; game log, 4 Dec 2026. Not sworn, a Guardian stops at ' + c.Dread.BossCap + ': untick "Woebringer aura sworn" under Vows; game log, 10 Dec 2026). A number you type counts as typed' : grows ? '. Blank = what the Woe builds by itself on a Rare or Guardian: ' + grows + ' (game log, 13 Nov 2026), 0 on others. A number you type counts as typed' : '');
@@ -48693,4 +48720,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'b96125dcec4c';
+;window.BO_SIM_STAMP = 'b0ae5c1b9bc3';

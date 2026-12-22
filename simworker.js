@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '2ab467dde62d';
+self.BO_SIM_STAMP = '1913f2750fa7';
 
 
 
@@ -1373,7 +1373,12 @@ self.BO_SIM_STAMP = '2ab467dde62d';
 
 
   function lifeBaseK(GD, sk, lvl) {
-    lvl = curveAnchor(GD, sk) || lvl; // Patch 119: read at the curve's anchor like the effectiveness (Pyre of Faith, gem 20: our reading, no hover yet)
+
+
+
+
+
+
     const id = lc(sk.Id || ''), row = (GD.late2 || {})[id];
     let gemK = 1, lifeK = 1 / late2K(GD, id, lvl);
     if (id === 'pyre_of_faith' && apiBuildAtLeast(GD, 101, '2026-12-01T19')) {
@@ -5270,7 +5275,7 @@ self.BO_SIM_STAMP = '2ab467dde62d';
       if (sk.LifeAsBase) {
         res.heroLife = heroMaxLife(GD, ch, mods, attr);
         spellLife = res.heroLife * sk.LifeAsBase / 100;
-        ({ gemK, lifeK } = lifeBaseK(GD, Object.assign({ Id: skillId }, sk), o._lateOwn ? own : L));
+        ({ gemK, lifeK } = lifeBaseK(GD, Object.assign({ Id: skillId }, sk), o._lateOwn || curveAnchor(GD, sk) ? own : L)); // own level on the curve: hover 21 Dec 2026, at lifeBaseK
         const lifeEff = spellLife * lifeK / gemK, share = lifeEff / ((sk.SpellMin + sk.SpellMax) / 2 + lifeEff);
         res.notes.push(sk.Name + ': ' + sk.LifeAsBase + '% of your ~' + Math.round(res.heroLife) + ' maximum life (+' + spellLife.toFixed(1) + ') joins the spell\'s base damage' + (lifeK !== 1 || gemK !== 1 ? ': ' + Math.round(share * 100) + '% of the base after the gem\'s own part' + (gemK !== 1 ? ' (x' + +gemK.toFixed(2) + ')' : '') + ' and the life part' + (lifeK !== 1 ? ' (x' + +lifeK.toFixed(3) + ')' : '') + ' are scaled (game log PyreLife1D and Copy stats, 2 Dec 2026)' : ' (checked against the in-game tooltip and Copy stats)') + '.');
       }
@@ -6535,6 +6540,7 @@ self.BO_SIM_STAMP = '2ab467dde62d';
     }
 
     let hitFactor = 1; const desc = sk.Description || '';
+    let auraBlows = 0; // Pyre of Faith's ticks as Patch 121 blows (see copyK)
     let sparkClock = false; // a Spark's strikes on their own clock: Patch 121 prices them as blows a second (see copyK)
     let shapeWeight = 1, ownClock = false, ownRate = null; // ownRate: casts a second -> hits a second, for skills that strike on their own clock (Sparks, Winter Orb), so a Conduit's casts feed it; a delivery whose hits are not all the full hit (Winter Orb's burst); ownClock: repeats add no hits
     if (sk.Delivery === 'Aura' || (sk.Ground && sk.Ground.Tick && !sk.Ground.Duration)) {
@@ -6555,7 +6561,7 @@ self.BO_SIM_STAMP = '2ab467dde62d';
 
       if (lc(sk.Id || skillId) === 'pyre_of_faith' && on121(GD, 'd18.SQUISH121.bPyreBurn121')) {
         const k = ruleNum(GD, 'd18.SQUISH121.fAilScaleIgnite121', sq121(GD, 'fAilScale121', 0.85));
-        hitFactor *= k;
+        hitFactor *= k; auraBlows = tps * k;
         res.notes.push('Pyre of Faith burns at x' + +k.toFixed(3) + ' of its hit since patch 121, as Ignite does (game files, not checked in game).');
       }
 
@@ -6892,7 +6898,7 @@ self.BO_SIM_STAMP = '2ab467dde62d';
 
         const pc = orbitPassCuts(), stormShare = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? (pc && pc.v103 ? 0.5 / pc.cuts : 0.32) : 0.1;
         const stormSpeed = apiBuildAtLeast(GD, 101, '2026-12-01T18') ? 1 + (ob.EmpowerSpeed - 1) * stormShare : ob.EmpowerSpeed;
-        count += ob.EmpowerExtra || 0; turns *= stormSpeed;
+        count += ob.EmpowerExtra || 0; turns *= stormSpeed; res.stormUp = true;
         if (ob.EmpowerMore) hitFactor *= 1 + ob.EmpowerMore / 100;
         res.notes.push('Hammerstorm (on your bar, counted as always up: 6 s on a ' + ((GD.skills.hammerstorm || {}).Cooldown || 5) + ' s cooldown): +' + (ob.EmpowerExtra || 0) + ' hammers, turning x' + ob.EmpowerSpeed + (stormSpeed !== ob.EmpowerSpeed ? ' (x' + +stormSpeed.toFixed(3) + ' more hits on one enemy, game log 101)' : '') + ', ' + (ob.EmpowerMore || 0) + '% harder.');
 
@@ -8019,11 +8025,22 @@ self.BO_SIM_STAMP = '2ab467dde62d';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
     let copyK = 1;
     if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
       const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
-      const ring = ownClock && sk.Delivery === 'Orbit', all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
-      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows;
+      const ring = sk.Delivery === 'Orbit' && !!(res.orbitRing && res.orbitRing.count > 0), all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
+      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = auraBlows > 0 ? auraBlows : sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows;
       const echoes = sparkClock ? 0 : (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
       copyK = (1 + pB * Math.max(0, blows - 1)) / Math.max(1, blows) * (repFirst + pR * echoes) / (repFirst + echoes);
       if (Math.abs(copyK - 1) > 1e-6) {
@@ -12688,6 +12705,19 @@ self.BO_SIM_STAMP = '2ab467dde62d';
 
 
 
+
+
+
+
+
+    if (!o.vsOnly && !o._barProbe && res.stormUp && res.hit) {
+      const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { hammerstorm: false, barShock: false }));
+      if (p && p.hit && isFinite(p.panelDps)) {
+        res.stormFight = { hitAvg: res.hitAvg, sheetHitDps: res.sheetHitDps, panelDps: res.panelDps };
+        for (const k of ['hit', 'hitAvg', 'hitAvgCrit', 'scaleInfo', 'convertedParts', 'convTrace', 'baseParts', 'sheetHitDps', 'panelDps', 'panelPool', 'panelPoisonStacks', 'panelHitPart']) if (p[k] !== undefined) res[k] = p[k];
+        res.notes.push('Hammerstorm is counted in the vs-enemy DPS only; the hit, its breakdown and the panel DPS are the character sheet\'s, which leaves it out (hover and Copy stats, 21 Dec 2026).');
+      }
+    }
     if (!o.vsOnly && !o.moving && !o._noStill && !o._barProbe && res.hit && (res.stillSheetOut || res.current || mods.some(m => (m.tags || []).includes('StandingStill') && m.mode !== 'Flag' && res.used.has(m)))) {
       const p = calcSkill(GD, ch, skillId, Object.assign({}, o, { _noStill: true, barShock: false }));
       if (p && p.hit && isFinite(p.panelDps)) {

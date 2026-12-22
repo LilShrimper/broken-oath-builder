@@ -5660,7 +5660,7 @@ window.BOPlanner = function (ctx) {
   }
   function skillsCard(ch, edit, dis) {
     const rs = rows(ch), bar = onBar(ch);
-    let h = '<div class="card"><h2>Skills <small>' + bar.length + '/' + BAR + ' on the bar</small></h2><p class="hint">Vows, Heralds and curses only count while on the skill bar. A spell triggered by Cast on Crit or a Channel Conduit can stay off the bar.</p>' +
+    let h = '<div class="card"><h2>Skills <small>' + bar.length + '/' + BAR + ' on the bar</small></h2><p class="hint">Vows, Heralds and curses only count while on the skill bar. A spell triggered by Cast on Crit or a Channel Conduit must be on the bar too.</p>' +
       (ctx.countable ? '<p class="opt-slow">Include in simulations: the tree optimizer, Plan, node values, Item Compare and Gear Set Sim weigh that skill too. Each skill is simmed for every option tried, so the tree optimizer, Plan, node values and Gear Set Sim get slower: about one more full run per skill.</p>' : '') + '<div class="pl-skills">';
     for (const r of rs) h += skillRow(ch, r, edit, dis, rs, bar);
     if (!rs.length) h += '<p class="hint">No skills yet.</p>';
@@ -29889,6 +29889,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     if (!mLone && ruleNum(GD, 'r100.META.bChainBack100', 0) && String(ruleNum(GD, 'r100.META.ChainBackSkills100', '') || (GD.rules || {})['r100.META.ChainBackSkills100'] || '').split(',').map(s => lc(s.trim())).includes(lc(skillId)) && sk.ChainScale > 0) {
       let leaps = (sk.Chains || 0) + pierceChain; for (const m of pickMods(mods, 'Chains', 'Flat')) if (applies(ctx, m)) leaps += m.v;
       const per = sk.ChainScale * ruleNum(GD, 'r100.META.fChainBack100', 0);
@@ -48689,4 +48693,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '2729e359663f';
+;window.BO_SIM_STAMP = 'b96125dcec4c';

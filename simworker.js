@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '2729e359663f';
+self.BO_SIM_STAMP = 'b96125dcec4c';
 
 
 
@@ -7743,6 +7743,10 @@ self.BO_SIM_STAMP = '2729e359663f';
 
 
     let mLone = /come back into that enemy as one extra strike, so a lone boss takes about (\d+)% more/i.exec(desc);
+
+
+
+
 
 
 

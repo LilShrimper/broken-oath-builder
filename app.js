@@ -15419,6 +15419,7 @@ window.BOPatches = function (ctx) {
 
 
 
+
 (function (root) {
   'use strict';
   const at = (obj, path) => {
@@ -15435,11 +15436,29 @@ window.BOPatches = function (ctx) {
     if (m[1] === 'rule') return ((gd && gd.rules) || {})[m[2]];
     return at(gd, m[2]);
   }
+
+
+
+
+
+  function lifeShare(sk, gd, life, lvl) {
+    const mean = (num(sk.SpellMin) + num(sk.SpellMax)) / 2, v = life * num(sk.LifeAsBase) / 100;
+    if (!(mean > 0) || !(v > 0)) return null;
+    let k = { gemK: 1, lifeK: 1 };
+    if (lvl) {
+      const S = root.BOSim || (typeof globalThis !== 'undefined' ? globalThis.BOSim : null);
+      if (!S || !S.lifeBaseK) return null;
+      k = S.lifeBaseK(gd, sk, lvl);
+    }
+    return v * k.lifeK / (mean * k.gemK + v * k.lifeK) * 100;
+  }
   function resolve(line, sk, gd) {
     let dead = false;
     const out = String(line).replace(/\{([^{}]+)\}/g, (all, body) => {
       if (dead) return '';
       const [expr, ...fmts] = body.split('|');
+      const ls = /^lifeshare:(\d+)(?::(\d+))?$/.exec(expr.trim());
+      if (ls) { const v = lifeShare(sk, gd, +ls[1], ls[2] ? +ls[2] : 0); if (v == null) dead = true; return v == null ? '' : trim(v, v < 1 ? 1 : 0); }
       if (/^if:/.test(expr)) { if (!truthy(ref(expr.slice(3), sk, gd))) dead = true; return ''; }
       const terms = expr.split('+').map(t => t.split('*'));
       let v;
@@ -15692,7 +15711,8 @@ window.BOPatches = function (ctx) {
     pyre_of_faith: [
 
 
-      'Part of each hit comes from your maximum life. With modest life that is a small part of the hit; it grows with a large life pool.',
+      '{sk:LifeAsBase|pctof}% of your maximum life joins its base damage on every hit. Up to gem level {gd:late2.pyre_of_faith.From} that is about {lifeshare:3000}% of each hit at 3,000 life and {lifeshare:10000}% at 10,000 life.',
+      'From gem level {gd:late2.pyre_of_faith.At} (gear levels count) the gem\'s own base grows far more than the life part: there 3,000 life is about {lifeshare:3000:20}% of each hit and 10,000 life about {lifeshare:10000:20}%.',
       'While it is on it burns you too, but never takes the last tenth of your life.',
     ],
     shield_throw: ['Shield skill bonuses apply. Without a shield it keeps its full base damage.'],

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd11057296d4a';
+self.BO_SIM_STAMP = '127cb6ccfb9b';
 
 
 
@@ -6522,15 +6522,25 @@ self.BO_SIM_STAMP = 'd11057296d4a';
       const skyTrap = sk.Delivery === 'Skyfall' && !isAttack && acceptsSup(GD.supports.trap_support, sk);
 
       if (swOn(GD, 'bTrapFar2FS', () => apiBuildAtLeast(GD, 105, '2026-12-07')) && !skyTrap && trapPoolK <= 1 && handCycle > 0 && traps >= 1 && !(o.hitsPerSecOverride > 0)) {
+
+
+
+
+
+
+
+        const trapReps = swOn(GD, 'bTrapRep124', () => false) ? pickMods(mods, 'Repeats', 'Flat').reduce((a, m) => a + (applies(ctx, m) ? m.v : 0), 0) : 0;
+        const throwT = handCycle / (1 + Math.max(0, trapReps));
+        if (trapReps > 0) res.trapRep = { repeats: trapReps, throw: throwT };
         const beat = rearm + trapLock, land = 0.2, ambK = res.trapSheet.ambushK || 1;
-        const wait = Math.min(beat, Math.max(beat - Math.max(0, handCycle - land), beat * (traps - 1) / traps));
-        const rate = traps / beat + (wait - land) / (beat * handCycle);
-        const thrown = rate + ambush / 100 / handCycle; // each throw's landing strike is a first strike
+        const wait = Math.min(beat, Math.max(beat - Math.max(0, throwT - land), beat * (traps - 1) / traps));
+        const rate = traps / beat + (wait - land) / (beat * throwT);
+        const thrown = rate + ambush / 100 / throwT; // each throw's landing strike is a first strike
         if (wait > land && thrown > traps / beat * ambK) {
           usesPerSec = rate; useTime = 1 / rate;
           countFactor *= thrown / rate / ambK;
-          res.trapSheet.own = thrown; res.trapThrow = { strikesPerSec: rate, throws: 1 / handCycle, standing: traps / beat };
-          res.notes.push('Traps while you keep throwing (game build 105): a throw past the limit replaces the trap furthest from striking, which is the one you threw last, so each throw (every ' + handCycle.toFixed(2) + ' s) lands a strike with the first strike\'s ' + ambush + '% more and your other traps keep striking: ' + rate.toFixed(2) + ' strikes a second, against ' + (traps / beat).toFixed(2) + ' from ' + traps + ' traps laid and left (game log, 7 Dec 2026). It takes the mana to keep throwing.');
+          res.trapSheet.own = thrown; res.trapThrow = { strikesPerSec: rate, throws: 1 / throwT, standing: traps / beat };
+          res.notes.push('Traps while you keep throwing (game build 105): a throw past the limit replaces the trap furthest from striking, which is the one you threw last, so each throw (every ' + throwT.toFixed(2) + ' s) lands a strike with the first strike\'s ' + ambush + '% more and your other traps keep striking: ' + rate.toFixed(2) + ' strikes a second, against ' + (traps / beat).toFixed(2) + ' from ' + traps + ' traps laid and left (game log, 7 Dec 2026). It takes the mana to keep throwing.');
         }
       }
 
@@ -7879,7 +7889,7 @@ self.BO_SIM_STAMP = 'd11057296d4a';
       res.notes.push(sk.Name + ': every tick of its ground is a hit, ' + +ticks.toFixed(1) + ' a cast (one every ' + +every.toFixed(2) + ' s for ' + sk.Ground.Duration + ' s' + (scale !== 1 ? ', each ' + Math.round(scale * 100) + '% of the hit' : '') + '; game log 26 Nov 2026). The game\'s skill panel counts one more, so it reads about ' + Math.round(100 / ticks) + '% higher. A ground laid before the last one ended keeps ticking too (game log 26 Nov 2026, two grounds).');
     }
     if (ownClock && repeats > 0) res.notes.push('Repeats add no hits here: ' + sk.Name + ' strikes on its own clock.');
-    if (echoTrap) res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Trap: the repeat throws another trap, but your traps stand under one cap, so it adds no strikes (Training Post, 11 Nov 2026).');
+    if (echoTrap) res.notes.push(res.trapRep ? 'Repeats on a Trap (game data 124): each repeat throws the next trap sooner (a throw every ' + res.trapRep.throw.toFixed(2) + ' s); your traps still stand under one cap (game log, 22 Dec 2026).' : gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Trap: the repeat throws another trap, but your traps stand under one cap, so it adds no strikes (Training Post, 11 Nov 2026).');
 
 
     if (sk.Delivery === 'Brand' && res.brand && res.brand.rate && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
@@ -8075,6 +8085,10 @@ self.BO_SIM_STAMP = 'd11057296d4a';
 
 
     const smokeBlows = sk.Delivery === 'Bomb' && sk.Ground && sk.Ground.Duration > 0 && sk.Ground.Tick > 0 && sk.Ground.TickScale > 0 ? 1 + sk.Ground.Duration / sk.Ground.Tick * sk.Ground.TickScale : 1;
+
+
+
+
 
 
 

@@ -29220,8 +29220,19 @@ window.BOCharacter = function (ctx) {
           const srcCrit = hr.crit.vsEnemy != null ? hr.crit.vsEnemy : hr.crit.chance;
           const c = clamp(srcCrit / 100, 0, 1);
           const p = c;
-          const lam = volleys * p, T = volleys > 0 ? 1 / volleys : Infinity;
-          let rate = lam / (1 + lam * Math.max(0, tau - T));
+
+
+
+
+
+
+
+
+
+          const drawSk = GD.skills[lc(coc.skill)] || {};
+          const drawUses = ascFlag('Asc71_FinalDraw') && ((drawSk.Tags || []).includes('Movement') || (drawSk.Mirage && drawSk.Mirage.Hops > 0)) && hr.speed.usesPerSec > 0 ? hr.speed.usesPerSec * (1 - c) : 0;
+          const lam = volleys * p + drawUses, T = volleys > 0 ? 1 / volleys : Infinity;
+          let rate = drawUses > 0 && !(p > 0) ? drawUses / Math.max(1, Math.ceil(tau * drawUses - 1e-9)) : lam / (1 + lam * Math.max(0, tau - T));
           rate = Math.min(rate, 1 / tau);
 
           if (coc.attack && coc.shared > 1) rate /= coc.shared;
@@ -29298,7 +29309,7 @@ window.BOCharacter = function (ctx) {
           }
           res.coc = { source: coc.skill, sourceName: coc.name, mode: coc.mode, attack: !!coc.attack, shared: coc.shared || 1, crit: srcCrit, perVolley: per, volleysPerSec: volleys, pVolley: p, rate, tau, cooldown };
           if (cocRing) res.notes.push('Cast on Crit with nothing linked: ' + sk.Name + ' opens a whole ring each time ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit, at most one every ' + tau + ' s = ' + rate.toFixed(2) + ' rings a second, each worth one second of the ring (' + usesPerSec.toFixed(1) + ' strikes a second), with no further less (game log and skill panel, build 104). Using it by hand is not counted.');
-          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit, at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
+          else if (coc.attack) res.notes.push('Cast on Crit with nothing linked: this attack strikes by itself when ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : ' (picked on the page)') + ' crits: ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit' + (drawUses > 0 ? ' and The Final Draw\'s sure crit each use' : '') + ', at most one strike per ' + tau + ' s' + (coc.shared > 1 ? ' shared by your ' + coc.shared + ' attacks with it (split evenly)' : '') + ' = ' + rate.toFixed(2) + ' strikes a second, each 25% and a further 44% less (patch notes 5 Nov). Using it by hand is not counted.' + (sk.Delivery === 'Rain' ? ' A triggered Rain drops one wave.' : ''));
           else
           res.notes.push('Cast on Crit from ' + coc.name + (coc.mode === 'self' ? ' (' + cocWhy(coc) + ')' : coc.mode === 'chosen' ? ' (picked on the page)' : ' (its link)') + ': ' + volleys.toFixed(2) + ' volleys a second at ' + srcCrit.toFixed(1) + '% crit (one roll per volley, so ' + Math.round(p * 100) + '% of volleys crit); at most one cast per ' + tau + ' s' + (cooldown > 0 ? ' (the spell\'s ' + cooldown.toFixed(2) + ' s cooldown does not apply to triggered casts)' : '') + ' = ' + rate.toFixed(2) + ' casts a second' + (res.conduit ? ' on top of the Conduit casts' : '') + '. Each triggered cast deals 25% less. Rate matched the 1 Nov log (Ember Bolt from Split Shot).');
         }
@@ -48370,4 +48381,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c83c4bbb5dc7';
+;window.BO_SIM_STAMP = 'dc81336a0a8d';

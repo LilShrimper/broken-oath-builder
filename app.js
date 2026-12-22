@@ -959,7 +959,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123']);
+    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123', 'fPoisonCount121']);
     try {
       for (const s of (J('API/rule_lines.json') || {}).switches || []) {
         const k = s && s.section + '.' + s.key;
@@ -24086,6 +24086,8 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
   const SUPPORT_TRIGGERS_85 = new Set(['skyward_oath', 'stormhound_pact', 'rimewake', 'dawnbringer', 'venom_bloom']);
 
 
@@ -30136,11 +30138,18 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+    const smokeBlows = sk.Delivery === 'Bomb' && sk.Ground && sk.Ground.Duration > 0 && sk.Ground.Tick > 0 && sk.Ground.TickScale > 0 ? 1 + sk.Ground.Duration / sk.Ground.Tick * sk.Ground.TickScale : 1;
     let copyK = 1;
     if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
       const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
       const ring = sk.Delivery === 'Orbit' && !!(res.orbitRing && res.orbitRing.count > 0), all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
-      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = auraBlows > 0 ? auraBlows : sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows;
+      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = auraBlows > 0 ? auraBlows : sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows * smokeBlows;
       const echoes = sparkClock ? 0 : (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
       copyK = (1 + pB * Math.max(0, blows - 1)) / Math.max(1, blows) * (repFirst + pR * echoes) / (repFirst + echoes);
       if (Math.abs(copyK - 1) > 1e-6) {
@@ -31122,7 +31131,24 @@ window.BOCharacter = function (ctx) {
 
 
 
-      else if (g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery === 'Bomb' && !o._sheetPass) res.notes.push(sk.Name + ': the burst and its Poison are counted; the cloud it leaves (a tick every ' + g.Tick + ' s for ' + g.Duration + ' s, each ' + Math.round(g.TickScale * 100) + '% of the hit) is not counted yet (not checked in game).');
+
+
+
+
+
+
+
+
+
+
+
+      else if (g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery === 'Bomb' && hitsPerSec > 0 && perHitFactor > 0 && !o._sheetPass && !auditOff('bombSmoke')) {
+        const per = g.Duration / g.Tick, k = per * g.TickScale;
+        cloud = { laid: hitsPerSec, ticks: hitsPerSec * perHitFactor * per, scale: g.TickScale, k, bomb: true };
+        for (const d of Object.keys(byType)) byType[d] *= 1 + k; hitDpsVs *= 1 + k;
+        res.cloud = cloud;
+        res.notes.push(sk.Name + '\'s smoke: every Bomb leaves its own, hitting every ' + g.Tick + ' s for ' + g.Duration + ' s at ' + Math.round(g.TickScale * 100) + '% of the blast = ' + +per.toFixed(0) + ' more hits a Bomb, each rolling its own Poisons (+' + Math.round(k * 100) + '% hit damage; game log, 21 Dec 2026). The enemy is taken to stay in the smoke.');
+      }
     }
 
 
@@ -31164,9 +31190,20 @@ window.BOCharacter = function (ctx) {
       if (isBomb) {
         if (sk.BombTolls > 1) { k *= sk.BombTolls; list.push('each bell tolls ' + sk.BombTolls + ' times, every toll a full hit (x' + sk.BombTolls + ')'); }
         const seeds = flat('Seedburst'), seedPct = flat('SeedburstShare');
-        if (seeds > 0 && seedPct > 0) { k *= 1 + seedPct / 100; list.push('Seedburst: one bomblet of each blast, +' + seedPct + '%'); }
+
+
+
+
+
+        if (seeds > 0 && seedPct > 0) { const smoke = cloud && cloud.bomb ? cloud.k : 0; k *= 1 + seedPct / 100 / (1 + smoke); if (smoke) cloud.seed = seedPct / 100; list.push('Seedburst: one bomblet of each blast, +' + seedPct + '% of the blast'); }
         const link = flat('BombChainLink');
-        if (link > 0) { let n = 3; for (const m of pickMods(mods, 'TrapCount', 'Flat')) if (applies(ctx, m)) { n += m.v; use(m); } const kc = 1 + link / 100 * (n - 1) / n; k *= kc; list.push('Bomb chain: ' + (n - 1) + ' of ' + n + ' Bombs taken as set off by the first, ' + link + '% more each (x' + kc.toFixed(3) + ')'); }
+
+
+
+
+        const waits = flat('BombWait') > 0;
+        if (link > 0 && !waits) res.notes.push('Bomb chain: ' + link + '% more a link is not counted without The Sapper\'s Bandolier\'s wait: thrown nonstop, your Bombs go off one by one (3% of the blasts on a Guardian were links; game log, 21 Dec 2026).');
+        if (link > 0 && waits) { let n = 3; for (const m of pickMods(mods, 'TrapCount', 'Flat')) if (applies(ctx, m)) { n += m.v; use(m); } const kc = 1 + link / 100 * (n - 1) / n; k *= kc; list.push('Bomb chain: ' + (n - 1) + ' of ' + n + ' Bombs taken as set off by the first, ' + link + '% more each (x' + kc.toFixed(3) + ')'); }
         const fan = lc(skillId) === 'bellstrike' ? flat('BellFan') : 0;
         if (fan > 1) {
           let aInc = 0, aMore = 1;
@@ -31883,8 +31920,16 @@ window.BOCharacter = function (ctx) {
 
 
       const multiPoison = apiBuildAtLeast(GD, 102, '2026-12-04T12');
-      let pChance = multiPoison ? Math.max(0, pChanceRaw) : clamp(pChanceRaw, 0, 100);
-      if (multiPoison && pChanceRaw > 100 && res.notes) res.notes.push('Poison chance ' + Math.round(pChanceRaw) + '%: each hit lays ' + (pChanceRaw / 100).toFixed(2) + ' Poisons on average (patch 102 notes; not checked in game).');
+
+
+
+
+
+
+
+      const pExtraRaw = swAny(GD, 'fPoisonCount121'), pExtra = pExtraRaw != null && isFinite(+pExtraRaw) ? Math.max(0, +pExtraRaw) : is121(GD) ? 0 : 1;
+      let pChance = multiPoison ? Math.min(100, Math.max(0, pChanceRaw)) + Math.max(0, pChanceRaw - 100) * pExtra : clamp(pChanceRaw, 0, 100);
+      if (multiPoison && pChanceRaw > 100 && res.notes) res.notes.push(pExtra > 0 ? 'Poison chance ' + Math.round(pChanceRaw) + '%: each hit lays ' + (pChance / 100).toFixed(2) + ' Poisons on average (patch 102 notes; not checked in game).' : 'Poison chance ' + Math.round(pChanceRaw) + '%: the part over 100% adds nothing, as the extra Poisons of a hit deal no damage since Patch 121 (the game\'s own tooltip, 22 Dec 2026).');
 
 
 
@@ -32764,7 +32809,12 @@ window.BOCharacter = function (ctx) {
       if (woeWeaveK > 1) for (const d of Object.keys(rawBy)) rawBy[d] /= woeWeaveK;
 
 
-      if (cloud && cloud.hallow) for (const d of Object.keys(rawBy)) rawBy[d] /= 1 + cloud.k;
+
+
+
+
+
+      if (cloud && (cloud.hallow || cloud.bomb)) { const sd = cloud.seed || 0, out = (1 + sd + cloud.k) / (1 + sd); for (const d of Object.keys(rawBy)) rawBy[d] /= out; }
       const rawPerSec = Object.values(rawBy).reduce((a, v) => a + v, 0);
       const hitDpsNow = Object.values(byType).reduce((a, v) => a + v, 0);
 
@@ -32808,7 +32858,8 @@ window.BOCharacter = function (ctx) {
       if (trigK < 1) res.notes.push('Trigger cap: your trigger lines would fire ' + trigWant.toFixed(1) + ' times a second' + (trigOthers > 0 ? ', and those of the other counted skills (' + trigWith.join(', ') + ') ' + trigOthers.toFixed(1) + ' more' : '') + '; the game lets a hero fire at most 6 every half second, so ' + (trigOthers > 0 ? 'the skills share ' + TRIG_CAP + ' a second and this one fires ' + (trigWant * trigK).toFixed(1) : 'they fire ' + TRIG_CAP + ' a second in all') + ' (developer\'s rule file; game logs, 29 Nov and 3 Dec 2026).' + (trigOthers > 0 ? '' : ' Other skills counted with this one share it too.'));
       let trigSheetAdd = 0; // the panel's share of trigger lines (Dawn Pillar), added to the sheet's hit DPS after the loop
       const trigSheetParts = []; // each line's share and element, for the panel's own-element pricing (TrigElem10, see the panel pool)
-      const addSheet = (t, a) => { if (a > 0) { trigSheetAdd += a; trigSheetParts.push({ el: t.element || null, a }); } };
+      let poisonSheetAdd = 0; // the Poison bursts' part of it (Venom Bloom): the panel's poison count follows it, as it does the wolves'
+      const addSheet = (t, a) => { if (a > 0) { trigSheetAdd += a; trigSheetParts.push({ el: t.element || null, a }); if (t.element === 'Poison' && t.shape === 'Nova' && t.when === 'Hit') poisonSheetAdd += a; } };
       let wolfSheetAdd = 0; // the gear wolves' part of it (see the Storm Wolf block): the panel's poison count follows it
       for (const { m, t, share } of trig) {
 
@@ -33009,6 +33060,11 @@ window.BOCharacter = function (ctx) {
 
 
       if (wolfSheetAdd > 0 && ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * (1 + wolfSheetAdd), Math.max(ail.poison.panelStacks, poisonCap(GD)));
+
+
+
+
+      if (poisonSheetAdd > 0 && ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * (1 + poisonSheetAdd), Math.max(ail.poison.panelStacks, poisonCap(GD)));
 
 
 
@@ -33758,6 +33814,17 @@ window.BOCharacter = function (ctx) {
         const cyc = T && T.cycle > 0 ? T.cycle : useTime;
         const blow = 1 + g.Duration / g.Tick * g.TickScale * Math.min(1, cyc);
         k *= blow; res.groundSheet = { hits: g.Duration / g.Tick * g.TickScale, perUse: Math.min(1, cyc), blow };
+      }
+
+
+
+
+
+
+
+      else if (g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery === 'Bomb') {
+        const blow = 1 + g.Duration / g.Tick * g.TickScale;
+        k *= blow; res.groundSheet = { hits: g.Duration / g.Tick * g.TickScale, perUse: 1, blow };
       }
 
 
@@ -48445,4 +48512,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '1913f2750fa7';
+;window.BO_SIM_STAMP = '9024b3be546b';

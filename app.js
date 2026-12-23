@@ -978,7 +978,7 @@ window.PAGE_LANGS = {
 
 
 
-    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123', 'fPoisonCount121',
+    const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bFamiliarEcho124', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123', 'fPoisonCount121',
 
       'bQualCaster114', 'bRepeatShare124', 'bSustainRep124', 'bAilRep124', 'bRallyAvg124', 'bTrapRep124',
       'bBleedLive118', // bleed ticks and Tears take the enemy's Physical damage taken (Patch 118)
@@ -26208,7 +26208,7 @@ window.BOCharacter = function (ctx) {
     if (key !== null && CALC_MEMO) CALC_MEMO.set(key, r);
     if (k !== 1 && r && typeof r === 'object') { unitScale(r, UNIT_FIELDS, k); r.dmgUnit = k; }
 
-    if (top && r && r.farBlankK > 1 && r.hit && !r.hitShownK) {
+    if (top && r && r.farBlankK > 0 && r.farBlankK !== 1 && r.hit && !r.hitShownK) {
       const f = r.farBlankK, h = {};
       for (const [d, v] of Object.entries(r.hit)) h[d] = v && typeof v === 'object' ? Object.assign({}, v, { min: v.min / f, max: v.max / f, avg: v.avg / f }) : v;
       r.hit = h; if (isFinite(r.hitAvg)) r.hitAvg /= f; if (isFinite(r.hitAvgCrit)) r.hitAvgCrit /= f; r.hitShownK = 1 / f;
@@ -26259,7 +26259,11 @@ window.BOCharacter = function (ctx) {
 
 
 
-    if (sw119(GD, 'd17.TREE119.bSentenceSelf119') && Object.entries(o.curses || {}).some(([id, c]) => c && c.on && (GD.curses[id] || {}).Kind === 'Sentence')) ctx.tags.add('whilesentencing');
+
+
+
+
+    if (sw119(GD, 'd17.TREE119.bSentenceSelf119') && Object.entries(o.curses || {}).some(([id, c]) => c && c.on && (GD.curses[id] || {}).Kind === 'Sentence')) { if (!o._sheetPass) ctx.tags.add('whilesentencing'); res.sentSelf = true; }
     const isSpell = ctx.isSpell && !isAttack;
 
 
@@ -27010,7 +27014,16 @@ window.BOCharacter = function (ctx) {
 
       const surgeHand = o.barHand ? new Set([...o.barHand].map(lc)) : null;
       if (ascFlag('Asc71_SigilSurge') && isSpell && own && !ascSheetOff && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))) && (!surgeHand || surgeHand.has(lc(id)) || lc(id) === lc(skillId)); }))
-        asc('SigilSurge', (R.SigilSurge || {}).More ?? 25, ['Spell'], 'Sigil Surge: your spells in the 4 s after you place a Totem or cast an Orb (one is on your bar, counted as always)');
+
+
+
+
+
+
+      {
+        if (ascTip14) { res.surgeSheet = true; res.farBlankK = (res.farBlankK || 1) * (1 + ((R.SigilSurge || {}).More ?? 25) * 0.5 / 100); }
+        asc('SigilSurge', ((R.SigilSurge || {}).More ?? 25) * (o._sheetPass && ascTip14 ? 0.5 : 1), ['Spell'], 'Sigil Surge: your spells in the 4 s after you place a Totem or cast an Orb (one is on your bar, counted as always' + (o._sheetPass && ascTip14 ? '; the character sheet counts half' : '') + ')');
+      }
       if (ascFlag('Asc71_RingingBlows') && orbitSk) {
         const G2 = R.RingingBlows || {}, n2 = (G2.Near || 200) / 100, f2 = (G2.Far || 500) / 100;
         asc('RingingBlows', (G2.NearMore ?? 25) * (1 - clamp((dist - n2) / Math.max(0.1, f2 - n2), 0, 1)), [], 'Ringing Blows: your Orbit hits on an enemy ' + dist + ' m from you');
@@ -29014,7 +29027,11 @@ window.BOCharacter = function (ctx) {
 
       if (lc(sk.Id || skillId) === 'pyre_of_faith' && on121(GD, 'd18.SQUISH121.bPyreBurn121')) {
         const k = ruleNum(GD, 'd18.SQUISH121.fAilScaleIgnite121', sq121(GD, 'fAilScale121', 0.85));
-        hitFactor *= k; auraBlows = tps * k; pyreBurnK = k;
+
+
+
+
+        hitFactor *= k; auraBlows = tps * k; pyreBurnK = k; res.farBlankK = (res.farBlankK || 1) * k;
         res.notes.push('Pyre of Faith burns at x' + +k.toFixed(3) + ' of its hit since patch 121, as Ignite does (game files, not checked in game).');
       }
 
@@ -30548,7 +30565,14 @@ window.BOCharacter = function (ctx) {
     if (is121(GD) && !(o.hitsPerSecOverride > 0)) {
       const pB = sq121(GD, 'fCopyPBlow121', 0.5), pR = sq121(GD, 'fCopyPRepeat121', 0.5);
       const ring = sk.Delivery === 'Orbit' && !!(res.orbitRing && res.orbitRing.count > 0), all = ownClock || echoTrap ? repFirst + aiTerm : repeatWeight * (1 + repeats) + aiTerm;
-      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = auraBlows > 0 ? auraBlows : sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows * smokeBlows;
+
+
+
+
+
+
+      const orbBlows = sk.Delivery === 'Orb' && res.orb && res.orb.every > 0 ? res.orb.live / res.orb.every : 0;
+      const was = hitsPerUse * perHitFactor * (ring ? usesPerSec : 1), blows = auraBlows > 0 ? auraBlows : orbBlows > 0 ? orbBlows : sparkClock ? usesPerSec * hitsPerUse * (res.convSheetK || 1) : (echoPriced ? hitsPerUse / (1 + repeats) : all > 0 ? was / all : 1) * ownBlows * smokeBlows;
       const echoes = sparkClock ? 0 : (echoPriced ? aiTerm : Math.max(0, all - repFirst)) + brandEcho;
       const sustain = (ring || auraBlows > 0) && echoes > 0 && repFirst > 0 && swOn(GD, 'bSustainRep124', () => false);
       const blowsAll = sustain ? blows * (repFirst + echoes) / repFirst : blows, repK = sustain ? 1 : (repFirst + pR * echoes) / (repFirst + echoes);
@@ -30556,7 +30580,7 @@ window.BOCharacter = function (ctx) {
       if (repK > 0 && repK < 1 && swOn(GD, 'bAilRep124', () => false)) ailRepK = 1 / repK;
       if (Math.abs(copyK - 1) > 1e-6) {
         res.copies = { blows, echoes, k: copyK };
-        res.notes.push('Copies (patch 121): ' + (blows > 1.005 ? +blows.toFixed(2) + (ring ? ' strikes a second' : ' blows a use') : '') + (blows > 1.005 && echoes > 0 ? ' and ' : '') + (echoes > 0 ? 'repeats and Afterimages worth ' + +echoes.toFixed(2) : '') + ' count for less each, so every hit deals x' + copyK.toFixed(3) + ' (game log, 20 Dec 2026).');
+        res.notes.push('Copies (patch 121): ' + (blows > 1.005 ? +blows.toFixed(2) + (ring ? ' strikes a second' : orbBlows > 0 ? ' icicles a second' : ' blows a use') : '') + (blows > 1.005 && echoes > 0 ? ' and ' : '') + (echoes > 0 ? 'repeats and Afterimages worth ' + +echoes.toFixed(2) : '') + ' count for less each, so every hit deals x' + copyK.toFixed(3) + ' (game log, 20 Dec 2026).');
       }
     }
     if (res.totem) Object.assign(res.totem, { share: countFactor, over: totemOver });
@@ -32216,6 +32240,21 @@ window.BOCharacter = function (ctx) {
         ail.crack = { dps: crack, freezeInc: fd, ofCold: byType.Cold > 0 ? crack / byType.Cold : 0 }; ail.crackIn = crack; // crackIn: the Crack inside byType.Cold, carried through every whole-sheet factor below (Frostbreak / Brittle leave it out)
         res.notes.push('Crack (patch 79): the ' + (isBoss ? 'Guardian' : 'rare') + ' stores ' + crackPct(GD) + '% of the cold it takes (x' + Math.max(0, 1 + dotMulti / 100).toFixed(2) + ' from your damage over time multiplier' + (crackFd ? ', x' + Math.max(0, 1 + fd / 100).toFixed(2) + ' from freeze duration, multiplied' : '') + ') and it breaks as a cold hit every 3 s: +' + Math.round(crack).toLocaleString('en-US') + ' DPS. ' + (crackFd ? 'Both raises and how they multiply checked against the game log (21 Nov 2026).' : 'From game build 102 freeze duration no longer raises it (game text and log, 4 Dec 2026).'));
       }
+    }
+
+
+
+
+
+
+
+
+    let chillTip = ail.chill;
+    if (pyreNoAil && !ail.chill && is079(GD) && A.bEnabled && byType.Cold > 0 && apiBuildAtLeast(GD, 124, '2026-12-22')) {
+      let ce = 0; for (const m of pickMods(mods, 'ChillEffect', 'Inc')) if (applies(ctx, m)) ce += m.v;
+      const CM = (GD.scaling && GD.scaling.Meta) || {}, cMin = CM.ChillMinPct > 0 ? CM.ChillMinPct : 10, chillCap = A.ChillEffectCap > 0 ? +A.ChillEffectCap : 50;
+      chillTip = { minSize: Math.min(chillCap, cMin * Math.max(0, 1 + ce / 100)), per: ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) };
+      res.crackPanel = crackPct(GD) / 100 * Math.max(0, 1 + dotMulti / 100);
     }
 
 
@@ -34525,7 +34564,7 @@ window.BOCharacter = function (ctx) {
 
 
     const coldPen16 = apiBuildAtLeast(GD, 117, '2026-12-16T19'), chillMarkK = coldPen16 && res.skyMarkK > 1 ? res.skyMarkK : 1;
-    const panelChill = ail.chill && ail.chill.minSize > 0 && hit.Cold && hit.Cold.avg > 0 && apiBuildAtLeast(GD, 110, '2026-12-09') ? panelHitDps / chillMarkK * ail.chill.minSize * ail.chill.per / 100 : 0;
+    const panelChill = chillTip && chillTip.minSize > 0 && hit.Cold && hit.Cold.avg > 0 && apiBuildAtLeast(GD, 110, '2026-12-09') ? panelHitDps / chillMarkK * chillTip.minSize * chillTip.per / 100 : 0;
 
 
     const quakePct = ascFlag('Asc71_Aftershock') && ctx.tags.has('slam') && apiBuildAtLeast(GD, 91, '2026-11-25T20') ? quakeShare(GD, ascFlag) : 0;
@@ -34910,7 +34949,7 @@ window.BOCharacter = function (ctx) {
     let panelColdPen = 0;
     const sheet117 = coldPen16 && sk.Delivery !== 'Orb';
     const tickK = sk.Delivery !== 'Orb' && res.panelTickK > 0 ? res.panelTickK : 1; // PenAil14 (build 115), where panelTickK is set
-    const chillK17 = panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0, crackS17 = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
+    const chillK17 = panelChill > 0 ? chillTip.minSize * chillTip.per / 100 : 0, crackS17 = panelCrack > 0 ? hit.Cold.avg / (hitAvg || 1) * res.crackPanel : 0;
     const ascK17 = sheet117 ? (res.aoSheetK > 1 ? res.aoSheetK : 1) * (res.skyMarkK > 1 ? res.skyMarkK : 1) : 1, hits17 = panelHitCore / ascK17;
     if (sheet117 && hit.Cold && hit.Cold.avg > 0 && (panelChill > 0 || panelCrack > 0)) {
       panelColdPen = hits17 / (res.trigElemK || 1) * (chillK17 * panelPen + crackS17 * (1 + chillK17) * (pen.Cold || 0) / 100);
@@ -34934,7 +34973,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-    const crackChillK = panelCrack > 0 && panelChill > 0 ? ail.chill.minSize * ail.chill.per / 100 : 0;
+    const crackChillK = panelCrack > 0 && panelChill > 0 ? chillTip.minSize * chillTip.per / 100 : 0;
     const panelCold = (coldPen16 ? res.sheetMoonK || 1 : 1) * (panelCrack * (1 + crackChillK) + panelChill);
     const panelAilSum = panelAil * (res.panelRot || 1) * ((ail.poison ? ail.poison.perStack * (ail.poison.panelStackK || 1) * ail.poison.panelStacks : 0) + (ail.ignite ? ail.ignite.dps1 * igPanelCrit * (ail.ignite.panelBurning * (ail.ignite.panelTop || ail.ignite.top || 1) + (ail.ignite.panelKindle || 0)) : 0) + (ail.bleed ? panelBleed(ail.bleed) : 0));
 
@@ -35405,6 +35444,8 @@ window.BOCharacter = function (ctx) {
     if ([...res.used.keys()].some(m => m.key === 'channelramp')) fightStates.push('Channel ramp (on the sheet in the hits a second, not the hit)');
     if ([...res.used.keys()].some(m => m.key === 'dragon:Hurricane')) fightStates.push(dragonFlagName(GD, 'Asc71_Hurricane', 'Eye of the Hurricane'));
     if (!ascTip14s && [...res.used.keys()].some(m => m.key === 'dragon:SigilSurge')) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge'));
+    if (ascTip14s && res.surgeSheet && !o._sheetPass) fightStates.push(dragonFlagName(GD, 'Asc71_SigilSurge', 'Sigil Surge') + ' at its whole size (the sheet counts half, on the DPS line)');
+    if (res.sentSelf && !o._sheetPass && mods.some(m => (m.tags || []).includes('WhileSentencing') && m.mode !== 'Flag' && res.used.has(m))) fightStates.push('lines that count while your Sentenced enemy lives');
     if ([...res.used.keys()].some(m => m.key === 'charge:fury' && /Gather Fury|Defiant Roar|kept up/.test(m.src || ''))) fightStates.push('Fury you build in a fight');
     if ([...res.used.keys()].some(m => m.stat === 'ElementCadence' && /counting/.test(String(res.used.get(m) || '')))) fightStates.push(((GD.nodes || {}).r113_persona_mage_cadence || {}).Name || 'Elemental Cadence');
     if ([...res.used.keys()].some(m => m.stat === 'ItemOath114')) fightStates.push('your item Oath');
@@ -35803,6 +35844,7 @@ window.BOCharacter = function (ctx) {
     const gap = Math.max(1, lifeMult / gemGrow);
     return 1 + mi.LevelDamage * (gap - 1);
   }
+  let famEchoBusy = 0; // a Familiar's sheet asks for the main skill's sheet, whose bar probes ask for the Familiar again: one level only
   function minionSheet(GD, ch, sk, res, mods, use, attr, L, o) {
     const H = GD.scaling.Hero, G = GD.scaling.Gem, mi = sk.Minion;
     const tags = new Set([...(sk.Tags || []), sk.Delivery].map(lc));
@@ -36405,7 +36447,7 @@ window.BOCharacter = function (ctx) {
       for (const d of Object.keys(hit)) { const s = (hit[d].spec || 0) / 100; W += hit[d].avg; Wc += hit[d].avg * Math.max(0, 1 + s + 2.5 * mCritMulti / 100) / Math.max(0.01, 1 + s); }
       multi = Math.max(100, ruleNum(GD, 'mo29.META.fCritBase29', 175) * (W > 0 ? Wc / W : 1));
     }
-    const chance = mNever ? 0 : Math.min(100, ((mStaff || H.SpellCritBase || 6) + mCritBase) * (1 + mCritInc / 100)), critFactor = 1 + chance / 100 * (multi / 100 - 1);
+    let chance = mNever ? 0 : Math.min(100, ((mStaff || H.SpellCritBase || 6) + mCritBase) * (1 + mCritInc / 100)), critFactor = 1 + chance / 100 * (multi / 100 - 1);
     if (mNever) res.notes.push('Your minions cannot crit (Plain Verdict, patch 98).');
     if (mCritInc || mCritMulti || mCritBase) res.notes.push('Minion crit: ' + chance.toFixed(1) + '% chance, x' + (multi / 100).toFixed(2) + ' (your minion crit lines on the base ' + +(mStaff || H.SpellCritBase || 6).toFixed(2) + '%' + (mStaff ? ' of your staff or wand' : '') + ' and x' + ((H.CritMultiBase || 150) / 100).toFixed(1) + '). Checked against an in-game Summon Skeletons tooltip, 18 Nov 2026.');
 
@@ -36603,6 +36645,38 @@ window.BOCharacter = function (ctx) {
       for (const d of Object.keys(hit)) { hit[d].min *= sk2; hit[d].max *= sk2; hit[d].avg *= sk2; }
       avg *= sk2;
       res.notes.push('Shared Light: ' + alive + ' elementals stand, so each blow deals ' + Math.round((1 - sk2) * 100) + '% less (4% per elemental past ' + mi.ShareBeyond + ').');
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    let famEcho = null;
+    if ((sk.Tags || []).includes('Companion') && !famEchoBusy && swOn(GD, 'bFamiliarEcho124', () => false)) {
+      const pin = o.mainSkill || (ch.mainSkill && (ch.sockets || []).some(s => lc(s.skill || '') === lc(ch.mainSkill)) ? ch.mainSkill : '');
+      const mk = pin && lc(pin) !== lc(sk.Id) ? GD.skills[lc(pin)] : null;
+      if (mk && !isSummon(mk)) {
+        let mr = null; famEchoBusy++;
+        try { mr = calcSkill(GD, ch, pin, { off: o.off, curses: o.curses, enemyLevel: o.enemyLevel, enemyRarity: o.enemyRarity, ruptureLevel: o.ruptureLevel, barShock: false, _noTrigPanel: true }); } catch (e) { mr = null; } finally { famEchoBusy--; }
+        const share = 0.05, mShare = Math.min(1, Math.max(0, minionEngShare(GD)));
+        if (mr && !mr.error && !mr.unsupported && mr.hitAvg > 0 && avg > 0) {
+          const to = mr.hitAvg * share * mShare, k = to / avg;
+          for (const d of Object.keys(hit)) { hit[d].min *= k; hit[d].max *= k; hit[d].avg *= k; }
+          avg = to; armyK = 1; res.notes = res.notes.filter(n => !/^Minions of one kind add less/.test(n));
+          if (mr.crit && mr.crit.chance >= 0) { chance = mr.crit.chance; multi = mr.crit.multi || multi; critFactor = mr.crit.factor > 0 ? mr.crit.factor : 1 + chance / 100 * (multi / 100 - 1); }
+          famEcho = { main: mk.Name, share, mShare };
+          res.notes.push(sk.Name + ': each pulse hits for ' + (share * 100) + '% of ' + mk.Name + '\'s sheet hit (your main skill), at the minion share of ' + Math.round(mShare * 100) + '%, with ' + mk.Name + '\'s crit (' + chance.toFixed(1) + '%, x' + (multi / 100).toFixed(2) + '). Game log, build 124, 23 Dec 2026; not checked against a hover yet.');
+        }
+      }
     }
     const hitsPerSec = alive * strikes / pace;
     const physShare = avg > 0 && hit.Physical ? hit.Physical.avg / avg : 0;
@@ -36847,7 +36921,7 @@ window.BOCharacter = function (ctx) {
 
 
     const rallyAvgK = gcK !== 1 && swOn(GD, 'bRallyAvg124', () => false) ? gcK : 1;
-    res.panelDps = dps * sheetK * panelCurseK * hubK * tipStrikeK * rallyAvgK;
+    res.panelDps = dps * sheetK * panelCurseK * (famEcho ? 1 : hubK) * tipStrikeK * rallyAvgK;
     res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, curseK: panelCurseK, dotK: panelDotK, marks: panelMarks, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
 
 
@@ -49122,4 +49196,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '7be4131d0648';
+;window.BO_SIM_STAMP = 'c34bbd1fb043';

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'a52737fb2cc0';
+self.BO_SIM_STAMP = 'd57415185752';
 
 
 
@@ -1394,6 +1394,7 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
   };
   const ruleNum = (GD, key, def) => { const v = (GD.rules || {})[key]; const n = typeof v === 'object' && v ? +v.value : +v; return v != null && isFinite(n) ? n : def; };
 
+  const addsChains = (GD, id) => ((GD.supports[lc(id)] || {}).Mods || []).some(m => m.Stat === 'Chains' && m.Value > 0);
   const bSwitch = (GD, key, def) => { const v = (GD.rules || {})[key]; const x = v && typeof v === 'object' ? v.value : v; return x == null ? !!def : String(x).toLowerCase() === 'true'; };
 
 
@@ -4383,6 +4384,17 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
     if (shapeId && TRAP_HOSTS.includes(shapeId) && shapeId !== 'arrow_totem' && shapeIds.includes('trap_support')) ctx.tags.add('trap');
 
 
+
+
+
+
+
+
+
+    if (!ctx.tags.has('chain') && !isSummon(sk) && !auditOff('chaintag88') && bSwitch(GD, 'r88.BUGS.bChainTag88', false)) {
+      const by = res.supports.find(s => s.ok && !(o.off && o.off.has(s.key)) && addsChains(GD, s.id));
+      if (by) { ctx.tags.add('chain'); res.notes.push((by.name || by.id) + ' makes this a Chain skill (the game\'s launch log, build 122 on): lines for Chain skills, such as Leaping Ruin\'s, count on it. That their damage part counts is our reading, not checked on a tooltip.'); }
+    }
     if (ctx.tags.has('chain')) ctx.tags.add('firsttarget');
 
     if (totemAttack) for (const s of res.supports) if (s.ok && !(o.off && o.off.has(s.key)) && ['trap_support', 'skyfall'].includes(lc(s.id))) ctx.tags.add(SHAPE_TAG[lc(s.id)]);
@@ -13842,11 +13854,13 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
 
 
 
+    let minionPoolK = 0; // 1 + S: the summon hit's own increased pool without the Minion Damage lines (flat-weighted), read by the minion poison
     if (incPool29 && avg > 0) {
       const A = Object.values(sheetAvg).reduce((a, v) => a + v, 0);
       let F = 0, P = 0, M = 0;
       for (const d of Object.keys(hit)) { const f = (scaled[d][0] + scaled[d][1]) / 2; F += f; P += f * (1 + hit[d].spec / 100); M += f * incFor(d); }
       if (A > 0 && F > 0 && P > 0) {
+        minionPoolK = P / F;
         const total = base * noCut * A * (1 + M / F / 100 / (P / F));
         for (const d of Object.keys(hit)) { const f = hit[d].avg > 0 ? total * sheetAvg[d] / A / hit[d].avg : 1; hit[d].min *= f; hit[d].max *= f; hit[d].avg *= f; }
         avg = total;
@@ -14456,7 +14470,7 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
 
     {
       const A = ailRules(GD) || {};
-      let pChance = 0, dotMulti = 0, pRing = 0;
+      let pChance = 0, dotMulti = 0, pRing = 0, pInc = 0, pMore = 1;
       let minionAilDur = (attr && attr.Int || 0) / 10 * (H.IntAilmentDurPer10 || 0); // the hero's ailment duration (see minionPoisonSec)
       for (const m of pickMods(mods, 'AilmentDuration', 'Inc')) if (!m.local && splitTags(m.tags).conds.every(c => tags.has(lc(c)))) minionAilDur += m.v;
 
@@ -14501,6 +14515,23 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        const incAil119 = apiBuildAtLeast(GD, 119, '2026-12-18T00');
         const hostDotK = sw119(GD, 'bHostDot119') ? Math.min(1, 0.5 + modsOf(mods, 'MinionEngineShare').filter(m => m.stat === 'MinionEngineShare' && m.mode === 'Flat').reduce((s, m) => s + m.v / 100, 0)) : 1;
         for (const m of mods) {
           const own = String(m.key || '').startsWith('support:');
@@ -14509,8 +14540,16 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
           else if (m.stat === 'DotMulti' && m.mode === 'Flat') {
             const t = splitTags(m.tags).types;
             if (own || !t.length || t.includes('Poison')) { dotMulti += own ? m.v : m.v * hostDotK; use(m, 'minion poison'); }
+          } else if (!own && (m.stat === 'DotDamage' || m.stat === 'PoisonDamage') && (m.mode === 'Inc' || m.mode === 'More') && !auditOff('minionpoisoninc')) {
+            const t = splitTags(m.tags);
+            if (t.types.length && !t.types.includes('Poison')) continue;
+            if (m.mode === 'Inc') { if (!incAil119) continue; pInc += m.v; }
+            else if (m.stat === 'PoisonDamage' && t.conds.some(c => lc(c) === 'minion')) pMore *= 1 + m.v / 100;
+            else continue;
+            use(m, 'minion poison');
           }
         }
+        if (minionPoolK > 0) pInc /= minionPoolK;
 
 
         pChance = apiBuildAtLeast(GD, 102, '2026-12-04T12') ? Math.max(0, pChance) : clamp(pChance, 0, 100);
@@ -14539,7 +14578,7 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
 
 
       const entKeep = res.entropy && res.entropy.share > 0 ? 1 - res.entropy.share : 1;
-      const row = { name: sk.Name, lay: hitsPerSec * gcPace * (pChance + pRing) / 100, stack: elig * entKeep * gcMore * patientK * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * armyK };
+      const row = { name: sk.Name, lay: hitsPerSec * gcPace * (pChance + pRing) / 100, stack: elig * entKeep * gcMore * patientK * (A.PoisonFracPerSec || 0) * Math.max(0, 1 + dotMulti / 100) * Math.max(0, 1 + pInc / 100) * pMore * armyK };
       res.minion.poisonRow = row;
 
 
@@ -14574,8 +14613,8 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
 
         res.poisonDps = poisonDps + (burstUsesUp(GD) ? 0 : burstDps);
         res.totalDps += res.poisonDps;
-        res.ailments.poison = { chance: pChance + pRing, eligible: elig, duration: dur, tipDuration: dur, virulence: false, perStack: row.stack, stacks: myStacks, stacksRaw: row.lay * dur, cap, panelStacks: myStacks, inc: 0, more: 1, dps: res.poisonDps, burstDps, burstPct, perHitTotal: row.stack * dur, army: { rate: R, stacks, plain: plain * taken, hold: plain * remain, burst: burstAll, kinds: rows.length } };
-        res.notes.push('Minion poison: ' + Math.round(pChance + pRing) + '% of blows poison' + (pRing ? ' with the Venom Golem\'s +' + Math.round(pRing) + '% (Guardian Post fights, 11 Dec 2026; the game\'s tooltip leaves it out)' : '') + ' (' + row.lay.toFixed(1) + ' a second), each stack ' + Math.round(row.stack).toLocaleString('en-US') + ' a second for ' + dur + ' s. ' + (rows.length > 1 ? 'Your whole army lays ' + R.toFixed(0) + ' a second on one enemy' : 'That is ' + R.toFixed(0) + ' a second on one enemy') + (R * dur > cap ? ', more than its ' + cap + ' stacks can hold: the strongest stay, ' + myStacks.toFixed(1) + ' of them from ' + sk.Name : ', ' + myStacks.toFixed(1) + ' stacks from ' + sk.Name) + ' = ' + Math.round(poisonDps).toLocaleString('en-US') + ' DPS. Fitted to one Training Post test (game log, 14 Nov 2026).' + (res.minionPanel && res.minionPanel.poison > 0 ? ' The game\'s panel counts ' + Math.round(res.minionPanel.poison).toLocaleString('en-US') + ' of poison: ' + res.minionPanel.stacks.toFixed(1) + ' stacks at the panel\'s hit rate, without crit or curses (in-game tooltip, 3 Dec 2026).' : ''));
+        res.ailments.poison = { chance: pChance + pRing, eligible: elig, duration: dur, tipDuration: dur, virulence: false, perStack: row.stack, stacks: myStacks, stacksRaw: row.lay * dur, cap, panelStacks: myStacks, inc: pInc, more: pMore, dps: res.poisonDps, burstDps, burstPct, perHitTotal: row.stack * dur, army: { rate: R, stacks, plain: plain * taken, hold: plain * remain, burst: burstAll, kinds: rows.length } };
+        res.notes.push('Minion poison: ' + Math.round(pChance + pRing) + '% of blows poison' + (pRing ? ' with the Venom Golem\'s +' + Math.round(pRing) + '% (Guardian Post fights, 11 Dec 2026; the game\'s tooltip leaves it out)' : '') + ' (' + row.lay.toFixed(1) + ' a second), each stack ' + Math.round(row.stack).toLocaleString('en-US') + ' a second for ' + dur + ' s' + (pInc || pMore !== 1 ? ' (' + (pInc ? Math.round(pInc) + '% increased' : '') + (pInc && pMore !== 1 ? ', ' : '') + (pMore !== 1 ? 'x' + pMore.toFixed(2) + ' more' : '') + ')' : '') + '. ' + (rows.length > 1 ? 'Your whole army lays ' + R.toFixed(0) + ' a second on one enemy' : 'That is ' + R.toFixed(0) + ' a second on one enemy') + (R * dur > cap ? ', more than its ' + cap + ' stacks can hold: the strongest stay, ' + myStacks.toFixed(1) + ' of them from ' + sk.Name : ', ' + myStacks.toFixed(1) + ' stacks from ' + sk.Name) + ' = ' + Math.round(poisonDps).toLocaleString('en-US') + ' DPS. Fitted to one Training Post test (game log, 14 Nov 2026).' + (res.minionPanel && res.minionPanel.poison > 0 ? ' The game\'s panel counts ' + Math.round(res.minionPanel.poison).toLocaleString('en-US') + ' of poison: ' + res.minionPanel.stacks.toFixed(1) + ' stacks at the panel\'s hit rate, without crit or curses (in-game tooltip, 3 Dec 2026).' : ''));
         if (burstPct > 0) res.notes.push('Poison burst: every ' + every + 'th poison the army lays (' + (R / every).toFixed(1) + ' bursts a second) hits for ' + Math.round(burstPct) + '% of the ' + shownN(GD, plain * remain) + ' the stacks still hold = ' + shownN(GD, burstAll) + ' DPS for the whole army, ' + shownN(GD, burstDps) + (burstUsesUp(GD) ? ' of it brought forward for ' + sk.Name + '\'s share of the poisons laid. Patch 80: the burst uses up those poisons, so it adds no damage on a lasting target.' : ' of it counted here (' + sk.Name + '\'s share of the poisons laid). The Training Post log gave about the same (14 Nov 2026).'));
       }
     }
@@ -15364,6 +15403,8 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
 
 
 
+
+  const chainPays = (GD, sk, mods) => bSwitch(GD, 'r88.BUGS.bChainTag88', false) && !isSummon(sk) && !(sk.Tags || []).some(t => lc(t) === 'chain') && modsOf(mods, 'Damage').some(m => m.v > 0 && (m.tags || []).some(t => lc(t) === 'chain'));
   const NO_SINGLE_TARGET = new Set(['chain', 'pierce', 'fork', 'tether', 'increased_area', 'siphon', 'tithe',
     'bloodlust_support', 'bloodbound', 'war_banner_support', 'cast_on_crit', 'cast_when_hit', 'shatter', 'contagion_flame',
     'woebringer', 'pass_sentence', 'swift_step', 'bone_guard', 'ravening_host', 'minion_damage', 'minion_life',
@@ -15698,7 +15739,7 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
     const base = host ? GD.skills[lc(host.skill)] || sk : sk;
     const tags = socketTags(base);
     const fits = sp => acceptsSup(sp, base) || raiserSup(sp, base) || ((!(sp.RequiresAnyTag || []).length || minionEngine(GD, sp, base) || sp.RequiresAnyTag.some(t => tags.has(lc(t)))) && !exTagsFor(sp, base, GD).some(t => tags.has(lc(t))) && !noFit(sp, base, GD));
-    const list = Object.values(GD.supports).filter(sp => !retiredSup(sp) && fits(sp)).map(sp => ({ id: lc(sp.Id), name: sp.Name, desc: sp.Description || '', own: ownKindSup(sp, base), packOnly: raiserSup(sp, base) ? true : ownKindSup(sp, base) ? false : isSummon(sk) ? !(minionCounts(sp, sk) || furyForMinions(sp, sk, mods0)) : NO_SINGLE_TARGET.has(lc(sp.Id)) && !['cast_on_crit', 'channel_conduit'].includes(lc(sp.Id)), shape: SHAPES.includes(lc(sp.Id)), notInGame: !!sp.NotInGame }))
+    const list = Object.values(GD.supports).filter(sp => !retiredSup(sp) && fits(sp)).map(sp => ({ id: lc(sp.Id), name: sp.Name, desc: sp.Description || '', own: ownKindSup(sp, base), packOnly: raiserSup(sp, base) ? true : ownKindSup(sp, base) ? false : isSummon(sk) ? !(minionCounts(sp, sk) || furyForMinions(sp, sk, mods0)) : NO_SINGLE_TARGET.has(lc(sp.Id)) && !['cast_on_crit', 'channel_conduit'].includes(lc(sp.Id)) && !(lc(sp.Id) === 'chain' && chainPays(GD, base, mods0)), shape: SHAPES.includes(lc(sp.Id)), notInGame: !!sp.NotInGame }))
       .sort((a, b) => (b.own - a.own) || a.name.localeCompare(b.name));
 
 
@@ -15753,7 +15794,7 @@ self.BO_SIM_STAMP = 'a52737fb2cc0';
     const pinnedShapes = pinned.filter(id => SHAPES.includes(id) && id !== 'skyfall');
     if (pinnedShapes.length > 1) pinned = pinned.filter(id => !pinnedShapes.some((p, i) => i < pinnedShapes.indexOf(id) && shapesClash(p, id)));
 
-    const pool = fits.filter(s => !s.NotInGame).filter(s => !isSummon(sk) || minionCounts(s, sk) || furyForMinions(s, sk, mods0)).map(s => lc(s.Id)).filter(id => !pinned.includes(id) && !blocked.has(id) && (isSummon(sk) || !NO_SINGLE_TARGET.has(id) || (opt.manaOk && MANA_ONLY.has(id))) && (opt.pool === 'all' || owned.has(id)));
+    const pool = fits.filter(s => !s.NotInGame).filter(s => !isSummon(sk) || minionCounts(s, sk) || furyForMinions(s, sk, mods0)).map(s => lc(s.Id)).filter(id => !pinned.includes(id) && !blocked.has(id) && (isSummon(sk) || !NO_SINGLE_TARGET.has(id) || (id === 'chain' && chainPays(GD, base, mods0)) || (opt.manaOk && MANA_ONLY.has(id))) && (opt.pool === 'all' || owned.has(id)));
 
     const sockets = opt.sockets || (host ? socketsFor(GD, ch, host.skill) : socketsFor(GD, ch, skillId, o.gemLevel));
     if (pinned.length > sockets) pinned = pinned.slice(0, sockets);

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'b0ae5c1b9bc3';
+self.BO_SIM_STAMP = 'a52737fb2cc0';
 
 
 
@@ -7288,7 +7288,13 @@ self.BO_SIM_STAMP = 'b0ae5c1b9bc3';
 
 
 
-    const cocNoEcho = !!res.coc && !res.conduit;
+
+
+
+
+
+    const sparkKeepsEcho = sk.Delivery === 'Brand' && swOn(GD, 'bEchoTrig91', () => false);
+    const cocNoEcho = !!res.coc && !res.conduit && !sparkKeepsEcho;
 
 
 
@@ -7909,7 +7915,7 @@ self.BO_SIM_STAMP = 'b0ae5c1b9bc3';
       res.brand.sparks = sp;
       const spTxt = sp % 1 ? sp.toFixed(1) : sp;
       const echoName = gameName(GD, 'supports', 'spell_echo', 'Spell Echo');
-      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? echoName + " adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with " + echoName + "): " : echoName + " adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : echoName + ' adds ' + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
+      res.notes.push(echoAdd === 1 ? (res.brand.total != null ? echoName + " adds one more Spark (Wild Trog's Thunderchord: at most 9, 10 with " + echoName + "): " : echoName + " adds one more Spark (Wild Trog's Thunderchord, patch 101: no 9 Spark limit): ") + spTxt + ' Sparks in all (patch 99).' : (repSup > 0 ? echoName + ' adds ' : 'Repeats from your gear or passives add ') + repeats + ' more body of 3 Sparks: ' + spTxt + ' Sparks in all (the cast is not repeated).');
     }
     if (!(o.hitsPerSecOverride > 0)) perHitFactor *= repeatWeight;
 

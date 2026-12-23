@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'c34bbd1fb043';
+self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
@@ -2650,7 +2650,7 @@ self.BO_SIM_STAMP = 'c34bbd1fb043';
 
           const lineV = (x, two) => cutFirst ? cnt(two && rf ? rivenRead2(a.v, x, ik, rf) : rivenRead(x, ik, rf && rf[0])) : rivenRead(cnt(x), ik, rf && (two ? rf[1] : rf[0]));
           const rkA = relOn(af.Mod) ? relK : 1;
-          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key, isVow ? { inlayVow: true, aix } : null);
+          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Inlay ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key, isVow ? { inlayVow: true, aix } : null);
         }
       }
 
@@ -17083,7 +17083,7 @@ self.BO_SIM_STAMP = 'c34bbd1fb043';
         const rest = new Map();
         for (const s of scored) { const k = lc(s.it.unique); if (s.v > 0 && !vowed.has(k) && !(rest.has(k) && rest.get(k).v >= s.v)) rest.set(k, s); }
         const list = [...rest.values()].sort((a, b) => b.v - a.v);
-        curPhase = phaseName(slot) + ': Vows on the other uniques';
+        curPhase = phaseName(slot) + ': Inlays on the other uniques';
         for (let i = 0; i < list.length && !late(); i += K) {
           const filled = yield* together(list.slice(i, i + K).map(s => (function* () {
             if (late()) return null;
@@ -17393,7 +17393,7 @@ self.BO_SIM_STAMP = 'c34bbd1fb043';
       if (!it0) return { error: 'There is no item in that slot.' };
       curPhase = 'Choosing lines'; curP = 0; yield prog();
       const isU = it0.rarity === 'Unique';
-      if (!canRefill(it0)) return { error: isU ? 'Set how many Vows to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
+      if (!canRefill(it0)) return { error: isU ? 'Set how many Inlays to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
 
 
 

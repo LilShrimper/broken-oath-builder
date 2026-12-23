@@ -561,7 +561,11 @@ window.PAGE_LANGS = {
 
 
 
-    const goneLine = m => m && m.Mod && m.Min === 0 && m.Max === 0 && !m.Text && !m.Mod.Value && !m.Mod.Value2 && !m.Min2 && !m.Max2 && !['Flag', 'Trigger', 'Keystone'].includes(m.Mod.Mode);
+
+
+
+    const blankTrigger = m => m.Mod.Mode === 'Trigger' && !(m.Mod.Tags || []).length;
+    const goneLine = m => m && m.Mod && m.Min === 0 && m.Max === 0 && !m.Text && !m.Mod.Value && !m.Mod.Value2 && !m.Min2 && !m.Max2 && (!['Flag', 'Trigger', 'Keystone'].includes(m.Mod.Mode) || blankTrigger(m));
     for (const u of J('Items/uniques.json').uniques) uniques[u.Id.toLowerCase()] = Object.assign({ Id: u.Id, Name: u.Name, BaseId: u.BaseId, Mods: u.Mods.map(m => Object.assign(pick(m, ['Mod', 'Text', 'Min', 'Max', 'Min2', 'Max2']), goneLine(m) ? { Gone: 1 } : {})) },
       pick(u, ['Level', 'Flavour', 'DropWeight', 'Chase', 'Primal', 'Signature', 'Limited', 'Core', 'DwarvenSockets', 'Forged'])); // Level .. DwarvenSockets: Item Search and Grail tabs only (DwarvenSockets marks the Deep-forged)
 
@@ -3971,7 +3975,7 @@ window.PAGE_LANGS = {
         const rest = new Map();
         for (const s of scored) { const k = lc(s.it.unique); if (s.v > 0 && !vowed.has(k) && !(rest.has(k) && rest.get(k).v >= s.v)) rest.set(k, s); }
         const list = [...rest.values()].sort((a, b) => b.v - a.v);
-        curPhase = phaseName(slot) + ': Vows on the other uniques';
+        curPhase = phaseName(slot) + ': Inlays on the other uniques';
         for (let i = 0; i < list.length && !late(); i += K) {
           const filled = yield* together(list.slice(i, i + K).map(s => (function* () {
             if (late()) return null;
@@ -4281,7 +4285,7 @@ window.PAGE_LANGS = {
       if (!it0) return { error: 'There is no item in that slot.' };
       curPhase = 'Choosing lines'; curP = 0; yield prog();
       const isU = it0.rarity === 'Unique';
-      if (!canRefill(it0)) return { error: isU ? 'Set how many Vows to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
+      if (!canRefill(it0)) return { error: isU ? 'Set how many Inlays to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
 
 
 
@@ -4670,7 +4674,7 @@ window.PAGE_LANGS = {
       if (r) { pre[i] = 'socket'; runeNotes[r.Id] = (runeNotes[r.Id] || 0) + 1; const j = above(i); if (j >= 0) runeAt[j] = r; return; }
 
       if (/^\s*\[\s*\d[^\]]*\]/.test(l)) { pre[i] = 'tier'; return; }
-      if (/^\W*vow\s*\d+\W+\d+\s*%?\W*$/i.test(l)) { pre[i] = 'vow'; return; }
+      if (/^\W*(?:vow|inlay)\s*\d+\W+\d+\s*%?\W*$/i.test(l)) { pre[i] = 'vow'; return; }
       if (isShare(l)) pre[i] = 'share';
 
 
@@ -4696,7 +4700,8 @@ window.PAGE_LANGS = {
     if (u) u.Mods.forEach((um, i) => { if (um.Mod && !um.Gone) cands.push({ kind: 'unique', i, um, tpl: uniqueTpl(S, GD, um), label: u.Name }); });
 
 
-    if (!u || /\bvow/i.test(raw.join(' '))) for (const af of Object.values(GD.affixes)) if (affixOk(af, base)) cands.push({ kind: 'affix', af, tpl: modTpl(S, GD, af.Mod), label: af.Type });
+
+    if (!u || /\b(?:vow|inlay|inlaid)/i.test(raw.join(' '))) for (const af of Object.values(GD.affixes)) if (affixOk(af, base)) cands.push({ kind: 'affix', af, tpl: modTpl(S, GD, af.Mod), label: af.Type });
 
 
 
@@ -4732,17 +4737,17 @@ window.PAGE_LANGS = {
       if (pre[i]) { lines.push({ text: line, kind: 'info', label: pre[i] === 'tier' ? 'tier (Alt)' : pre[i] === 'share' ? 'skill\'s share of the item' : pre[i] === 'base' ? 'the base\'s defences' : pre[i] === 'header' ? 'item header' : '' }); continue; }
 
 
-      line = line.replace(/\s*\(\s*vow\s*\d.*$/i, '').replace(/\s*\[\s*\d[^\]]*\]?\W*$/, '');
+      line = line.replace(/\s*\(\s*(?:vow|inlay)\s*\d.*$/i, '').replace(/\s*\[\s*\d[^\]]*\]?\W*$/, '');
       if (runeAt[i]) { lines.push({ text: line, kind: 'affix', label: 'rune ' + runeAt[i].Name }); continue; }
       if (i <= headEnd) { lines.push({ text: line, kind: 'name' }); continue; }
-      const hm = line.match(/\s+(?:vow\W*)?(prefix|suffix)\s*[tT]?\s*(\d+)?\s*$/i); // "Vow · Suffix T1" too
+      const hm = line.match(/\s+(?:(?:vow|inlay)\W*)?(prefix|suffix)\s*[tT]?\s*(\d+)?\s*$/i); // "Vow · Suffix T1" too
       if (hm && !hint) hint = { type: hm[1][0].toUpperCase() + hm[1].slice(1).toLowerCase(), tier: hm[2] ? +hm[2] - 1 : null };
       if (hm) line = line.slice(0, hm.index);
 
       const sh = !hm && line.match(/\s+([PS])\s*[T7]\s*(\d{1,2})\W*$/);
       if (sh) { if (!hint) hint = { type: sh[1] === 'P' ? 'Prefix' : 'Suffix', tier: +sh[2] - 1, strong: true }; line = line.slice(0, sh.index); }
       const k = keyOf(line);
-      if (/\bvowbound\b|^(item\s*level|requires?|level\s*\d|quality\b|damage\s*per\s*second|edit\s*item|primal\b|masterwork|sockets?\W*$|grants\s*skill|equipped\b|forge\s*potential|items?\W*$)|\bil[vy][l1iI|]\s*\d|item\s*level\s*\d|^[\d.,]+\s*(damage\s*)?per\s*second|runes\s*give|oathwords?\s*form/i.test(line)) { lines.push({ text: line, kind: 'info' }); continue; }
+      if (/\bvowbound\b|\binlaid\b|^(item\s*level|requires?|level\s*\d|quality\b|damage\s*per\s*second|edit\s*item|primal\b|masterwork|sockets?\W*$|grants\s*skill|equipped\b|forge\s*potential|items?\W*$)|\bil[vy][l1iI|]\s*\d|item\s*level\s*\d|^[\d.,]+\s*(damage\s*)?per\s*second|runes\s*give|oathwords?\s*form/i.test(line)) { lines.push({ text: line, kind: 'info' }); continue; }
 
       const rm = line.match(/^(?:rune\s+)?([a-z]+)\s*:/i), rune = rm && runeList.find(r => likeness(lc(rm[1]), lc(r.Name)) >= 0.8);
       if (rune) { runes.push(rune.Id); lines.push({ text: line, kind: 'affix', label: 'rune ' + rune.Name }); continue; }
@@ -4800,7 +4805,7 @@ window.PAGE_LANGS = {
       }
       affixes.push({ id: c.af.Id, tier: t.tier, v: val.v, v2: two ? val.v2 : 0 });
       const over = mw && val.v > c.af.Tiers[t.tier].Max;
-      lines.push({ text, kind: 'affix', label: (u ? 'Vow ' : '') + c.af.Type + ' T' + (t.tier + 1) + misread + (t.fits ? '' : over ? ' (above its tier: Masterwork)' : ' (number outside its tiers: check it)') });
+      lines.push({ text, kind: 'affix', label: (u ? 'Inlay ' : '') + c.af.Type + ' T' + (t.tier + 1) + misread + (t.fits ? '' : over ? ' (above its tier: Masterwork)' : ' (number outside its tiers: check it)') });
     }
 
     let item;
@@ -5040,12 +5045,12 @@ window.BOPlanner = function (ctx) {
 
   const vowMisfit = (pool, a, slot, base, it) => {
     if (!GD.affixes[lc(a.id)]) return '';
-    if (idolCountLine(GD.affixes[lc(a.id)])) return ' <span class="bad">(' + esc('a Vow can not take an idol\'s +1 count line') + ')</span>';
+    if (idolCountLine(GD.affixes[lc(a.id)])) return ' <span class="bad">(' + esc('an Inlay can not take an idol\'s +1 count line') + ')</span>';
     if (!pool.has(lc(a.id))) return ' <span class="bad">(' + esc('this base can not roll it') + ')</span>';
     const mv = it && vowMovesTo(it, base, a);
     if (!mv) return '';
     const t = mv.af.Tiers[mv.tier];
-    return ' <span class="bad">(' + esc('the unique already has this kind of line: in the game this Vow becomes "' + modLine(mv.af.Mod, t.Max, t.Max2) + '", tier ' + (mv.tier + 1)) + ')</span>';
+    return ' <span class="bad">(' + esc('the unique already has this kind of line: in the game this Inlay becomes "' + modLine(mv.af.Mod, t.Max, t.Max2) + '", tier ' + (mv.tier + 1)) + ')</span>';
   };
   function runeSlots(base) {
     if (!base) return 0;
@@ -5783,7 +5788,7 @@ window.BOPlanner = function (ctx) {
 
 
   const vowLevel = a => a && ((GD.affixes[lc(a.id)] || {}).Mod || {}).Stat === 'SkillLevel' ? S.vowLevelShare(GD) : 1;
-  const vowTag = (n, a) => { const sh = S.vowShare(GD, n) * vowLevel(a); return 'Vow ' + (n + 1) + (sh < 1 ? ' · counts ' + Math.round(sh * 100) + '%' : ''); };
+  const vowTag = (n, a) => { const sh = S.vowShare(GD, n) * vowLevel(a); return 'Inlay ' + (n + 1) + (sh < 1 ? ' · counts ' + Math.round(sh * 100) + '%' : ''); };
   const vowLevelNote = a => vowLevel(a) < 1 ? ' <span class="meta">(skill levels count half)</span>' : '';
 
 
@@ -5869,7 +5874,7 @@ window.BOPlanner = function (ctx) {
     return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="pl-type" title="' + (tag ? tag + ' · ' : '') + af.Type + '">' + (tag ? tag[0] : af.Type[0]) + '</span>' +
       '<select data-f="tier"' + dis + '>' + af.Tiers.map((y0, ti) => { const y = gs.tier(y0); return opt(ti, (af.Kind || 'T' + (ti + 1)) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')', ti === a.tier); }).join('') + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (tg ? lim(tg.Min, tg.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
-      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(S.localDefText(GD, it, af.Mod, modLine(af.Mod, gs.v, gs.v2))) + scNote + grew + (tag && tag.startsWith('Vow') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
+      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(S.localDefText(GD, it, af.Mod, modLine(af.Mod, gs.v, gs.v2))) + scNote + grew + (tag && tag.startsWith('Inlay') ? vowLevelNote(a) : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (gs.held ? ' <span class="meta" title="Rolled before the current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
   }
   function itemEditor(it, slot, idx, edit, dis, k = K) {
     const key = it ? idx : slot; // idols are found by index, other slots by name
@@ -5919,7 +5924,7 @@ window.BOPlanner = function (ctx) {
     if (it.rarity === 'Unique') {
       const u = GD.uniques[lc(it.unique)];
       const mb = u ? markBases(u, slot) : [];
-      if (mb.length > 1) h += '<div class="pl-row"><label class="field inline grow"><span>Base <span class="meta">its own, or a Core Touched one (Vowbinding: the Mark)</span></span><select data-f="ubase"' + dis + '>' +
+      if (mb.length > 1) h += '<div class="pl-row"><label class="field inline grow"><span>Base <span class="meta">its own, or a Core Touched one (Inlaying: the Mark)</span></span><select data-f="ubase"' + dis + '>' +
         (mb.some(b => lc(b.Id) === lc(it.base)) ? '' : opt(it.base, ((base || {}).Name || it.base), true)) +
         mb.map(b => opt(b.Id, b.Name + (b.Level ? ' (level ' + b.Level + ')' : ''), lc(it.base) === lc(b.Id))).join('') + '</select></label></div>';
       else if (u) h += '<div class="pl-row"><span class="meta">Base: ' + esc((base || {}).Name || it.base) + '</span></div>';
@@ -5944,7 +5949,7 @@ window.BOPlanner = function (ctx) {
 
 
       const isIdol = slot === 'Idol', nVows = it.affixes.filter(a => !a.id.startsWith('unique:')).length;
-      if (u && (edit || nVows)) h += '<div class="meta pl-vows"><b>Vows ' + nVows + '</b> (' + (isIdol ? 'Awakening turns a magic idol rare, and that rare idol can give a red idol its Vow' : 'a rare ' + SLOT_NAME[slot].toLowerCase() + ' gives this red item its finest line at the cube') + ')</div>';
+      if (u && (edit || nVows)) h += '<div class="meta pl-vows"><b>Inlays ' + nVows + '</b> (' + (isIdol ? 'Awakening turns a magic idol rare, and that rare idol can give a red idol its Inlay' : 'a rare ' + SLOT_NAME[slot].toLowerCase() + ' gives this red item its finest line at the cube') + ')</div>';
       let vi = 0; // the 1st Vow counts in full, each later one less (sim.js vowShare)
       const pool = vowPool(slot, base);
       const vix = it.affixes.map((a, ai) => a.id.startsWith('unique:') ? -1 : ai).filter(ai => ai >= 0);
@@ -5955,7 +5960,7 @@ window.BOPlanner = function (ctx) {
         const all = vowAffixes(slot, base, it);
         const used = new Set(it.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
         const grp = t => all.filter(a => a.Type === t && !used.has(a.Group)).sort((x, y) => x.Id.localeCompare(y.Id)).map(a => opt(a.Id, modLine(a.Mod, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
-        h += '<label class="field"><span>Add a Vow <span class="meta">an affix from a rare, bound to this unique at the cube</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
+        h += '<label class="field"><span>Add an Inlay <span class="meta">an affix from a rare, bound to this unique at the cube</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
       }
     } else if (it.rarity !== 'Normal' && !isOathword) {
@@ -17824,7 +17829,7 @@ window.BOFaq = function (ctx) {
   const GROUPS = [
     ['Game guide', [['progress', 'Progression & Endgame'], ['skills', 'Skills, Gems & Supports'], ['reds', 'Reds & Special Items'], ['controls', 'Controls & Troubleshooting']]],
     ['Game mechanics', [['ailments', 'Ailments'], ['multipliers', 'Damage Multipliers'], ['defences', 'Enemy Defences'], ['yourdef', 'Your Defences'], ['monsters', 'Monster Level & Rarity'],
-      ['affixes', 'Monster Affixes'], ['guardians', 'Guardian Fights'], ['curses', 'Curses & Marks'], ['xp', 'XP'], ['deep', 'Rupture & the Deep'], ['atlas', 'Riven Atlas'], ['tundra', 'Tundra Desert'], ['items', 'Item Quality, Riven & Mythic'], ['attrs', 'Attributes'], ['forge', 'Forge & Crafting'], ['cube', 'Cube, Vows & Runes'], ['drops', 'Drop Chances'], ['leagues', 'Custom Leagues']]],
+      ['affixes', 'Monster Affixes'], ['guardians', 'Guardian Fights'], ['curses', 'Curses & Marks'], ['xp', 'XP'], ['deep', 'Rupture & the Deep'], ['atlas', 'Riven Atlas'], ['tundra', 'Tundra Desert'], ['items', 'Item Quality, Riven & Mythic'], ['attrs', 'Attributes'], ['forge', 'Forge & Crafting'], ['cube', 'Cube, Inlays & Runes'], ['drops', 'Drop Chances'], ['leagues', 'Custom Leagues']]],
     ['About this site', [['tips', 'Tips for the site'], ['dummy', 'Training Dummy vs the Sim'], ['sim', 'Sim vs the Game Panel'], ['data', 'Game Data & Patches'], ['history', 'Site Change History'], ['privacy', 'Privacy']]],
   ];
   const ALL = GROUPS.flatMap(g => g[1]);
@@ -19018,22 +19023,22 @@ window.BOFaq = function (ctx) {
   function cube(GD) {
 
     const sh = GD.vowShares || [], runes = (GD.vowRunes || []).length ? GD.vowRunes : [1, 2, 4, 6, 8, 10, 13, 17, 22, 28, 36];
-    let h = intro('Cube, Vows & Runes', 'What the Oathstone Cube can do with reds, rares and runes, and why runes give less on most items.');
-    h += card('Putting a Vow on a red', list([
-      'A <b>Vow</b> moves the best mod of a rare of the same slot onto a unique (a red). The rare is used up.',
-      'The first Vow needs a Tier V or better rune. The later ones cost red runes: ' + runes.slice(1).join(', ') + ' for the 2nd to the ' + runes.length + 'th.',
-      'A red holds up to <b>' + (sh.length || runes.length) + '</b> Vows. Each counts for less than the one before' + (sh.length ? ': ' + sh.map(pct).join('%, ') + '%' : '') + ' (from the game\'s data). A reduced Vow rounds to a whole number.',
-      'A Vow of the same kind replaces the one already there. A Vow can be any mod a rare of that slot can roll: a quiver red can take +2 to all gem levels from a rare tome, because quivers share the off-hand slot with tomes.',
-      'On idols, the idol can be Awakened first, and a Dwarven Rune accepts Vows in sockets that are allocated.',
+    let h = intro('Cube, Inlays & Runes', 'What the Oathstone Cube can do with reds, rares and runes, and why runes give less on most items.');
+    h += card('Putting an Inlay on a red', list([
+      'An <b>Inlay</b> moves the best mod of a rare of the same slot onto a unique (a red). The rare is used up.',
+      'The first Inlay needs a Tier V or better rune. The later ones cost red runes: ' + runes.slice(1).join(', ') + ' for the 2nd to the ' + runes.length + 'th.',
+      'A red holds up to <b>' + (sh.length || runes.length) + '</b> Inlays. Each counts for less than the one before' + (sh.length ? ': ' + sh.map(pct).join('%, ') + '%' : '') + ' (from the game\'s data). A reduced Inlay rounds to a whole number.',
+      'An Inlay of the same kind replaces the one already there. An Inlay can be any mod a rare of that slot can roll: a quiver red can take +2 to all gem levels from a rare tome, because quivers share the off-hand slot with tomes.',
+      'On idols, the idol can be Awakened first, and a Dwarven Rune accepts Inlays in sockets that are allocated.',
     ]));
     h += card('A 7th line on a rare', list([
       '<b>Oathsworn</b>: a rare, a Tier V or better rune and 3 Core Embers. The rare keeps its lines and gets a 7th, at the best tier its item level allows.',
-      'Doing it again rerolls only that line. Vows never copy an Oathsworn line.',
+      'Doing it again rerolls only that line. Inlays never copy an Oathsworn line.',
       'Unswear at the Forge can add a Scarred line on top. A rare can hold both (see <b>Forge &amp; Crafting</b>).',
     ]));
     h += card('Moving a red to a better base', list([
       '<b>Base Ascension</b>: any gear, a Tier III or better rune and 2 Cut-or-finer jewels move it to the next base of its kind. Mods, item level, sockets and runes stay; repeat to climb.',
-      '<b>The Mark</b> (a red, a Core Touched base of the same kind and a Tier V or better rune) moves it onto that base and keeps its Vows; the Mark becomes an implicit.',
+      '<b>The Mark</b> (a red, a Core Touched base of the same kind and a Tier V or better rune) moves it onto that base and keeps its Inlays; the Mark becomes an implicit.',
       'The item editor lets you plan the result first: any base of the kind for a rare, and for a red its own base or a Core Touched one of its kind.',
     ]));
     h += card('Other red recipes', list([
@@ -19273,7 +19278,7 @@ window.BOFaq = function (ctx) {
       'Guardians from Rupture Level 60 drop <b>Red Shards</b>, each of one red. A full set of one red\'s shards (4 to 12; its hover counts them) brings that red\'s plain base to your bag.',
       'At Edda\'s Forge the base waits on the anvil: <b>Oathbind</b> (3 Oathsteel) makes it that red. <b>Riven Bind</b> rolls every line at its best.',
       'To chase one red, farm its land\'s Guardians: the red\'s hover and your Rupture Map goal say where its shards drop. Your shards are in the Stash Collection.',
-      'After that a red grows with Vows in the Cube (see <b>Cube, Vows &amp; Runes</b>). A red and 1 red rune remove its newest Vow, and the next Vow then costs one step less.',
+      'After that a red grows with Inlays in the Cube (see <b>Cube, Inlays &amp; Runes</b>). A red and 1 red rune remove its newest Inlay, and the next Inlay then costs one step less.',
     ]));
 
 
@@ -19342,7 +19347,7 @@ window.BOFaq = function (ctx) {
       'The icons at the top left are everything on you now (Vows, Heralds, flasks, charges, Shrines, minions, timed buffs). Debuffs sit in a red-framed row below. A number is its stacks; hover any icon for what it does.',
     ]));
     h += card('Items and the bag', list([
-      'Hold <b>Alt</b> on an item for tiers, ranges, keyword rules and its Vows. Settings has four toggles to show these without Alt.',
+      'Hold <b>Alt</b> on an item for tiers, ranges, keyword rules and its Inlays. Settings has four toggles to show these without Alt.',
       'At the Settler Wagon, right-click a bag item to sell it for gold. Anywhere else, <b>Shift + right-click</b> salvages it into materials (click again to confirm). <b>SALVAGE ALL</b> keeps unique, socketed and locked items; middle-click unlocks an item.',
       'With the chat line open, <b>Ctrl + click</b> or <b>Shift + click</b> an item to link it in your message; <b>Ctrl + Alt + click</b> also opens the chat line.',
       'Where the lists are: Cube recipes in the book inside the Cube (<b>RECIPES</b> under Transmute; a click fills the Cube from your bag and stash, <b>START HERE</b> lists the steps in order), runes and Oathwords in the Rune Codex at the Forge, reds in the Collection tab.',
@@ -21849,7 +21854,7 @@ window.BOCharacter = function (ctx) {
     const scNote = gs.k !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + +gs.k.toFixed(2) + '. The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts.">(game counts x' + +gs.k.toFixed(2) + ')</span>' : '';
 
     if (tag && gs.sh < 1) tag += ' · counts ' + Math.round(gs.sh * 100) + '%';
-    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for a Vow in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(window.BOSim.localDefText(GD(), it, af.Mod, safe(() => G.modLine(af.Mod, gs.v, gs.v2)))) + scNote + grew + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
+    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (gs.sh < 1 ? ' title="The box holds the roll as the save stores it; the text and the tier list are what the game shows and counts for an Inlay in this place."' : '') + '>' + esc(tag) + ':</span> ' : '') + esc(window.BOSim.localDefText(GD(), it, af.Mod, safe(() => G.modLine(af.Mod, gs.v, gs.v2)))) + scNote + grew + (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') +
       chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
       (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') +
       (gs.held ? ' <span class="meta" title="Rolled before the game\'s current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + gs.held.v + (two ? ' / ' + gs.held.v2 : '') + ', counts the current top)</span>' : '') +
@@ -21928,16 +21933,16 @@ window.BOCharacter = function (ctx) {
   function optHtml(ch, it) {
     if (!optOk(it)) return '';
     const O = M.opt || {}, isU = it.rarity === 'Unique', gd = GD();
-    const what = isU ? 'the best ' + optN(it) + ' Vow' + (optN(it) === 1 ? '' : 's') : 'the best ' + (it.rarity === 'Magic' ? 'prefix and suffix' : 'prefixes and suffixes');
+    const what = isU ? 'the best ' + optN(it) + ' Inlay' + (optN(it) === 1 ? '' : 's') : 'the best ' + (it.rarity === 'Magic' ? 'prefix and suffix' : 'prefixes and suffixes');
     const rv = optRivenOn(), vowLv = isU && ctx.itemOptVowLevel ? ctx.itemOptVowLevel() : 0;
     let h = '<div class="io-opt"><div class="io-opt-bar">' +
-      (isU ? '<label class="field inline io-opt-n" title="How many Vows to put on this item (1 to ' + G.VOW_MAX + '). Its Vows now are chosen again."><span>Vows</span><input class="mini" type="number" min="1" max="' + G.VOW_MAX + '" step="1" data-f="optvows" value="' + optN(it) + '"' + (O.job ? ' disabled' : '') + '></label>' : '') +
-      '<label class="check-row" title="Let the search use Riven lines (one tier above the best normal tier; item level 84 and up)' + (isU ? ', taken as Vows from a rare that has them' : '') + '"><input type="checkbox" data-f="optriven"' + (rv ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Riven lines</span></label>' +
+      (isU ? '<label class="field inline io-opt-n" title="How many Inlays to put on this item (1 to ' + G.VOW_MAX + '). Its Inlays now are chosen again."><span>Inlays</span><input class="mini" type="number" min="1" max="' + G.VOW_MAX + '" step="1" data-f="optvows" value="' + optN(it) + '"' + (O.job ? ' disabled' : '') + '></label>' : '') +
+      '<label class="check-row" title="Let the search use Riven lines (one tier above the best normal tier; item level 84 and up)' + (isU ? ', taken as Inlays from a rare that has them' : '') + '"><input type="checkbox" data-f="optriven"' + (rv ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Riven lines</span></label>' +
       (optGear() ? '<label class="check-row" title="' + (isU ? 'Also try this red on the Marked (Core Touched) bases the Cube can move it to' : 'Also try this item on the other bases of its slot (a planner what-if: the item found is one to look for)') + '"><input type="checkbox" data-f="optbase"' + (optBaseOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Base</span></label>' : '') +
       (optGear() ? '<label class="check-row" title="Also choose the runes in this item\'s sockets (at the Item Simulator\'s rune tier)"><input type="checkbox" data-f="optrunes"' + (optRunesOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Runes</span></label>' : '') +
       (optGear() && it.rarity === 'Rare' ? '<label class="check-row" title="Also choose this rare\'s Oathsworn line (the Cube\'s 7th line, from the item\'s own pool at the best tier its item level allows). Not on a rare with a Scarred line."><input type="checkbox" data-f="optoath"' + (optOathOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Oathsworn line</span></label>' : '') +
       (O.job ? '<button class="btn small ghost" type="button" data-io="optstop">Stop</button><span class="hint" id="ioOptProg" role="status">' + esc(optProgText(O)) + '</span>'
-        : '<button class="btn small" type="button" data-io="opt">Optimize this item</button><span class="hint">Finds ' + what + (optGear() && it.rarity === 'Rare' && optOathOn() ? ', its Oathsworn line' : '') + (optGear() && optRunesOn() ? ' and runes' : '') + (optGear() && optBaseOn() ? (isU ? ', trying its Marked bases' : ', trying other bases') : '') + (isU ? ', Vows in their best order' : '') + ' for this item only, ' + (isU ? 'from rares of item level ' + (vowLv || 84) : 'item level ' + (it.level || 1)) + ', top tier and roll' + (rv ? ', Riven lines included' : '') + '. Scored for ' + esc(ctx.itemOptNote ? ctx.itemOptNote() : 'DPS') + ', as in the Item Simulator.</span>') + '</div>';
+        : '<button class="btn small" type="button" data-io="opt">Optimize this item</button><span class="hint">Finds ' + what + (optGear() && it.rarity === 'Rare' && optOathOn() ? ', its Oathsworn line' : '') + (optGear() && optRunesOn() ? ' and runes' : '') + (optGear() && optBaseOn() ? (isU ? ', trying its Marked bases' : ', trying other bases') : '') + (isU ? ', Inlays in their best order' : '') + ' for this item only, ' + (isU ? 'from rares of item level ' + (vowLv || 84) : 'item level ' + (it.level || 1)) + ', top tier and roll' + (rv ? ', Riven lines included' : '') + '. Scored for ' + esc(ctx.itemOptNote ? ctx.itemOptNote() : 'DPS') + ', as in the Item Simulator.</span>') + '</div>';
     if (O.err) h += '<p class="hint bad">' + esc(O.err) + '</p>';
     const r = O.res;
     if (r) {
@@ -21946,7 +21951,7 @@ window.BOCharacter = function (ctx) {
       const now = byKind(it.affixes.filter(mine)), found = byKind(r.item.affixes.filter(mine));
 
       const text = (a, on) => { const af = gd.affixes[lc(a.id)]; if (!af) return a.id; const gs = isU ? safe(() => window.BOSim.affixLineShown(gd, on, a)) : null, n = isU ? on.affixes.filter(mine).indexOf(a) : -1;
-        return (a.oath ? 'Oathsworn' : isU ? 'Vow' + (n >= 0 ? ' ' + (n + 1) + (gs && gs.sh < 1 ? ' · counts ' + Math.round(gs.sh * 100) + '%' : '') : '') : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => G.modLine(af.Mod, gs ? gs.v : a.v, gs ? gs.v2 : a.v2)); };
+        return (a.oath ? 'Oathsworn' : isU ? 'Inlay' + (n >= 0 ? ' ' + (n + 1) + (gs && gs.sh < 1 ? ' · counts ' + Math.round(gs.sh * 100) + '%' : '') : '') : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => G.modLine(af.Mod, gs ? gs.v : a.v, gs ? gs.v2 : a.v2)); };
       const runeN = l => (l || []).map(r => (gd.runes[lc(r)] || { Name: r }).Name).join(' · '), runesNow = runeN(it.runes), runesFound = runeN(r.item.runes);
       const baseNow = (gd.bases[lc(it.base)] || { Name: it.base }).Name, baseFound = (gd.bases[lc(r.item.base || it.base)] || { Name: r.item.base }).Name, baseMoved = lc(r.item.base || it.base) !== lc(it.base);
 
@@ -21961,7 +21966,7 @@ window.BOCharacter = function (ctx) {
           '<button class="btn small" type="button" data-io="optuse" title="Puts these lines on the item. Undo puts the old ones back.">Use these lines</button><button class="btn small ghost" type="button" data-io="optclear">Dismiss</button></div>' +
           '<ul class="io-opt-lines" title="New lines are green; struck-through ones come off">' +
           (baseMoved ? '<li class="new">Base: ' + esc(baseFound) + '</li><li class="gone">Base: ' + esc(baseNow) + '</li>' : '') +
-          (moved ? '<li class="hint">Same Vows in a better order: Vow 1 counts in full, each later one less.</li>' : '') +
+          (moved ? '<li class="hint">Same Inlays in a better order: Inlay 1 counts in full, each later one less.</li>' : '') +
           found.map((a, i) => '<li' + (inPlace(a, i) ? '' : ' class="new"') + '>' + esc(text(a, r.item)) + '</li>').join('') +
           now.filter(b => !found.some(a => sameLine(a, b))).map(b => '<li class="gone">' + esc(text(b, it)) + '</li>').join('') +
           (runesFound !== runesNow ? (runesFound ? '<li class="new">Runes: ' + esc(runesFound) + '</li>' : '') + (runesNow ? '<li class="gone">Runes: ' + esc(runesNow) + '</li>' : '') : '') + '</ul>' +
@@ -22010,7 +22015,7 @@ window.BOCharacter = function (ctx) {
 
       const mb = u ? G.markBases(u, M.slot, ch) : [], opt = (id, t, on) => '<option value="' + esc(id) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
       l += '<div class="io-row"><label class="field inline"><span>Item level</span><input type="number" min="1" max="100" data-f="ilvl" value="' + (it.level || 1) + '"></label>' + G.gradeField(it, base, '', true) +
-        (mb.length > 1 ? '<label class="field inline"><span>Base <span class="meta">its own, or Core Touched (Vowbinding: the Mark)</span></span><select data-f="ubase">' +
+        (mb.length > 1 ? '<label class="field inline"><span>Base <span class="meta">its own, or Core Touched (Inlaying: the Mark)</span></span><select data-f="ubase">' +
           (mb.some(b => lc(b.Id) === lc(it.base)) ? '' : opt(it.base, base ? base.Name : it.base, true)) +
           mb.map(b => opt(b.Id, b.Name + (b.Level ? ' (level ' + b.Level + ')' : ''), lc(b.Id) === lc(it.base))).join('') + '</select></label>' : '') + '</div>';
     }
@@ -22054,10 +22059,10 @@ window.BOCharacter = function (ctx) {
       const pool = G.vowPool(M.slot, base); // a Vow its base can't roll is marked (planner.js vowMisfit)
 
       const vix = it.affixes.map((a, ai) => a.id.startsWith('unique:') ? -1 : ai).filter(ai => ai >= 0);
-      if (vix.length) vows += '<div class="vow-list" data-mv="io">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, 'Vow ' + (++vi), '', G.vowMisfit(pool, it.affixes[ai], M.slot, base, it),
+      if (vix.length) vows += '<div class="vow-list" data-mv="io">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, 'Inlay ' + (++vi), '', G.vowMisfit(pool, it.affixes[ai], M.slot, base, it),
         vix.length > 1 ? G.vowMove('io', ai, n ? vix[n - 1] : null, n < vix.length - 1 ? vix[n + 1] : null) : '')).join('') + '</div>';
-      if (u && nV < G.VOW_MAX) vows += addSelect(it, base, '', 'Add a Vow', isIdol, '', true);
-      r += section('Vows <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxOnBox() + fxKillBox(), vows || '<div class="io-imp meta">None</div>');
+      if (u && nV < G.VOW_MAX) vows += addSelect(it, base, '', 'Add an Inlay', isIdol, '', true);
+      r += section('Inlays <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxOnBox() + fxKillBox(), vows || '<div class="io-imp meta">None</div>');
     } else if (word) {
 
 
@@ -24981,7 +24986,7 @@ window.BOCharacter = function (ctx) {
 
           const lineV = (x, two) => cutFirst ? cnt(two && rf ? rivenRead2(a.v, x, ik, rf) : rivenRead(x, ik, rf && rf[0])) : rivenRead(cnt(x), ik, rf && (two ? rf[1] : rf[0]));
           const rkA = relOn(af.Mod) ? relK : 1;
-          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Vow ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key, isVow ? { inlayVow: true, aix } : null);
+          add(af.Mod, lineV(a.v) * rkA, lineV(a.v2, true) * rkA, label + (rkA !== 1 ? ' (rune effect x' + rkA + ')' : '') + (ik !== 1 ? (it.slot === 'Idol' ? ' (idol line x' : ' (line x') + +ik.toFixed(2) + ')' : '') + (isVow ? ' · Inlay ' + vowN + (sh < 1 ? ' (' + Math.round(sh * 100) + '%)' : '') : boost ? ' (' + rareKind + ' x' + rareBoost + ')' : ''), key, isVow ? { inlayVow: true, aix } : null);
         }
       }
 
@@ -46391,11 +46396,11 @@ window.BOStartApp = function () {
   const GEAR_TIER_FIELDS = { lineRoll: 1, topLines: '', rareLines: '', runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: false, quality: 30, grade: 100 };
   const GEAR_TIERS = {
     mid: { name: 'Midgame', set: { ilvl: 70, limited: false, vows: false, maxVows: 0, runes: true, rareSockets: 2, maxRiven: 0, basicOnly: true, oathsworn: false, lineRoll: 0.5, topLines: 1, rareLines: 4, runeTier: 3, uniquePool: 'common', uniqueRoll: 0.5, forged: false, quality: 30, grade: 100 },
-      text: 'Gear you can expect to find while working through the Rupture. Rares are item level 70 with up to 4 lines, at most one on its best tier and the rest one tier lower, rolled mid-range. Uniques that drop often (no chase uniques), rolled mid-range, no Vows. Runes up to tier 3, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods, basic bases only (no Core Touched or Ashen).' },
+      text: 'Gear you can expect to find while working through the Rupture. Rares are item level 70 with up to 4 lines, at most one on its best tier and the rest one tier lower, rolled mid-range. Uniques that drop often (no chase uniques), rolled mid-range, no Inlays. Runes up to tier 3, 2 sockets, 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods, basic bases only (no Core Touched or Ashen).' },
     end: { name: 'Endgame', set: { ilvl: 84, limited: false, vows: true, maxVows: 3, runes: true, rareSockets: 4, maxRiven: 0, basicOnly: false, oathsworn: true, lineRoll: 0.75, topLines: 3, rareLines: 6, runeTier: 5, uniquePool: 'regular', uniqueRoll: 0.75, forged: false, quality: 30, grade: 100 },
-      text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), the same as the Grail tab says (boss drops, Signature drops and uniques sold on the market count), rolled at 75%, up to 3 Vows. Runes up to tier 5, every socket the base holds (Oathmark Shards drop often in the endgame), 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods.' },
+      text: 'A well-geared character. Rares are item level 84 with 6 lines, up to 3 on their best tier and the rest one tier lower (so no Great or Flawless Rares), rolled at 75% of their range, plus an Oathsworn line. Every unique that drops except the chase ones (Primal, Deep-forged, Guardian chase, Core, red Dwarven Runes), the same as the Grail tab says (boss drops, Signature drops and uniques sold on the market count), rolled at 75%, up to 3 Inlays. Runes up to tier 5, every socket the base holds (Oathmark Shards drop often in the endgame), 30% quality on weapons and armour on Truesworn bases (Base Grade 100), no Riven mods.' },
     bis: { name: 'BiS', set: { ilvl: 84, limited: true, vows: true, maxVows: 4, runes: true, rareSockets: 4, maxRiven: '', basicOnly: false, oathsworn: true, lineRoll: 1, topLines: '', rareLines: 6, runeTier: '', uniquePool: 'all', uniqueRoll: 1, forged: true, quality: 30, grade: 100 },
-      text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Vows. Every rune, every socket the base holds (Oathmark Shards: 4 on two-handers and body armour, 3 on the rest), 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
+      text: 'The most the gear can give. Every rare line on its best tier at its top roll (Flawless Rares) plus an Oathsworn line, Riven mods with no limit, every unique including the chase ones as a forged copy at its best roll, up to 4 Inlays. Every rune, every socket the base holds (Oathmark Shards: 4 on two-handers and body armour, 3 on the rest), 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
     custom: { name: 'Custom', set: GEAR_TIER_FIELDS, text: 'Set the boxes yourself. Every line and unique rolls at its best, 30% quality on weapons and armour on Truesworn bases (Base Grade 100).' },
   };
   const gsStored = store.get('gearSim', null);
@@ -46444,7 +46449,7 @@ window.BOStartApp = function () {
     return '<div class="gs-top">' + gsTierHtml(off) + '<div class="gs-opts"><div class="gs-controls">' +
       '<label class="field inline" title="Item level of the rares: 84 and up gives the top tier of every line"><span>Item level</span><input type="number" min="1" max="100" id="gsIlvl" value="' + S_.ilvl + '"' + dis + '></label>' +
       (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, 30% with Cogs, past that with the Skyforged Hone. Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="999" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
-      '<label class="field inline" title="The most Vows a unique (red) item may carry (up to 11). Empty: 3"><span>Max Vows on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + (off || !S_.vows ? ' disabled' : '') + '></label>' +
+      '<label class="field inline" title="The most Inlays a unique (red) item may carry (up to 11). Empty: 3"><span>Max Inlays on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + (off || !S_.vows ? ' disabled' : '') + '></label>' +
       '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label>' +
 
 
@@ -46456,7 +46461,7 @@ window.BOStartApp = function () {
       chk('ignoreLevel', 'Ignore level requirements', 'Off: only bases, uniques and runes your character\'s level can use') +
       (idols ? '' : chk('ignoreAttr', 'Ignore attribute requirements', 'Off: every item must fit your Strength, Dexterity and Intelligence with the gear found')) +
       chk('limited', 'Include Oathborn, Pinnacle and Deep-forged uniques', 'Uniques from the hardest content') +
-      chk('vows', 'Vows on uniques', 'A red item takes up to 11 lines from rares at the cube; the best ones are added') +
+      chk('vows', 'Inlays on uniques', 'A red item takes up to 11 lines from rares at the cube; the best ones are added') +
       (idols || S_.idolAffixes ? chk('idolCount', 'Allow +1 count lines on idols', 'Grand Idol lines such as +1 Ballista, +1 Spark or +1 Chain. They are very rare drops (under 2 in 100 Grand Idol lines; +1 Ballista far rarer), so the search leaves them out unless this is ticked') : '') +
       (idols ? '' : chk('basicOnly', 'Basic items only', 'Plain bases only: the search skips Core Touched, Ashen and Gnome-made bases' + (gear ? ', and one you wear now is not kept either' : '')) +
       chk('noCore', 'No Core Touched items', S_.basicOnly ? 'Already covered by Basic items only' : gear ? 'The search skips Core Touched bases, and a Core Touched item you wear now is not kept either' : 'Skip Core Touched bases', S_.basicOnly) +
@@ -47024,7 +47029,7 @@ window.BOStartApp = function () {
     const L = gsLocks(), n = Object.keys(L).length, vows = GS.set.vows !== false;
     const canLines = it => it.slot !== 'DwarvenRune' && (it.rarity === 'Unique' ? vows : it.rarity === 'Magic' || it.rarity === 'Rare');
     return '<details class="gs-locks"' + (n ? ' open' : '') + '><summary>Lock slots' + (n ? ' <span class="meta">(' + n + ' locked)</span>' : '') + '</summary>' +
-      '<p class="hint">A locked slot keeps the item you wear; the search fills the other slots around it. "Keep, new lines" keeps the item (its base, unique lines and runes) and picks its Vows (or the prefixes and suffixes of a rare) again with the settings above. Unlocked slots also try your own item with new lines.</p>' +
+      '<p class="hint">A locked slot keeps the item you wear; the search fills the other slots around it. "Keep, new lines" keeps the item (its base, unique lines and runes) and picks its Inlays (or the prefixes and suffixes of a rare) again with the settings above. Unlocked slots also try your own item with new lines.</p>' +
       '<div class="gs-lock-list">' + slots.map(({ key, it }) => {
         const v = L[key] || '', lines = canLines(it);
         return '<label class="gs-lock' + (v ? ' on' : '') + '"><span class="gs-lock-slot">' + esc(gsSlotName(key)) + '</span><span class="gs-lock-item">' + gsItemLabel(it) + '</span>' +
@@ -47038,7 +47043,7 @@ window.BOStartApp = function () {
     const b = GD.bases[lc(it.base)], bn = b ? b.Name : it.base, word = planner.oathwordForItem(it, it.slot);
     if (it.rarity === 'Unique') {
       const u = GD.uniques[lc(it.unique)], v = it.affixes.filter(a => !a.id.startsWith('unique:')).length;
-      return '<b class="gs-unique">' + esc(u ? u.Name : it.name) + '</b> <span class="meta">' + esc(bn) + (it.forged ? ' · forged' : '') + (v ? ' · ' + v + ' Vow' + (v > 1 ? 's' : '') : '') + '</span>';
+      return '<b class="gs-unique">' + esc(u ? u.Name : it.name) + '</b> <span class="meta">' + esc(bn) + (it.forged ? ' · forged' : '') + (v ? ' · ' + v + ' Inlay' + (v > 1 ? 's' : '') : '') + '</span>';
     }
     if (word) {
 
@@ -47168,7 +47173,7 @@ window.BOStartApp = function () {
           (r.scored ? '<td>' + (shown && s.dpsGain != null ? '<span class="' + (s.dpsGain >= 0 ? 'up' : 'down') + '">' + pct(s.dpsGain) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') +
           '<td>' + (s.item ? num(s.worth * 100, 1) + '%' : '–') + '</td><td class="sbs-acts">' + act + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the prefixes and suffixes that add the most' + (r.scored ? '' : ' DPS') + ' and the best runes in their sockets' + (r.vowMax < 1 ? '; uniques carry no Vows' : r.vowMax < 11 ? '; uniques carry at most ' + r.vowMax + ' Vow' + (r.vowMax === 1 ? '' : 's') : '') + (gsFull(r) ? '; a rare with every line at its top tier counts as a Flawless Rare in the sim' : '') + '. ' + (r.scored ? gsDefNote() + ' Rune' : 'Life, resistances and other defences are only counted where the sim counts them for damage (move the slider or tick Reach max resistances to weigh them); rune') + ' and item prices are ignored. ' + (r.reqChecked ? 'Every item fits your Strength, Dexterity and Intelligence with the whole set on. ' : 'Attribute requirements are ignored, as set. ') + (r.idolN ? 'Idols are chosen too, each with up to ' + r.idolN + ' line' + (r.idolN === 1 ? '' : 's') + ', their lines rolled like the rares\' lines; the tree and the supports stay as they are.' : 'Idols, the tree and the supports stay as they are.') + '</p>';
+    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the prefixes and suffixes that add the most' + (r.scored ? '' : ' DPS') + ' and the best runes in their sockets' + (r.vowMax < 1 ? '; uniques carry no Inlays' : r.vowMax < 11 ? '; uniques carry at most ' + r.vowMax + ' Inlay' + (r.vowMax === 1 ? '' : 's') : '') + (gsFull(r) ? '; a rare with every line at its top tier counts as a Flawless Rare in the sim' : '') + '. ' + (r.scored ? gsDefNote() + ' Rune' : 'Life, resistances and other defences are only counted where the sim counts them for damage (move the slider or tick Reach max resistances to weigh them); rune') + ' and item prices are ignored. ' + (r.reqChecked ? 'Every item fits your Strength, Dexterity and Intelligence with the whole set on. ' : 'Attribute requirements are ignored, as set. ') + (r.idolN ? 'Idols are chosen too, each with up to ' + r.idolN + ' line' + (r.idolN === 1 ? '' : 's') + ', their lines rolled like the rares\' lines; the tree and the supports stay as they are.' : 'Idols, the tree and the supports stay as they are.') + '</p>';
     return h + '</div>';
   }
 
@@ -47191,7 +47196,7 @@ window.BOStartApp = function () {
     if (GS.res && GS.res.key !== key) { if (GS.res.rekey) GS.res.key = key; else GS.res = null; }
     if (GS.res) GS.res.rekey = false;
     const chk = (f, label, tip) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] ? ' checked' : '') + (GS.running ? ' disabled' : '') + '><span>' + label + '</span></label>';
-    const gsIntro = '<p class="hint">Finds the best gear for the selected skill' + (optExtra().length ? ' and the ' + optExtra().length + ' ticked under Also count (weighted)' : '') + ': every unique (with Vows), every Oathword, and rare items with the best prefixes and suffixes. Your passive tree, skills and supports stay as they are' + (S_.idolAffixes ? '; so do your red idols' : ', and so do your idols unless you pick idol lines below') + '.</p>';
+    const gsIntro = '<p class="hint">Finds the best gear for the selected skill' + (optExtra().length ? ' and the ' + optExtra().length + ' ticked under Also count (weighted)' : '') + ': every unique (with Inlays), every Oathword, and rare items with the best prefixes and suffixes. Your passive tree, skills and supports stay as they are' + (S_.idolAffixes ? '; so do your red idols' : ', and so do your idols unless you pick idol lines below') + '.</p>';
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Gear Set Sim</h2>' + gsIntro + '</div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + (GS.running ? ' disabled' : '') + '>' + cmpSkillOptions() + '</select></label>' + (GS.running ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() + gsTopHtml(GS.running, true) + gsLocksHtml(GS.running) +
       '<div class="gs-controls"><label class="field inline" title="The most sockets a rare item is planned with. Rares drop with at most 2 sockets; Oathmark Shards at the Forge cut more, up to all the base holds (4 on two-handers and body armour, 3 on the rest). Oathwords keep their own number of sockets"><span>Sockets on rares</span><select id="gsRareSock"' + (GS.running || !S_.runes ? ' disabled' : '') + '>' +
@@ -47295,7 +47300,7 @@ window.BOStartApp = function () {
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
         '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>';
-    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Vows' : 'uniques get Vows' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
+    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Inlays' : 'uniques get Inlays' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
   function sbsHtml() {
@@ -47452,11 +47457,11 @@ window.BOStartApp = function () {
     const skillName = (GD.skills[lc(r.skill)] || {}).Name || r.skill, score = r.w > 0 || r.multi, what = score ? 'the score' : 'the DPS';
     const sp = x => '<span class="' + (x >= 0.00005 ? 'up' : x <= -0.00005 ? 'down' : 'meta') + '">' + pct(x) + '</span>';
     const itemCell = c => '<span class="gs-hov" data-rv-tip="' + c.ii + '"><span class="meta">' + esc(gsSlotName(c.slot)) + '</span><br>' + gsItemLabel(r.ch.items[c.ii]) + '</span>';
-    const nowCell = c => { const it = r.ch.items[c.ii], a = it.affixes[c.ai], af = GD.affixes[lc(a.id)]; return esc(modLine(Object.assign({}, af.Mod, { Value: a.v, Value2: a.v2 || 0 }))) + (it.rarity === 'Unique' ? ' <span class="meta">Vow</span>' : ''); };
+    const nowCell = c => { const it = r.ch.items[c.ii], a = it.affixes[c.ai], af = GD.affixes[lc(a.id)]; return esc(modLine(Object.assign({}, af.Mod, { Value: a.v, Value2: a.v2 || 0 }))) + (it.rarity === 'Unique' ? ' <span class="meta">Inlay</span>' : ''); };
     const rng = (a, b) => a === b ? num(a) : num(a) + '–' + num(b);
     const rivenCell = c => { const t = c.tw.Tiers[0]; return '<b>' + rng(t.Min, t.Max) + (t.Min2 != null && t.Max2 ? ' / ' + rng(t.Min2, t.Max2) : '') + '</b>' + (rvCost(c) > 1 ? ' <span class="meta">costs ' + rvCost(c) + ' Rivenstones</span>' : ''); };
-    const no = r.no, why = [[no.tier, 'not at T1'], [no.none, 'with no Riven version'], [no.crafted, 'crafted'], [no.oath, 'Oathsworn or Scarred'], [no.riven, 'Riven already'], [no.vow, 'Vows on uniques (the Forge offers no Rivenstone on a unique)']].filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(', ');
-    if (!r.rows.length) return '<div class="card cmp-result"><h2>No line can take a Rivenstone</h2><p class="hint">A Rivenstone takes a T1 line that dropped on the item and has a Riven version. Crafted, Oathsworn and Scarred lines and Vows on uniques cannot take it.' + (why ? ' Your lines: ' + why + '.' : '') + '</p></div>';
+    const no = r.no, why = [[no.tier, 'not at T1'], [no.none, 'with no Riven version'], [no.crafted, 'crafted'], [no.oath, 'Oathsworn or Scarred'], [no.riven, 'Riven already'], [no.vow, 'Inlays on uniques (the Forge offers no Rivenstone on a unique)']].filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(', ');
+    if (!r.rows.length) return '<div class="card cmp-result"><h2>No line can take a Rivenstone</h2><p class="hint">A Rivenstone takes a T1 line that dropped on the item and has a Riven version. Crafted, Oathsworn and Scarred lines and Inlays on uniques cannot take it.' + (why ? ' Your lines: ' + why + '.' : '') + '</p></div>';
     const last = r.picks[r.picks.length - 1], many = r.n > 1, np = r.picks.length, used = r.picks.reduce((a, p) => a + (p.cost || 1), 0);
     let h = '<div class="card cmp-result"><h2>' + (many ? 'Your ' + r.n + ' Rivenstones' : 'Your Rivenstone') + ' <span class="hint">' + esc(skillName) + ', vs the configured enemy · ' + RV_ROLLS[r.roll].toLowerCase() + '</span></h2>';
     if (!np) h += '<p class="hint">None of the ' + r.rows.length + ' lines that can take a Rivenstone raises ' + what + ' of this skill.' + (r.w > 0 ? '' : ' Lines like life and resistances only count with the slider moved towards Defence.') + '</p>';
@@ -47652,7 +47657,7 @@ window.BOStartApp = function () {
     h += '<div class="table-wrap"><table class="tbl gs-table ido-table"><thead><tr><th>Idol</th><th>Size</th><th>Cells</th><th title="' + (score ? 'Score' : 'DPS') + ' lost if this idol were taken out">Worth</th></tr></thead><tbody>' +
       r.laid.map((e, j) => { const [w, hh] = idoDims(e.it); return '<tr class="' + (isKept(e.it) ? '' : 'gs-changed') + '"><td class="gs-hov" data-ido-tip="p:' + j + '">' + gsItemLabel(e.it) + (isKept(e.it) ? ' <span class="meta">· worn now</span>' : isSpare(e.it) ? ' <span class="meta">· from your spares</span>' : '') +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(e.it, 'Idol') + '</div></details></td><td>' + w + 'x' + hh + '</td><td>column ' + (e.x + 1) + ', row ' + (e.y + 1) + '</td><td>' + sp((r.slots.find(s => s.slot === 'Idol' && s.item === e.it) || {}).worth || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-    h += '<p class="hint">' + gsLevelNote(r) + ' Each idol carries the lines that add the most, rolled like the rares\' lines for its size: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare one (up to 3 and 3). Red idols are tried too' + (r.vowMax < 1 ? ', without Vows' : '') + '; red idols you wear stay in their cells. The idols you wear and your spare idols are tried as they are, so a new idol only takes a place when it does better. The set always fits the Dwarven Fossil: 5 by 5 without its corners (21 cells), idols never turn or overlap. Your gear, the tree and the supports stay as they are.' +
+    h += '<p class="hint">' + gsLevelNote(r) + ' Each idol carries the lines that add the most, rolled like the rares\' lines for its size: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare one (up to 3 and 3). Red idols are tried too' + (r.vowMax < 1 ? ', without Inlays' : '') + '; red idols you wear stay in their cells. The idols you wear and your spare idols are tried as they are, so a new idol only takes a place when it does better. The set always fits the Dwarven Fossil: 5 by 5 without its corners (21 cells), idols never turn or overlap. Your gear, the tree and the supports stay as they are.' +
       (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
@@ -49196,4 +49201,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c34bbd1fb043';
+;window.BO_SIM_STAMP = '1d11624078f5';

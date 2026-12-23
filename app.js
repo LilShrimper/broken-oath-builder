@@ -575,6 +575,25 @@ window.PAGE_LANGS = {
 
 
 
+
+
+
+
+
+
+
+
+
+    try {
+      const sw = ((J('Gameplay/switches.json') || {}).switches || []).find(s => s.section === 'r85.METASYS' && s.key === 'bItemKeystonePrice');
+      const flagOf = m => m && m.Stat === 'Keystone' && m.Mode === 'Flag' ? (m.Tags || [])[0] : '';
+      if (sw && /^(true|1|on)$/i.test(String(sw.value))) for (const u of Object.values(uniques)) for (const um of u.Mods) {
+        const flag = flagOf(um.Mod), n = flag && Object.values(nodes).find(x => x.Kind === 'Keystone' && x.Price && (x.Mods || []).some(m => flagOf(m) === flag));
+        const cost = n ? n.Mods.filter(m => flagOf(m) ? flagOf(m) !== flag : m.Value < 0) : [];
+        if (cost.length) Object.assign(um, { Price: n.Price, PriceMods: cost, PriceNode: n.Id });
+      }
+    } catch (e) { /* no switches file: no price */ }
+
     const CODE_LINES = { // unique id -> [switch key, Stat, the line as the game prints it, value (none: a flag)]
       oathborn_the_last_feast: ['r112.ITEMS.bFeast112', 'PotionNoEnd', "Your utility potions' effects never run out"],
       oathborn_the_mirror_oath: ['r112.ITEMS.bMirror112', 'MirrorRing112', "Mirrors {0}% of your other ring's lines (not counts or skill levels)", 50],
@@ -961,7 +980,9 @@ window.PAGE_LANGS = {
 
     const RULE_LINE_KEYS = new Set(['bStaticFadeNG', 'StaticFadeSecNG', 'bEarlyOwn13', 'bTrigMarkD8', 'bTotemCoc173', 'bTrigWoe10', 'bTrigElem10', 'bTrapFar2FS', 'fGearRepeatShareNG', 'bFamiliarShock247', 'bSparkElTag123', 'bSkillElTag123', 'bRainFlatNG', 'bCurrentAllChains123', 'bTotemBomb123', 'bCloudShare123', 'bItemSpark123', 'fPoisonCount121',
 
-      'bQualCaster114', 'bRepeatShare124', 'bSustainRep124', 'bAilRep124', 'bRallyAvg124', 'bTrapRep124']);
+      'bQualCaster114', 'bRepeatShare124', 'bSustainRep124', 'bAilRep124', 'bRallyAvg124', 'bTrapRep124',
+      'bBleedLive118', // bleed ticks and Tears take the enemy's Physical damage taken (Patch 118)
+      'AilKeep124']); // a crit's Bleed keeps its crit in a fight (23 Dec 2026 hotfix; ailKeep in sim.js)
     try {
       for (const s of (J('API/rule_lines.json') || {}).switches || []) {
         const k = s && s.section + '.' + s.key;
@@ -5909,7 +5930,7 @@ window.BOPlanner = function (ctx) {
 
         const sc = S.uniqueLineScale(it.unique, ui), gm = S.uniqueLineShown(it.unique, ui, um), gv = S.uniqueLineValue(it.unique, ui, a.v), gv2 = S.uniqueLineValue(it.unique, ui, a.v2);
         const scNote = sc !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + sc + '. The box holds the roll as the save stores it; the text is what the game shows and counts.">(game counts x' + sc + ')</span>' : '';
-        const text = esc((um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2) : modLine(um.Mod, gv, gv2)).replace(/\+-/g, '-')) + scNote;
+        const text = esc((um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2) : modLine(um.Mod, gv, gv2)).replace(/\+-/g, '-')) + scNote + (um.Price ? '<span class="u-price">' + esc('Price: ' + um.Price) + '</span>' : '');
         const rolls = (lo, hi) => lo != null && hi != null && lo !== hi;
         const box = (f, x, lo, hi) => '<input class="mini" type="number" step="any" data-f="' + f + '" value="' + x + '" min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '"' + dis + '>';
         const out = (x, lo, hi) => rolls(lo, hi) && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
@@ -6046,7 +6067,7 @@ window.BOPlanner = function (ctx) {
       if (a.id.startsWith('unique:')) {
 
         const ui = +a.id.slice(7), um = u && u.Mods[ui], gv = S.uniqueLineValue(it.unique, ui, a.v), gv2 = S.uniqueLineValue(it.unique, ui, a.v2);
-        if (um && !um.Gone) uniq.push(dropped(a, roll('', um.Text ? um.Text.replace(/\{(0|v)\}/g, gv != null ? gv : um.Max).replace(/\{1\}/g, gv2).replace(/\+-/g, '-') : modLine(um.Mod, gv, gv2), S.uniqueLineShown(it.unique, ui, um))));
+        if (um && !um.Gone) uniq.push(dropped(a, roll('', um.Text ? um.Text.replace(/\{(0|v)\}/g, gv != null ? gv : um.Max).replace(/\{1\}/g, gv2).replace(/\+-/g, '-') : modLine(um.Mod, gv, gv2), S.uniqueLineShown(it.unique, ui, um)).replace('</li>', (um.Price ? '<span class="u-price">' + esc('Price: ' + um.Price) + '</span>' : '') + '</li>')));
       } else {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
@@ -11132,7 +11153,7 @@ window.BOItemSearch = function (ctx) {
     for (const u of Object.values(GD.uniques || {})) {
       const b = GD.bases[lc(u.BaseId)];
       const tier = window.BOItemSearch.tierOf(u);
-      const lines = (u.Mods || []).map((m, i) => m.Gone ? '' : uniqueLine(GD, S.uniqueLineShown(u.Id, i, m))).filter(Boolean); // ranges as the game shows them (sim.js UNIQUE_LINE_SCALE)
+      const lines = (u.Mods || []).map((m, i) => m.Gone ? '' : uniqueLine(GD, S.uniqueLineShown(u.Id, i, m))).flatMap((l, i) => [l, u.Mods[i].Price ? 'Price: ' + u.Mods[i].Price : '']).filter(Boolean); // ranges as the game shows them (sim.js UNIQUE_LINE_SCALE)
       ALL.push({ cat: 'unique', id: u.Id, name: u.Name, level: u.Level || (b && b.Level) || 1, slots: b ? [slotName(b.Slot)] : [], types: b ? [baseType(b)] : [],
 
 
@@ -11859,7 +11880,7 @@ window.BOItemSearch = function (ctx) {
     let h = '<b>' + esc(u.Name) + '</b><span class="pl-tip-sub">' + esc('Unique · ' + (b ? b.Name + ' · ' + baseType(b) : u.BaseId) + (u.Level ? ' · level ' + u.Level : '')) + '</span>';
     const imp = b ? (b.Implicits || []).concat(b.FamilyLine ? [b.FamilyLine] : []) : [];
     if (imp.length) h += '<ul class="pl-tip-imp">' + imp.map(m => li(plain(GD, m))).join('') + '</ul>';
-    h += '<ul class="pl-tip-base">' + (u.Mods || []).map((m, i) => m.Gone ? '' : li(uniqueLine(GD, S.uniqueLineShown(u.Id, i, m)))).join('') + '</ul>';
+    h += '<ul class="pl-tip-base">' + (u.Mods || []).map((m, i) => m.Gone ? '' : li(uniqueLine(GD, S.uniqueLineShown(u.Id, i, m))) + (m.Price ? li('Price: ' + m.Price) : '')).join('') + '</ul>';
     if (u.Flavour) h += '<span class="pl-tip-desc pl-tip-flavour">' + esc(u.Flavour) + '</span>';
     return h;
   }
@@ -21327,7 +21348,7 @@ window.BOCharacter = function (ctx) {
       if (a.id.startsWith('unique:')) {
         const ui = +a.id.slice(7), um = u && u.Mods[ui]; if (!um || um.Gone) return '';
         const gv = US.uniqueLineValue(it.unique, ui, a.v), gv2 = US.uniqueLineValue(it.unique, ui, a.v2);
-        return (um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2) : safe(() => G.modLine(um.Mod, gv, gv2))).replace(/\+-/g, '-');
+        return (um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2) : safe(() => G.modLine(um.Mod, gv, gv2))).replace(/\+-/g, '-') + (um.Price ? ' Price: ' + um.Price : '');
       }
       const af = gd.affixes[lc(a.id)];
       return af ? safe(() => G.modLine(af.Mod, a.v, a.v2)) + (extraTag(a) ? ' (' + extraTag(a) + ')' : '') : '';
@@ -21633,7 +21654,7 @@ window.BOCharacter = function (ctx) {
   }
   function uniqueLines(u) {
     const range = (lo, hi) => lo == null ? '0' : lo === hi ? String(lo) : lo + '-' + hi;
-    return (u.Mods || []).map((m, i) => m.Gone ? {} : window.BOSim.uniqueLineShown(u.Id, i, m)).map(m => m.Text ? m.Text.replace(/\{(0|v)\}/g, range(m.Min, m.Max)).replace(/\{1\}/g, range(m.Min2, m.Max2)) : m.Mod ? safe(() => G.modLine(m.Mod, m.Max, m.Max2)) : '').filter(Boolean);
+    return (u.Mods || []).map((m, i) => m.Gone ? {} : window.BOSim.uniqueLineShown(u.Id, i, m)).flatMap(m => [m, m.Price ? { Text: 'Price: ' + m.Price } : {}]).map(m => m.Text ? m.Text.replace(/\{(0|v)\}/g, range(m.Min, m.Max)).replace(/\{1\}/g, range(m.Min2, m.Max2)) : m.Mod ? safe(() => G.modLine(m.Mod, m.Max, m.Max2)) : '').filter(Boolean);
   }
   const card = (kind, id, name, cls, sub, lines, a, tag, warn) => '<button type="button" class="io-card ' + cls + withArt(a) + '" data-io="pick" data-kind="' + kind + '" data-id="' + esc(id) + '">' + (a || '') + '<b>' + esc(name) + (tag ? ' <span class="is-badge tier io-tier">' + esc(tag) + '</span>' : '') + (warn ? ' <span class="is-badge nosrc io-tier">' + esc(warn) + '</span>' : '') + '</b><span class="io-sub">' + esc(sub) + '</span>' +
     lines.slice(0, 8).map(l => '<span class="io-line">' + esc(l) + '</span>').join('') + (lines.length > 8 ? '<span class="io-line meta">+' + (lines.length - 8) + ' more</span>' : '') + '</button>';
@@ -22015,8 +22036,8 @@ window.BOCharacter = function (ctx) {
 
         const US = window.BOSim, sc = US.uniqueLineScale(it.unique, ui), gm = US.uniqueLineShown(it.unique, ui, um), gv = US.uniqueLineValue(it.unique, ui, a.v), gv2 = US.uniqueLineValue(it.unique, ui, a.v2);
         const scNote = sc !== 1 ? ' <span class="meta" title="The game multiplies this line by ' + sc + '. The box holds the roll as the save stores it; the text is what the game shows and counts.">(game counts x' + sc + ')</span>' : '';
-        uh += (um.Text || '').length > 70 ? 2 : 1;
-        const text = esc((um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2) : safe(() => G.modLine(um.Mod, gv, gv2))).replace(/\+-/g, '-')) + scNote;
+        uh += ((um.Text || '').length > 70 ? 2 : 1) + (um.Price ? 1 : 0);
+        const text = esc((um.Text ? um.Text.replace(/\{(0|v)\}/g, gv).replace(/\{1\}/g, gv2) : safe(() => G.modLine(um.Mod, gv, gv2))).replace(/\+-/g, '-')) + scNote + (um.Price ? '<span class="u-price">' + esc('Price: ' + um.Price) + '</span>' : '');
         const rolls = (lo, hi) => lo != null && hi != null && lo !== hi, r1 = rolls(um.Min, um.Max), r2 = rolls(um.Min2, um.Max2);
         const box = (f, x, lo, hi) => '<input class="mini" type="number" step="any" data-f="' + f + '" value="' + x + '" min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '">';
         if (!r1 && !r2) return '<div class="io-aff"><span class="io-afftext">' + text + '</span>' + fxSpan('rm:' + ai) + '</div>';
@@ -23555,7 +23576,17 @@ window.BOCharacter = function (ctx) {
   const crackStore = GD => +GD.apiBuild >= 102 && (GD.rules || {})['r103.AILMENTS.CrackPctFlatNG'] != null ? ruleNum(GD, 'r103.AILMENTS.CrackPctFlatNG', 40) : p80(GD, 'r103.AILMENTS.CrackPct103', 25);
   const STACK_POOL_STATS = new Set(['Damage', 'BleedDamage', 'PoisonDamage', 'IgniteDamage']);
 
-  const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && kind === 'Notable' && m && m.Mode === 'More' && (STACK_POOL_STATS.has(m.Stat) || (m.Stat === 'MinionDamage' && apiBuildAtLeast(GD, 103, '2026-12-05T12')));
+
+
+
+
+
+
+
+
+
+
+  const stackPoolOf = (GD, kind, m) => apiBuildAtLeast(GD, 102, '2026-12-04T12') && (kind === 'Notable' || kind === 'Choice' && m.Value > 0) && m && m.Mode === 'More' && (STACK_POOL_STATS.has(m.Stat) || (m.Stat === 'MinionDamage' && apiBuildAtLeast(GD, 103, '2026-12-05T12')));
 
 
 
@@ -25054,6 +25085,22 @@ window.BOCharacter = function (ctx) {
           n++;
         }
         notes.push('The Mirror Oath: ' + n + ' of ' + theirs.length + ' lines of ' + olabel + ' mirrored at ' + Math.round(k * 100) + '% (not counts, skill levels or flags). Which lines count as "counts" is our reading; not checked in a fight.');
+      }
+    }
+
+
+
+
+
+    const priced = new Set(off.has('passives') ? [] : ch.passives.map(id => ((GD.nodes[id] || GD.nodes[GD.moved[id]] || GD.nodes[lc(id)]) || {}).Id));
+    for (const it of ch.items) {
+      const u = it.rarity === 'Unique' && it.unique && GD.uniques[lc(it.unique)], key = 'item:' + it.slot;
+      if (!u || off.has(key)) continue;
+      for (const a of it.affixes || []) {
+        const um = a.id.startsWith('unique:') && !a.off && u.Mods[+a.id.slice(7)];
+        if (!um || !um.PriceMods || priced.has(um.PriceNode)) continue;
+        priced.add(um.PriceNode);
+        for (const m of um.PriceMods) add(m, m.Value, m.Value2, itemLabel(GD, it) + ' (keystone price)', key, { text: 'Price: ' + um.Price });
       }
     }
 
@@ -28243,7 +28290,19 @@ window.BOCharacter = function (ctx) {
       if (ailKeepMemo[kind] != null) return ailKeepMemo[kind];
       let k = 0;
       if (bSwitch(GD, 'r114.META.bAilCritKeep140', true)) for (const m of pickMods(mods, 'Crit' + kind + 'Keep', 'Flat')) if (applies(ctx, m)) { k += m.v; use(m, 'crit ' + kind.toLowerCase() + ' keep'); }
-      return ailKeepMemo[kind] = clamp(k, 0, 100) / 100;
+      ailKeepMemo['_' + kind] = clamp(k, 0, 100) / 100; // the Keep lines alone: what the sheet prices (see below)
+
+
+
+
+
+
+
+
+
+
+      if (kind === 'Bleed' && !o._sheetPass && (+swAny(GD, 'AilKeep124') & 1)) return ailKeepMemo[kind] = 1;
+      return ailKeepMemo[kind] = ailKeepMemo['_' + kind];
     };
 
 
@@ -32172,7 +32231,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-      const ho = si && si.hitOnly > 0 ? si.hitOnly : 1; // build 100 hit-only more lines (see the pieces loop): taken back out of the ailment
+      const ho = si && si.hitOnly > 0 ? si.hitOnly : 1; // build 100 hit-only more lines (see the pieces loop): taken back out of the ailment (not for a Bleed on game data 124, which does not come through here: see bleed124)
       if (!ailPool) return Math.max(0, 1 + (ia + spill) / 100) / ho;
       const I = si && si.inc != null ? si.inc : 0;
       return (Math.max(0, 1 + I / 100 + ia / 100) / Math.max(0.01, 1 + I / 100) + (apiBuildAtLeast(GD, 99, '2026-11-30T15') ? spill / 100 : spill / 100 / Math.max(0.01, 1 + I / 100))) / ho;
@@ -32654,7 +32713,29 @@ window.BOCharacter = function (ctx) {
         let baseDur = A.BleedSeconds > 0 ? +A.BleedSeconds : 4;
         for (const s of res.supports) { const d = s.ok && GD.supports[lc(s.id)] && /Bleeding[^.]*?for (\d+(?:\.\d+)?) s(?:econds)?\b/i.exec(GD.supports[lc(s.id)].Description || ''); if (d) { baseDur = +d[1]; break; } }
         const dur = snap(baseDur * (1 + ailDur / 100));
-        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * ailIncK(bInc - bSpill, 'Physical', bSpill) * bMore * Math.max(0, 1 + dotMultiOf('Bleed') / 100); // sparkAilK: a Spark's bleed is the body strike's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        const bleed124 = is121(GD) && bSwitch(GD, 'd19.FIX121.bBleedPoolMore121', false);
+        const bIncK = bleed124 ? (() => { const si = (res.scaleInfo || {}).Physical, I = si && si.inc != null ? si.inc : 0; return Math.max(0, 1 + I / 100 + (bInc - stackInc121) / 100) / Math.max(0.01, 1 + I / 100) + stackInc121 / 100; })() : ailIncK(bInc - bSpill, 'Physical', bSpill);
+        const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * bIncK * bMore * Math.max(0, 1 + dotMultiOf('Bleed') / 100); // sparkAilK: a Spark's bleed is the body strike's
         const dps1 = hit.Physical.avg * ailRepK / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
 
@@ -32732,7 +32813,18 @@ window.BOCharacter = function (ctx) {
 
 
 
-          const mu = rollsPerSec * dur, onAt = onAtOf(mu, stackCap), stackDps = (eTop != null ? eTop * coef : dps1 * onAt) * bleedEach;
+
+
+
+
+
+
+
+
+
+
+          const keepHalf = eTop != null && is121(GD) && swOn(GD, 'bBleedKeep121', () => true) && bPre && bKeep === 1 && !!(+swAny(GD, 'AilKeep124') & 1);
+          const mu = rollsPerSec * dur, onAt = onAtOf(mu, stackCap), stackDps = (eTop != null ? (keepHalf ? (eTop * coef + dps1 * onAt) / 2 : eTop * coef) : dps1 * onAt) * bleedEach;
           res.notes.push('Bleeds stack (Patch 115): every bleed laid is its own stack at ' + Math.round(ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * 100) + '% of its hit\'s bleed' + (bStacks > 0 ? ', ' + Math.round(bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10)) + (stackInc121 ? '% increased' : '% more') + ' from your Bleed stack lines' : '') + ': ' + onAt.toFixed(2) + ' of at most ' + stackCap + ' on the enemy on average, ' + shownN(GD, stackDps) + '/s (game launch log, 15 Dec 2026).');
           dpsKept = stackDps / Math.max(uptime, 1e-9);
         } else if (bStacks > 0) {
@@ -32864,6 +32956,17 @@ window.BOCharacter = function (ctx) {
             const comingSec = tearFull ? Math.min(tearCap, dur) : span <= tearCap ? span / 2 : tearCap - tearCap * tearCap / (2 * span);
             const coming = (dpsKept + wound / uptime) * comingSec;
             tearCash = tearFull ? uptime * perSecUp * tearPct * coming : Math.min(uptime * perSecUp * tearPct * coming, (dpsKept * uptime + wound) / (1 - TEAR_KEEP));
+
+
+
+
+
+
+
+
+
+
+            if (tearFull && is121(GD)) tearCash = Math.min(tearCash, 1.25 * (dpsKept * uptime + wound));
             tear = TEAR_KEEP * tearCash;
             res.notes.push('Tear: ' + (slam ? 'every Slam hit' : drawUses > 0 ? 'crits (' + Math.round(critChance) + '%, and The Final Draw\'s sure crit each use)' : 'crits (' + Math.round(critChance) + '%)') + ' on the bleeding enemy cash ' + Math.round(tearPct * 100) + '% of the bleed still coming, at most once every ' + tearCd + ' s: ' + (uptime * perSecUp).toFixed(2) + ' tears a second, each finding about ' + shownN(GD, coming) + ' still coming: ' + shownN(GD, tearCash) + ' cashed a second as Physical bursts (no Sentence of Rot on them). The game keeps ' + Math.round(TEAR_KEEP * 100) + '% of the cashed part and takes the rest back from later ticks (' + (TEAR_KEEP < 0.4 ? 'the game\'s launch log, builds 91 to 102' : 'game log, 19 Nov 2026') + '): +' + shownN(GD, tear) + '/s.');
           }
@@ -32892,12 +32995,21 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const tickTaken = dotTakenFor('Physical'), burstTaken = Math.min(tickTaken, takenOf(undefined, false) * dotShockF);
+
+
+
+
+
+
+
+
+        const tearPhys = swOn(GD, 'd16.BLEED118.bBleedLive118', () => apiBuildAtLeast(GD, 118, '2026-12-17')) ? 'Physical' : undefined;
+        const tickTaken = dotTakenFor('Physical'), burstTaken = Math.min(tickTaken, takenOf(tearPhys, false) * dotShockF);
 
         bleedDps = (Math.max(0, dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
-        ail.bleed = { chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, stack14: bleedStack14 ? bleedEach : 0, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
+        ail.bleed = { sheetK: ailPreCrit(GD, 'Bleed') && ailKeep('Bleed') !== ailKeepMemo._Bleed ? (1 + ailKeepMemo._Bleed * critChance / 100 * Math.max(0, ailMulti / 100 - 1)) / ailCrit('Bleed') : 1, chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, stack14: bleedStack14 ? bleedEach : 0, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
         if (!bleedStack14) res.notes.push('Bleeding: ' + Math.round(bleedChance) + '% chance, ' + (rollsPerSec * dur).toFixed(1) + ' bleeds rolled in one ' + dur + ' s bleed life; the strongest holds: ' + Math.round(dpsKept) + '/s (x' + (dpsKept / dps1).toFixed(2) + ' a bleed from the average hit), up ' + Math.round(uptime * 100) + '% of the time. Counted on a standing enemy: bleeds deal 50% more while it moves.');
       }
     }
@@ -34598,9 +34710,13 @@ window.BOCharacter = function (ctx) {
         if (feed > 1 && o._sheetPass && !o._furyBleed121) { try { const q = calcSkill(GD, ch, skillId, Object.assign({}, o, { _furyBleed121: true })).ailments.bleed; if (q && q.dps1 > 0 && b.dps1 > 0) fury = q.dps1 / b.dps1; } catch (e) { fury = 1; } }
         const perUse = hitAvg > 0 && critFactor > 0 && hitsPerSec > 0 && perHitFactor > 0 ? res.sheetHitDps / (hitAvg * critFactor * hitsPerSec * perHitFactor) : 1;
         const K = b.panelRolls > 0 && u > 0 ? b.panelRolls / u : Math.max(1, perUse), n0 = Math.max(u, b.uptime);
-        const S = b.dps1 * fury * b.stack14 * feed * (1 + (pen.Physical || 0) / 100);
+        const S = b.dps1 * (b.sheetK || 1) * fury * b.stack14 * feed * (1 + (pen.Physical || 0) / 100); // sheetK: no fight-only crit keep on the sheet (AilKeep124)
         const wound = Math.min(room, Math.max(0, n0 - 1) * p80(GD, 'r103.AILMENTS.WoundPct103', 6) / 100) * feed;
-        return S * K * (Math.min(b.cap, n0) + wound * Math.min(1, n0));
+
+
+
+        const held = Math.min(b.cap, K * Math.min(b.cap, n0));
+        return S * (held + wound * Math.min(1, n0) * (held < b.cap ? K : 1));
       }
       if (b.stack14 > 0) {
         const v = b.panelRolls > 0 ? b.panelRolls : u, keptK = b.pAvg > 0 ? Math.max(1, (b.pMin + (b.pMax - b.pMin) * v / (v + 1)) / b.pAvg) : 1;
@@ -48933,4 +49049,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd57415185752';
+;window.BO_SIM_STAMP = '6fb115847a03';

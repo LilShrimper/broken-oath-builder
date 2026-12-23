@@ -23713,17 +23713,24 @@ window.BOCharacter = function (ctx) {
 
 
 
-  function lifeBaseK(GD, sk, lvl) {
+  function lifeBaseK(GD, sk, lvl, L) {
 
 
 
 
 
 
-    const id = lc(sk.Id || ''), row = (GD.late2 || {})[id];
-    let gemK = 1, lifeK = 1 / late2K(GD, id, lvl);
+
+
+
+
+
+
+
+    const id = lc(sk.Id || '');
+    let gemK = 1, lifeK = 1 / late2K(GD, id, L != null ? L : lvl);
     if (id === 'pyre_of_faith' && apiBuildAtLeast(GD, 101, '2026-12-01T19')) {
-      const t = row ? clamp((lvl - row.From) / Math.max(1, row.At - row.From), 0, 1) : (lvl >= 20 ? 1 : 0);
+      const t = clamp((lvl - 18) / 2, 0, 1);
       gemK = 1 + 2.25 * t; lifeK *= 1 - 0.65 * t;
     }
     return { gemK, lifeK };
@@ -23948,6 +23955,18 @@ window.BOCharacter = function (ctx) {
 
   const curveAnchor = (GD, sk) => {
     if (!sk || !sk.Id || !sw119(GD, 'bOneCurve119') || isG117(GD, sk) || isSummon(sk)) return 0;
+
+
+
+
+
+
+
+
+
+
+
+    if (sk.LifeAsBase > 0) return 0;
     const id = lc(sk.Id), C = GD.curve119;
 
 
@@ -24042,7 +24061,12 @@ window.BOCharacter = function (ctx) {
 
 
 
-  const CLIP_FLOOR = { ranger: { split_shot: 0.35, hoarfrost_volley: 0.35 }, samurai: { viper_fang: 0.163, flurry: 0.184, twin_cuts: 0.138 }, necromancer: { orbiting_hammers: 0.3733 } };
+
+
+
+
+
+  const CLIP_FLOOR = { ranger: { split_shot: 0.35, hoarfrost_volley: 0.35 }, samurai: { viper_fang: 0.163, flurry: 0.184, twin_cuts: 0.138 }, necromancer: { orbiting_hammers: 0.3733 }, mage: { pyre_of_faith: 0.1 } };
 
 
 
@@ -26978,7 +27002,14 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (ascFlag('Asc71_SigilSurge') && isSpell && own && !ascSheetOff && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))); }))
+
+
+
+
+
+
+      const surgeHand = o.barHand ? new Set([...o.barHand].map(lc)) : null;
+      if (ascFlag('Asc71_SigilSurge') && isSpell && own && !ascSheetOff && (ch.hotbar || []).some(id => { const k = GD.skills[lc(id)]; return k && ((k.Totem && k.Totem.Interval > 0) || (k.Delivery === 'Orb' && !selfCocSock(id))) && (!surgeHand || surgeHand.has(lc(id)) || lc(id) === lc(skillId)); }))
         asc('SigilSurge', (R.SigilSurge || {}).More ?? 25, ['Spell'], 'Sigil Surge: your spells in the 4 s after you place a Totem or cast an Orb (one is on your bar, counted as always)');
       if (ascFlag('Asc71_RingingBlows') && orbitSk) {
         const G2 = R.RingingBlows || {}, n2 = (G2.Near || 200) / 100, f2 = (G2.Far || 500) / 100;
@@ -27312,8 +27343,13 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
       for (const [stat, el] of [['ManaAsAddedLightning113', 'Lightning'], ['ManaAsAddedCold114', 'Cold'], ['ManaAsAddedFire114', 'Fire']])
-        for (const m of pickMods(mods, stat, 'Flat')) { const v = m.v / 100 * heroMaxMana(H, ch, mods, attr); use(m, 'added ' + el); statAdds.push({ stat: 'AddedDamage', mode: 'Flat', tags: [el, 'Spell'], v, v2: v, local: false, src: m.src + ' (~' + Math.round(v) + ' from max mana)', key: m.key }); }
+        for (const m of pickMods(mods, stat, 'Flat')) { const v = m.v / 100 * heroMaxMana(H, ch, mods, attr); use(m, 'added ' + el); statAdds.push({ stat: 'AddedDamage', mode: 'Flat', tags: [el, 'Spell'], v, v2: v, local: false, noGrow: true, src: m.src + ' (~' + Math.round(v) + ' from max mana)', key: m.key }); }
       for (const m of pickMods(mods, 'ArmourAsAddedHolyPermille113', 'Flat')) { const v = m.v / 1000 * defenceTotal(GD, ch, mods, attr, 'Armour'); use(m, 'added Physical'); statAdds.push({ stat: 'AddedDamage', mode: 'Flat', tags: ['Physical', 'Holy', 'Spell'], v, v2: v, local: false, src: m.src + ' (~' + Math.round(v) + ' from armour)', key: m.key }); }
       if (statAdds.length) { mods.push(...statAdds); MOD_IX.delete(mods); }
       const shown = Object.keys(tot).map(s => '~' + Math.round(tot[s]).toLocaleString('en-US') + (s === 'Block' ? '' : ' ') + label[s]);
@@ -27661,7 +27697,7 @@ window.BOCharacter = function (ctx) {
       if (sk.LifeAsBase) {
         res.heroLife = heroMaxLife(GD, ch, mods, attr);
         spellLife = res.heroLife * sk.LifeAsBase / 100;
-        ({ gemK, lifeK } = lifeBaseK(GD, Object.assign({ Id: skillId }, sk), o._lateOwn || curveAnchor(GD, sk) ? own : L)); // own level on the curve: hover 21 Dec 2026, at lifeBaseK
+        ({ gemK, lifeK } = lifeBaseK(GD, Object.assign({ Id: skillId }, sk), o._lateOwn || sw119(GD, 'bOneCurve119') ? own : L, o._lateOwn ? own : L)); // the gem's own level from 119: hover 21 Dec 2026 and the log lines at lifeBaseK
         const lifeEff = spellLife * lifeK / gemK, share = lifeEff / ((sk.SpellMin + sk.SpellMax) / 2 + lifeEff);
         res.notes.push(sk.Name + ': ' + sk.LifeAsBase + '% of your ~' + Math.round(res.heroLife) + ' maximum life (+' + spellLife.toFixed(1) + ') joins the spell\'s base damage' + (lifeK !== 1 || gemK !== 1 ? ': ' + Math.round(share * 100) + '% of the base after the gem\'s own part' + (gemK !== 1 ? ' (x' + +gemK.toFixed(2) + ')' : '') + ' and the life part' + (lifeK !== 1 ? ' (x' + +lifeK.toFixed(3) + ')' : '') + ' are scaled (game log PyreLife1D and Copy stats, 2 Dec 2026)' : ' (checked against the in-game tooltip and Copy stats)') + '.');
       }
@@ -27735,7 +27771,7 @@ window.BOCharacter = function (ctx) {
 
 
       const supK = gemScaled && apiBuildAtLeast(GD, 101, '2026-12-02') ? addedEffOf(GD, skillId) : 1;
-      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? lawGrowth * supK : addEff * flatSpellK);
+      const k = isAttack ? attackMult * (gemScaled ? gemGrowth * supK : addEff) : (gemScaled ? lawGrowth * supK : addEff * (m.noGrow ? 1 : flatSpellK));
       addPart(types[0], m.v * k, m.v2 * k); use(m, 'adds ' + types[0]);
     }
     res.baseParts = clone(parts);
@@ -28636,7 +28672,15 @@ window.BOCharacter = function (ctx) {
 
 
 
-      if (floorOver && cooldown > useTime + 1e-9) {
+
+
+
+
+
+
+
+      const standOver = !isAttack && (sk.Delivery === 'Aura' || sk.Delivery === 'Orbit');
+      if (floorOver && cooldown > useTime + 1e-9 && !standOver) {
         speedOverK /= floorOver.k; delete res.speedOver;
         res.notes[floorOver.note] = 'Speed: ' + sk.Name + '\'s ' + cooldown.toFixed(2) + ' s cooldown is longer than its shortest use time, so the cooldown sets the pace and the speed past the cap adds no damage (Copy stats, 7 Dec 2026).';
         speedCapNote = -1; floorOver = null;
@@ -28949,6 +28993,7 @@ window.BOCharacter = function (ctx) {
 
     let hitFactor = 1; const desc = sk.Description || '';
     let auraBlows = 0; // Pyre of Faith's ticks as Patch 121 blows (see copyK)
+    let pyreBurnK = 0; // its burn scale, kept for the build 124 blows below
     let sparkClock = false; // a Spark's strikes on their own clock: Patch 121 prices them as blows a second (see copyK)
     let shapeWeight = 1, ownClock = false, ownRate = null; // ownRate: casts a second -> hits a second, for skills that strike on their own clock (Sparks, Winter Orb), so a Conduit's casts feed it; a delivery whose hits are not all the full hit (Winter Orb's burst); ownClock: repeats add no hits
     if (sk.Delivery === 'Aura' || (sk.Ground && sk.Ground.Tick && !sk.Ground.Duration)) {
@@ -28969,7 +29014,7 @@ window.BOCharacter = function (ctx) {
 
       if (lc(sk.Id || skillId) === 'pyre_of_faith' && on121(GD, 'd18.SQUISH121.bPyreBurn121')) {
         const k = ruleNum(GD, 'd18.SQUISH121.fAilScaleIgnite121', sq121(GD, 'fAilScale121', 0.85));
-        hitFactor *= k; auraBlows = tps * k;
+        hitFactor *= k; auraBlows = tps * k; pyreBurnK = k;
         res.notes.push('Pyre of Faith burns at x' + +k.toFixed(3) + ' of its hit since patch 121, as Ignite does (game files, not checked in game).');
       }
 
@@ -28985,6 +29030,18 @@ window.BOCharacter = function (ctx) {
         res.notes.push('The Kindled Ward: Pyre of Faith burns ' + +(m.v * blk).toFixed(1) + '% faster (' + m.v + '% per 1% of your ' + Math.round(blk) + '% Chance to Block).');
       }
       if (tickInc) tps *= Math.max(0.1, 1 + tickInc / 100);
+
+
+
+
+
+
+
+
+
+
+
+      if (pyreBurnK > 0 && swOn(GD, 'bSustainRep124', () => false)) auraBlows = tps * pyreBurnK;
       usesPerSec = tps; useTime = 1 / tps;
       res.notes.push('Aura: ' + tps + ' ticks a second at ' + Math.round(hitFactor * 100) + '% of the shown damage; cast speed does not change it.');
     } else if (sk.Delivery === 'Brand') {
@@ -31684,7 +31741,13 @@ window.BOCharacter = function (ctx) {
 
     const pyreTick = lc(sk.Id || skillId) === 'pyre_of_faith';
     const pyreNoAil = pyreTick && apiBuildAtLeast(GD, 95, '2026-11-27T23'), pyreNoIgnite = pyreTick && apiBuildAtLeast(GD, 91, '2026-11-25T20');
-    if (pyreNoAil) res.notes.push('Pyre of Faith: its burn lays no ailment (no shock, chill, freeze, Ignite, Bleed or Poison: game log, build 95); shocks from your other skills still count.');
+
+
+
+
+
+    const pyreBar = pyreNoAil && apiBuildAtLeast(GD, 124, '2026-12-22');
+    if (pyreNoAil) res.notes.push('Pyre of Faith: its burn lays no ailment (no shock, chill, Ignite, Bleed or Poison: game log, build 95)' + (pyreBar ? '; its Cold still fills a Guardian\'s freeze bar (Guardian Post, 23 Dec 2026)' : '') + '; shocks from your other skills still count.');
     else if (pyreNoIgnite) res.notes.push('Pyre of Faith: its burn no longer ignites (patch notes, 25 Nov 2026).');
     if (A.bEnabled && hit.Lightning && A.ShockCoef && !pyreNoAil) {
 
@@ -32049,6 +32112,10 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
     if (is079(GD) && A.bEnabled && byType.Cold > 0 && !pyreNoAil) {
       let ce = 0; for (const m of pickMods(mods, 'ChillEffect', 'Inc')) if (applies(ctx, m)) { ce += m.v; use(m, 'chill size'); }
 
@@ -32186,7 +32253,7 @@ window.BOCharacter = function (ctx) {
     {
       const takenK = (mitig.Cold ? mitig.Cold.taken : 1) * groundTaken * shockFOf('Cold');
       let fdBar = 0; for (const m of pickMods(mods, 'FreezeDuration', 'Inc')) if (applies(ctx, m)) { fdBar += m.v; use(m, 'freeze bar'); }
-      res.freeze = { buildUp: Math.max(0, 1 + fdBar / 100), coldPerSec: takenK > 0 && !pyreNoAil ? Math.max(0, 1 + fdBar / 100) * Math.max(0, (byType.Cold || 0) - (ail.crack ? ail.crack.dps : 0)) / takenK : 0, coldHitsPerSec: byType.Cold > 0 ? hitsPerSec * perHitFactor * hitFactor : 0 };
+      res.freeze = { buildUp: Math.max(0, 1 + fdBar / 100), coldPerSec: takenK > 0 && !(pyreNoAil && !pyreBar) ? Math.max(0, 1 + fdBar / 100) * Math.max(0, (byType.Cold || 0) - (ail.crack ? ail.crack.dps : 0)) / takenK : 0, coldHitsPerSec: byType.Cold > 0 ? hitsPerSec * perHitFactor * hitFactor : 0 };
     }
 
     let frzHelpers = null;
@@ -48004,9 +48071,15 @@ window.BOStartApp = function () {
 
 
   view.addEventListener('dragstart', e => e.preventDefault());
+
+
+  const onTree = e => !(e.target.closest('.tree-zoom, .tree-sheet, .tree-legend, .tree-corner, input, textarea, select') || inDragon(e));
+  view.addEventListener('mousedown', e => { if (e.shiftKey && onTree(e)) e.preventDefault(); });
   view.addEventListener('pointerdown', e => {
     if (e.target.closest('.tree-zoom, .tree-sheet, .tree-legend, .tree-corner') || inDragon(e) || !T.vb) return;
     if (e.button === 2) return; // right-click marks a node never take (contextmenu below); it never takes or drags
+
+    const sel = window.getSelection && window.getSelection(); if (sel && !sel.isCollapsed) sel.removeAllRanges();
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { view.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
     if (pts.size === 2) {
@@ -49049,4 +49122,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '699e4fdfa0e9';
+;window.BO_SIM_STAMP = '7be4131d0648';

@@ -865,6 +865,9 @@ tr.cmp-counted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 /* Tree icons (the game's own tree art) under their node rings */
 .ti { pointer-events: none; overflow: hidden; }
 #treeView svg { user-select: none; -webkit-user-select: none; }
+/* The hover tooltips take no clicks, so a selection that reached one (Shift+click on a node stretches the page's selection to
+   the pointer) could not be clicked away. Owner's report, 23 Dec 2026. The phone sheet's text stays selectable. */
+#treeTip, #dragonTip { user-select: none; -webkit-user-select: none; }
 #treeView svg image { -webkit-user-drag: none; }
 .tn.ic { fill: var(--panel-2); fill-opacity: 0; }
 .tn.ic.alloc { fill-opacity: 0; stroke: var(--accent); }

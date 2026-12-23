@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '6fb115847a03';
+self.BO_SIM_STAMP = '699e4fdfa0e9';
 
 
 
@@ -15889,7 +15889,7 @@ self.BO_SIM_STAMP = '6fb115847a03';
     const pinnedShapes = pinned.filter(id => SHAPES.includes(id) && id !== 'skyfall');
     if (pinnedShapes.length > 1) pinned = pinned.filter(id => !pinnedShapes.some((p, i) => i < pinnedShapes.indexOf(id) && shapesClash(p, id)));
 
-    const pool = fits.filter(s => !s.NotInGame).filter(s => !isSummon(sk) || minionCounts(s, sk) || furyForMinions(s, sk, mods0)).map(s => lc(s.Id)).filter(id => !pinned.includes(id) && !blocked.has(id) && (isSummon(sk) || !NO_SINGLE_TARGET.has(id) || (id === 'chain' && chainPays(GD, base, mods0)) || (opt.manaOk && MANA_ONLY.has(id))) && (opt.pool === 'all' || owned.has(id)));
+    const pool = fits.filter(s => !s.NotInGame).filter(s => !isSummon(sk) || minionCounts(s, sk) || furyForMinions(s, sk, mods0)).map(s => lc(s.Id)).filter(id => !pinned.includes(id) && !blocked.has(id) && (isSummon(sk) || !NO_SINGLE_TARGET.has(id) || (id === 'chain' && chainPays(GD, host ? GD.skills[lc(host.skill)] || sk : sk, mods0)) || (opt.manaOk && MANA_ONLY.has(id))) && (opt.pool === 'all' || owned.has(id)));
 
     const sockets = opt.sockets || (host ? socketsFor(GD, ch, host.skill) : socketsFor(GD, ch, skillId, o.gemLevel));
     if (pinned.length > sockets) pinned = pinned.slice(0, sockets);

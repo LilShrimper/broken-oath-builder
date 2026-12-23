@@ -2985,9 +2985,64 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .lad-class.on { color: var(--dashboard-gold); background: color-mix(in srgb, var(--dashboard-gold) 12%, var(--panel)); box-shadow: inset 3px 0 0 var(--dashboard-gold); }
 @media (max-width: 520px) { .lad-classes { width: 100%; } .lad-class { flex: 1 1 auto; padding: 7px 10px; } }
 .lad-class:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.lad-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
+/* Build stats lists beside the ladder; a picked hero's build then sits above the ladder (three columns cut the ladder's DPS columns off, the page stops at 1500px). With the lists closed the build is beside the ladder. */
+.lad-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.lad-grid > .lad-side { grid-column: 1 / -1; }
+.lad-grid.has-hero { grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); }
+.lad-grid.has-side { grid-template-columns: 264px minmax(0, 1fr); }
+.lad-grid.has-side > .lad-side { grid-column: 1; }
+@media (min-width: 1101px) {
+  .lad-grid.has-side.has-hero { grid-template-columns: 264px minmax(0, 1fr); }
+  .lad-grid.has-side.has-hero > .lad-side { grid-row: 1 / span 2; }
+  .lad-grid.has-side.has-hero > .lad-hero { grid-column: 2; grid-row: 1; position: static; max-height: 60vh; }
+  .lad-grid.has-side.has-hero > .lad-table-card { grid-column: 2; grid-row: 2; }
+}
 .lad-table-card { padding: 12px; }
-@media (max-width: 1100px) { .lad-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .lad-grid, .lad-grid.has-hero, .lad-grid.has-side, .lad-grid.has-side.has-hero { grid-template-columns: minmax(0, 1fr); } }
+.lad-side { margin: 0; padding: 12px; }
+.lad-side > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; cursor: pointer; list-style: none; }
+.lad-side > summary::-webkit-details-marker, .lad-fg > summary::-webkit-details-marker { display: none; }
+.lad-side > summary::before, .lad-fg > summary::before { content: '▸'; color: var(--dashboard-gold); transition: transform .15s; display: inline-block; }
+.lad-side[open] > summary::before, .lad-fg[open] > summary::before { transform: rotate(90deg); }
+.lad-side > summary .meta { font-size: 11.5px; }
+.lad-side > input[type=search] { width: 100%; box-sizing: border-box; height: 38px; margin: 10px 0 8px; padding: 8px 10px; border: 1px solid var(--dashboard-gold); border-radius: 9px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13.5px; }
+.lad-side > input[type=search]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lad-side > .field { display: flex; flex-direction: column; gap: 4px; }
+.lad-side > .field span { color: var(--muted); font-size: 11.5px; }
+.lad-side > .field select { width: 100%; }
+.lad-side .hint { font-size: 11.5px; }
+.lad-side-n { margin: 8px 0 4px; }
+.lad-fg { margin: 0; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; }
+.lad-fg > summary { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 13px; }
+.lad-fg > summary .meta { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+.lad-side summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.lad-fg > ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; max-height: 238px; overflow-y: auto; scrollbar-width: thin; }
+.lad-fx { display: grid; grid-template-columns: minmax(0, 1fr) 26px; align-items: center; }
+.lad-fx-pick { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 31px; padding: 4px 8px 6px 5px; border: 0; border-radius: 5px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; overflow: hidden; }
+.lad-fx-pick:hover { background: color-mix(in srgb, var(--dashboard-gold) 9%, var(--panel-2)); }
+.lad-fx-pick:focus-visible, .lad-fx-no:focus-visible, .lad-fx-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lad-fx-ico { display: flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; }
+.lad-fx-ico:empty { display: none; }
+.lad-fx-ico .gem-ico { width: 20px; height: 20px; margin: 0; }
+.lad-fx-ico .gem { margin: 0; }
+.lad-fx-art { width: 20px; height: 20px; object-fit: contain; }
+.lad-fx-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lad-fx-val { color: var(--dashboard-gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lad-fx-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--dashboard-gold); }
+.lad-fx.on .lad-fx-pick { background: color-mix(in srgb, var(--dashboard-gold) 16%, var(--panel)); box-shadow: inset 3px 0 0 var(--dashboard-gold); }
+.lad-fx.not .lad-fx-name { text-decoration: line-through; color: var(--faint); }
+.lad-fx-no { display: grid; place-items: center; width: 26px; height: 31px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--faint); cursor: pointer; }
+.lad-fx-no svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.lad-fx-no:hover, .lad-fx.not .lad-fx-no { color: var(--bad); }
+.lad-fx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.lad-fx-chip { padding: 5px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.lad-fx-chip small { color: var(--faint); }
+.lad-fx-chip em { font-style: normal; color: var(--bad); }
+.lad-fx-chip:hover { background: var(--panel-2); }
+:root[data-theme="light"] .lad-fx-val { color: #7a5200; }
+:root[data-theme="light"] .lad-fx-bar { background: #9a6b00; }
+@media (min-width: 1101px) { .lad-grid.has-side > .lad-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; scrollbar-width: thin; } }
+@media (max-width: 1100px) { .lad-fx-pick, .lad-fx-no { min-height: 38px; } }
 .lad-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .lad-table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .lad-table td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); vertical-align: top; }

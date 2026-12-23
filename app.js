@@ -13083,6 +13083,28 @@ window.BOOdds = function (ctx) {
   const SOLO = 'Oathbound Solo'; // the game's name for solo self-found (SSF) leagues
   const SORTS = [['rank', 'Ladder rank'], ['rupture', 'Deepest Rupture'], ['torment', 'Best Torment'], ['sim', 'Sim DPS (est.)'], ['dps', 'Boss DPS (measured)'],['ehp', 'EHP'], ['lifees', 'Life + ES'], ['level', 'Level']];
 
+
+
+  const FACETS = [['main', 'Main skill', 1], ['bar', 'Other skills on the bar', 1], ['sup', 'Supports on the main skill', 1], ['uniq', 'Uniques', 1], ['key', 'Keystones', 1],
+    ['word', 'Oathwords'], ['weapon', 'Weapon types'], ['note', 'Notables'], ['oath', 'Sworn Oaths'], ['drag', 'Dragonling'], ['pot', 'Potions']];
+  const FACET_SORTS = [['share', 'Most used'], ['rupture', 'Deepest Rupture (median)'], ['dps', 'Boss DPS (median)']];
+  const FACET_ROWS = 60, FACET_MIN = 3; // rows drawn per list; builds an entry needs before a median ranks it
+  const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+  function facetCounts(rows, facts, groups) {
+    const out = {};
+    for (const g of groups) {
+      const by = new Map();
+      for (const r of rows) for (const id of new Set(facts(r)[g] || [])) {
+        let e = by.get(id); if (!e) by.set(id, e = { id, n: 0, ru: [], dp: [], rank: 0 });
+        e.n++; e.ru.push(r.rupture_level || 0); if (r.guardian_dps_median > 0) e.dp.push(r.guardian_dps_median);
+        if (r.rank && (!e.rank || r.rank < e.rank)) e.rank = r.rank;
+      }
+      out[g] = [...by.values()].map(e => ({ id: e.id, n: e.n, share: 100 * e.n / rows.length, rupture: median(e.ru), dps: median(e.dp), dpsOf: e.dp.length, rank: e.rank }));
+    }
+    return out;
+  }
+
   root.BOLadder = function (ctx) {
     const { $, esc } = ctx, GD = () => ctx.gd() || {};
     const S = {
@@ -13091,10 +13113,16 @@ window.BOOdds = function (ctx) {
       ladder: null, meta: null, metaOpen: true, version: null,
       rosters: {}, rosterBusy: '', // rosters[league][hero id] = { life, es, ehp, uniques: [] }
       hero: null, heroData: null, err: '', loading: false,
+      fx: {}, find: '', facetBy: 'share', facetOpen: {}, sideOpen: null, // Build stats: fx['<group>:<id>'] = 1 (must have) or -1 (left out); sideOpen null = open where the lists have their own column
       snap: '', hist: null, // Time machine: snapshot point key ('' = live) and the worker's history list (hist/leagues.json)
     };
     try { S.metaOpen = localStorage.getItem('bods:ladderMetaClosed') !== '1'; S.sort = localStorage.getItem('bods:ladderSort') || 'rank'; } catch (e) { /* storage off */ }
     if (!SORTS.some(s => s[0] === S.sort)) S.sort = 'rank';
+    for (const [k, , open] of FACETS) S.facetOpen[k] = !!open;
+    try { const o = JSON.parse(localStorage.getItem('bods:ladderSide') || '{}'); Object.assign(S.facetOpen, o.open); if (o.by) S.facetBy = o.by; if (o.side != null && window.innerWidth > 1100) S.sideOpen = !!o.side; } catch (e) { /* storage off */ }
+    if (!FACET_SORTS.some(s => s[0] === S.facetBy)) S.facetBy = 'share';
+    const sideOn = () => S.sideOpen == null ? window.innerWidth > 1100 : S.sideOpen;
+    const saveSide = () => { try { localStorage.setItem('bods:ladderSide', JSON.stringify({ open: S.facetOpen, by: S.facetBy, side: S.sideOpen })); } catch (e) { /* storage off */ } };
 
 
     try { S.simOn = localStorage.getItem('bods:ladderSimOn') === '1'; } catch (e) { S.simOn = false; }
@@ -13241,6 +13269,44 @@ window.BOOdds = function (ctx) {
       const socks = (b.skills || []).filter(s => s.skill && isUsed(b, used, s.skill));
       return [...new Set(socks.flatMap(s => [s.skill, ...(s.supports || [])]).filter(x => x && !isHidden(x)))];
     };
+    const realSkill = id => !!id && !isHidden(id) && !/^(none|move)$/i.test(id); // 'move' on a bar and the main skill 'none' are no skills (API files, 23 Dec 2026)
+
+    function factsOf(h, ch, row) {
+      const b = h.build || {}, G = GD(), main = String(realSkill(row && row.main_skill) ? row.main_skill : mainSkillOf(h)).toLowerCase(), lc = x => String(x || '').toLowerCase();
+      const ok = a => [...new Set((a || []).filter(x => x && !isHidden(x)))];
+      const kind = k => ok(b.passive_nodes).map(nodeId).filter(id => ((G.nodes || {})[id] || {}).Kind === k);
+      const f = { bar: ok(b.hotbar).filter(x => realSkill(x) && lc(x) !== main), key: kind('Keystone'), note: kind('Notable') };
+      f.sup = ok((b.skills || []).filter(s => lc(s.skill) === main).flatMap(s => s.supports || []));
+      f.uniq = ok((b.items || []).map(i => i.unique).filter(u => u !== 'None'));
+      f.word = ok(ch.items.map(i => { try { const w = i.runes.length && ctx.oathword ? ctx.oathword(i) : null; return w && w.Id; } catch (e) { return ''; } }));
+      f.weapon = ok((b.items || []).filter(i => i.slot === 'MainHand' || i.slot === 'OffHand').map(i => ((G.bases || {})[i.base] || {}).TypeName));
+      f.oath = ok(Object.values(ch.oaths || {}));
+      f.pot = ok(ch.potItems.map(p => p.b));
+      const tree = ((G.dragon || {}).classes || {})[lc(ch.dragonLineage || h.class)] || {};
+      f.drag = [ch.dragonAspect ? 'aspect:' + ch.dragonAspect : '', ch.dragonLineage ? 'lineage:' + ch.dragonLineage : ''].concat(ch.dragonNodes.filter(id => tree[id] && /^(Keystone|WarCrown|WardCrown)$/.test(tree[id].Kind)).map(id => 'node:' + id)).filter(Boolean);
+      return f;
+    }
+    const DRAG_KIND = { Keystone: 'Keystone', WarCrown: 'War crown', WardCrown: 'Ward crown' };
+    const dragNode = id => { for (const t of Object.values((GD().dragon || {}).classes || {})) if (t[id]) return t[id]; return null; };
+
+    function facetName(g, id) {
+      if (g === 'main' || g === 'bar') return skillName(id);
+      if (g === 'sup') return supportName(id);
+      if (g === 'uniq') return uniqueName(id);
+      if (g === 'key' || g === 'note') return name('nodes', id);
+      if (g === 'oath') return name('oaths', id);
+      if (g === 'word') return (((GD().runewords || []).find(w => w.Id === id)) || {}).Name || id;
+      if (g === 'pot') return (((GD().potions || {}).Types || []).find(t => String(t.Id).toLowerCase() === id) || {}).Name || id.replace(/_/g, ' ');
+      if (g === 'drag') { const [k, v] = id.split(/:(.*)/), n = k === 'node' && dragNode(v); return n ? n.Name : k === 'aspect' ? v.charAt(0).toUpperCase() + v.slice(1) + ' aspect' : v + ' Lineage'; }
+      return id;
+    }
+    function facetIcon(g, id) {
+      if (g === 'main' || g === 'bar') return ctx.skillDot ? ctx.skillDot(id) : '';
+      const m = GD().itemIcons, f = m && g === 'uniq' ? (m.uniq || {})[id.toLowerCase()] : m && g === 'sup' ? (m.sup || {})[id.toLowerCase()] : '';
+      if (f && window.BO_ART) return '<img class="lad-fx-art" src="' + esc(window.BO_ART(f, false, '', g === 'uniq' ? 'unique' : '')) + '" alt="" loading="lazy" decoding="async" onerror="this.remove()">';
+      return g === 'sup' && ctx.gemDot ? ctx.gemDot(id) : '';
+    }
+
 
 
 
@@ -13288,7 +13354,7 @@ window.BOOdds = function (ctx) {
         else try {
           const ch = charFromApi(h), d = ctx.defence(ch);
           const sm = simOn() ? simHero(h, ch, rowOf.get(h.hero)) : { simWait: h };
-          R[h.hero] = Object.assign({ life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim: null, simSkill: '', items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build }, sm);
+          R[h.hero] = Object.assign({ life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim: null, simSkill: '', items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build, facts: factsOf(h, ch, rowOf.get(h.hero)) }, sm);
         } catch (e) { R[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
         n++; done.push(h.hero);
         if (performance.now() - sliceAt < SLICE_MS) continue;
@@ -13355,7 +13421,7 @@ window.BOOdds = function (ctx) {
     function showProgress(heroes, drawnAt) {
       const el = $('#ladderPane'); if (!el) return drawnAt;
       const now = performance.now();
-      if (S.item.trim() || S.gem || ['sim', 'ehp', 'lifees'].includes(S.sort) || !$('#ladBusy')) {
+      if (S.item.trim() || S.gem || fxRead() || ['sim', 'ehp', 'lifees'].includes(S.sort) || !$('#ladBusy')) {
         const a = document.activeElement;
         if (now - drawnAt < REDRAW_MS || (a && a.tagName === 'SELECT' && el.contains(a))) { busyText(); return drawnAt; }
         paint(); return now;
@@ -13424,12 +13490,21 @@ window.BOOdds = function (ctx) {
       if (S.sort === 'level') return r.level || 0;
       return null;
     };
+
+
+    const fxList = () => Object.keys(S.fx).map(k => { const [, g, id] = /^(\w+):(.*)$/.exec(k); return [g, id, S.fx[k]]; });
+    const fxRead = () => Object.keys(S.fx).some(k => !k.startsWith('main:'));
+    function fxMatch(r, list) {
+      const x = roster()[r.hero], f = x && x.facts;
+      return list.every(([g, id, on]) => g === 'main' ? (r.main_skill === id) === (on > 0) : !!f && (f[g] || []).includes(id) === (on > 0));
+    }
     function rowsShown() {
       let rows = ((S.ladder && S.ladder.heroes) || []).filter(r => (S.cls === 'All' || r.class === S.cls) && (!S.skill || r.main_skill === S.skill));
 
       const words = S.item.trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (words.length) rows = rows.filter(r => { const x = roster()[r.hero]; return x && words.every(w => x.find.includes(w)); });
       if (S.gem) rows = rows.filter(r => { const x = roster()[r.hero]; return x && (x.gems || []).includes(S.gem); });
+      const fx = fxList(); if (fx.length) rows = rows.filter(r => fxMatch(r, fx));
       if (S.sort !== 'rank') rows = rows.slice().sort((a, b) => {
         const x = metric(a), y = metric(b);
         if (x == null && y == null) return (a.rank || 0) - (b.rank || 0);
@@ -13496,7 +13571,7 @@ window.BOOdds = function (ctx) {
 
       const names = new Set(((S.meta && S.meta.uniques) || []).map(u => u.id).filter(u => u && !isHidden(u)).map(uniqueName));
       for (const x of Object.values(roster())) for (const nm of x.items) names.add(nm);
-      const filtered = S.cls !== 'All' || S.skill || S.gem || S.item.trim() || S.sort !== 'rank';
+      const filtered = S.cls !== 'All' || S.skill || S.gem || S.item.trim() || S.sort !== 'rank' || Object.keys(S.fx).length;
 
       const used = new Set(S.gem ? [S.gem] : []);
       for (const r of rows) if (S.cls === 'All' || r.class === S.cls) for (const g of (roster()[r.hero] || {}).gems || []) used.add(g);
@@ -13552,11 +13627,88 @@ window.BOOdds = function (ctx) {
         metaExtra(M, li, cnt, box) +
         '</div>' + (M.generated_at ? '<p class="hint">Meta updated ' + esc(ago(M.generated_at)) + ' (hourly).</p>' : '');
     }
+
+    const fxState = (g, id) => g === 'main' && S.skill === id ? 1 : S.fx[g + ':' + id] || 0;
+    let facetNow = {}, facetOf = 0; // what the lists show now, for the hover tooltip
+    function facetRow(g, e, max) {
+      const by = S.facetBy, on = fxState(g, e.id), nm = facetName(g, e.id), key = esc(g + ':' + e.id);
+      const val = by === 'share' ? e.share.toFixed(1).replace(/\.0$/, '') + '%' : by === 'dps' ? short(e.dps) : fmt(e.rupture);
+      const w = Math.max(0, Math.min(100, by === 'share' ? e.share : 100 * (e[by] || 0) / (max || 1)));
+      return '<li class="lad-fx' + (on > 0 ? ' on' : on < 0 ? ' not' : '') + '"><button type="button" class="lad-fx-pick" data-fx="' + key + '" aria-pressed="' + (on > 0) + '"><span class="lad-fx-ico">' + facetIcon(g, e.id) + '</span><span class="lad-fx-name">' + esc(nm) + '</span><span class="lad-fx-val">' + val + '</span><i class="lad-fx-bar" style="width:' + w.toFixed(1) + '%"></i></button>' +
+        '<button type="button" class="lad-fx-no" data-fn="' + key + '" aria-pressed="' + (on < 0) + '" aria-label="Leave out ' + esc(nm) + '"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M4.1 11.9l7.8-7.8"/></svg></button></li>';
+    }
+    function sideBody() {
+      const R = roster(), rows = rowsShown().filter(r => R[r.hero] && R[r.hero].facts);
+      facetOf = rows.length;
+      const read = Object.keys(R).length;
+      const by = S.facetBy, words = S.find.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      facetNow = rows.length ? facetCounts(rows, r => Object.assign({ main: realSkill(r.main_skill) ? [r.main_skill] : [] }, R[r.hero].facts), FACETS.map(f => f[0])) : {};
+      const head = '<p class="hint lad-side-n">' + (rows.length ? 'Shares of the ' + rows.length + ' published builds that match.' : S.loading || S.rosterBusy || !read ? 'Reading builds…' : 'No published builds match these filters.') + '</p>' +
+        (by === 'share' ? '' : '<p class="hint lad-side-n">Entries with fewer than ' + FACET_MIN + ' builds are listed last.</p>');
+      let any = false;
+      const html = FACETS.map(([g, title]) => {
+        const list = (facetNow[g] || []).slice();
+
+        for (const [fg, id] of fxList()) if (fg === g && !list.some(e => e.id === id)) list.push({ id, n: 0, share: 0, rupture: null, dps: null, dpsOf: 0, rank: 0 });
+        const v = e => by === 'share' ? e.n : (e.n >= FACET_MIN ? 1e15 : 0) + (e[by] || 0);
+        const all = list.sort((a, b) => (fxState(g, b.id) !== 0) - (fxState(g, a.id) !== 0) || v(b) - v(a) || b.n - a.n || facetName(g, a.id).localeCompare(facetName(g, b.id)))
+          .filter(e => { const nm = words.length ? facetName(g, e.id).toLowerCase() : ''; return words.every(w => nm.includes(w)); });
+        if (!all.length) return '';
+        any = true;
+        const max = Math.max(1, ...all.map(e => e[by] || 0));
+        return '<details class="lad-fg" data-fg="' + g + '"' + (words.length || S.facetOpen[g] ? ' open' : '') + '><summary><b>' + title + '</b><span class="meta">' + all.length + '</span></summary><ul data-fl="' + g + '">' + all.slice(0, FACET_ROWS).map(e => facetRow(g, e, max)).join('') + '</ul>' +
+          (all.length > FACET_ROWS ? '<p class="hint">' + (all.length - FACET_ROWS) + ' more: use the search above.</p>' : '') + '</details>';
+      }).join('');
+      return head + (words.length && !any && rows.length ? '<p class="hint">Nothing by that name in these builds.</p>' : html);
+    }
+    function side() {
+      if (!S.ladder || !(S.ladder.heroes || []).length) return '';
+      return '<details class="card lad-side" id="ladSide"' + (sideOn() ? ' open' : '') + '><summary><b>Build stats</b><span class="meta">Click to filter, <span class="lad-no-key">⊘</span> to leave out</span></summary>' +
+        '<input id="ladFind" type="search" autocomplete="off" placeholder="Find a skill, support, unique…" aria-label="Find in build stats" value="' + esc(S.find) + '">' +
+        '<label class="field"><span>Sort lists by</span><select id="ladFacetBy">' + FACET_SORTS.map(s => '<option value="' + s[0] + '"' + (s[0] === S.facetBy ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label>' +
+        '<div id="ladSideBody">' + sideBody() + '</div></details>';
+    }
+
+    function fxChips() {
+      const l = fxList(); if (!l.length) return '';
+      const title = g => FACETS.find(f => f[0] === g)[1];
+      return '<div class="lad-fx-chips">' + l.map(([g, id, on]) => '<button type="button" class="lad-fx-chip' + (on < 0 ? ' not' : '') + '" data-foff="' + esc(g + ':' + id) + '"><small>' + title(g) + '</small> ' + (on < 0 ? '<em>without</em> ' : '') + '<span>' + esc(facetName(g, id)) + '</span> <span aria-hidden="true">×</span></button>').join('') + '</div>';
+    }
+
+    let tipEl = null;
+    const hideTip = () => { if (tipEl) tipEl.hidden = true; };
+    function showTip(at) {
+      const [, g, id] = /^(\w+):(.*)$/.exec(at.dataset.fx), e = (facetNow[g] || []).find(x => x.id === id); if (!e) return hideTip();
+      const n = g === 'drag' && id.startsWith('node:') && dragNode(id.slice(5)), li = (a, b) => '<li><span>' + a + '</span>: <span>' + b + '</span></li>';
+      if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'pl-tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
+      tipEl.innerHTML = '<b>' + esc(facetName(g, id)) + '</b><span class="pl-tip-sub">' + (n ? DRAG_KIND[n.Kind] || '' : FACETS.find(f => f[0] === g)[1]) + '</span><ul class="pl-tip-base">' +
+        li('Builds', e.n + ' of ' + facetOf + ' (' + e.share.toFixed(1) + '%)') + li('Median Rupture Level', fmt(e.rupture)) +
+        (e.dpsOf ? li('Median Boss DPS', short(e.dps)) + li('Builds with a measured Boss DPS', e.dpsOf) : '') + (e.rank && !unranked() ? li('Best ladder rank', '#' + e.rank) : '') + '</ul>';
+      tipEl.hidden = false;
+      const r = at.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+      const right = r.right + 40 + w < innerWidth; // beside the list where there is room, so it covers no other row
+      tipEl.style.left = (right ? r.right + 36 : Math.max(8, Math.min(r.left, innerWidth - w - 8))) + 'px';
+      tipEl.style.top = (right ? Math.max(8, Math.min(r.top, innerHeight - h - 8)) : r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    }
+
+    function paintSide() { const el = $('#ladSideBody'); if (!el) return; const at = scrolls(); el.innerHTML = sideBody(); at(); }
+
+    function scrolls() {
+      const q = () => [...document.querySelectorAll('#ladSide, #ladSide [data-fl]')], was = new Map(q().map(e => [e.dataset.fl || '', e.scrollTop]));
+      return () => q().forEach(e => { const t = was.get(e.dataset.fl || ''); if (t) e.scrollTop = t; });
+    }
+    function setFx(key, to) {
+      const [, g, id] = /^(\w+):(.*)$/.exec(key), now = fxState(g, id);
+      delete S.fx[key];
+      if (g === 'main') { if (now > 0) S.skill = ''; else if (to > 0) { S.skill = id; for (const k of Object.keys(S.fx)) if (k.startsWith('main:')) delete S.fx[k]; } else if (S.skill && now !== to) S.skill = ''; }
+      if (now !== to && !(g === 'main' && to > 0)) S.fx[key] = to;
+      hideTip(); paint();
+    }
     function table() {
       if (!S.league) return '<div class="card"><p class="hint">This season has no ' + (S.hc ? 'Hardcore' : 'Softcore') + ' ' + (S.ssf ? SOLO : 'Trade') + ' league.</p></div>';
       if (!S.ladder) return '<div class="card"><p class="hint">' + (S.loading ? 'Loading the ladder…' : 'No ladder for this league.') + '</p></div>';
       const rows = rowsShown();
-      if (!rows.length) return '<div class="card"><p class="hint">' + ((S.ladder.heroes || []).length ? ((S.item.trim() || S.gem) && S.rosterBusy ? 'Reading builds…' : 'No heroes match these filters.') : 'Nobody in this league has completed a Rupture yet.') + '</p></div>';
+      if (!rows.length) return '<div class="card"><p class="hint">' + ((S.ladder.heroes || []).length ? ((S.item.trim() || S.gem || fxRead()) && S.rosterBusy ? 'Reading builds…' : 'No heroes match these filters.') : 'Nobody in this league has completed a Rupture yet.') + '</p></div>';
       const hc = S.hc;
       const extra = S.sort === 'ehp' ? 'EHP' : S.sort === 'lifees' ? 'Life + ES' : '';
       const tormentCol = S.sort === 'torment' || ((S.ladder && S.ladder.heroes) || []).some(r => torment(r) > 0);
@@ -13576,7 +13728,7 @@ window.BOOdds = function (ctx) {
       }).join('');
       const note = extra ? (extra === 'EHP' ? ' EHP here: (life + energy shield) against elemental hits after the hero\'s resistances (capped at ' + cap() + '%) and evasion (half the hits taken as attacks, monsters at the hero\'s Rupture Level); armour and block are not counted.' : ' Life and energy shield as the Build Planner adds them up from gear and tree.') + ' Only heroes with a published build have one.' : '';
       return '<div class="card lad-table-card"><div class="table-wrap"><table class="tbl lad-table"><thead><tr><th class="num">#</th><th title="Class, with its rank inside the class">Class</th><th>Main skill</th><th class="num">Level</th><th class="num" title="Best Rupture Level, then Riven Tier (and the Pinnacle tier where the hero has one)">Rupture/Riven Tier</th>' + (tormentCol ? '<th class="num" title="Best Tormented Oathbreak cleared without dying (Torment I to XX)">Torment</th>' : '') + '<th class="num" title="The game\'s own median Guardian DPS over its real fights (heroes with a build file)">Boss DPS</th><th class="num" title="Our damage sim on the published build: the skill the hero has dealt the most damage with, against a Guardian at the hero\'s Rupture Level. An estimate">Sim DPS <small class="meta">est.</small></th>' + (extra ? '<th class="num">' + extra + '</th>' : '') + '<th aria-label="Build"></th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-        '<p class="hint">' + rows.length + ' heroes shown. Click a hero to see their build (published for the top ' + topN() + ' of each class). Ladder rank: best Rupture Level, then level, experience, fastest clear and who got there first. Boss DPS is the game\'s own median over its Guardian fights. Sim DPS is our damage sim run on the published build (the skill the hero has dealt the most damage with, named under the number when it is not the listed main skill, against a Guardian at that Rupture Level, curses on the hotbar counted): an estimate, which can be off for skills the sim has not been checked on.' + note + '</p></div>';
+        '<p class="hint">' + rows.length + ' heroes shown. Click a hero (rows with ›) to see their build and open it in the Build Planner (published for the top ' + topN() + ' of each class). Ladder rank: best Rupture Level, then level, experience, fastest clear and who got there first. Boss DPS is the game\'s own median over its Guardian fights. Sim DPS is our damage sim run on the published build (the skill the hero has dealt the most damage with, named under the number when it is not the listed main skill, against a Guardian at that Rupture Level, curses on the hotbar counted): an estimate, which can be off for skills the sim has not been checked on.' + note + '</p></div>';
     }
     function itemCard(it, classId) {
       const unique = it.unique && it.unique !== 'None';
@@ -13592,7 +13744,7 @@ window.BOOdds = function (ctx) {
         '<ul>' + [...lines, ...runes].map(l => '<li>' + esc(l) + '</li>').join('') + (hiddenAffixes ? '<li class="meta">' + hiddenAffixes + ' undiscovered line' + (hiddenAffixes > 1 ? 's' : '') + '</li>' : '') + '</ul></div>';
     }
     function heroPanel() {
-      if (!S.hero) return '<div class="card lad-hero lad-empty"><p class="hint">Click a hero (rows with ›) to see their gear, skills and passives, and open it in the Build Planner to sim it.</p></div>';
+      if (!S.hero) return ''; // no empty box: the ladder takes the room (owner's build stats request, 23 Dec 2026)
       const h = S.heroData;
       if (!h) return '<div class="card lad-hero"><p class="hint">Loading the build…</p></div>';
       if (h.gone) return '<div class="card lad-hero"><p class="hint">' + (S.snap ? 'This build is not in this snapshot (not copied yet, or its player hid it since).' : 'This build is no longer published (the hero left the top ' + topN() + ', or its player hid it).') + '</p></div>';
@@ -13643,25 +13795,30 @@ window.BOOdds = function (ctx) {
     function paint() {
       const el = $('#ladderPane'); if (!el) return;
 
-      const a = document.activeElement, focusId = a && el.contains(a) ? a.id : '', caret = focusId === 'ladItem' ? [a.selectionStart, a.selectionEnd] : null;
-      el.innerHTML = header() + controls() +
+      const a = document.activeElement, focusId = a && el.contains(a) ? a.id : '', caret = focusId === 'ladItem' || focusId === 'ladFind' ? [a.selectionStart, a.selectionEnd] : null;
+      const fk = a && el.contains(a) && !a.id ? ['fx', 'fn'].filter(k => a.dataset[k]).map(k => [k, a.dataset[k]])[0] : null, at = scrolls(), sd = side();
+      hideTip();
+      el.innerHTML = header() + controls() + fxChips() +
         (S.err ? '<div class="card"><p class="hint bad">' + esc(S.err) + '</p></div>' : '') +
-        '<div class="lad-grid">' + table() + heroPanel() + '</div>' +
+        '<div class="lad-grid' + (sd && sideOn() ? ' has-side' : '') + (S.hero ? ' has-hero' : '') + '">' + sd + table() + heroPanel() + '</div>' +
         '<p class="hint lad-credit">Data: <a href="https://store.steampowered.com/app/5452900/Broken_Oath/" target="_blank" rel="noopener noreferrer">Broken Oath public API</a>. Heroes are shown by an anonymous id only. A fan-made tool, not an official one.</p>';
       const f = focusId && document.getElementById(focusId);
       if (f) { f.focus(); if (caret) try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text box */ } }
+      at();
+      if (fk) { const b = [...el.querySelectorAll('[data-' + fk[0] + ']')].find(x => x.dataset[fk[0]] === fk[1]); if (b) b.focus({ preventScroll: true }); }
     }
 
     let bound = false;
     function bind() {
       if (bound) return; bound = true;
       const el = $('#ladderPane');
-      const leagueChanged = () => { pickLeague(); S.skill = ''; S.gem = ''; S.item = ''; S.hero = null; S.heroData = null; refresh(loadLadder); };
+      const leagueChanged = () => { pickLeague(); S.skill = ''; S.gem = ''; S.item = ''; S.fx = {}; S.hero = null; S.heroData = null; refresh(loadLadder); };
       el.addEventListener('change', e => {
         const id = e.target.id;
         if (id === 'ladSeason') { S.season = e.target.value; leagueChanged(); }
         else if (id === 'ladSnap') { S.snap = e.target.value; S.hero = null; S.heroData = null; S.ladder = null; S.meta = null; refresh(loadLadder); }
         else if (id === 'ladSkill') { S.skill = e.target.value; paint(); }
+        else if (id === 'ladFacetBy') { S.facetBy = e.target.value; saveSide(); paintSide(); }
         else if (id === 'ladGem') { S.gem = e.target.value; refresh(async () => {}); }
         else if (id === 'ladSimOn') { S.simOn = e.target.checked; try { localStorage.setItem('bods:ladderSimOn', S.simOn ? '1' : '0'); } catch (err) { /* storage off */ } refresh(async () => {}); }
         else if (id === 'ladSort') { S.sort = e.target.value; try { localStorage.setItem('bods:ladderSort', S.sort); } catch (err) { /* storage off */ } refresh(async () => {}); }
@@ -13669,21 +13826,27 @@ window.BOOdds = function (ctx) {
 
       let typing = null;
       el.addEventListener('input', e => {
+        if (e.target.id === 'ladFind') { S.find = e.target.value; paintSide(); return; }
         if (e.target.id !== 'ladItem') return;
         S.item = e.target.value;
         clearTimeout(typing); typing = setTimeout(() => refresh(async () => {}), 250);
       });
       el.addEventListener('toggle', e => {
+        if (e.target.id === 'ladSide') { if (sideOn() === e.target.open) return; S.sideOpen = e.target.open; saveSide(); const g = el.querySelector('.lad-grid'); if (g) g.classList.toggle('has-side', S.sideOpen); return; }
+        const fg = e.target.dataset.fg;
+        if (fg) { if (!S.find.trim() && S.facetOpen[fg] !== e.target.open) { S.facetOpen[fg] = e.target.open; saveSide(); } return; }
         if (e.target.id !== 'ladMeta') return;
         S.metaOpen = e.target.open; try { localStorage.setItem('bods:ladderMetaClosed', S.metaOpen ? '0' : '1'); } catch (err) { /* storage off */ }
       }, true);
-      const pick = path => { if (!path) return; refresh(() => loadHero(path)); setTimeout(() => { const p = el.querySelector('.lad-hero'); if (p && window.innerWidth < 1100) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); };
+      const pick = path => { if (!path) return; refresh(() => loadHero(path)); setTimeout(() => { const p = el.querySelector('.lad-hero'); if (p && (sideOn() || window.innerWidth <= 1100)) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); };
       el.addEventListener('click', async e => {
+        const fxb = e.target.closest('[data-fx], [data-fn], [data-foff]');
+        if (fxb) { const d = fxb.dataset; if (d.foff) { delete S.fx[d.foff]; paint(); } else setFx(d.fx || d.fn, d.fx ? 1 : -1); return; }
         const sw = e.target.closest('#ladHc, #ladSsf');
         if (sw) { if (sw.id === 'ladHc') S.hc = !S.hc; else S.ssf = !S.ssf; leagueChanged(); return; }
         if (e.target.closest('#ladLive')) { S.snap = ''; S.hero = null; S.heroData = null; S.ladder = null; S.meta = null; refresh(loadLadder); return; }
         if (e.target.closest('#ladReset')) {
-          S.cls = 'All'; S.skill = ''; S.gem = ''; S.item = ''; S.sort = 'rank';
+          S.cls = 'All'; S.skill = ''; S.gem = ''; S.item = ''; S.fx = {}; S.sort = 'rank';
           try { localStorage.setItem('bods:ladderSort', 'rank'); } catch (err) { /* storage off */ }
           refresh(async () => {}); return;
         }
@@ -13711,6 +13874,9 @@ window.BOOdds = function (ctx) {
         }
         const row = e.target.closest('[data-build]'); if (row) pick(row.dataset.build);
       });
+      el.addEventListener('mouseover', e => { const b = e.target.closest('.lad-fx-pick'); if (b) showTip(b); else hideTip(); });
+      el.addEventListener('mouseleave', hideTip);
+      document.addEventListener('scroll', hideTip, { passive: true, capture: true });
       el.addEventListener('keydown', e => { if (e.key === 'Enter') { const row = e.target.closest('tr[data-build]'); if (row) pick(row.dataset.build); } });
     }
     let started = false;
@@ -13737,11 +13903,11 @@ window.BOOdds = function (ctx) {
       return true;
     }
 
-    function filterTo(cls, skill) { S.cls = CLASSES.includes(cls) ? cls : 'All'; S.skill = skill || ''; S.gem = ''; S.item = ''; S.hero = null; S.heroData = null; }
+    function filterTo(cls, skill) { S.cls = CLASSES.includes(cls) ? cls : 'All'; S.skill = skill || ''; S.gem = ''; S.item = ''; S.fx = {}; S.hero = null; S.heroData = null; }
     return { render, charFromApi, openFromHash, filterTo };
   };
   root.BOLadderChar = charFromApi;
-  if (typeof module !== 'undefined') module.exports = { charFromApi, potionsFromApi, ehpOf, evadeOf, lineageOf };
+  if (typeof module !== 'undefined') module.exports = { charFromApi, potionsFromApi, ehpOf, evadeOf, lineageOf, facetCounts };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -48117,7 +48283,7 @@ window.BOStartApp = function () {
     return '';
   }
   patches = window.BOPatches({ $, esc, skillDot, gemDot, tip: patchTip, openTab: () => showTab('patch') });
-  ladder = window.BOLadder({ $, esc, gd: () => GD, num, gemDot, skillDot, classIcon,
+  ladder = window.BOLadder({ $, esc, gd: () => GD, num, gemDot, skillDot, classIcon, oathword: it => planner.oathwordForItem(it, it.slot),
     api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/',
 
     itemLines: ladderItemLines = (item, classId) => {

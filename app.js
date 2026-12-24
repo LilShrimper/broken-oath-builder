@@ -24240,6 +24240,31 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
+
+
+
+
+  const bleedKeepMemo = new Map();
+  function bleedKeepHeld(mu, lo, span, cc, cm, nc, shares, cap) {
+    const key = [mu.toFixed(2), (span / Math.max(lo, 1e-9)).toFixed(3), cc.toFixed(3), cm.toFixed(3), nc.toFixed(3), shares.map(x => x.toFixed(3)).join('/'), cap].join('|');
+    let unit = bleedKeepMemo.get(key);
+    if (unit == null) {
+      let s = 12345; const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+      const n = Math.max(200, Math.min(6000, Math.round(mu * 30))), step = 1 / mu, r = new Float64Array(cap), end = new Float64Array(cap);
+      let held = 0, sum = 0, cnt = 0;
+      for (let i = 0; i < n; i++) {
+        const now = i * step, size = shares[i % shares.length] * (1 + (span / Math.max(lo, 1e-9)) * rnd()) * (rnd() < cc ? cm : nc);
+        let free = -1, li = -1, lw = Infinity, tot = 0;
+        for (let k = 0; k < held; k++) { if (end[k] <= now) { if (free < 0) free = k; r[k] = 0; continue; } tot += r[k]; const w = r[k] * (end[k] - now); if (w < lw) { lw = w; li = k; } }
+        if (now >= 2) { sum += tot; cnt++; } // the held Bleeds as this one arrives, after two lives of filling
+        if (free >= 0) { r[free] = size; end[free] = now + 1; } else if (held < cap) { r[held] = size; end[held] = now + 1; held++; } else if (size > lw) { r[li] = size; end[li] = now + 1; }
+      }
+      unit = cnt ? sum / cnt : 0; if (bleedKeepMemo.size > 4000) bleedKeepMemo.clear(); bleedKeepMemo.set(key, unit);
+    }
+    return unit * lo; // sizes were in units of the lowest roll
+  }
   const TC_OVER = { at: 6.74, over: 1.342, slope: 0.1215 }, TC_RATE_TOP = 1 / 0.12;
   const TC_CYCLE = [[1.031, 0.706], [1.077, 0.699], [1.146, 0.693], [1.283, 0.686], [1.321, 0.684], [1.342, 0.683], [1.533, 0.678]];
 
@@ -28442,11 +28467,6 @@ window.BOCharacter = function (ctx) {
 
 
 
-
-
-
-
-      if (kind === 'Bleed' && !o._sheetPass && (+swAny(GD, 'AilKeep124') & 1)) return ailKeepMemo[kind] = 1;
       return ailKeepMemo[kind] = ailKeepMemo['_' + kind];
     };
 
@@ -28596,6 +28616,15 @@ window.BOCharacter = function (ctx) {
 
 
           cyc = Math.max(0.12, cyc - Math.max(0, 5 - mirage.Hops) * (is121(GD) ? 0.08 : gap));
+
+
+
+
+
+
+
+
+          if (is121(GD) && pickMods(mods, 'Repeats', 'Flat').some(q => q.v > 0 && applies(ctx, q))) cyc += 0.075;
           speedOverTC = Math.sqrt(over); useTime = cyc; usesPerSec = 1 / useTime; res.speedCapped = true;
           res.speedOver = { over, damage: speedOverTC };
           res.notes.push(sk.Name + ': past its speed cap (' + rate.toFixed(2) + ' attacks a second' + (rate >= TC_RATE_TOP ? ', the most the game counts' : '') + '), so a use takes ' + cyc.toFixed(3) + ' s and the speed past the cap becomes damage: x' + speedOverTC.toFixed(3) + ' (the square root of x' + over.toFixed(3) + '; game logs and Copy stats, 5 and 6 Dec 2026).');
@@ -32626,8 +32655,16 @@ window.BOCharacter = function (ctx) {
 
 
 
-        let pbInc = 0, pbMore = 1;
-        if (sw119(GD, 'd17.ITEMBUILD119.bPoisonBleed119') && pickMods(mods, 'PoisonAsBleed119', 'Flat').some(m => applies(ctx, m) && (use(m), true))) { pbInc = sumMod('BleedDamage', 'Inc'); pbMore = sumMod('BleedDamage', 'More'); }
+
+
+
+
+
+
+
+
+        let pbInc = 0, pbMore = 1, pbAdd = 0;
+        if (sw119(GD, 'd17.ITEMBUILD119.bPoisonBleed119') && pickMods(mods, 'PoisonAsBleed119', 'Flat').some(m => applies(ctx, m) && (use(m), true))) { pbInc = sumMod('BleedDamage', 'Inc'); pbMore = sumMod('BleedDamage', 'More'); pbAdd = pbInc + dotInc(); }
         const pSpill = multiPoison ? 0 : ailSpill(pChanceRaw, 'Poison'), pInc = sumMod('PoisonDamage', 'Inc') + pbInc + dotInc() + pSpill, pMore = sumMod('PoisonDamage', 'More') * pbMore;
 
 
@@ -32637,9 +32674,11 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
         let pdm = 0; if (maimPct > 0) for (const m of pickMods(mods, 'PoisonDurVsMaimed113', 'Flat')) if (applies(ctx, m)) { pdm += m.v; use(m, 'poison duration'); }
-        const maimDur = pdm > 0 ? (1 + (ailDur + pdm) / 100) / Math.max(0.01, 1 + ailDur / 100) : 1;
-        if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; best guess from the line\'s text, not checked in game).');
+        const maimDur = pdm > 0 ? 1 + pdm / 100 : 1;
+        if (pdm > 0) res.notes.push('Poisons last ' + pdm + '% longer on the Maimed enemy (x' + maimDur.toFixed(2) + ' duration; game log, 24 Dec 2026).');
         const dur = (virulence ? tipDur * virulence.DurMult : tipDur) * maimDur;
 
 
@@ -32672,7 +32711,7 @@ window.BOCharacter = function (ctx) {
 
         let poisonRateK = 1;
         if (apiBuildAtLeast(GD, 100, '2026-12-01T03')) { const pr = sumMod('PoisonRate', 'Inc'); if (pr) poisonRateK = Math.max(0, 1 + pr / 100); }
-        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * ailIncK(pInc - pSpill, pPool, pSpill) * pMore * Math.max(0, 1 + dotMultiOf('Poison') / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
+        const perStack = eligible * sparkAilK * A.PoisonFracPerSec * (ailIncK(pInc - pSpill - (pbAdd > 0 ? pbInc : 0), pPool, pSpill) + pbAdd / 100 * ailIncK(0, pPool, 0)) * pMore * Math.max(0, 1 + dotMultiOf('Poison') / 100) * poisonRateK; // sparkAilK: a Spark's poison is the body strike's (SparkAil28, above)
 
 
 
@@ -32687,7 +32726,31 @@ window.BOCharacter = function (ctx) {
 
         const rolls = hitsPerSec / sparkAilK * perHitFactor / arrowShare * hitFactor * pChance / 100;
         const rate = rolls * arrowShare;
-        const stackAvg = perStack * virK * arrowShare; // a weaker arrow lays a smaller stack
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        let layK = 1;
+        if (apiBuildAtLeast(GD, 124, '2026-12-22') && mitig.Physical && mitig.Poison) {
+          const pPart = hit.Poison ? hit.Poison.avg : 0, phPart = poisonChanceStat > 0 && hit.Physical ? hit.Physical.avg / ruthK : 0, gen = takenOf(undefined, true);
+          const phK = mitig.Physical.k * (gen > 0 ? mitig.Physical.taken / gen : 1);
+          if (pPart + phPart > 0) layK = (phPart * phK + pPart * mitig.Poison.k) / (pPart + phPart);
+          if (Math.abs(layK - 1) > 0.005 && !o._barProbe) res.notes.push('Poisons in a fight are laid from what the hit dealt: x' + layK.toFixed(2) + ' a stack from Physical Penetration, the enemy\'s Physical damage taken and its Poison resistance (game program and log, 24 Dec 2026).');
+        }
+        const stackAvg = perStack * virK * arrowShare * layK; // a weaker arrow lays a smaller stack
 
         const cloudRolls = cloud ? cloud.ticks * cloud.scale * hitFactor * pChance / 100 / arrowShare : 0;
         const stacksRaw = (rolls + cloudRolls) * dur;
@@ -32713,7 +32776,7 @@ window.BOCharacter = function (ctx) {
 
         let keptDmg = stacks * stackAvg;
         if (countRaw > cap) {
-          const one = perStack * virK, groups = [];
+          const one = perStack * virK * layK, groups = [];
           if (rollShares && rollShares.length > 1) for (const s of rollShares) groups.push([one * s, rolls / rollShares.length * dur]);
           else groups.push([stackAvg, rolls * dur]);
           if (cloudN > 0) groups.push([stackAvg * cloud.scale, cloudN]);
@@ -32745,7 +32808,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-        const exposeK = exposeOwn && exposePct > 0 ? 1 + exposePct / 100 : 1, one0 = perStack * virK;
+        const exposeK = exposeOwn && exposePct > 0 ? 1 + exposePct / 100 : 1, one0 = perStack * virK * layK;
         poisonRefill = extra => {
           const groups = [];
           if (rollShares && rollShares.length > 1) for (const s of rollShares) groups.push([one0 * s, rolls / rollShares.length * dur]);
@@ -32794,7 +32857,7 @@ window.BOCharacter = function (ctx) {
         const sparkStillK = sparkHits !== 1 && res.stillRateK > 1 ? res.stillRateK : 1;
         const panelStacks = Math.min(rate * tipDur * sparkHits * sparkConvK * sparkStillK, poisonCap(GD));
         ail.poison = { chance: pChance, eligible, duration: dur, tipDuration: tipDur, virulence: !!virulence, perStack, stacks, stacksRaw, cap, panelStacks, panelStackK: 1 / (sparkHits * sparkStillK), inc: pInc, more: pMore, dps: poisonDps, burstDps, burstPct, perHitTotal: perStack * virK * dur };
-        if (virK !== 1) ail.poison.fightStack = perStack * virK;
+        if (virK !== 1 || layK !== 1) ail.poison.fightStack = perStack * virK * layK;
         if (poisonRateK !== 1) res.notes.push('Your Poisons tick ' + Math.round((poisonRateK - 1) * 100) + '% faster: ' + Math.round((poisonRateK - 1) * 100) + '% more Poison damage a second for the same time (game log, 6 Dec 2026).');
         if (virulence) res.notes.push('Virulence (Dragonling): ' + (dur < tipDur ? 'poisons deal their damage in ' + dur.toFixed(2) + ' s in combat instead of the tooltip\'s ' + tipDur.toFixed(2) + ' s (the same total, faster; game log, 6 Dec 2026); ' : 'poisons keep their full time (the game runs the rule without its price: log 16 Nov 2026 "Ascend76: on"); ') + (cap < 1e5 ? 'Rares and Guardians hold up to ' + cap + ' stacks.' : 'No stack cap (patch 102), so its 60-stack raise adds nothing.') + (dur < tipDur ? ' The skill panel DPS uses the tooltip duration, like the game.' : ''));
       }
@@ -33052,6 +33115,36 @@ window.BOCharacter = function (ctx) {
 
         const bleed124 = is121(GD) && bSwitch(GD, 'd19.FIX121.bBleedPoolMore121', false);
         const bIncK = bleed124 ? (() => { const si = (res.scaleInfo || {}).Physical, I = si && si.inc != null ? si.inc : 0; return Math.max(0, 1 + I / 100 + (bInc - stackInc121) / 100) / Math.max(0.01, 1 + I / 100) + stackInc121 / 100; })() : ailIncK(bInc - bSpill, 'Physical', bSpill);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        const bleedLayK = bleed124 && apiBuildAtLeast(GD, 124, '2026-12-22') && mitig.Physical && mitig.Physical.k > 0 ? mitig.Physical.k * 1.04 / (((res.scaleInfo || {}).Physical || {}).hitOnly > 0 ? res.scaleInfo.Physical.hitOnly : 1) : 1;
+        if (Math.abs(bleedLayK - 1) > 0.005 && !o._barProbe) res.notes.push('Bleeds in a fight are laid from the Physical the hit dealt: x' + bleedLayK.toFixed(2) + ' (Physical Penetration, the hit-only more taken out, x1.04 measured; game program and log, 24 Dec 2026).');
         const coef = sparkAilK * (A.BleedFracPerSec || 0.5) * bIncK * bMore * Math.max(0, 1 + dotMultiOf('Bleed') / 100); // sparkAilK: a Spark's bleed is the body strike's
         const dps1 = hit.Physical.avg * ailRepK / ruthK * ailCrit('Bleed') * coef; // a bleed from the average hit (Ruthless taken out: it does not raise the bleed, its text, build 85)
 
@@ -33073,6 +33166,7 @@ window.BOCharacter = function (ctx) {
         const P = hit.Physical, shares = rollShares || [1];
         const bPre = ailPreCrit(GD, 'Bleed'); // patch 90: no crit roll in the bleed's size
         const bKeep = bPre ? ailKeep('Bleed') : 0; // patch 93: a CritBleedKeep line gives a crit's bleed that share of its extra damage back (see ailKeep)
+        let keepArgs = null, bleedKeepK = 1; // for the fight's replay of which Bleeds stay (bleedKeepHeld)
         const STACK115 = 25; let eTop = null; // Patch 115: the bleeds one enemy holds (patch notes: up to 25), and their expected sum (below)
         let kept = P.avg * ailCrit('Bleed');
         if (rollsPerSec > 0 && P.max > 0) {
@@ -33092,6 +33186,7 @@ window.BOCharacter = function (ctx) {
             eTop += minK(L, STACK115) * dx;
           }
           kept = e / Math.max(uptime, 1e-9); // the strongest bleed while one is up
+          keepArgs = { lo, span, cc, cm, nc };
         }
         let dpsKept = kept * coef;
         const strongAlone = dpsKept; let stackCap = 1; // the strongest bleed alone (before any stacking), and the bleeds one enemy holds
@@ -33140,9 +33235,27 @@ window.BOCharacter = function (ctx) {
 
 
 
+
+
           const keepHalf = eTop != null && is121(GD) && swOn(GD, 'bBleedKeep121', () => true) && bPre && bKeep === 1 && !!(+swAny(GD, 'AilKeep124') & 1);
           const mu = rollsPerSec * dur, onAt = onAtOf(mu, stackCap), stackDps = (eTop != null ? (keepHalf ? (eTop * coef + dps1 * onAt) / 2 : eTop * coef) : dps1 * onAt) * bleedEach;
           res.notes.push('Bleeds stack (Patch 115): every bleed laid is its own stack at ' + Math.round(ruleNum(GD, 'd14.W14META2.fBleedEach14', 0.35) * 100) + '% of its hit\'s bleed' + (bStacks > 0 ? ', ' + Math.round(bStacks * ruleNum(GD, 'd14.W14META2.fBleedStackLine14', 10)) + (stackInc121 ? '% increased' : '% more') + ' from your Bleed stack lines' : '') + ': ' + onAt.toFixed(2) + ' of at most ' + stackCap + ' on the enemy on average, ' + shownN(GD, stackDps) + '/s (game launch log, 15 Dec 2026).');
+
+
+
+
+
+
+
+
+
+          if (keepArgs && rollsPerSec > 0 && apiBuildAtLeast(GD, 124, '2026-12-22') && swOn(GD, 'bBleedKeep121', () => true) && stackDps > 0) {
+            const mir = sk.Mirage && sk.Mirage.Hops > 1 && sk.Mirage.FinalScale > 1 && !rollShares ? Array.from({ length: sk.Mirage.Hops }, (_, k) => k === sk.Mirage.Hops - 1 ? sk.Mirage.FinalScale : 1) : null;
+            const sh = mir || rollShares || [1], mean = sh.reduce((a, b) => a + b, 0) / sh.length;
+            const heldSum = bleedKeepHeld(Math.max(0.01, rollsPerSec * dur / (mir ? mean : 1)), keepArgs.lo, keepArgs.span, keepArgs.cc, keepArgs.cm, keepArgs.nc, sh, stackCap);
+            bleedKeepK = heldSum * coef * ailRepK * bleedEach / stackDps;
+            if (Math.abs(bleedKeepK - 1) > 0.02 && !o._barProbe) res.notes.push('Bleeds held in a fight: a replay of the keep rule in the game' + (mir ? ', the bigger cuts of the last flight as their own Bleeds' : '') + (ailRepK !== 1 ? ', the repeat price undone' : '') + ': x' + bleedKeepK.toFixed(2) + ' on the Bleed (game log, 24 Dec 2026).');
+          }
           dpsKept = stackDps / Math.max(uptime, 1e-9);
         } else if (bStacks > 0) {
 
@@ -33323,7 +33436,7 @@ window.BOCharacter = function (ctx) {
         const tearPhys = swOn(GD, 'd16.BLEED118.bBleedLive118', () => apiBuildAtLeast(GD, 118, '2026-12-17')) ? 'Physical' : undefined;
         const tickTaken = dotTakenFor('Physical'), burstTaken = Math.min(tickTaken, takenOf(tearPhys, false) * dotShockF);
 
-        bleedDps = (Math.max(0, dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK;
+        bleedDps = (Math.max(0, dpsKept * uptime + wound + tear - tearCash) * tickTaken + tearCash * burstTaken) * woeWeaveK * bleedLayK * bleedKeepK; // bleedLayK: the fight's lay only, so the sheet fields above stay the hover's
         if (woeWeaveK > 1) res.notes.push('Bleeding: Woeweaver raises the bleed too, x' + woeWeaveK.toFixed(2) + ': the bleed is laid from the bigger hit (game log, 16 Nov 2026).');
         if (wound > 0) res.notes.push('Deep Wound (patch 79): bleeds on a bleeding enemy deepen it by ' + p80(GD, 'r103.AILMENTS.WoundPct103', 6) + '% of their own bleed, +' + shownN(GD, wound) + '/s on top of the strongest (the game log shows the same rule).');
         ail.bleed = { sheetK: ailPreCrit(GD, 'Bleed') && ailKeep('Bleed') !== ailKeepMemo._Bleed ? (1 + ailKeepMemo._Bleed * critChance / 100 * Math.max(0, ailMulti / 100 - 1)) / ailCrit('Bleed') : 1, chance: bleedChance, dps1, dpsKept, strong: strongAlone, cap: stackCap, stack14: bleedStack14 ? bleedEach : 0, tearCash, keptX: dpsKept / dps1, rollsPerLife: rollsPerSec * dur, pMin: P.min > 0 ? P.min : P.avg, pMax: P.max || P.avg, pAvg: P.avg, uptime, duration: dur, dps: bleedDps, more: bMore, inc: bInc, wound, tear };
@@ -49608,4 +49721,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a0249723307c';
+;window.BO_SIM_STAMP = '91def4666da8';

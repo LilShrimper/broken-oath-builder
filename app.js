@@ -264,7 +264,7 @@ window.PAGE_LANGS = {
     const SKILL_KEYS = ['Id', 'Name', 'Kind', 'Attribute', 'Description', 'Tags', 'Delivery', 'DamageType', 'Family', 'Effectiveness',
       'EffectivenessLate', 'EffectivenessLateFrom', 'EffectivenessLateAt', 'EffectivenessEarly', 'EffectivenessEarlyHold', 'EffectivenessEarlyFull',
       'SpellMin', 'SpellMax', 'SpellGrowth', 'CastTime', 'ActionSpeed', 'HeroHitStop', 'ManaCost', 'Cooldown', 'CooldownLate', 'CooldownLateAt', 'MinCooldown',
-      'WeaponKinds', 'Projectiles', 'ProjectilesAtLevels', 'Chains', 'ChainScale', 'Pierce', 'Strikes', 'WaveCount', 'ConvertShare', 'LifeAsBase', 'bBothHands', 'bReturnFlight', 'Requires', 'AcceptsSupports', 'GrowthCurve', 'GrowthTrim']; // GrowthCurve / GrowthTrim: the shared gem growth curve of build 117's new gems (src/sim.js G117)
+      'WeaponKinds', 'Projectiles', 'ProjectilesAtLevels', 'Chains', 'ChainScale', 'Pierce', 'Strikes', 'WaveCount', 'ConvertShare', 'LifeAsBase', 'bBothHands', 'bReturnFlight', 'ReturnShare', 'Requires', 'AcceptsSupports', 'GrowthCurve', 'GrowthTrim']; // GrowthCurve / GrowthTrim: the shared gem growth curve of build 117's new gems (src/sim.js G117)
     const skills = {};
     for (const s of skillsArr) {
       const o = pick(s, SKILL_KEYS);
@@ -30179,6 +30179,29 @@ window.BOCharacter = function (ctx) {
       res.notes.push('Homeward adds nothing here: ' + sk.Name + ' falls from above with Rain or Skyfall, so nothing flies out to come home (the game\'s own message, 16 Dec 2026).');
     if (projectiles && !fallsFromAbove && shape !== 'rain_support' && shape !== 'skyfall' && sk.Delivery !== 'Rain' && sk.Delivery !== 'Skyfall' && !sk.bReturnFlight) {
       let homeward = 0; for (const m of pickMods(mods, 'Homeward', 'Flat')) if (applies(ctx, m)) { homeward = Math.max(homeward, m.v / 100); use(m, 'return hit'); }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      const ownReturn = sk.ReturnShare > 0 && shape !== 'trap_support' && shape !== 'totem_support' && shape !== 'arrow_totem' ? clamp(+sk.ReturnShare, 0.01, 1) : 0;
+      const ownOnly = ownReturn > homeward;
+      if (ownOnly && !o._sheetPass) { let pierce = +sk.Pierce || 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) pierce += m.v; res.homeward = { share: ownReturn, pierce: pierce > 0, own: true }; }
       if (homeward > 0) {
         let pierce = +sk.Pierce || 0; for (const m of pickMods(mods, 'Pierce', 'Flat')) if (applies(ctx, m)) pierce += m.v;
         if (pierceChain) pierce = +sk.Pierce || 0; // Stormcaller's Fletching: the Pierce lines are Chains now; the skill's own piercing stays
@@ -30454,7 +30477,15 @@ window.BOCharacter = function (ctx) {
 
 
     const steel = modsOf(mods, 'WheelOfSteel').find(m => m.v > 0);
-    if (steel && !notByHand && ctx.tags.has('thrown') && !sk.bReturnFlight && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'trap_support' && shape !== 'arrow_totem') {
+
+
+
+    const steelUp = steel && res.homeward && !notByHand && ctx.tags.has('thrown') && !res.totem && shape !== 'trap_support' && shape !== 'arrow_totem' && !(o.hitsPerSecOverride > 0) ? Math.max(0, 0.8 - res.homeward.share) : 0;
+    if (steelUp > 0 && (res.homeward.pierce || o._sheetPass)) {
+      perHitFactor *= (1 + 0.8) / (1 + res.homeward.share); use(steel, 'the flight back');
+      res.notes.push('Returning Steel: ' + sk.Name + ' already flies home, so the keystone only raises that return from ' + Math.round(res.homeward.share * 100) + '% to 80% (the game takes the larger share; program build 124).');
+    }
+    if (steel && !res.homeward && !notByHand && ctx.tags.has('thrown') && !sk.bReturnFlight && !(o.hitsPerSecOverride > 0) && !res.totem && shape !== 'trap_support' && shape !== 'arrow_totem') {
       hitsPerUse *= 2; perHitFactor *= 1.8 / 2; use(steel, 'the flight back');
       res.notes.push('Returning Steel: ' + sk.Name + ' flies back once and hits for 80% on the way back (x1.80 hits; from its text, not checked in game).');
     }
@@ -30712,6 +30743,11 @@ window.BOCharacter = function (ctx) {
       }
     }
     if (res.totem) Object.assign(res.totem, { share: countFactor, over: totemOver });
+
+    if (res.homeward && res.homeward.own && res.homeward.pierce) {
+      perHitFactor *= 1 + res.homeward.share;
+      res.notes.push(sk.Name + ': each enemy takes one blade going out and one coming back, the return at ' + Math.round(res.homeward.share * 100) + '% of the hit (x' + (1 + res.homeward.share).toFixed(2) + ' on the hits and their ailments in a fight). Game log, 24 Dec 2026: "return hit blade_bloom ... at x0.50 of the hit". The game\'s skill panel leaves the return out.');
+    }
     perHitFactor *= countFactor * shapeWeight;
 
 
@@ -35713,6 +35749,7 @@ window.BOCharacter = function (ctx) {
     if ([...res.used.keys()].some(m => m.stat === 'RuthlessBlow')) fightStates.push('Ruthless blows (every third blow, averaged)');
     if (res.sparkHost) fightStates.push('several Spark skills on one enemy (each strike x' + res.sparkHost.share.toFixed(2) + ')');
     if (res.oathkin && !res.oathkin.sheet) fightStates.push('the Oathkin\'s shots (' + res.oathkin.pace + '% more uses)');
+    if (res.homeward && res.homeward.own && res.homeward.pierce) fightStates.push('the blades\' way back (' + Math.round(res.homeward.share * 100) + '% of the hit again)');
     if (res.totemSkyFight) fightStates.push('the Spell Totem\'s Skyfall second fall (the hover leaves it out; it falls in a fight)');
     if (res.totemFloor) fightStates.push('the ' + res.totemFloor.fight + ' s cast floor of the totems');
     if (res.totemAscFight) fightStates.push('Arrow Totem arrows: no ' + dragonFlagName(GD, 'Asc71_HuntersMark', "Hunter's Mark") + ' (the arrows neither lay nor take it)');
@@ -49571,4 +49608,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a5b1b89d89a1';
+;window.BO_SIM_STAMP = 'a0249723307c';

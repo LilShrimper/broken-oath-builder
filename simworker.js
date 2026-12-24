@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '1d11624078f5';
+self.BO_SIM_STAMP = 'a5b1b89d89a1';
 
 
 
@@ -578,6 +578,21 @@ self.BO_SIM_STAMP = '1d11624078f5';
     const D = GD.deep || {}, max = D.MapMaxLevel || 80, mls = D.LadderMonsterLevels || [];
     const deepLvl = mls.length ? mls[mls.length - 1] : 84;
     return +o.ruptureLevel > 0 ? +o.ruptureLevel : lvl > max ? max + Math.max(1, mls.indexOf(Math.min(lvl, deepLvl)) + 1) : lvl;
+  };
+
+
+
+
+
+
+
+
+
+
+  const ccLifeK = (GD, o) => {
+    const rl = +o.ruptureLevel;
+    if (!(rl > 80) || !swOn(GD, 'bCCThreshold', () => apiBuildAtLeast(GD, 103, '2026-12-05T12'))) return 1;
+    return Math.sqrt(Math.max(1, (guardianTables(GD) ? deepZoneNew(rl) : deepZoneAt(rl))[0]));
   };
 
 
@@ -1211,12 +1226,33 @@ self.BO_SIM_STAMP = '1d11624078f5';
   const STATIC_FADE_SEC = 1.0;
   const staticFadeSec = GD => { const v = swAny(GD, 'StaticFadeSecNG'); return v != null && +v > 0 ? +v : STATIC_FADE_SEC; };
   const staticFadeOn = GD => swOn(GD, 'bStaticFadeNG', () => apiBuildAtLeast(GD, 103, '2026-12-05T12'));
-  const staticFaded = (g, room, T, up, fadeSec) => {
+
+
+
+
+
+
+  const frozenPause = GD => apiBuildAtLeast(GD, 124, '2026-12-22') ? (((GD.scaling || {}).Meta || {}).FreezeMeterSeconds != null ? +GD.scaling.Meta.FreezeMeterSeconds : 1.5) : 0;
+
+
+
+
+
+
+
+
+
+
+  const staticFaded = (g, room, T, up, fadeSec, carry) => {
     if (!(g > 0) || !(T > 0) || !(room > 0) || !(up > 0)) return 0;
     const tau = fadeSec > 0 ? fadeSec : STATIC_FADE_SEC, mu = up >= 1 ? Infinity : -Math.log(1 - up);
 
 
     const L = !isFinite(mu) ? Infinity : mu > 1e-9 ? T * Math.expm1(mu) / mu : T;
+    if (carry && isFinite(L)) {
+      const E = Math.exp(-L / tau), k = 1 / (1 + L * (1 - up) / up / tau), b0 = k * g * tau * (1 - E) / (1 - k * E);
+      return Math.min(room, g * tau + (b0 - g * tau) * tau * (1 - E) / L);
+    }
     return Math.min(room, g * tau * (1 - tau * (1 - Math.exp(-L / tau)) / L));
   };
 
@@ -1416,6 +1452,48 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
   const SW_ANY = new WeakMap();
+
+
+
+
+
+
+
+
+
+
+  const TRAP_FIGHTS = new Map();
+  const trapFight = (N, throwT, arm, beat, life, secs) => {
+    const key = N + '|' + throwT + '|' + arm + '|' + beat + '|' + life + '|' + secs; let r = TRAP_FIGHTS.get(key); if (r) return r;
+    const E = 1e-4, thr = Math.max(0.05, throwT), M = Math.max(1, Math.min(4000, Math.ceil(secs / thr - E)));
+    let born = [], next = [], cnt = [], total = 0, first = 0;
+    const strike = t => { for (let i = 0; i < born.length; i++) while (next[i] <= t + E && next[i] < born[i] + life) { total++; if (!cnt[i]) first++; cnt[i]++; next[i] += beat; } };
+    for (let j = 0; j < M; j++) {
+      const t = j * thr; strike(t);
+      for (let i = born.length - 1; i >= 0; i--) if (!(t + E < born[i] + life)) { born.splice(i, 1); next.splice(i, 1); cnt.splice(i, 1); }
+      if (born.length >= N) {
+        let idx = 0, best = -1;
+        for (let i = 0; i < born.length; i++) { const w = cnt[i] ? Math.max(0, next[i] - t) : 0; if (w > best + E) { best = w; idx = i; } }
+        born.splice(idx, 1); next.splice(idx, 1); cnt.splice(idx, 1);
+      }
+      born.push(t); next.push(t + arm); cnt.push(0);
+    }
+    strike(secs);
+    r = { rate: total / secs, first: first / secs };
+    if (TRAP_FIGHTS.size > 500) TRAP_FIGHTS.clear();
+    TRAP_FIGHTS.set(key, r); return r;
+  };
+
+
+
+
+
+  const trapFarRate = (N, throwT, arm, beat, ambush) => {
+    const thr = Math.max(0.05, throwT);
+    const a = Math.max(0, 1 - (arm + Math.min(beat / N, thr / 2)) / beat) / thr + N / beat, b = N / Math.min(arm + thr / 2, beat);
+    const r = Math.max(0, Math.min(a, b));
+    return r + ambush * Math.min(1 / thr, r);
+  };
   const swAny = (GD, key) => {
     const R = GD && GD.rules; if (!R) return undefined;
     let m = SW_ANY.get(R);
@@ -1710,6 +1788,12 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
   const TOTEM_ECHO = 0.8;
+
+
+
+
+
+  const totemEchoW = (GD, n) => apiBuildAtLeast(GD, 124, '2026-12-22') ? Math.min(n, 2) + 0.5 * Math.max(0, Math.min(n, 8) - 2) : n;
 
 
   const isSummon = s => !!s && (s.Delivery === 'Summon' || (!!s.Minion && !(s.Tags || []).includes('Attack')));
@@ -5835,6 +5919,12 @@ self.BO_SIM_STAMP = '1d11624078f5';
         if (redAdd && e.m.uline) redAdd[e.m.uline] = (redAdd[e.m.uline] || 0) + e.m.v; else more *= 1 + e.m.v / 100; if (e.m.hitOnly) hitOnlyK *= 1 + e.m.v / 100;
       }
       for (const [pool, poolHit] of Object.values(pools)) if (pool) { more *= Math.max(0, 1 + pool / 100); if (poolHit) hitOnlyK *= Math.max(0, 1 + pool / 100) / Math.max(0.01, 1 + (pool - poolHit) / 100); }
+
+
+
+
+
+      if (apiBuildAtLeast(GD, 124, '2026-12-22')) { let hs = 0; for (const e of moreL) if (e.m.hitOnly) hs += e.m.v; hitOnlyK = hs > 0 ? 1 + hs / 100 : 1; }
       if (redAdd) for (const v of Object.values(redAdd)) more *= 1 + v / 100;
 
       if (is0567(GD) && !is0568(GD) && more > 8) { kneeHit = Math.max(kneeHit, more); more = moreKnee(more); }
@@ -6601,7 +6691,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
         const lt = /up to \d+, ([\d.]+) s(?:econds)?(?: each)?\)/i.exec(d), life = lt ? +lt[1] : 16;
         const strikes = Math.max(1, life / (rearm + trapLock));
         const ambushK = 1 + ambush / 100 / strikes;
-        countFactor *= ambushK; res.trapSheet.ambush = ambush; res.trapSheet.ambushK = ambushK;
+        countFactor *= ambushK; res.trapSheet.ambush = ambush; res.trapSheet.ambushK = ambushK; res.trapSheet.life = life;
         res.notes.push('Trap first strike: each thrown trap\'s first strike deals ' + ambush + '% more (patch 96); over a ' + life + ' s trap life of ' + strikes.toFixed(1) + ' strikes that is x' + ambushK.toFixed(3) + ' (assumes each trap is thrown again when it runs out).');
       }
 
@@ -6641,9 +6731,16 @@ self.BO_SIM_STAMP = '1d11624078f5';
         if (trapReps > 0) res.trapRep = { repeats: trapReps, throw: throwT };
         const beat = rearm + trapLock, land = 0.2, ambK = res.trapSheet.ambushK || 1;
         const wait = Math.min(beat, Math.max(beat - Math.max(0, throwT - land), beat * (traps - 1) / traps));
-        const rate = traps / beat + (wait - land) / (beat * throwT);
-        const thrown = rate + ambush / 100 / throwT; // each throw's landing strike is a first strike
-        if (wait > land && thrown > traps / beat * ambK) {
+
+
+
+
+        const fightOn = swOn(GD, 'bTrapSim121', () => false);
+        const tf = fightOn ? trapFight(traps, throwT, ruleNum(GD, 'r79.TRAPSNAP.LandSec', 0.2) + ruleNum(GD, 'r79.TRAPSNAP.FirstBurrowSec', 0), beat, Math.max(1, res.trapSheet.life || 16), 30) : null;
+        const rate = tf ? tf.rate : traps / beat + (wait - land) / (beat * throwT);
+        const thrown = tf ? tf.rate + ambush / 100 * tf.first : rate + ambush / 100 / throwT; // each throw's landing strike is a first strike
+        res.trapSheet.throw = throwT; if (tf) res.trapSheet.fight = { rate: tf.rate, first: tf.first, shown: thrown };
+        if ((tf ? rate > 0 : wait > land) && thrown > traps / beat * ambK) {
           usesPerSec = rate; useTime = 1 / rate;
           countFactor *= thrown / rate / ambK;
           res.trapSheet.own = thrown; res.trapThrow = { strikesPerSec: rate, throws: 1 / throwT, standing: traps / beat };
@@ -7693,9 +7790,17 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
-      const orbTxt = /(?:already struck(?: this cast)? deals|repeat hits on an enemy in the same cast deal) (\d+)% less[^(]*\([^)]*?(\d+)% less/i.exec((GD.supports.orbit || {}).Description || '');
+
+
+
+
+
+
+      const orbTxt = /(?:already struck(?: this cast)? deals|repeat hits on (?:an enemy in the same cast|one enemy from one cast) deal) (\d+)% less[^(]*\([^)]*?(\d+)% less/i.exec((GD.supports.orbit || {}).Description || '');
       let orbitLess = isAttack ? (orbTxt ? +orbTxt[2] : 90) : (orbTxt ? +orbTxt[1] : 60);
       if (!isAttack && is056(GD)) orbitLess = Math.max(orbitLess, 75);
+      const orbSw = ruleNum(GD, isAttack ? 'r86.METAFIX.fOrbitSameFoeScaleAttack178' : 'r86.METAFIX.fOrbitSameFoeScale86', NaN);
+      if (isFinite(orbSw)) orbitLess = Math.round((1 - clamp(orbSw, 0, 1)) * 1000) / 10;
       projWeight = orbitOn ? 1 + (projOnTarget - 1) * (1 - orbitLess / 100) : projOnTarget;
       if (orbitOn && projOnTarget > 1) rollShares = Array.from({ length: projOnTarget }, (_, k) => k ? 1 - orbitLess / 100 : 1);
       if (orbitOn && projOnTarget > 1) res.notes.push('Orbit: all ' + projOnTarget + ' projectiles strike this enemy; each after the first deals ' + orbitLess + '% less (worth ' + projWeight.toFixed(2) + ' full hits per cast).');
@@ -7787,7 +7892,14 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
-    const skySheet121 = is121(GD) && bSwitch(GD, 'd18.FIX121.bSkySheet121', true) && sk.Delivery === 'Nova';
+
+
+
+
+
+
+    const skySheet121 = is121(GD) && bSwitch(GD, 'd18.FIX121.bSkySheet121', true) && sk.Delivery === 'Nova'
+      || apiBuildAtLeast(GD, 124, '2026-12-22') && (sk.Delivery === 'Projectile' || sk.Delivery === 'Chain');
     const totemSky = shape === 'totem_support' && !totemAttack && activeSup.includes('skyfall') && (!o._sheetPass || skySheet121);
     const placedSky = (shape === 'trap_support' && !totemAttack && (res.supports || []).some(x => x.ok && lc(x.id) === 'skyfall')) || totemSky;
 
@@ -7820,7 +7932,17 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
     const axeFromTrapTotem = bSwitch(GD, 'r95.META.bTrapRet69', is0569(GD)) && (res.totem || shape === 'trap_support' || shape === 'totem_support');
-    const returnHits = sk.bReturnFlight ? (axeFromTrapTotem ? 1 + ruleNum(GD, 'r95.META.fTrapRetShare69', 0.5) : 2) : 1;
+
+
+
+
+
+
+
+    const orbitHome = orbitOn && sk.bReturnFlight && !axeFromTrapTotem && swOn(GD, 'bOrbitTip113', () => apiBuildAtLeast(GD, 124, '2026-12-22'))
+      ? (swOn(GD, 'bOrbitReturn', () => true) ? clamp(isFinite(+swAny(GD, 'fOrbitReturnShare113')) ? +swAny(GD, 'fOrbitReturnShare113') : 0.1, 0, 1) : 0) : null;
+    if (orbitHome != null) res.notes.push('Orbit on ' + sk.Name + ': the sphere\'s way home deals ' + Math.round(orbitHome * 100) + '% of the hit, not a second whole cut (the game\'s sheet rule OrbitTip113 and the Orbit text).');
+    const returnHits = sk.bReturnFlight ? (axeFromTrapTotem ? 1 + ruleNum(GD, 'r95.META.fTrapRetShare69', 0.5) : orbitHome != null ? 1 + orbitHome : 2) : 1;
     const strikes = (hopper ? hops : rainWaves || (typeof sk.Strikes === 'object' && sk.Strikes ? (sk.Strikes.Count || 1) : (+sk.Strikes || 1))) * returnHits;
 
     if (hopper) {
@@ -8045,7 +8167,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
     if (shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0)) {
-      perHitFactor *= (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) / (1 + repeats); echoPriced = true;
+      perHitFactor *= (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * totemEchoW(GD, repeats)) / (1 + repeats); echoPriced = true;
       res.notes.push(gameName(GD, 'supports', 'spell_echo', 'Spell Echo') + ' on a Spell Totem: the totem\'s casts are echoed, each echo at ' + Math.round(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * 100) + '% of the cast (patch notes 4 Nov; the echoes fire in a fight, log 9 Nov). The game\'s skill panel counts them too.');
 
 
@@ -9105,6 +9227,16 @@ self.BO_SIM_STAMP = '1d11624078f5';
             trig = 1 + cm / 100 * p; pickMods(mods, 'EntropyCritMore', 'Flat').forEach(m => use(m, 'crit implosions'));
             why.push('your crits implode it for ' + cm + '% more, ' + Math.round(p * 100) + '% of it (item text, not seen in a fight yet)');
           }
+
+
+
+
+
+
+
+
+
+          panelTrig = Math.max(0, 1 + (ctx.tags.has('slam') ? sumFlat('EntropySlamMore') : sumFlat('EntropyCritMore')) / 100);
         }
         const rl = guardianRL(GD, o, lvl);
 
@@ -9461,7 +9593,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
         const guardianLife = () => guardianLifeAt(GD, guardianRL(GD, o, lvl));
-        const life = o.enemyLife || (isBoss ? guardianLife() : 30 * ML.Base * Math.exp(ML.K * Math.pow(lvl, ML.P)) * (rar.Life || 1));
+        const life = o.enemyLife || (isBoss ? guardianLife() : 30 * ML.Base * Math.exp(ML.K * Math.pow(lvl, ML.P)) * (rar.Life || 1) * ccLifeK(GD, o));
         const lightHit = hit.Lightning.avg * critFactor * mitig.Lightning.k * mitig.Lightning.taken;
         const effK = Math.max(0, 1 + sumMod('ShockEffect', 'Inc') / 100) * sumMod('ShockEffect', 'More');
         const raw = A.ShockCoef * Math.pow(Math.max(0, lightHit) / life, A.ShockPow);
@@ -9518,7 +9650,18 @@ self.BO_SIM_STAMP = '1d11624078f5';
         const ls = /(?:at most|up to) (\d+)% more damage taken/i.exec((GD.supports.living_storm || {}).Description || '');
 
         const allCap = noCap ? Infinity : stacks > 1 ? (ls ? +ls[1] : is0564(GD) ? (A.ShockStackCap || 75) : 60) : cap; // ShockNoCapNG (above): none from 102
-        const dur = snap(A.ShockSeconds * (1 + ailDur / 100));
+
+
+
+
+
+
+
+        const durTip = snap(A.ShockSeconds * (1 + ailDur / 100));
+        let sentDur = 0;
+        if (apiBuildAtLeast(GD, 124, '2026-12-22') && activeCurses.some(r => r.kind === 'Sentence')) for (const m of pickMods(mods, 'ShockDurVsSentenced114', 'Flat')) if (applies(ctx, m)) { sentDur += m.v; use(m, 'shock duration'); }
+        const dur = sentDur > 0 ? durTip * (1 + sentDur / 100) : durTip;
+        if (sentDur > 0) res.notes.push('Your Shocks last ' + Math.round(sentDur) + '% longer on the Sentenced enemy: ' + dur.toFixed(1) + ' s (game program, build 124).');
 
         const hps = hitsPerSec * perHitFactor * hitFactor, rate = hps * chance / 100;
 
@@ -9587,7 +9730,10 @@ self.BO_SIM_STAMP = '1d11624078f5';
         const staticPer = staticOn ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0, growRate = hpsStatic * staticPer;
         const up1 = 1 - Math.exp(-mu);
         const staticFade = staticOn && staticFadeOn(GD); // build 103+: adds fade (staticFaded, top of the file)
-        const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1, staticFadeSec(GD)) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
+
+
+        const staticCarry = staticFade && !o._sheetPass && apiBuildAtLeast(GD, 124, '2026-12-22') && !!(hit.Cold && hit.Cold.avg > 0);
+        const staticAvg = !staticOn ? 0 : staticFade ? staticFaded(growRate, cap - size, dur, up1, staticFadeSec(GD), staticCarry) : staticGrowth(growRate, cap - size, A.ShockSeconds * (1 + ailDur / 100), stacks > 1 ? clamp(many - 1, 0, 1) : 0);
 
         const up = stacks === 1 && staticAvg > 0 ? mu / (1 + mu) : up1; // share of the time at least one shock is on it
         const avg = stacks > 1 ? many : up; // shocks on it on average
@@ -9595,7 +9741,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
         const extraK = shockExtraShare(GD);
         const pct = Math.min(allCap, size * (stacks > 1 ? up + extraK * Math.max(0, avg - up) : avg) + staticAvg * up);
         const kShock = addShock(pct, byType);
-        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, rate, avg, up, hps, hpsStatic, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
+        ail.shock ={ chance, life, lightHit, raw, size, cap, stacks, allCap, duration: dur, durTip, staticCarry, rate, avg, up, hps, hpsStatic, staticPer, pct, effInc: (effK - 1) * 100, staticBuild: staticAvg, floor: floorPct * effK, floorSheet, staticOn };
         if (staticAvg > 0 && staticFade) res.notes.push('Static Build: each of your lightning hits on a shocked rare or Guardian adds ' + staticPer + '% to its shock, and each add fades over about ' + staticFadeSec(GD).toFixed(1) + ' s (game build 103, game log 5 Dec 2026), so steady hits hold it near ' + (growRate * staticFadeSec(GD)).toFixed(1) + '%; about +' + staticAvg.toFixed(1) + '% on average while the enemy is shocked.');
         else if (staticAvg > 0) res.notes.push('Static Build (patch 79): your lightning hits grow the strongest shock on a rare or Guardian by ' + staticPer + '% each ' + (isFinite(cap) ? 'up to its ' + Math.round(cap) + '% cap' : 'with no cap (game data 102: "no shock caps")') + ', about +' + staticAvg.toFixed(1) + '% while it is the strongest (game log 26 Nov 2026: steps of 0.5%, gone when that shock runs out; a weaker new shock does not renew it).');
         hitDpsVs *= kShock; res.hitDps = hitDpsVs;
@@ -9646,7 +9792,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
       const tip107 = apiBuildAtLeast(GD, 107, '2026-12-08T00');
       const rateS = (ail.shock.rate || 0) * (tip107 && res.unusedChains && res.unusedChains.k > 1 ? res.unusedChains.k : 1);
-      const s = ail.shock, size = tip107 && s.floorSheet != null ? s.floorSheet : s.floor, slots = Math.max(1, s.stacks || 1), mu = rateS * (s.duration || 0);
+      const s = ail.shock, size = tip107 && s.floorSheet != null ? s.floorSheet : s.floor, slots = Math.max(1, s.stacks || 1), mu = rateS * ((s.durTip != null ? s.durTip : s.duration) || 0);
       const slotsUp = slots * (1 - Math.exp(-mu / slots)), upS = mu / (1 + mu);
 
 
@@ -9773,7 +9919,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
           const extraK = shockExtraShare(GD);
           if (extraK < 1) pct = Math.min(pct, best) + extraK * Math.max(0, pct - best);
           const top = srcs[0], per = own && own.staticPer ? own.staticPer : (is079(GD) && (rarity === 'rare' || isBoss) ? p80(GD, 'r103.AILMENTS.StaticPerHit103', 0.5) : 0);
-          pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss, staticFadeSec(GD)) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
+          pct += (staticFadeOn(GD) ? staticFaded(grow * per, top.cap - top.size, T, 1 - miss, staticFadeSec(GD), !!(own && own.staticCarry)) : staticGrowth(grow * per, top.cap - top.size, T, clamp(slots - left - 1, 0, 1))) * (1 - miss);
           pct = Math.min(Math.max(...srcs.filter(x => x.slots > 1).map(x => x.allCap || 75)), pct);
         } else {
 
@@ -9809,6 +9955,12 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
+
+
+
+
+
+
     if (is079(GD) && A.bEnabled && byType.Cold > 0 && !pyreNoAil) {
       let ce = 0; for (const m of pickMods(mods, 'ChillEffect', 'Inc')) if (applies(ctx, m)) { ce += m.v; use(m, 'chill size'); }
 
@@ -9818,7 +9970,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
       const CM = (GD.scaling && GD.scaling.Meta) || {};
       const cMin = CM.ChillMinPct > 0 ? CM.ChillMinPct : 10, cMax = CM.ChillMaxPct > 0 ? CM.ChillMaxPct : 30, cFull = CM.ChillFullAtPct > 0 ? CM.ChillFullAtPct : 10;
-      const cLife = o.enemyLife || (isBoss ? guardianLifeAt(GD, guardianRL(GD, o, lvl)) : (() => { const ML = M.Life || { Base: 20, K: 0.225, P: 0.7 }, rar = (M.Rarity || {})[{ normal: 0, magic: 1, rare: 2 }[rarity]] || {}; return 30 * ML.Base * Math.exp(ML.K * Math.pow(lvl, ML.P)) * (rar.Life || 1); })());
+      const cLife = o.enemyLife || (isBoss ? guardianLifeAt(GD, guardianRL(GD, o, lvl)) : (() => { const ML = M.Life || { Base: 20, K: 0.225, P: 0.7 }, rar = (M.Rarity || {})[{ normal: 0, magic: 1, rare: 2 }[rarity]] || {}; return 30 * ML.Base * Math.exp(ML.K * Math.pow(lvl, ML.P)) * (rar.Life || 1) * ccLifeK(GD, o); })());
       const coldHit = hit.Cold && mitig.Cold ? hit.Cold.avg * critFactor * mitig.Cold.k * mitig.Cold.taken : 0;
       const coldPctLife = cLife > 0 ? 100 * Math.max(0, coldHit) / cLife : 0;
 
@@ -9834,7 +9986,12 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
       const coldRate = hitsPerSec * perHitFactor * hitFactor;
 
-      const chillSec = 2 * (1 + deepChillLonger / 100);
+
+
+
+
+      const chillDur124 = apiBuildAtLeast(GD, 124, '2026-12-22');
+      const chillSec = (chillDur124 && CM.ChillSeconds > 0 ? +CM.ChillSeconds : 2) * (chillDur124 ? Math.max(0, 1 + ailDur / 100) : 1) * (1 + deepChillLonger / 100);
       const up = 1 - Math.exp(-coldRate * chillSec);
       const chillF = 1 + ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) * chill * up / 100;
       ail.chill = { size: chill, uptime: up, taken: (chillF - 1) * 100, coldPctLife, life: cLife, chillEffect: ce, capped: chillRaw >= chillCap, minSize: Math.min(chillCap, cMin * Math.max(0, 1 + ce / 100)), per: ruleNum(GD, 'r103.AILMENTS.ChillTakenPer103', 0.5) };
@@ -9961,7 +10118,16 @@ self.BO_SIM_STAMP = '1d11624078f5';
     {
       const takenK = (mitig.Cold ? mitig.Cold.taken : 1) * groundTaken * shockFOf('Cold');
       let fdBar = 0; for (const m of pickMods(mods, 'FreezeDuration', 'Inc')) if (applies(ctx, m)) { fdBar += m.v; use(m, 'freeze bar'); }
-      res.freeze = { buildUp: Math.max(0, 1 + fdBar / 100), coldPerSec: takenK > 0 && !(pyreNoAil && !pyreBar) ? Math.max(0, 1 + fdBar / 100) * Math.max(0, (byType.Cold || 0) - (ail.crack ? ail.crack.dps : 0)) / takenK : 0, coldHitsPerSec: byType.Cold > 0 ? hitsPerSec * perHitFactor * hitFactor : 0 };
+
+
+
+
+
+
+
+
+      const barAilK = apiBuildAtLeast(GD, 124, '2026-12-22') ? Math.max(0, 1 + ailDur / 100) : 1;
+      res.freeze = { buildUp: Math.max(0, 1 + fdBar / 100) * barAilK, coldPerSec: takenK > 0 && !(pyreNoAil && !pyreBar) ? Math.max(0, 1 + fdBar / 100) * barAilK * Math.max(0, (byType.Cold || 0) - (ail.crack ? ail.crack.dps : 0)) / takenK : 0, coldHitsPerSec: byType.Cold > 0 ? hitsPerSec * perHitFactor * hitFactor : 0 };
     }
 
     let frzHelpers = null;
@@ -10221,6 +10387,9 @@ self.BO_SIM_STAMP = '1d11624078f5';
           if (count > cap) res.notes.push('Poison: ' + Math.round(count) + ' Poisons laid over their time' + (cloudN > 0 ? ' (' + Math.round(cloudN) + ' of them the small ones of the ' + (cloud.bomb ? 'smoke' : 'cloud') + '\'s ticks' + (bursts > 0 ? ', ' + Math.round(bursts) + ' from your Poison bursts' : '') + ')' : bursts > 0 ? ' (' + Math.round(bursts) + ' from your Poison bursts)' : '') + ', the enemy holds ' + cap + (cap < capGame ? ' (your setting under More fight settings)' : ' (game log, 11 Dec 2026)') + '; the strongest stay.');
           return { dps: kept * m * exposeK + (burstUsesUp(GD) ? 0 : burstDps), stacks: stackAvg > 0 ? kept / stackAvg : 0 };
         };
+
+
+
 
 
 
@@ -10992,11 +11161,12 @@ self.BO_SIM_STAMP = '1d11624078f5';
           const fightSec = dmg > 0 ? life / dmg : 0;
           let covered = 0, end = 0, bars = 0;
           const span = (a, b) => { const s = Math.max(a, end); if (b > s) { covered += b - s; end = b; } };
+          const pause = frozenPause(GD); // build 124: the bar takes nothing while the Guardian is Frozen (see frozenPause)
           if (cold > 0 && fightSec > 0) for (let t0 = 0, size = barPct / 100 * life, i = 0; t0 < fightSec && i < 60; i++, size *= grow) {
-            const fill = size / cold;
-            span(t0 + at * fill, Math.min(t0 + fill, fightSec));
-            if (t0 + fill < fightSec) { bars++; span(t0 + fill, Math.min(t0 + fill + win, fightSec)); }
-            t0 += fill;
+            const fill = size / cold, s0 = t0 + (i > 0 ? pause : 0);
+            span(s0 + at * fill, Math.min(s0 + fill, fightSec));
+            if (s0 + fill < fightSec) { bars++; span(s0 + fill, Math.min(s0 + fill + win, fightSec)); }
+            t0 = s0 + fill;
           }
           const up = fightSec > 0 ? Math.min(1, covered / fightSec) : 0;
           pct *= 1 + (mult - 1) * up;
@@ -11923,7 +12093,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
-          const castWorth = shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0) ? repeatWeight * (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * repeats) : 1;
+          const castWorth = shape === 'totem_support' && repeats > 0 && !(o.hitsPerSecOverride > 0) ? repeatWeight * (1 + ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO) * totemEchoW(GD, repeats)) : 1;
           kB *= 1 + ae / 100 / Math.max(1, castWorth);
           whyB.push('Ancestral Echo: each totem cast is copied once at ' + ae + '% damage' + (castWorth > 1 ? ', beside a cast and echoes worth ' + castWorth.toFixed(2) + ' casts' : '') + ' (a separate copy: its weak Ignites are not among the strongest kept, so the Ignite gets nothing; game log "AncEcho113", Copy stats 2 Dec 2026)');
         }
@@ -12074,7 +12244,12 @@ self.BO_SIM_STAMP = '1d11624078f5';
       else if (T && T.cycle > 0 && T.beat > 0 && bSwitch(GD, 'r91.METAPOSTS.bTrapSheet91', false)) {
         const arm = 0.5; // "arm 0.50 s" on every TrapTip96 / TrapSheet91 line; no switch gives it
         const perThrow = 1 + T.ambush / 100 + Math.max(0, (T.traps * T.cycle - arm) / T.beat - 0.5);
-        const game = perThrow / T.cycle, own = T.own || T.traps / T.beat * T.ambushK; // T.own: the fight's pace while throwing (Trap block)
+
+
+        const thr = T.throw || T.cycle, lifeS = Math.max(1, T.life || 16);
+        const far = swOn(GD, 'bTrapFar2FS', () => apiBuildAtLeast(GD, 105, '2026-12-07')) && T.traps * thr < lifeS;
+        const game = T.fight ? T.fight.shown : far ? trapFarRate(T.traps, thr, arm, T.beat, T.ambush / 100) : perThrow / T.cycle;
+        const own = T.own || T.traps / T.beat * T.ambushK; // T.own: the fight's pace while throwing (Trap block)
         k *= game / own;
         res.trapSheet.strikesPerSec = game; res.trapSheet.perThrow = perThrow;
       }
@@ -12083,8 +12258,16 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
-      const g = sk.Ground;
-      if ((lc(skillId) === 'caustic_arrow' || (lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10'))) && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground') {
+
+
+
+
+
+
+
+
+      const g = sk.Ground, trapPop = !!(T && T.fight) && swOn(GD, 'bTrapPop121', () => false);
+      if (!trapPop && (lc(skillId) === 'caustic_arrow' || (lc(skillId) === 'hallowed_slam' && apiBuildAtLeast(GD, 111, '2026-12-10'))) && g && g.Duration > 0 && g.Tick > 0 && g.TickScale > 0 && sk.Delivery !== 'Ground') {
         const cyc = T && T.cycle > 0 ? T.cycle : useTime;
         const blow = 1 + g.Duration / g.Tick * g.TickScale * Math.min(1, cyc);
         k *= blow; res.groundSheet = { hits: g.Duration / g.Tick * g.TickScale, perUse: Math.min(1, cyc), blow };
@@ -12172,6 +12355,19 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
       if (o._sheetPass && res.channelRamp > 0) { k *= 1 + res.channelRamp / 100; res.sheetRamp = res.channelRamp; }
+
+
+
+
+
+
+
+      if (apiBuildAtLeast(GD, 124, '2026-12-22') && shape === 'totem_support' && isSpell && ascFlag('Asc71_AncestralEcho') && !(o.hitsPerSecOverride > 0)) {
+        const ae = Math.max(0, (((GD.dragon || {}).rules || {}).AncestralEcho || {}).Share ?? 30) / 100;
+        const price = bSwitch(GD, 'd18.DRAGON121.bEchoPrice121', true) && bSwitch(GD, 'd18.SQUISH121.bCopyAdd121', true) ? Math.min(1, ruleNum(GD, 'd18.SQUISH121.fCopyPRepeat121', 0.5)) : 1;
+        const casts = 1 + (bSwitch(GD, 'r81.SKILLBUGS.bTotemEcho', true) ? clamp(ruleNum(GD, 'r81.SKILLBUGS.fTotemEchoScale', TOTEM_ECHO), 0, 1) * totemEchoW(GD, repeats) : 0);
+        if (ae > 0 && casts > 0) { k *= (casts + ae * price) / casts; res.ancEchoSheet = { casts, echo: ae * price, k: (casts + ae * price) / casts }; }
+      }
       if (k !== 1) {
         res.sheetHitDps *= k; res.sheetRateK = k;
         if (ail.poison && ail.poison.panelStacks > 0) ail.poison.panelStacks = Math.min(ail.poison.panelStacks * k, Math.max(ail.poison.panelStacks, poisonCap(GD)));
@@ -12259,6 +12455,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
     let panelPen = 0, panelPool = 1;
+    let panelGenPool = 1, panelMarkPool = 1, panelKOf = null; // the pool without the typed Woe factor, and one type's factor (ColdTip119 / BarHallow121 below)
     if (apiBuildAtLeast(GD, 102, '2026-12-04T12')) {
 
 
@@ -12280,6 +12477,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
         res.panelBanner = { valour: v, pct: bPct };
       }
       panelPool = 1 + ((markPct || 0) + (mRow ? mRow.taken : 0) + bPct) / 100;
+      panelGenPool = panelPool; panelMarkPool = panelPool;
       const wsRows = activeCurses.filter(r => r.kind === 'Woe' || r.kind === 'Sentence');
       let kOfW = null; // the per-type curse factor, when Woes or Sentences are on (kOf below); else every type's is 1
       if (wsRows.length) {
@@ -12353,6 +12551,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
         wsRows.forEach((r, i) => { const t = (r.taken || 0) * ks[i]; if (r.kind === 'Woe') genWoe += t; else genSen += t; });
         const genPool = panelPool * (1 + genWoe / 100) * (1 + genSen / 100);
         if (dreadSheet && rotK > 1) res.panelRot = Math.max(1, rotK / genPool);
+        panelGenPool = genPool;
 
         const kOf = d => {
           const elemAdd = !!(curseOpts(GD) || {}).elemAdd;
@@ -12361,7 +12560,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
           const pd = (pen[d] || 0) / 100;
           return (1 + woe / 100) * (1 + sen / 100) * (1 + el / 100) * (dreadSheet ? Math.min(2, 1 + pd + cut / 100) / (1 + pd) : 1 - Math.max(SHEET_RES_FLOOR, -cut) / 100);
         };
-        kOfW = kOf;
+        kOfW = kOf; panelKOf = kOf;
         for (const d of Object.keys(hit)) {
           if (!(hit[d] && hit[d].avg > 0)) continue;
 
@@ -12638,6 +12837,49 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
+    const coldTip119 = sheet117 && !isSummon(sk) && sw119(GD, 'bColdTip119') && hit.Cold && hit.Cold.avg > 0 && (chillK17 > 0 || crackS17 > 0);
+    let panelColdTip = 0, coldTipOut = 0;
+    if (coldTip119) {
+      const hC = hits17 / (res.trigElemK || 1), coldF = (panelKOf ? panelKOf('Cold') : 1) * (1 + (pen.Cold || 0) / 100) * panelMarkPool / (panelPool || 1);
+      panelColdTip = hC * (chillK17 * (1 + panelPen) + crackS17 * coldF);
+      coldTipOut = hits17 * ((1 + crackS17) * (1 + chillK17) - 1);
+      panelColdPen = 0; delete res.panelColdPen;
+      res.panelColdTip = { chill: chillK17, crack: crackS17, hitK: (1 + panelPen) * panelPool, coldK: coldF * panelPool };
+    }
+
+
+
+
+
+
+
+
+
+    let panelHallow = 0;
+    if (is121(GD) && bSwitch(GD, 'd19.FIX121.bBarHallow121', true) && !isSummon(sk)) {
+      let gPct = 0, gName = '';
+      for (const id of (ch.hotbar || []).filter(Boolean).map(lc)) { const g = (GD.skills[id] || {}).Ground; if (g && g.HallowedTakenPct > gPct) { gPct = g.HallowedTakenPct; gName = GD.skills[id].Name; } }
+      if (gPct > 0) {
+        const home = String((GD.rules || {})['r98.META.sHallowHome74'] || 'Paladin').toLowerCase();
+        const g = gPct / 100 * (lc(ch.classId || '') === home ? 1 : Math.max(0, Math.min(1, ruleNum(GD, 'r98.META.fHallowOff74', 0.5))));
+        panelHallow = ((sheet117 ? hits17 : panelHitCore) * (1 + panelPen) + panelIgnPen) * g / Math.max(1, panelGenPool);
+        if (panelHallow > 0) res.panelHallow = { ground: gName, taken: g * 100 };
+      }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -12654,9 +12896,14 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
+
+
+
+
+    const ign124 = tickK !== 1 && panelIgnPen > 0 && pen.Fire > 0.1 && !isSummon(sk) && apiBuildAtLeast(GD, 124, '2026-12-22') ? panelIgnPen / (pen.Fire / 100) * (1 - tickK) : 0;
     const multiNoMoon = effectiveMulti / (moonMore > 0 ? 1 + moonMore / 100 : 1), critShare121 = critChance / 100 * multiNoMoon / 100;
     const panelVsChill = critVsChilled > 0 && is121(GD) && ail.chill && hit.Cold && hit.Cold.avg > 0 && critFactor > 0 ? (hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock) * (1 + chillK17) * (critShare121 / ((1 - critChance / 100) * nonCritMult + critShare121 || 1)) * critVsChilled / 100 : 0;
-    const panelHitSide = panelVsChill + (sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen);
+    const panelHitSide = panelVsChill + panelColdTip + panelHallow + ign124 + (sheet117 ? hits17 * (1 + panelPen) + panelHitCore * (1 + panelPen) * panelShock + panelIgnPen + panelColdPen : panelHitCore * (1 + panelPen) * (1 + panelShock) + panelIgnPen + panelColdPen);
 
 
 
@@ -12664,7 +12911,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
     const siegeK17 = sheet117 && res.siegeSheetK > 1 ? res.siegeSheetK : 1;
-    const panelTickSide = (sheet117 ? hits17 * (ascK17 * siegeK17 * (1 + crackS17) * (1 + chillK17) - 1) : panelCold) + panelMoon * siegeK17 + panelQuake + panelAilSum;
+    const panelTickSide = (sheet117 ? hits17 * (ascK17 * siegeK17 * (1 + crackS17) * (1 + chillK17) - 1) - coldTipOut : panelCold) + panelMoon * siegeK17 + panelQuake + panelAilSum;
     res.panelHitPart = panelPool * (panelHitCore * (1 + panelPen) * (1 + panelShock) + panelMoon);
     res.panelBleedPart = ail.bleed ? panelPool * panelAil * (res.panelRot || 1) * panelBleed(ail.bleed) : 0; // for the hover's Fortify (tipDps)
     res.panelDps = panelPool * (panelHitSide + tickK * panelTickSide);
@@ -12817,13 +13064,16 @@ self.BO_SIM_STAMP = '1d11624078f5';
         if (decayed) { bars = 0; res.notes.push('Freeze bar: your cold hits land about every ' + (1 / coldHits).toFixed(1) + ' s, and the Guardian\'s bar empties after ' + decay + ' s without one, so it never fills (no Brittle).'); }
         const fightSec = dmg > 0 ? life / dmg : 0;
 
+        const pause = frozenPause(GD);
+        if (pause > 0 && bars > 0 && cold > 0 && fightSec > 0) { let n = 0; for (let t = 0, size = barPct / 100 * life; n < 60; n++, size *= grow) { t += size / cold + (n > 0 ? pause : 0); if (t > fightSec * (1 + 1e-9)) break; } bars = n; }
+
 
 
 
 
         let covered = 0;
         if (bars > 0 && cold > 0 && fightSec > 0) for (let t = 0, end = 0, size = barPct / 100 * life, i = 0; i < bars; i++, size *= grow) {
-          t += size / cold;
+          t += size / cold + (i > 0 ? pause : 0);
           const a = Math.max(t, end), b = Math.min(t + win, fightSec);
           if (b > a) { covered += b - a; end = b; }
         }
@@ -12843,7 +13093,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
         if (helpersOn.length && life > 0 && dmg > 0) {
           const extra = Math.max(0, hitDpsVs - Math.min(ail.crackIn || 0, byType.Cold || 0)) * ((1 + more / 100) * (1 + brittlePct / 100 / (shockF - bAdd)) - 1); // the Crack takes neither (see kAll below)
           const wins = [];
-          if (bars > 0 && cold > 0) for (let t = 0, size = barPct / 100 * life, i = 0; i < 60; i++, size *= grow) { t += size / cold; if (t >= fightSec) break; wins.push([t, t + win]); }
+          if (bars > 0 && cold > 0) for (let t = 0, size = barPct / 100 * life, i = 0; i < 60; i++, size *= grow) { t += size / cold + (i > 0 ? pause : 0); if (t >= fightSec) break; wins.push([t, t + win]); }
           let t = 0, left = life;
           for (const [a0, b0] of wins) {
             const a = Math.max(a0, t); if (b0 <= a) continue;
@@ -13483,6 +13733,24 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
+
+  const MINION_CLIPS = {
+    fire_golem: { melee: [[1, 0.4, 1], [1, 0.425, 1]], slam: [1.3333, 0.4333, 1] },
+    skeleton_warrior: { melee: [[1.2917, 0.775, 1], [0.9167, 0.4125, 1]] },
+    skeleton_wizard: { melee: [[2.3, 0.9775, 1]], shot: [[1.1333, 0.7933, 1]] },
+    zombie: { melee: [[1.5, 0.675, 1], [1.3333, 0.5333, 1]] },
+    holy_elemental: { melee: [[1.3333, 0.4333, 1], [1.3333, 0.4, 1], [1.3333, 0.4, 1], [1.3333, 0.4, 1], [1.7333, 0.39, 1], [1.3333, 0.4, 0.8]] },
+    fairy_winter: { shot: [[1.2083, 0.4229, 1]] },
+    fire_spider: { melee: [[1.0333, 0.2325, 1], [1.0333, 0.2325, 1]] },
+    robo_steam_warden: { melee: [[1, 0.4, 1], [1, 0.4, 1]] } };
+
+
+
+
+
+
+
+
   const summonGrowth = (GD, sk, own, bonus) => {
     const G = GD.scaling.Gem;
     if ((sk.Tags || []).includes('Attack')) return (isG117(GD, sk) || curveAnchor(GD, sk) ? g117At(sk, 'Attack', own) / g117At(sk, 'Attack', 1) : ownLaw(GD, sk, 'Attack', own)) * Math.pow(G.BonusLevelAttackMore || 1, bonus || 0);
@@ -13679,6 +13947,11 @@ self.BO_SIM_STAMP = '1d11624078f5';
       const convSum = mods.reduce((a, m) => { if (!convIs(m)) return a; const t = splitTags(m.tags).types, to = t[t.length - 1]; return to && pre[to] ? a + Math.max(0, m.v) : a; }, 0);
       const convScale = convSum > 100 ? 100 / convSum : 1, pre0 = {};
       for (const d of DT) pre0[d] = pre[d].slice();
+
+
+
+
+
 
 
 
@@ -14296,10 +14569,48 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
     const sheetRest = apiBuildAtLeast(GD, 103, '2026-12-05T12') ? 0 : MINION_SHEET_REST;
-    const paceAt = s => body ? Math.max(cadenceAt(s), clipAt(s), blowAt(s)) + sheetRest : cadenceAt(s);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const pace124 = apiBuildAtLeast(GD, 124, '2026-12-22');
+    const clips124 = pace124 ? MINION_CLIPS[lc(mi.MonsterId || '')] || {} : null;
+    const swing124 = s => {
+      const cad = Math.max((mi.AttackEvery || 1) * MINION_PACE, 0.1) / Math.max(s, 0.1), rows = (ranged ? clips124.shot : clips124.melee) || [];
+      if (!rows.length) return cad;
+      let sum = 0;
+      for (const [len, blow, rate] of rows) { const r = Math.max(rate * MINION_ANIM_RATE * s, 0.05); sum += Math.max(blow / r + MINION_SWING_REST, 0.8 * len / r, cad); }
+      return sum / rows.length;
+    };
+    const spike124 = (p, s) => {
+      const row = clips124.slam;
+      if (!row || ranged || !(p > 0) || !mi.GolemAuras || !Object.keys(mi.GolemAuras).length) return p;
+      const every = 0.5 * p + 5, r = Math.max(row[2] * MINION_ANIM_RATE * s * 1.25, 0.05);
+      const busy = Math.max(Math.max(row[1] / r, 0.1) + 0.15, 0.75 * row[0] / r) + 0.1, blows = Math.max(every - busy, 0) / p + 0.7;
+      return blows > 0.01 ? every / blows : p;
+    };
+    const paceAt = s => pace124 ? spike124(swing124(s), s) : body ? Math.max(cadenceAt(s), clipAt(s), blowAt(s)) + sheetRest : cadenceAt(s);
     const pace = paceAt(spd);
 
-    const heldBy = !body || cadenceAt(spd) >= Math.max(clipAt(spd), blowAt(spd)) - 1e-9 ? 'cadence' : clipAt(spd) >= blowAt(spd) ? 'clip' : 'blow';
+
+    const heldBy = pace124 ? (pace > cadenceAt(spd) + 1e-9 ? 'swing' : 'cadence') : !body || cadenceAt(spd) >= Math.max(clipAt(spd), blowAt(spd)) - 1e-9 ? 'cadence' : clipAt(spd) >= blowAt(spd) ? 'clip' : 'blow';
     const swingBound = heldBy !== 'cadence';
 
 
@@ -14589,7 +14900,29 @@ self.BO_SIM_STAMP = '1d11624078f5';
 
 
 
-    const rallyAvgK = gcK !== 1 && swOn(GD, 'bRallyAvg124', () => false) ? gcK : 1;
+
+
+
+
+
+
+
+
+
+
+
+    let rallyAvgK = gcK !== 1 && swOn(GD, 'bRallyAvg124', () => false) ? gcK : 1;
+    if (rallyAvgK !== 1 && apiBuildAtLeast(GD, 124, '2026-12-22')) {
+      const gk = GD.skills.grave_call || {}, gm = gk.Minion || {};
+      let dInc = 0, dMore = 1;
+      for (const m of pickMods(mods, 'SkillDuration', 'Inc')) if (!(m.tags || []).length) dInc += m.v;
+      for (const m of pickMods(mods, 'SkillDuration', 'More')) if (!(m.tags || []).length) dMore *= Math.max(0, 1 + m.v / 100);
+      const durK = Math.min(10, Math.max(0.25, (1 + dInc / 100) * dMore));
+      const u = Math.min(1, Math.max(0, (gm.RallySeconds || 4) * durK / Math.max(+gk.Cooldown || 0, +gk.CastTime || 0, 0.25)));
+      const spK = 1 + 0.2 * u;
+      rallyAvgK = (u * 1.2 * gcMore + 1 - u) / spK * pace / paceAt(spd * spK);
+      res.graveCallSheet = { share: u, k: rallyAvgK };
+    }
     res.panelDps = dps * sheetK * panelCurseK * (famEcho ? 1 : hubK) * tipStrikeK * rallyAvgK;
     res.minionPanel = { strikes: sheetK < 1 ? 1 : strikes, sentK, hubK, curseK: panelCurseK, dotK: panelDotK, marks: panelMarks, sentence: sentRows.map(r => r.name), poison: 0, stacks: 0 };
 
@@ -14663,7 +14996,7 @@ self.BO_SIM_STAMP = '1d11624078f5';
     }
 
     res.minion = { specAvg: DT.reduce((a, d) => a + (scaled[d][0] + scaled[d][1]) / 2, 0) * (1 + specInc / 100), specInc, soloK, monster: mi.MonsterId, alive, strikes, pace, cadence: cadenceAt(spd), swingBound, heldBy, attackTime: body ? pace - sheetRest : pace, sheetRest: body ? sheetRest : 0, every: mi.AttackEvery, dmgMult: mi.DamageMult || 1, affinity: aff, affinityAttr: mi.Affinity, near, inc: incFor(d0), more: minionMore / (golem && golem.more > 0 ? 1 + golem.more / 100 : 1) * moreFor(d0), kind, kinds, golem, ruthless: ruthK, level: lvlK, growth, oneKind, chosen: !!legionPick && !dismissed, dismissed };
-    res.notes.push('Minions: ' + alive + ' ' + (alive === 1 ? 'stands' : 'stand') + ' at once' + (strikes > 1 ? ', each blow striking ' + strikes + ' times' : '') + ', each attacking every ' + pace.toFixed(3) + ' s (' + mi.AttackEvery + ' s x 0.72' + (spInc || spMore !== 1 ? ' / minion speed x' + ((1 + spInc / 100) * spMore).toFixed(2) : '') + (!body ? '' : ' = ' + cadenceAt(spd).toFixed(3) + ' s' + (heldBy === 'clip' ? '; the attack itself takes longer, ' + clipAt(spd).toFixed(3) + ' s: half of its ' + (+body.clip.toFixed(2)) + ' s animation / the minion speed + ' + MINION_CLIP_REST + ' s' : heldBy === 'blow' ? '; the attack itself takes longer, ' + blowAt(spd).toFixed(3) + ' s: the blow lands ' + body.blow + ' s into the animation, which plays at ' + MINION_ANIM_RATE + ' x the minion speed' + (swingRest ? ', + ' + swingRest + ' s' : '') : '') + (sheetRest ? '; + ' + sheetRest + ' s the game\'s minion sheet adds to every attack; game log 18-26 Nov 2026' : '; game log 18 Nov to 11 Dec 2026')) + '). The Tooltip DPS is the game\'s own skill panel number: every minion attacking nonstop, before the enemy\'s resistances, with the Sentence on your bar and this skill\'s own poison on one enemy (in-game tooltip, 3 Dec 2026). In fights they also walk and pick targets (the log\'s MinionPace counts their real blows).');
+    res.notes.push('Minions: ' + alive + ' ' + (alive === 1 ? 'stands' : 'stand') + ' at once' + (strikes > 1 ? ', each blow striking ' + strikes + ' times' : '') + ', each attacking every ' + pace.toFixed(3) + ' s (' + mi.AttackEvery + ' s x 0.72' + (spInc || spMore !== 1 ? ' / minion speed x' + ((1 + spInc / 100) * spMore).toFixed(2) : '') + (!body ? '' : ' = ' + cadenceAt(spd).toFixed(3) + ' s' + (heldBy === 'swing' ? '; the attack itself takes longer, ' + pace.toFixed(3) + ' s: for each attack clip the longer of the blow\'s time + ' + MINION_SWING_REST + ' s and 0.8 of the clip, played at ' + MINION_ANIM_RATE + ' x the minion speed, averaged over the clips' + (pace > swing124(spd) + 1e-9 ? ', and a golem\'s Spikes special takes the place of some blows (' + swing124(spd).toFixed(3) + ' s without it)' : '') + ' (the game program, build 124)' : heldBy === 'clip' ? '; the attack itself takes longer, ' + clipAt(spd).toFixed(3) + ' s: half of its ' + (+body.clip.toFixed(2)) + ' s animation / the minion speed + ' + MINION_CLIP_REST + ' s' : heldBy === 'blow' ? '; the attack itself takes longer, ' + blowAt(spd).toFixed(3) + ' s: the blow lands ' + body.blow + ' s into the animation, which plays at ' + MINION_ANIM_RATE + ' x the minion speed' + (swingRest ? ', + ' + swingRest + ' s' : '') : '') + (sheetRest ? '; + ' + sheetRest + ' s the game\'s minion sheet adds to every attack; game log 18-26 Nov 2026' : '; game log 18 Nov to 11 Dec 2026')) + '). The Tooltip DPS is the game\'s own skill panel number: every minion attacking nonstop, before the enemy\'s resistances, with the Sentence on your bar and this skill\'s own poison on one enemy (in-game tooltip, 3 Dec 2026). In fights they also walk and pick targets (the log\'s MinionPace counts their real blows).');
     if (dismissed) res.notes.push('Legion of One: you set ' + ((GD.skills[legionPick] || {}).Name || legionPick) + ' as the one kind of minion that stands, so ' + sk.Name + ' is dismissed and counted as 0. Change it under Legion of One in the Damage settings.');
     else if (oneKind) res.notes.push('Legion of One: only one kind of minion stands, counted here as ' + sk.Name + ' alone' + (legionPick ? ' (the kind you set)' : '') + ': ' + alive + ' at once (' + aliveBefore + ' doubled, at least +2), dealing 30% less. Your other summons are dismissed when you raise these' + (mi.GolemAuras ? '' : ', the Grave Golem and its blessing with them') + ' (game log, 12 Nov 2026).');
     if (near > 1) res.notes.push('Counted at your side: minions deal ' + MINION_NEAR + '% more within 7 m of you (fading to none at 12 m), as the game\'s panel counts it.');

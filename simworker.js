@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '91def4666da8';
+self.BO_SIM_STAMP = '5eb5df9f0b77';
 
 
 
@@ -4839,7 +4839,11 @@ self.BO_SIM_STAMP = '91def4666da8';
         if (!o._sheetPass) asc('Shaper112', dnum('Asc71_Shaper112', /deal (\d+(?:\.\d+)?)% more damage to Ignited/i, 15), [], 'Shaper of Flames: your Fire skills always Ignite, and their hits deal more to the Ignited enemy');
       }
       if (ascFlag('Asc71_DeepChill')) deepChillLonger = dnum('Asc71_DeepChill', /lasts (\d+(?:\.\d+)?)% longer/i, 50);
-      if (ascFlag('Asc71_DeepChill')) mods.push({ stat: 'ChillEffect', mode: 'Inc', tags: [], v: dnum('Asc71_DeepChill', /slows (\d+(?:\.\d+)?)% more/i, 10), v2: 0, local: false, src: 'Dragonling · Deep Chill (chill slows more)', key: 'dragon:DeepChill' });
+
+
+
+
+
 
 
 
@@ -8693,6 +8697,7 @@ self.BO_SIM_STAMP = '91def4666da8';
 
 
 
+    let markArmy = false; // the Marks counted are laid by the hero's minions (Called Shot's share)
     let marks = 0, markPct = 0, markHeld = 0, markAll = 0; // markAll: how many Marks "all your Marks" is for the Marks counted here
     let markAnyHit = false; // a Mark line that is not a linked support (tree, gear: "Your hits put a Hunter's Mark") marks every hit
     for (const m of pickMods(mods, 'MarkOnHit', 'Flat')) if (applies(ctx, m)) { marks += m.v; use(m); if (!/^Support · /.test(m.src || '')) markAnyHit = true; }
@@ -8720,12 +8725,12 @@ self.BO_SIM_STAMP = '91def4666da8';
 
       if (coc && coc.counted && !markAnyHit && trigMarkHalf(GD)) { markPct *= minionEngShare(GD) || 0.5; res.notes.push('Hunter\'s Marks from a triggered skill count at half strength (Patch 108).'); }
     }
-    if (!markPct) { const am = armyMarkPct(GD, ch, mods, use); if (am > 0) { markPct = am; markHeld = armyMarkPct.cap; markAll = armyMarkPct.cap; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }
+    if (!markPct) { const am = armyMarkPct(GD, ch, mods, use); if (am > 0) { markArmy = true; markPct = am; markHeld = armyMarkPct.cap; markAll = armyMarkPct.cap; res.notes.push('Hunter\'s Marks from your minions (Hunter\'s Mark Support on a summon gem): the enemy takes ' + +am.toFixed(1) + '% more damage at ' + armyMarkPct.cap + ' Marks' + (bSwitch(GD, 'r113.META.bMinionMark234', false) ? ' (a minion-laid Mark counts half since game data 92; not checked in game).' : ' (Guardian debuff in the game, 23 Nov 2026).')); } }
 
 
     const markRow = activeCurses.find(r => r.kind === 'Mark');
     if (markRow && markPct > 0) {
-      if (markRow.taken >= markPct) { markPct = 0; markHeld = markRow.dread; markAll = markRow.dreadCap; } else activeCurses = activeCurses.filter(r => r !== markRow);
+      if (markRow.taken >= markPct) { markArmy = false; markPct = 0; markHeld = markRow.dread; markAll = markRow.dreadCap; } else activeCurses = activeCurses.filter(r => r !== markRow);
     } else if (markRow) { markHeld = markRow.dread; markAll = markRow.dreadCap; }
     res.marks = markPct ? { pct: markPct } : null;
 
@@ -12028,10 +12033,18 @@ self.BO_SIM_STAMP = '91def4666da8';
     {
       const csPct = bSwitch(GD, 'r113.ATTACK3.bCalledShot127', false) ? ruleNum(GD, 'r113.ATTACK3.CalledShotMore127', 0) : 0;
       if (csPct > 0 && !(marks > 0) && markHeld > 0 && markAll > 0 && markHeld >= markAll && hitDpsVs > 0 && o.calledShot !== false) {
-        const k = 1 + csPct / 100;
+
+
+
+
+
+
+
+        const csShare = markArmy && bSwitch(GD, 'r113.META.bMinionMark234', false) ? (minionEngShare(GD) || 0.5) : 1, csEff = csPct * csShare;
+        const k = 1 + csEff / 100;
         for (const d of Object.keys(byType)) byType[d] *= k; if (ail.crackIn) ail.crackIn *= k;
-        hitDpsVs *= k; res.hitDps = hitDpsVs; res.calledShot = { pct: csPct, marks: markHeld };
-        res.notes.push('Fully Marked enemy: it holds all ' + markHeld + ' of your Hunter\'s Marks and this skill has no Hunter\'s Mark support, so its hits deal ' + csPct + '% more (game build 92; game log: "called 10 of 10 Marks ... +15%"). Hits only.');
+        hitDpsVs *= k; res.hitDps = hitDpsVs; res.calledShot = { pct: csEff, marks: markHeld };
+        res.notes.push('Fully Marked enemy: it holds all ' + markHeld + ' of your Hunter\'s Marks and this skill has no Hunter\'s Mark support, so its hits deal ' + (+csEff.toFixed(2)) + '% more' + (csShare < 1 ? ' (' + csPct + '% x the minion share: your minions laid the Marks)' : '') + ' (game build 92; game log: "called 10 of 10 Marks ... +15%"). Hits only.');
       }
     }
 
@@ -12050,6 +12063,7 @@ self.BO_SIM_STAMP = '91def4666da8';
 
     if (!is088(GD) && pickMods(mods, 'EntropyShare').some(m => applies(ctx, m))) res.notes.push('Chaos support: Entropy is switched off in the game for now (build 87 launch log: "Entropy114: off"), so the support changes nothing but the mana cost.');
     let critVsChilled = 0; // "% more from crits to Chilled enemies", for the sheet (VsChill121)
+    let crit87 = null; // the crit chance after the Faltering line, the sure crit share and the hit's crit factor, for the Maimed line
     {
       const sentenced = activeCurses.some(r => r.kind === 'Sentence'), faltering = activeCurses.some(r => lc(r.id) === 'woe_of_faltering');
       const sumOf = st => { let s = 0; for (const m of pickMods(mods, st)) if (applies(ctx, m)) { s += m.v; use(m); } return s; };
@@ -12057,7 +12071,9 @@ self.BO_SIM_STAMP = '91def4666da8';
       critVsChilled = cvc;
       const bal = sumOf('BallistaVsSentenced113'), igu = sumOf('IgniteVsUnique113'), bds = sumOf('BleedDotVsSentenced113');
       let c2 = critChance, m2 = effectiveMulti; const why87 = [];
-      if (fal && isSpell && faltering) { const add = fal * (1 + critInc / 100) * critMore; c2 = Math.min(95, c2 + add); why87.push('+' + fal + '% base crit against Woe of Faltering (' + critChance.toFixed(1) + '% -> ' + c2.toFixed(1) + '%)'); }
+      if (fal && isSpell && faltering && critChance > 0) { const add = fal * (1 + critInc / 100) * critMore; c2 = Math.min(95, c2 + add); why87.push('+' + fal + '% base crit against Woe of Faltering (' + critChance.toFixed(1) + '% -> ' + c2.toFixed(1) + '%)'); }
+
+      crit87 = { base: c2, sure: sure && sentenced && hitsPerSec > 0 ? Math.min(1, 1 / hitsPerSec) : 0, f: c => (1 - c / 100) * nonCritMult + c / 100 * m2 / 100 };
       if (sure && sentenced && hitsPerSec > 0) { const s = Math.min(1, 1 / hitsPerSec), b4 = c2; c2 = c2 + (100 - c2) * s; why87.push('one sure crit a second on the Sentenced enemy (' + b4.toFixed(1) + '% -> ' + c2.toFixed(1) + '% of ' + hitsPerSec.toFixed(1) + ' hits a second)'); }
       const chillUp = ail.chill ? Math.min(1, ail.chill.uptime || 0) : 0;
 
@@ -12102,10 +12118,18 @@ self.BO_SIM_STAMP = '91def4666da8';
       const has88 = st => modsOf(mods, st).some(m => m.stat === st && (use(m), true));
       const why88 = []; let k88 = 1;
       const cvm = sumOf88('CritVsMaimed113');
-      if (cvm && maimPct > 0 && critChance < 95) {
-        const c3 = Math.min(95, critChance + cvm * (1 + critInc / 100) * critMore);
-        k88 *= ((1 - c3 / 100) * nonCritMult + c3 / 100 * effectiveMulti / 100) / (critFactor || 1);
-        why88.push('+' + cvm + '% base crit against the Maimed enemy (' + critChance.toFixed(1) + '% -> ' + c3.toFixed(1) + '%)');
+
+
+
+
+
+
+      if (cvm && maimPct > 0 && critChance > 0 && crit87 && crit87.base < 95) {
+        const cA = Math.min(95, crit87.base + cvm * (1 + critInc / 100) * critMore);
+        const was = crit87.base + (100 - crit87.base) * crit87.sure, c3 = cA + (100 - cA) * crit87.sure;
+        k88 *= crit87.f(c3) / (crit87.f(was) || 1);
+        why88.push('+' + cvm + '% base crit against the Maimed enemy (' + was.toFixed(1) + '% -> ' + c3.toFixed(1) + '%)');
+        if (res.crit) { res.crit.vsEnemy = c3; (res.crit.vsWhy = res.crit.vsWhy || []).push(why88[why88.length - 1]); }
       }
       const sparkMore = sumOf88('SparkThirdMore');
       if (sparkMore && /spark/.test(lc(skillId))) { k88 *= 1 + sparkMore / 100 / 3; why88.push('every third Spark strike ' + sparkMore + '% more'); }
@@ -13137,13 +13161,28 @@ self.BO_SIM_STAMP = '91def4666da8';
       const T = (tm ? (tm[2] ? +tm[2] : 50) : 35) / 100, C = Math.min(cull / 100, T);
 
 
-      const execF = execFinisher ? 1 + lowMore / 100 : 1 / ((1 - T) + (T - C) / (1 + lowMore / 100));
+
+
+
+
+
+
+
+
+      const exm = /Physical damage \([^)]*?:\s*(\d+(?:\.\d+)?)% more\)/i.exec((GD.supports.executioner || {}).Description || '');
+      const exGem = (((GD.supports.executioner || {}).Mods || []).find(m => m.Stat === 'LowLifeMore') || {}).Value || 0;
+      const exShare = exm && exGem > 0 ? Math.min(1, +exm[1] / exGem) : 1;
+      const exAll = Object.keys(byType).reduce((a, d) => a + (byType[d] > 0 ? byType[d] : 0), 0);
+      const exPhys = exAll > 0 ? Math.min(1, Math.max(0, byType.Physical || 0) / exAll) : 1;
+      const lowEff = lowMore * (exPhys + (1 - exPhys) * exShare);
+      const execF = execFinisher ? 1 + lowEff / 100 : 1 / ((1 - T) + (T - C) / (1 + lowEff / 100));
 
 
 
       const execPanelF = 1 / ((1 - T) + (T - C) / (1 + lowMore / 100));
       res.panelDps += panelPool * (1 + panelPen) * panelHitDps * (execPanelF - 1); res.sheetHitDps *= execPanelF;
       res.executioner = { more: lowMore, below: T * 100, cull: C * 100, factor: execF, finisher: execFinisher, on: execOn };
+      const exWord = lowEff < lowMore - 1e-9 ? (+lowEff.toFixed(1)) + '% more on this skill\'s hit (' + lowMore + '% on its Physical, ' + (+(lowMore * exShare).toFixed(1)) + '% on the other types)' : lowMore + '% more';
       if (execOn) {
 
 
@@ -13153,8 +13192,8 @@ self.BO_SIM_STAMP = '91def4666da8';
         hitDpsVs *= execF; res.hitDps = hitDpsVs; poisonDps *= execDot; igniteDps *= execDot; bleedDps *= execDot;
         res.poisonDps = poisonDps; res.igniteDps = igniteDps; res.bleedDps = bleedDps;
         res.notes.push(execFinisher
-          ? 'Executioner as a finisher: this skill is used on enemies below ' + Math.round(T * 100) + '% life, so all its hits deal ' + lowMore + '% more (x' + execF.toFixed(2) + '). The kills below ' + Math.round(C * 100) + '% are not counted as extra damage.'
-          : 'Executioner: ' + lowMore + '% more damage below ' + Math.round(T * 100) + '% life and kills below ' + Math.round(C * 100) + '%: one enemy dies ' + Math.round((1 - 1 / execF) * 100) + '% sooner, counted as x' + execF.toFixed(2) + ' over the fight.');
+          ? 'Executioner as a finisher: this skill is used on enemies below ' + Math.round(T * 100) + '% life, so all its hits deal ' + exWord + ' (x' + execF.toFixed(2) + '). The kills below ' + Math.round(C * 100) + '% are not counted as extra damage.'
+          : 'Executioner: ' + exWord + ' below ' + Math.round(T * 100) + '% life and kills below ' + Math.round(C * 100) + '%: one enemy dies ' + Math.round((1 - 1 / execF) * 100) + '% sooner, counted as x' + execF.toFixed(2) + ' over the fight.');
       } else res.notes.push('Executioner is not counted in this skill damage (tick "Sim executioner in this slot" on the skill to count it). It would be x' + execF.toFixed(2) + (execFinisher ? ' as a finisher.' : ' over the fight.'));
     }
 
@@ -13663,7 +13702,17 @@ self.BO_SIM_STAMP = '91def4666da8';
 
 
       const cocAll = [...new Set(ch.sockets.filter(s => s.skill && (s.supports || []).some(isCocSup) && !(s.conduit && lc(s.conduit) !== lc(s.skill))).map(s => lc(s.skill)))].filter(id => GD.skills[id]);
-      const all110 = apiBuildAtLeast(GD, 110, '2026-12-09'), users = all110 ? cocAll : cocAll.filter(id => bar.has(id)), split = all110 ? cocAll.length : users.length;
+
+
+
+
+
+
+
+
+
+      const barOnly118 = swOn(GD, 'bTrigBarSheet118', () => apiBuildAtLeast(GD, 118, '2026-12-17T00')) && swOn(GD, 'bOnBar', () => true);
+      const all110 = apiBuildAtLeast(GD, 110, '2026-12-09') && !barOnly118, users = all110 ? cocAll : cocAll.filter(id => bar.has(id) || (barOnly118 && GD.skills[id].Delivery === 'Aura')), split = all110 ? cocAll.length : users.length;
       if (users.length && !users.includes(lc(skillId))) {
         const cs = GD.supports.cast_on_crit || {};
         const trigCd = ((cs.Mods || []).find(m => m.Stat === 'TrigCooldown') || {}).Value || 0.15;

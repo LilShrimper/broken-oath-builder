@@ -17049,72 +17049,74 @@ window.BOScaling = function (ctx) {
 
 
 
+
+
 window.BOAtlas = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
   const N = (name, text) => ({ name, text }); // text: lines joined with ' · ', as the tooltip shows them
 
   const CLUSTERS = [
-    ['hunt', 'The Hunt', 'Magic and rare monsters, pack size, experience', [
-      N('Marked Packs', '+5% magic and rare monsters'), N('Thick Hunt', '+5% magic and rare monsters'), N('The Muster', '+10% magic and rare monsters · +4% pack size'),
-      N('Crowded Ways', '+4% pack size'), N('Swarming Ways', '+4% pack size'), N('Teeming Lands', '+10% pack size · +4% experience'),
-      N('Champion\'s Path', '+5% magic and rare monsters'),
-      N('Sharp Hunt', '+3% experience'), N('Blooded Hunt', '+3% experience'), N('Trophy Hunter', '+8% item rarity · +5% experience'),
-      N('Warband', '+40% magic and rare monsters · rare monsters have 1 more affix · +15% item rarity · monsters deal +10% damage')]],
-    ['spoils', 'The Spoils', 'Item rarity and quantity, gold, red drops', [
-      N('Keen Eye', '+4% item rarity'), N('Sharp Eye', '+4% item rarity'), N('Treasure Sense', '+10% item rarity'),
-      N('Heavy Packs', '+3% item quantity'), N('Laden Packs', '+3% item quantity'), N('Plenty', '+8% item quantity'),
-      N('Red Scent', '+8% red drop chance'),
-      N('Coin Scent', '+6% gold'), N('Coin Trail', '+6% gold'), N('Gilded Hoard', '+15% gold · +3% item quantity'),
-      N('Blood Price', '+50% red drop chance · 30% fewer items')]],
-    ['forge', 'The Forge', 'Rune and jewel drops, gold', [
-      N('Rune Scent', '+6% rune drop chance'), N('Rune Trail', '+6% rune drop chance'), N('Runecaller', '+15% rune drop chance'),
-      N('Jewel Scent', '+6% jewel drop chance'), N('Jewel Trail', '+6% jewel drop chance'), N('Cutter\'s Eye', '+15% jewel drop chance'),
-      N('Rune Hoarder', '+6% rune drop chance'),
-      N('Smith\'s Coin', '+5% gold'), N('Smith\'s Purse', '+5% gold'), N('Forge Tithe', '+10% gold · +5% rune drop chance'),
-      N('Smith\'s Oath', '+50% rune drop chance · +50% jewel drop chance · -15% item rarity')]],
-    ['ink', 'The Ink', 'Sigil find and sigil rewards', [
-      N('Ink Finder', '+6% sigil find'), N('Ink Seeker', '+6% sigil find'), N('Bound in Ink', '+12% sigil find · sigil rewards 5% stronger'),
-      N('Steady Ink', 'sigil rewards 4% stronger'), N('Sure Ink', 'sigil rewards 4% stronger'), N('Deep Ink', 'sigil rewards 10% stronger'),
-      N('Dark Ink', 'sigil rewards 4% stronger'),
-      N('Ink Hoarder', '+5% sigil find'), N('Ink Keeper', '+5% sigil find'), N('Ink Well', '+15% sigil find'),
-      N('Overwritten', 'sigil rewards 40% stronger · sigil dangers 40% stronger')]],
-    ['dust', 'The Dust', 'Dust pouch size, Dust per vein, more veins', [
-      N('Deep Pockets', '+10% Dust pouch (more Dust held)'), N('Deeper Pockets', '+10% Dust pouch (more Dust held)'), N('Dwarven Pouch', '+25% Dust pouch (more Dust held)'),
-      N('Vein Sense', '+6% Dust from every vein'), N('Vein Trail', '+6% Dust from every vein'), N('Rich Veins', '+15% Dust from every vein'),
-      N('Packed Pouch', '+10% Dust pouch (more Dust held)'),
-      N('Prospector', '8% chance of one more Dust vein a map'), N('Deep Prospector', '8% chance of one more Dust vein a map'), N('Mother Lode', '20% chance of one more Dust vein a map · +5% Dust from every vein'),
-      N('Dwarf-Sworn', '+60% Dust pouch (more Dust held) · +25% Dust from every vein · 10% fewer items on Riven maps')]],
-    ['omen', 'The Omen', 'World events: jackpots, the Wound, the Dark Wager', [
-      N('Omen Sense', '+1% world event jackpot chance'), N('Omen Trail', '+1% world event jackpot chance'), N('Omen Reader', '+2% world event jackpot chance'),
-      N('Bleeding Sky', '+3% of world events open as the Wound'), N('Red Sky', '+3% of world events open as the Wound'), N('The Blood Tear', '+8% of world events open as the Wound'),
-      N('Omen Keeper', '+1% world event jackpot chance'),
-      N('Gambler\'s Itch', '+3% of world events are the Dark Wager'), N('Loaded Dice', '+3% of world events are the Dark Wager'), N('The Dark Wager', '+8% of world events are the Dark Wager'),
-      N('A Thousand Omens', '+4% world event jackpot chance · +10% of world events open as the Wound · monsters +10% life')]],
-    ['guardians', 'The Guardians', 'Guardian drops on Riven and Gate Warden maps', [
-      N('Spoils', 'the Guardian drops 1 more item on Riven maps'), N('Choice Spoils', 'the Guardian drops 1 more rare item on Riven maps'), N('Hoard of the Fallen', 'the Guardian drops 1 more item on Riven maps · +6% item rarity on Riven maps'),
-      N('Warden\'s Toll', '+10% item rarity on Gate Warden maps'), N('Warden\'s Tithe', '+10% item quantity on Gate Warden maps'), N('Warden\'s Hoard', 'the Guardian drops 2 more items on Gate Warden maps · the Guardian drops 1 more rare item on Gate Warden maps'),
-      N('Spoil Seeker', '+5% item rarity on Riven maps'),
-      N('Heavy Spoils', 'the Guardian drops 1 more item on Riven maps'), N('Rich Spoils', 'the Guardian drops 1 more rare item on Riven maps'), N('Kingly Spoils', 'the Guardian drops 1 more rare item on Riven maps · +6% item rarity on Riven maps'),
-      N('Guardian\'s Due', 'the Guardian drops 3 more rare items · the Guardian has 1 more mod · 20% fewer items')]],
-    ['lord', 'The Lord', 'Riven Lord maps and the Pinnacle', [
-      N('Lordbane', '+15% item rarity on Riven Lord maps'), N('Lord\'s Purse', 'the Guardian drops 1 more item on Riven Lord maps'), N('Crownbreaker', 'the Guardian drops 2 more rare items on Riven Lord maps · +15% item rarity on Riven Lord maps'),
-      N('Oathbreaker', '+15% item rarity at the Pinnacle'), N('Oathbreak Purse', 'the Guardian drops 1 more item at the Pinnacle'), N('Pinnacle Spoils', 'the Guardian drops 2 more rare items at the Pinnacle · +15% item rarity at the Pinnacle'),
-      N('Lord\'s Herald', '+10% experience on Riven Lord maps'),
-      N('Lord\'s Blood', '+10% red drop chance on Riven Lord maps'), N('Royal Blood', '+10% red drop chance on Riven Lord maps'), N('Crown Jewels', '+25% red drop chance on Riven Lord maps · +10% experience on Riven Lord maps'),
-      N('Regicide', 'the Guardian drops 4 more rare items on Riven Lord maps · the Guardian drops 2 more rare items at the Pinnacle · the Guardian has 2 more mods on Riven Lord maps · monsters +20% life on Riven Lord maps')]],
-    ['deep', 'The Deep', 'The Core, the Catacombs and the Gnome Realms', [
-      N('Core Scent', '+8% Core Sigil drop chance'), N('Core Trail', '+8% Core Sigil drop chance'), N('Heart of the Core', '+15% item rarity in the Core · the Guardian drops 1 more item in the Core'),
-      N('Catacomb Lamp', '+8% item rarity in the Catacombs'), N('Bone Path', '+6% item quantity in the Catacombs'), N('Bone Hoard', 'the Guardian drops 1 more item in the Catacombs · the Guardian drops 1 more rare item in the Catacombs'),
-      N('Core Seeker', '+8% Core Sigil drop chance'),
-      N('Gnome Scent', '+10% Robo Sigil drop chance (the Gnome Realms)'), N('Gnome Trail', '+10% Robo Sigil drop chance (the Gnome Realms)'), N('Gnome-Forged', '+20% Robo Sigil drop chance (the Gnome Realms) · +15% item rarity in the Gnome Realms'),
-      N('Abyss Calls', '+30% item rarity in the Core, the Catacombs and the Gnome Realms · the Guardian drops 2 more items in the Core, the Catacombs and the Gnome Realms · -15% item rarity on Riven maps')]],
-    ['climb', 'The Climb', 'Riven modifier and Riven Tier rewards, experience', [
-      N('Riven Reader', 'Riven modifier rewards 5% stronger on Riven maps'), N('Riven Scholar', 'Riven modifier rewards 5% stronger on Riven maps'), N('Riven-Touched', 'Riven modifier rewards 12% stronger on Riven maps'),
-      N('Tier Climber', 'Riven Tier rewards 5% stronger on Riven Tier maps'), N('Tier Strider', 'Riven Tier rewards 5% stronger on Riven Tier maps'), N('Paragon\'s Due', 'Riven Tier rewards 15% stronger on Riven Tier maps'),
-      N('Riven Seeker', 'Riven modifier rewards 5% stronger on Riven maps'),
-      N('Deep Lore', '+3% experience on Riven maps'), N('Deeper Lore', '+3% experience on Riven maps'), N('Ascendant\'s Lore', '+8% experience on Riven Tier maps · +6% item rarity on Riven Tier maps'),
-      N('Unbound Ascent', 'Riven modifier rewards 50% stronger on Riven maps · Riven Tier rewards 25% stronger on Riven Tier maps · monsters deal +10% damage on Riven maps')]],
+    ['hunt', 'The Hunt', 'Monsters worth killing', [
+      N('Marked Packs', '+6% magic and rare monsters'), N('Thick Hunt', '+6% magic and rare monsters'), N('The Muster', '+8% magic and rare monsters · +2.5% pack size'),
+      N('Crowded Ways', '+2% pack size'), N('Swarming Ways', '+2% pack size'), N('Teeming Lands', '+2.5% pack size · +5% experience'),
+      N('Champion\'s Path', '+6% magic and rare monsters'),
+      N('Sharp Hunt', '+4% experience'), N('Blooded Hunt', '+4% experience'), N('Trophy Hunter', '6% more Rare items · +5% experience'),
+      N('Warband', '+15% magic and rare monsters · 12% more Rare items · Danger +2')]],
+    ['spoils', 'The Spoils', 'Items, gold and reds', [
+      N('Keen Eye', '5% more Rare items'), N('Sharp Eye', '5% more Rare items'), N('Treasure Sense', '12% more Rare items'),
+      N('Heavy Packs', '+5% item quantity'), N('Laden Packs', '+5% item quantity'), N('Plenty', '+12% item quantity'),
+      N('Red Scent', '+2.5% red drop chance'),
+      N('Coin Scent', '+9% gold'), N('Coin Trail', '+9% gold'), N('Gilded Hoard', '+11% gold · +6% item quantity'),
+      N('Blood Price', '+12% red drop chance · Danger +3')]],
+    ['forge', 'The Forge', 'Runes for crafting', [
+      N('Rune Scent', '+15% rune drop chance'), N('Rune Trail', '+15% rune drop chance'), N('Runecaller', '+38% rune drop chance'),
+      N('Carved Stones', '+15% rune drop chance'), N('Old Runestones', '+15% rune drop chance'), N('The Carver\'s Eye', '+38% rune drop chance'),
+      N('Rune Hoarder', '+15% rune drop chance'),
+      N('Smith\'s Coin', '+9% gold'), N('Smith\'s Purse', '+9% gold'), N('Forge Tithe', '+11% gold · +19% rune drop chance'),
+      N('Smith\'s Oath', '+98% rune drop chance · 10% fewer Rare items')]],
+    ['ink', 'The Ink', 'Sigils found and how hard they push', [
+      N('Ink Finder', '+15% Sigil find'), N('Ink Seeker', '+15% Sigil find'), N('Bound in Ink', '+19% Sigil find · 5% chance that a Sigil drops with one Danger more'),
+      N('Steady Ink', '4% chance that a Sigil drops with one Danger more'), N('Sure Ink', '4% chance that a Sigil drops with one Danger more'), N('Deep Ink', '10% chance that a Sigil drops with one Danger more'),
+      N('Dark Ink', '4% chance that a Sigil drops with one Danger more'),
+      N('Ink Hoarder', '+15% Sigil find'), N('Ink Keeper', '+15% Sigil find'), N('Ink Well', '+38% Sigil find'),
+      N('Overwritten', '20% chance that a Sigil drops with one Danger more · Danger +2'), N('Crimson Ink', '+78% red Oath Sigil drop chance · -20% Sigil find')]],
+    ['dust', 'The Dust', 'Dwarven Dust: hold more, find more', [
+      N('Deep Pockets', 'your Dust pouch holds 20% more'), N('Deeper Pockets', 'your Dust pouch holds 20% more'), N('Dwarven Pouch', 'your Dust pouch holds 50% more'),
+      N('Vein Sense', '+15% Dust from every vein'), N('Vein Trail', '+15% Dust from every vein'), N('Rich Veins', '+38% Dust from every vein'),
+      N('Packed Pouch', 'your Dust pouch holds 20% more'),
+      N('Prospector', '20% chance of one more Dust vein a map'), N('Deep Prospector', '20% chance of one more Dust vein a map'), N('Mother Lode', '25% chance of one more Dust vein a map · +19% Dust from every vein'),
+      N('Dwarf-Sworn', 'your Dust pouch holds 65% more · +49% Dust from every vein · 10% fewer items on Riven maps')]],
+    ['omen', 'The Omen', 'World events, the Wound and the Dark Bargain', [
+      N('Omen Sense', '20% more from world events'), N('Omen Trail', '20% more from world events'), N('Omen Reader', '50% more from world events'),
+      N('Bleeding Sky', '+4% Wound chance on world events'), N('Red Sky', '+4% Wound chance on world events'), N('The Blood Tear', '+10% Wound chance on world events'),
+      N('Omen Keeper', '20% more from world events'),
+      N('The Itch for More', '+4% Dark Bargain chance on world events'), N('Weighted Scales', '+4% Dark Bargain chance on world events'), N('The Dark Bargain', '+10% Dark Bargain chance on world events'),
+      N('A Thousand Omens', '50% more from world events · +10% Wound chance on world events · Danger +2')]],
+    ['guardians', 'The Guardians', 'Guardians and Gate Wardens pay', [
+      N('Spoils', '+6% in the Guardian\'s hoard on Riven maps'), N('Choice Spoils', '+6% in the Guardian\'s hoard on Riven maps'), N('Hoard of the Fallen', '+8% in the Guardian\'s hoard · 6% more Rare items on Riven maps'),
+      N('Warden\'s Toll', '20% more Rare items on Gate Warden maps'), N('Warden\'s Tithe', '+20% item quantity on Gate Warden maps'), N('Warden\'s Hoard', '+60% in the Guardian\'s hoard on Gate Warden maps'),
+      N('Spoil Seeker', '5% more Rare items on Riven maps'),
+      N('Heavy Spoils', '+6% in the Guardian\'s hoard on Riven maps'), N('Rich Spoils', '+6% in the Guardian\'s hoard on Riven maps'), N('Kingly Spoils', '+8% in the Guardian\'s hoard · 6% more Rare items on Riven maps'),
+      N('Guardian\'s Due', '+39% in the Guardian\'s hoard · 10% fewer items · Danger +1')]],
+    ['lord', 'The Lords', 'Riven Lords and the Pinnacle', [
+      N('Lordbane', '25% more Rare items on Riven Lord maps'), N('Lord\'s Purse', '+30% in the Guardian\'s hoard on Riven Lord maps'), N('Crownbreaker', '+38% in the Guardian\'s hoard on Riven Lord maps · 31% more Rare items on Riven Lord maps'),
+      N('Oathbreaker', '25% more Rare items in Pinnacle boss fights'), N('Oathbreak Purse', '+30% in the Guardian\'s hoard in Pinnacle boss fights'), N('Pinnacle Spoils', '+38% in the Guardian\'s hoard in Pinnacle boss fights · 31% more Rare items in Pinnacle boss fights'),
+      N('Lord\'s Herald', '+20% experience on Riven Lord maps'),
+      N('Lord\'s Blood', '+12% red drop chance on Riven Lord maps'), N('Royal Blood', '+12% red drop chance on Riven Lord maps'), N('Crown Jewels', '+16% red drop chance on Riven Lord maps · +25% experience on Riven Lord maps'),
+      N('Regicide', '+75% in the Guardian\'s hoard on Riven Lord maps · +75% in the Guardian\'s hoard in Pinnacle boss fights · Danger +2')]],
+    ['deep', 'The Deep', 'The Core, the Catacombs, the Gnome Realms', [
+      N('Core Scent', '+10% Core Sigil drop chance'), N('Core Trail', '+10% Core Sigil drop chance'), N('Heart of the Core', '12% more Rare items in the Core · +15% in the Guardian\'s hoard in the Core'),
+      N('Catacomb Lamp', '15% more Rare items in the Catacombs'), N('Bone Path', '+15% item quantity in the Catacombs'), N('Bone Hoard', '+45% in the Guardian\'s hoard in the Catacombs'),
+      N('Core Seeker', '+10% Core Sigil drop chance'),
+      N('Gnome Scent', '+20% Robo Sigil drop chance (the Gnome Realms)'), N('Gnome Trail', '+20% Robo Sigil drop chance (the Gnome Realms)'), N('Gnome-Forged', '+25% Robo Sigil drop chance (the Gnome Realms) · 25% more Rare items in the Gnome Realms'),
+      N('Abyss Calls', '32% more Rare items in the Core, the Catacombs and the Gnome Realms · +39% in the Guardian\'s hoard in the Core, the Catacombs and the Gnome Realms · 10% fewer Rare items on Riven maps')]],
+    ['climb', 'The Climb', 'Riven Tiers and Riven modifiers', [
+      N('Riven Reader', 'the mods you light pay 10% more on Riven maps'), N('Riven Scholar', 'the mods you light pay 10% more on Riven maps'), N('Riven-Touched', 'the mods you light pay 25% more on Riven maps'),
+      N('Tier Climber', '8% more Rare items on Riven Tier maps'), N('Tier Strider', '8% more Rare items on Riven Tier maps'), N('Paragon\'s Due', '19% more Rare items on Riven Tier maps'),
+      N('Riven Seeker', 'the mods you light pay 10% more on Riven maps'),
+      N('Deep Lore', '+4% experience on Riven maps'), N('Deeper Lore', '+4% experience on Riven maps'), N('Ascendant\'s Lore', '+8% experience on Riven Tier maps · 9% more Rare items on Riven Tier maps'),
+      N('Unbound Ascent', 'the mods you light pay 25% more on Riven maps · 19% more Rare items on Riven Tier maps · Danger +2')]],
   ];
 
 
@@ -17122,12 +17124,14 @@ window.BOAtlas = function (ctx) {
     ['a1', 'n1', 'node', -26, -163], ['a2', 'a1', 'node', -39, -196], ['n2', 'a2', 'notable', -52, -236],
     ['k1', 'n1', 'node', 0, -195],
     ['b1', 'n1', 'node', 27, -163], ['b2', 'b1', 'node', 41, -196], ['n3', 'b2', 'notable', 53, -236],
-    ['k', 'k1', 'keystone', 0, -272]];
+    ['k', 'k1', 'keystone', 0, -272],
+    ['x', 'n3', 'keystone', 86, -281]]; // only the Ink has it (file: ink_x at 0.7618, 0.5334, the same scale as the rest)
   const COST = { node: 1, notable: 2, keystone: 3 }, KIND = { node: 'Node', notable: 'Notable', keystone: 'Keystone' };
   const NODES = {}, LIST = [];
   CLUSTERS.forEach(([cid, cname, cfor, nodes], ci) => {
     const t = ci * 36 * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
     SHAPE.forEach(([key, par, kind, x, y], i) => {
+      if (!nodes[i]) return;
       const n = { id: cid + '_' + key, cid, cname, key, kind, cost: COST[kind], parent: par ? cid + '_' + par : null, name: nodes[i].name, text: nodes[i].text,
         x: x * c - y * s, y: x * s + y * c };
       NODES[n.id] = n; LIST.push(n);
@@ -17137,7 +17141,7 @@ window.BOAtlas = function (ctx) {
   const path = (id, taken) => { const out = []; for (let n = NODES[id]; n && !taken.has(n.id); n = NODES[n.parent]) out.push(n.id); return out; }; // the node and every untaken node before it
 
   const WORKS_ON = 'every endgame map: Riven maps (Rupture Level 80+), the Core, the Catacombs, the Gnome Realms, the Pinnacle';
-  const ownMaps = n => / on (Riven|Gate Warden)|at the Pinnacle| in the (Core|Catacombs|Gnome)/.test(n.text) && n.kind !== 'keystone' && !/^(Abyss Calls|Regicide|Unbound Ascent)$/.test(n.name);
+  const ownMaps = n => / on (Riven|Gate Warden)|in Pinnacle boss fights| in the (Core|Catacombs|Gnome)/.test(n.text) && n.kind !== 'keystone' && !/^(Abyss Calls|Regicide|Unbound Ascent)$/.test(n.name);
 
 
   const rlPoints = rl => rl >= 80 ? Math.min(25, Math.floor((Math.min(rl, 200) - 80) / 5) + 1) : 0;
@@ -17201,7 +17205,7 @@ window.BOAtlas = function (ctx) {
     CLUSTERS.forEach(([cid, cname], ci) => {
       const k = NODES[cid + '_k'], d = Math.hypot(k.x, k.y), lx = k.x / d * (d + 30), ly = k.y / d * (d + 30) + (k.y < -100 ? -8 : k.y > 100 ? 14 : 0), anc = Math.abs(lx) < 40 ? 'middle' : lx > 0 ? 'start' : 'end';
       const got = LIST.filter(n => n.cid === cid && S.taken.has(n.id)).length;
-      h += '<text class="at-label' + (got ? ' on' : '') + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '">' + esc(cname.replace(/^The /, '').toUpperCase()) + '<tspan class="at-count" x="' + lx.toFixed(1) + '" dy="14">' + got + ' / 11</tspan></text>';
+      h += '<text class="at-label' + (got ? ' on' : '') + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '">' + esc(cname.replace(/^The /, '').toUpperCase()) + '<tspan class="at-count" x="' + lx.toFixed(1) + '" dy="14">' + got + ' / ' + LIST.filter(n => n.cid === cid).length + '</tspan></text>';
     });
     const left = total(S) - spent(S);
     h += '<circle class="at-core" r="30"/><text class="at-core-n" y="2" text-anchor="middle">' + left + '</text><text class="at-core-of" y="17" text-anchor="middle">/' + total(S) + '</text>';
@@ -17211,7 +17215,7 @@ window.BOAtlas = function (ctx) {
     const tot = total(S), sp = spent(S), nx = nextRl(S.rl), list = totals([...S.taken]);
     const num = (id, label, v, max, note) => '<label class="field"><span>' + label + '</span><input type="number" id="' + id + '" min="0" max="' + max + '" value="' + esc(v) + '"></label>' + (note ? '<p class="hint at-note">' + note + '</p>' : '');
     const ch = ctx.current && ctx.current();
-    let h = '<div class="card at-card"><h2>Points <small>' + (tot - sp) + ' of ' + tot + ' free · ' + S.taken.size + ' of 110 nodes</small></h2>' +
+    let h = '<div class="card at-card"><h2>Points <small>' + (tot - sp) + ' of ' + tot + ' free · ' + S.taken.size + ' of ' + LIST.length + ' nodes</small></h2>' +
       (raised ? '<p class="hint at-raised">' + esc(raised) + '</p>' : '') +
       (sp > tot ? '<p class="warn">' + (sp - tot) + ' point' + (sp - tot === 1 ? '' : 's') + ' more than you have.</p>' : '') +
       '<div class="at-fields">' +
@@ -17261,9 +17265,9 @@ window.BOAtlas = function (ctx) {
   function render(keepHover) {
     const pane = $('#atlasPane'); if (!pane) return;
     const S = state();
-    pane.innerHTML = '<div class="cmp-intro"><div class="eyebrow">BUILD PLANNER</div><h2>Riven Atlas</h2><p>Plan your Atlas points: 10 clusters of 11 nodes around the centre. Drops, experience and monsters only; nothing here changes your damage. How the points work is in the FAQ (Riven Atlas).</p></div>' +
+    pane.innerHTML = '<div class="cmp-intro"><div class="eyebrow">BUILD PLANNER</div><h2>Riven Atlas</h2><p>Plan your Atlas points: 10 clusters of 11 nodes around the centre (the Ink has 12). Drops, experience and monsters only; nothing here changes your damage. How the points work is in the FAQ (Riven Atlas).</p></div>' +
       '<div class="at-wrap"><div class="card at-tree">' + searchHtml() + draw(S) + '</div><div class="at-side">' + side(S) + '</div></div>' +
-      '<p class="hint">Node texts copied from the game\'s tooltips (build 85, 20 Nov 2026). Numbers may change with any patch.</p>';
+      '<p class="hint">Node texts are the game\'s own (Patch 125 game files, 25 Dec 2026). Numbers may change with any patch.</p>';
     if (!pane.dataset.wired) {
       pane.dataset.wired = '1';
       pane.addEventListener('click', e => {
@@ -17290,22 +17294,21 @@ window.BOAtlas = function (ctx) {
     let out = h.intro('Riven Atlas', 'The Atlas tree: points you earn past Rupture Level 80 and spend on drops, experience and harder monsters. Plan yours on the Build Planner\'s Riven Atlas tab.');
     out += h.card('Earning points', h.list([
       '<b>Rupture Level:</b> 1 point at Rupture Level 80 and 1 more every 5 levels up to 200 (25 at most). Your best cleared level counts.',
-      '<b>Riven Lords:</b> 2 points for every Lord tier you break (all five Lords at Rupture Level 80, again at 130, 180 ...).',
+      '<b>Riven Lords:</b> 2 points for each Riven Lord. They wait at Rupture Levels 80, 130 and 180.',
       '<b>Riven Tiers:</b> 1 point every 5 tiers up to 100, then 1 every 10.',
-      'Points never go away. Example: best cleared Rupture Level 165 gives 18, two Lord tiers broken give 4: <b>22 points</b>.',
-    ]) + h.hint('From the game\'s own points tooltip and log, 20 Nov 2026 (build 85).'));
+      'Example: best cleared Rupture Level 165 gives 18, two Riven Lords give 4: <b>22 points</b>.',
+    ]) + h.hint('From the game\'s Atlas file and Guide, Patch 125.'));
     out += h.card('Taking and refunding', h.list([
       'Every cluster has the same shape: a stem of 3 from the centre (the third is a notable), then three branches. Two end in a notable after 2 nodes; the middle one has 1 node and leads to the cluster\'s keystone.',
-      'A node costs <b>1</b> point, a notable <b>2</b>, a keystone <b>3</b>. A whole cluster is 11 nodes and 18 points.',
+      'A node costs <b>1</b> point, a notable <b>2</b>, a keystone <b>3</b>. A whole cluster is 11 nodes and 18 points. The Ink has a second keystone, Crimson Ink, after Ink Well.',
       'Take a node only after the one before it. Refund any end node for free, or reset everything with Reset all.',
       'Nodes work on every endgame map (Riven maps, the Core, the Catacombs, the Gnome Realms, the Pinnacle) unless they name their own maps.',
-      'Keystones come with a price: more danger (monster damage or life, sigil dangers, Guardian mods) or fewer items.',
-      'The game log mentions notables opening at Riven Tier 25 and keystones at 100, but keystones could be taken at Riven Tier 0 in our test, so that gate is not shown here.',
+      'Keystones come with a price: added Danger, or fewer items. Each point of Danger gives the boss 10% more Life and his warned blows 4% more Damage, and pays 8% more loot, 2% more chance for reds and 4% more Experience.',
     ]));
-    out += h.card('The ten clusters', h.table(['Cluster', 'For', 'Keystone (3 points)'], CLUSTERS.map(([cid, cname, cfor]) => { const k = NODES[cid + '_k']; return [esc(cname), esc(cfor), '<b>' + esc(k.name) + '</b>: ' + esc(k.text)]; })));
+    out += h.card('The ten clusters', h.table(['Cluster', 'For', 'Keystone (3 points)'], CLUSTERS.map(([cid, cname, cfor]) => [esc(cname), esc(cfor), LIST.filter(n => n.cid === cid && n.kind === 'keystone').map(k => '<b>' + esc(k.name) + '</b>: ' + esc(k.text)).join('<br>')])));
     out += h.card('Every node', CLUSTERS.map(([cid, cname]) => '<details class="at-faq-c"><summary>' + esc(cname) + '</summary>' +
       h.table(['Node', 'Kind', 'Effect'], LIST.filter(n => n.cid === cid).map(n => [esc(n.name), KIND[n.kind] + ' · ' + n.cost, esc(n.text)])) + '</details>').join('') +
-      h.hint('Copied from the in-game tooltips, build 85, 20 Nov 2026. The public game data does not have the Atlas tree yet.'));
+      h.hint('The game\'s own node texts, from the Patch 125 game files (25 Dec 2026). The public game data does not have the Atlas tree yet. Numbers can change with any patch.'));
     return out;
   }
 
@@ -18100,6 +18103,656 @@ window.BOFaq = function (ctx) {
     summon_storm_golem: ['Only one golem answers at a time (gem text, patch 88).', 'Its blessing\'s 15% minion speed applies to the golem itself too, as the storm golem\'s did before patch 88.'],
     summon_venom_golem: ['Only one golem answers at a time (gem text, patch 88).'],
   };
+
+
+
+
+  const is125 = GD => ((GD || {}).era || 0) >= 125;
+  const RULES125 = GD => 'The developer\'s rules file (public API, build ' + (GD.apiBuild || 125) + ')';
+  const n125 = v => (Math.round(v * 100) / 100).toLocaleString('en-US');
+  const lineText125 = (GD, m) => { try { return window.BOLines125 ? window.BOLines125.text(GD, m).text : ''; } catch (e) { return ''; } };
+  function multipliers125(GD) {
+    const H = (GD.scaling || {}).Hero || {}, R = GD.ailmentRules || {}, src = RULES125(GD) + '.';
+    const crit = R.CritBase || H.CritBase || 8, cm = R.CritMulti || H.CritMultiBase || 150;
+    let h = intro('Damage Multipliers', 'What adds together and what multiplies since Patch 125. The earlier formulas are gone: these are the developer\'s rules for this build.');
+    h += card('Adds or multiplies: the short version',
+      '<p class="faq-formula"><b>Hit</b> = (Base + Added) × (1 + all Increased) × each More line × Critical Strike × Enemy</p>' +
+      '<p class="faq-formula"><b>Damage per second</b> = Hit × uses per second × copies, and what burns, bleeds or poisons comes on top</p>' +
+      table(['Step', 'What is in it', 'Lines inside it', 'How we know'], [
+        ['Base', 'An Attack: your weapon\'s Damage × the Skill\'s share of it × the gem\'s growth. A Spell or a Minion: the Skill\'s own Damage × Spell Power ÷ 100 × the gem\'s growth. Without Spell Power on the main hand it counts as 100.', 'One number', src],
+        ['Added', 'Added Damage × the Skill\'s share of added Damage. For an Attack also × the seconds between two blows of the weapon ÷ 0.6. The gem level does not grow it.', ADD + '<br>to the Base', src],
+        ['Increased', 'Every increased line that fits the Skill.', ADD + '<br>one sum', src],
+        ['More', 'Every more line that fits the Skill.', MUL + '<br>each line by itself', src],
+        ['Critical Strike', 'Chance = (' + crit + '% + added chance) × (1 + increased chance). A Critical Strike deals ' + cm + '% plus your Multiplier lines.', ADD + '<br>chance lines in their sum, Multiplier lines in theirs', src],
+        ['Enemy: Resistance', '× (100 − Resistance) ÷ 100. What lowers a Resistance and what Penetrates it are one sum, and the result may go below 0.', ADD + '<br>one sum', src],
+        ['Enemy: takes more', '× (100 + all that makes it take more) ÷ 100: Shock, Brittle, Woes and the rest.', ADD + '<br>one sum', src],
+        ['Uses per second', '(1 + increased speed) ÷ use time. For an Attack the use time is the time of one weapon blow × the Skill\'s share of it. A Cooldown limits it.', ADD + '<br>increased speed', src],
+        ['Copies', 'Each further copy on the same enemy deals 35%. Copies of one kind add up, the kinds multiply.', ADD + ' inside a kind<br>' + MUL + ' kind against kind', src],
+      ]) + hint('Numbers and rules can change with any patch. Data: Broken Oath public API.'));
+    h += card('The same in numbers', list([
+      'Two increased lines of 50%: they add. 1 + 0.5 + 0.5 = <b>×2</b>.',
+      'Two more lines of 50%: they multiply. 1.5 × 1.5 = <b>×2.25</b>.',
+      'A Shocked and Brittle enemy: both are "takes more", so they add. With one Shock at 15% and Brittle at 8%: <b>×1.23</b>, not 1.15 × 1.08.',
+      'A Resistance of 30 with 20 lowered and 15 Penetrated: 30 − 35 = −5, so the hit deals <b>×1.05</b>.',
+      '2 extra arrows and 1 echo on one enemy: (1 + 2 × 0.35) × (1 + 0.35) = <b>×2.295</b>.',
+    ]));
+    h += card('Copies', list([
+      'Each further copy on the same enemy deals 35% of the first.',
+      'The first arrow, chain or fork on another enemy pays nothing.',
+      'Totems, Ballistas, Traps, Sparks and circling blades: the first deals the full card, each more adds 35%.',
+    ]) + hint(src));
+    h += card('Change of type', list([
+      'Damage that changes its type takes lines of the new type only, and lays the Ailments of the new type.',
+      '"Gain % of Base Damage as extra" reads the Base only.',
+    ]) + hint(src));
+    h += card('What is not in the rules file', list([
+      'Lines that read "gain 1% extra Damage for every …" of Armour, Life, Energy Shield, an attribute or speed are in the game data, but the rules file does not say how they combine with the steps above. The sim does not count them yet.',
+      'Rules from before Patch 125 (the damage engine group, kinds of "takes more" multiplying each other, half-value blows and repeats) are not part of this build.',
+    ]));
+    return h;
+  }
+  function ailments125(GD) {
+    const A = GD.ailments, R = GD.ailmentRules || {};
+    let h = intro('Ailments', 'Bleed, Poison, Ignite, Shock, Chill, Freeze, Brittle and Entropy since Patch 125: what each does, in the game\'s own words.');
+    if (!A) return needData(h);
+    const dots = Object.values(A).filter(a => a.PctOfHit), rest = Object.values(A).filter(a => !a.PctOfHit);
+    h += card('Damage over time', table(['Ailment', 'Deals', 'Over', 'On one enemy'], dots.map(a => [
+      '<b>' + esc(a.Name) + '</b>', n125(a.PctOfHit) + '% of the hit', n125(a.Seconds) + ' s', esc(a.AddsUp || '')])) +
+      list([
+        R.ReadsHit && 'They read the hit ' + esc(R.ReadsHit) + '.',
+        'Damage that changed its type lays the Ailments of the new type.',
+        R.SkillChanceGem1 != null && 'A Skill\'s own chance to lay its Ailment grows with the gem: ' + R.SkillChanceGem1 + '% at gem level 1, ' + R.SkillChanceGem20 + '% at gem level 20. A chance stops at ' + (R.ChanceTop || 100) + '%.',
+        R.NeverCritMore != null && 'A line that makes a Skill never critically strike pays ' + R.NeverCritMore + '% more.',
+      ]) + hint(RULES125(GD) + ' and its ailment table.'));
+    h += card('What each one does', table(['Ailment', 'Type', 'Lasts', 'The game\'s text'], Object.values(A).map(a => [
+      '<b>' + esc(a.Name) + '</b>', esc(String(a.Type || '').replace(/^./, c => c.toUpperCase())), n125(a.Seconds) + ' s', esc(a.Text || '')])));
+    h += card('Shock, Chill, Brittle, Freeze and Entropy', list(rest.map(a => '<b>' + esc(a.Name) + '</b>: on one enemy, ' + esc(a.AddsUp || '') + '.').concat([
+      'Shock and Brittle are "takes more" lines: they add to each other and to Woes in one sum (see Damage Multipliers).',
+      R.EntropyPaysPct != null && 'Entropy pays ' + R.EntropyPaysPct + '% of what it stored.',
+    ])) + hint('The sim follows these rules, but Ailment damage is not yet checked against a fight in the game.'));
+    return h;
+  }
+  function defences125(GD) {
+    const M = GD.monsterLevels;
+    let h = intro('Enemy Defences', 'What an enemy takes off your hit since Patch 125: its Resistance, by Rupture Level and by kind of enemy.');
+    if (!M || !Array.isArray(M.Rupture)) return needData(h);
+    const ranks = M.Ranks || [], name = { white: 'Normal', magic: 'Magic', rare: 'Rare', named: 'Named', guardian: 'Guardian', gate: 'Gate boss', lord: 'Lord', pinnacle: 'Pinnacle' };
+    const show = ['white', 'rare', 'guardian'].filter(r => ranks.includes(r)), row = (R, tag) => [tag + ' ' + R.L].concat(show.map(r => n125(R.Resist[ranks.indexOf(r)]) + '%'));
+    const pick = [1, 25, 50, 75, 100, 150, 200].map(L => M.Rupture.find(r => r.L === L)).filter(Boolean), riv = [1, 50, 100].map(L => (M.Riven || []).find(r => r.L === L)).filter(Boolean);
+    const U = M.Rules || {};
+    h += card('How Resistance works', list([
+      'Your hit × (100 − Resistance) ÷ 100.',
+      'What lowers a Resistance (Woes, Ailments) and what Penetrates it are one sum, and the result may go below 0: the enemy then takes more than the hit.',
+      'Armour is not a separate step on enemies in the rules file: a Bleeding enemy\'s "lower Armour" lowers its Physical Resistance.',
+    ]) + hint(RULES125(GD) + '.'));
+    h += card('Resistance by Rupture Level', table(['Level'].concat(show.map(r => name[r] || r)), pick.map(r => row(r, 'Rupture')).concat(riv.map(r => row(r, 'Riven Tier')))) +
+      list([
+        U.OwnType != null && 'A Guardian has ' + U.OwnType + ' more Resistance to its own type and ' + Math.abs(U.Opposite) + ' less to the opposite one.',
+        U.ResistMost != null && 'An enemy\'s Resistance stops at ' + U.ResistMost + '%.',
+      ]) + hint('One Resistance for all Damage types of a row. Data: Broken Oath public API, monster levels.'));
+    return h;
+  }
+  function yourDefences125(GD) {
+    const H = (GD.scaling || {}).Hero || {}, D = GD.defenceLayers || {}, M = GD.monsterLevels || {};
+    let h = intro('Your Defences', 'How Evasion, Block, Armour, Resistances and Energy Shield keep you alive since Patch 125, and what the EHP number on this page counts.');
+    if (!H.ArmourHalfPerMonsterLevel) return needData(h);
+    const aH = H.ArmourHalfPerMonsterLevel, eH = H.EvasionHalfPerMonsterLevel, pc = v => (Math.round(v * 1000) / 10) + '%';
+    h += card('A hit on you, in order', list([
+      '<b>Evasion</b>: chance = Evasion ÷ (Evasion + ' + eH + ' × monster level). A plain blow misses. A warned blow is lighter by that share.',
+      '<b>Block</b>: up to ' + H.BlockMax + '%. A blocked hit is ' + H.BlockReduction + '% lighter.',
+      '<b>Armour</b>, for Physical: the hit × half ÷ (half + Armour), where half = ' + aH + ' × monster level.',
+      '<b>Resistances</b>, for the rest: up to ' + H.ResistCap + '%.',
+      'Then each line of less Damage taken, one after the other.',
+      '<b>Energy Shield</b> pays before Life.',
+    ]) + hint(RULES125(GD) + '.'));
+    h += card('The same in numbers', table(['Monster level', 'Armour for half', '1,000 Armour', '5,000 Armour', 'Evasion for half', '5,000 Evasion'],
+      [20, 50, 80, 100].map(L => ['' + L, (aH * L).toLocaleString('en-US'), pc(1000 / (1000 + aH * L)) + ' off', pc(5000 / (5000 + aH * L)) + ' off', (eH * L).toLocaleString('en-US'), pc(5000 / (5000 + eH * L)) + ' evaded'])) +
+      hint('"For half" is the Armour that halves a Physical hit, or the Evasion that gives a 50% chance, at that monster level.'));
+    if ((D.Layers || []).length) h += card('Every layer, as the game lists them', table(['Layer', 'The game\'s note'], D.Layers.map(l => [esc(String(l.Id).replace(/_/g, ' ')), esc(l.Note || '')])) +
+      hint('Data: Broken Oath public API, defence layers.'));
+    h += card('Energy Shield and Mana', list([
+      H.EsRechargePct != null && 'Energy Shield recharges ' + H.EsRechargePct + '% of its maximum a second once you go ' + H.EsRechargeDelay + ' s without being hit.',
+      H.ManaRegenPct != null && 'Mana comes back at ' + H.ManaRegenPct + '% of its maximum a second.',
+      H.TakenLaterSeconds != null && 'Damage "taken over time" comes over ' + H.TakenLaterSeconds + ' seconds.',
+    ]));
+    if ((D.ClassLines || []).length) h += card('Each class has a defence of its own', table(['Class', 'Name', 'What it gives'], D.ClassLines.map(c => [esc(c.Class), '<b>' + esc(c.Name) + '</b>', (c.Lines || []).map(m => esc(lineText125(GD, m))).filter(Boolean).join('<br>') || '']))) ;
+    if ((D.OathScars || []).length) { const g = D.OathScars.map(s => s.Gate), v = ((D.OathScars[0].Lines || [])[0] || {}).V;
+      h += card('Resistance from Gates', list(['Passing the Gates at Rupture ' + g.join(', ') + ' gives ' + v + '% to Fire, Cold, Lightning and Poison Resistance each.'])); }
+    h += card('EHP on this page', list([
+      'The EHP on this page is your Life and Energy Shield divided by the share of a hit that gets through, with the rules above at the enemy level set in Configure Enemy.',
+      'It counts you at rest: no potion drunk. It is our own number and is not checked against the game\'s sheet on Patch 125 yet.',
+    ]));
+    return h;
+  }
+
+
+  const RANK125 = { white: 'Normal', magic: 'Magic', rare: 'Rare', named: 'Named', guardian: 'Guardian', gate: 'Gate boss', lord: 'Lord', pinnacle: 'Pinnacle' };
+  const big125 = v => v >= 1e6 ? (Math.round(v / 1e4) / 100) + 'M' : v >= 1e4 ? Math.round(v / 1000) + 'K' : n125(v);
+  const NOT125 = what => card('Not in the Patch 125 data yet', hint('The game data published for Patch 125 holds no numbers for ' + what + '. This section is filled again when it does. Numbers from before the patch no longer apply.'));
+  function monsters125(GD) {
+    const M = GD.monsterLevels;
+    let h = intro('Monster Level & Rarity', 'How monster Life and Damage grow with the Rupture Level since Patch 125, for each kind of enemy.');
+    if (!M || !Array.isArray(M.Rupture)) return needData(h);
+    const ranks = M.Ranks || [], bc = M.BlowClasses || [], types = M.Types || [];
+    const lifeRow = (R, tag) => [tag + ' ' + R.L].concat(ranks.map((r, i) => big125(R.Life[i])));
+    const pick = [1, 20, 40, 60, 80, 100, 150, 200].map(L => M.Rupture.find(r => r.L === L)).filter(Boolean), riv = [1, 50, 100].map(L => (M.Riven || []).find(r => r.L === L)).filter(Boolean);
+    h += card('Life by level', table(['Level'].concat(ranks.map(r => RANK125[r] || r)), pick.map(r => lifeRow(r, 'Rupture')).concat(riv.map(r => lifeRow(r, 'Riven Tier')))) +
+      hint('One row for each Rupture Level and Riven Tier in the game data. A monster\'s own Life is a share of its row and rolls a little around it.'));
+    const bi = ['white', 'rare', 'rare_warned', 'guardian'].filter(b => bc.includes(b)), bn = { white: 'Normal, plain blow', rare: 'Rare, plain blow', rare_warned: 'Rare, warned blow', guardian: 'Guardian' };
+    const blowRow = (R, tag) => [tag + ' ' + R.L].concat(bi.map(b => R.Blow[bc.indexOf(b)].map(big125).join(' / ')));
+    h += card('Damage of one blow', table(['Level'].concat(bi.map(b => bn[b])), pick.map(r => blowRow(r, 'Rupture')).concat(riv.map(r => blowRow(r, 'Riven Tier')))) +
+      hint('Each cell: ' + types.map(t => t.replace(/^./, c => c.toUpperCase())).join(' / ') + ' Damage, before your defences. An attack deals a share of its row.'));
+    const P = ((M.Rules || {}).Past100 || {}).PerTier;
+    if (P) h += card('Past Riven Tier 100', list(P.map(p => 'Above Tier ' + p[0] + (p[1] < 9000 ? ' up to ' + p[1] : '') + ': ' + p[2] + '% more Life a Tier for Guardians and bosses.')));
+    if (GD.danger && GD.danger.PerDanger) { const d = GD.danger.PerDanger;
+      h += card('Danger', list(['Each point of Danger adds: ' + [['boss_life', 'boss Life'], ['pack_life', 'pack Life'], ['warned', 'warned blows'], ['plain', 'plain blows'], ['loot', 'loot'], ['reds', 'reds'], ['xp', 'Experience']].filter(k => d[k[0]] != null).map(k => d[k[0]] + '% ' + k[1]).join(', ') + '.'])); }
+    return h + hint('Data: Broken Oath public API, monster levels. Numbers change with every patch.');
+  }
+  function guardians125(GD) {
+    const M = GD.monsterLevels, F = (GD.scaling || {}).Rift || {};
+    let h = intro('Guardian Fights', 'Guardian Life by Rupture Level, the phases of a fight and when a Guardian enrages, since Patch 125.');
+    if (!M || !Array.isArray(M.Rupture)) return needData(h);
+    const ranks = M.Ranks || [], bosses = ['guardian', 'gate', 'lord', 'pinnacle'].filter(r => ranks.includes(r)), U = M.Rules || {};
+    const row = (R, tag) => [tag + ' ' + R.L].concat(bosses.map(r => big125(R.Life[ranks.indexOf(r)])), [n125(R.Resist[ranks.indexOf('guardian')]) + '%']);
+    const pick = [10, 20, 40, 60, 80, 100, 150, 200].map(L => M.Rupture.find(r => r.L === L)).filter(Boolean), riv = [1, 50, 100].map(L => (M.Riven || []).find(r => r.L === L)).filter(Boolean);
+    h += card('Life and Resistance', table(['Level'].concat(bosses.map(r => RANK125[r]), ['Resistance']), pick.map(r => row(r, 'Rupture')).concat(riv.map(r => row(r, 'Riven Tier')))) +
+      list([U.OwnType != null && 'A Guardian has ' + U.OwnType + ' more Resistance to its own type and ' + Math.abs(U.Opposite) + ' less to the opposite one; an enemy\'s Resistance stops at ' + U.ResistMost + '%.']));
+    if ((F.Phases || []).length) h += card('Phases', list(F.Phases.map(p => 'Phase ' + p.Phase + ' starts at ' + Math.round(p.AtLife * 100) + '% Life' + (p.MinML > 1 ? ', from monster level ' + p.MinML : '') + '.').concat([F.bGateExtraPhase && 'A Gate boss has one more phase.'])));
+    const E = U.Enrage;
+    if (E) { const nm = { guardian: 'Guardian', gate: 'Gate boss', lord: 'Lord', pinnacle: 'Pinnacle', guardian_past: 'Guardian past Riven Tier 100', seal_past: 'Seal past Riven Tier 100', lord_past: 'Lord past Riven Tier 100' };
+      h += card('Enrage', table(['Fight', 'Enrages after', 'Hard enrage after'], Object.keys(E).map(k => [nm[k] || k, E[k][0] + ' s', E[k][1] + ' s'])) +
+        list([U.EnrageSoftPct != null && 'The first enrage adds ' + U.EnrageSoftPct + '%.', U.EnrageHardDoubleEvery != null && 'After the hard enrage it doubles every ' + U.EnrageHardDoubleEvery + ' s.'])); }
+    const G = F.GuardianMods;
+    if (G) h += card('Guardian affixes and rewards', list([
+      'A Guardian carries a mild affix from monster level ' + G.MildFromML + ', any affix from ' + G.AnyFromML + ' and two from ' + G.TwoFromML + '.',
+      G.DeepBase != null && 'In the Deep it carries ' + G.DeepBase + ', up to ' + G.DeepMax + '.',
+      F.GuardianItemLevelBonus != null && 'A Guardian\'s drops are ' + F.GuardianItemLevelBonus + ' item levels above the zone; a Pinnacle boss drops item level ' + F.PinnacleItemLevel + '.',
+    ]) + hint('What each affix does: Monster Affixes.'));
+    return h + hint('Data: Broken Oath public API. Each Guardian\'s own strong and weak type, arena breaks and Gate rallies are not in the Patch 125 data and are left out.');
+  }
+  function xp125(GD) {
+    const P = (GD.scaling || {}).XpLevelPenalty, F = (GD.scaling || {}).Rift || {}, X = GD.xpLevels || [];
+    let h = intro('XP', 'How much Experience a level needs and when monsters far below you give less, since Patch 125.');
+    if (!P) return needData(h);
+    const safe = L => P.SafeRange + Math.floor(L / 16) * (P.SafeRangePer16Levels || 0);
+    h += card('Monsters below your level', list([
+      'Monsters within ' + P.SafeRange + ' levels below you give full Experience. The range grows by ' + P.SafeRangePer16Levels + ' for every 16 hero levels: ' + [20, 50, 80].map(L => safe(L) + ' at level ' + L).join(', ') + '.',
+      'Past that range each further level takes ' + Math.round(P.PerLevel * 100) + '% off, down to ' + Math.round(P.Floor * 100) + '% at the least.',
+      P.bOneSided && 'Monsters above your level never give less.',
+      P.bNoneOnLadder && 'In the Deep (past Rupture ' + (F.MapMaxLevel || 80) + ') there is no such loss.',
+      F.LadderXpPctPerLevel != null && 'Each Rupture Level past ' + (F.MapMaxLevel || 80) + ' gives ' + F.LadderXpPctPerLevel + '% more Experience.',
+      GD.danger && GD.danger.PerDanger && GD.danger.PerDanger.xp != null && 'Each point of Danger adds ' + GD.danger.PerDanger.xp + '% Experience.',
+    ]));
+    if (X.length) h += card('Experience for a level', table(['To reach level', 'Experience in all'], [2, 10, 20, 40, 60, 80, 90, 100].filter(L => X[L - 2] != null).map(L => ['' + L, Number(X[L - 2]).toLocaleString('en-US')])) +
+      hint('Level ' + (X.length + 1) + ' is the highest.'));
+    return h + hint('Data: Broken Oath public API. Numbers change with every patch.');
+  }
+  function deep125(GD) {
+    const F = (GD.scaling || {}).Rift, M = GD.monsterLevels || {}, C = GD.coreRuptures || {};
+    let h = intro('Rupture & the Deep', 'What a Rupture Level means and how the Deep past Rupture ' + ((F || {}).MapMaxLevel || 80) + ' keeps getting harder, since Patch 125.');
+    if (!F) return needData(h);
+    const U = F.LadderUnlock || [];
+    h += card('Rupture Levels', list([
+      'Maps go up to Rupture ' + F.MapMaxLevel + '. Past that is the Deep, with no top level in the game data.',
+      'Monster Life, Damage and Resistance have one row for each Rupture Level (see Monster Level & Rarity and Enemy Defences).',
+      F.LadderXpPctPerLevel != null && 'Each Rupture Level in the Deep gives ' + F.LadderXpPctPerLevel + '% more Experience.',
+      U.length > 1 && 'A clear' + (F.LadderUnlockNeedsDeathless ? ' without dying' : '') + ' opens the next levels: +' + U[0].Step + ' if it took under ' + U[0].Seconds + ' s, otherwise +' + U[1].Step + '.',
+    ]));
+    const rows = [80, 100, 150, 200].map(L => (M.Rupture || []).find(r => r.L === L)).filter(Boolean), ranks = M.Ranks || [], bc = M.BlowClasses || [];
+    if (rows.length) h += card('How much harder', table(['Rupture', 'Normal monster Life', 'Guardian Life', 'Normal blow (Physical / Elemental / Poison)'],
+      rows.map(R => ['' + R.L, big125(R.Life[ranks.indexOf('white')]), big125(R.Life[ranks.indexOf('guardian')]), R.Blow[bc.indexOf('white')].map(big125).join(' / ')])));
+    if (C.DropFromRL != null) h += card('Core Ruptures', list([
+      'Core Ruptures drop from Rupture ' + C.DropFromRL + ' and are at least level ' + C.MinLevel + '.',
+    ]));
+    return h + hint('Data: Broken Oath public API. Numbers change with every patch.');
+  }
+  function attrs125(GD) {
+    const H = (GD.scaling || {}).Hero || {};
+    let h = intro('Attributes', 'What Strength, Dexterity and Intelligence give since Patch 125.');
+    if (H.AttrDamagePer10 == null) return needData(h);
+    h += card('For every 10 points', table(['Attribute', 'Gives'], [
+      ['<b>Strength</b>', [H.AttrDamagePer10 + '% increased Damage with Strength Skills', H.StrArmourPer10 + '% increased Armour', H.StrLifePer10 + '% increased maximum Life'].join('<br>')],
+      ['<b>Dexterity</b>', [H.AttrDamagePer10 + '% increased Damage with Dexterity Skills', H.DexEvasionPer10 + '% increased Evasion'].join('<br>')],
+      ['<b>Intelligence</b>', [H.AttrDamagePer10 + '% increased Damage with Intelligence Skills', H.IntShieldPer10 + '% increased Energy Shield', H.IntManaPer10 + '% increased maximum Mana'].join('<br>')],
+    ]) + hint('The game\'s own words: "Strength raises Life, Armour and your Strength Skills. Dexterity raises Evasion and your Dexterity Skills. Intelligence raises Energy Shield, Mana and your Intelligence Skills." The Damage line is as the game\'s Strength hover prints it (50 Strength: 3.5%, 25 Dec 2026); the other sizes are read from the game data and are not checked on a hover yet.'));
+    if ((H.AttrPipAt || []).length) h += card('Steps at ' + H.AttrPipAt.join(', '), table(['At'].concat(H.AttrPipAt.map(String)), [
+      H.StepBlock && ['Block'].concat(H.StepBlock.map(v => v ? '+' + v + '%' : '')),
+      H.StepRolls && ['Roll charges'].concat(H.StepRolls.map(v => v ? '+' + v : '')),
+      H.StepRecharge && ['Recharge'].concat(H.StepRecharge.map(v => v ? '+' + v + '%' : '')),
+      H.StepManaRegen && ['Mana regeneration'].concat(H.StepManaRegen.map(v => v ? '+' + v + '%' : '')),
+    ].filter(Boolean)) + hint('The game data lists these steps without naming the attribute each belongs to.'));
+    const C = GD.classes || {};
+    if (Object.keys(C).length) h += card('Where each class starts', table(['Class', 'Strength', 'Dexterity', 'Intelligence'], Object.values(C).map(c => ['<b>' + esc(c.Name || c.Id) + '</b>', c.Str + ' +' + c.StrPerLevel + ' a level', c.Dex + ' +' + c.DexPerLevel + ' a level', c.Int + ' +' + c.IntPerLevel + ' a level'])));
+    h += card('Life and Mana', list([
+      'Life: ' + H.LifeBase + ' + ' + H.LifePerLevel + ' a level.',
+      'Mana: ' + H.ManaBase + ' + ' + H.ManaPerLevel + ' a level' + (H.ManaPerLevelLate ? ', ' + H.ManaPerLevelLate + ' a level from level ' + H.ManaLateFromLevel : '') + '.',
+    ]));
+    return h + hint('Data: Broken Oath public API. Numbers change with every patch.');
+  }
+  function drops125(GD) {
+    const R = GD.runeRules || {}, Q = (GD.qualityStones || {}).Cog, D = (GD.danger || {}).PerDanger;
+    let h = intro('Drop Chances', 'What the Patch 125 game data says about drops. Not checked in play.');
+    const pc = v => (Math.round(v * 100000) / 1000) + '%';
+    if ((R.DropChance || []).length) h += card('Runes', list(['Rune drop chance by tier: ' + R.DropChance.map((c, i) => 'tier ' + (i + 1) + ' ' + pc(c)).join(', ') + '.']) +
+      list([R.SocketChance != null && 'An item that can have sockets has them ' + Math.round(R.SocketChance * 100) + '% of the time, from monster level ' + R.SocketFromML + '.'])
+      );
+    if (Q) h += card('Cogs', list(['Chance of a Cog: ' + ['Normal', 'Magic', 'Rare'].filter(k => Q[k] != null).map(k => k + ' ' + pc(Q[k])).join(', ') + (Q.Guardian != null ? '; a Guardian drops ' + Q.Guardian : '') + '.']));
+    if (D) h += card('Danger', list(['Each point of Danger adds ' + D.loot + '% loot and ' + D.reds + '% reds.']));
+    h += card('Reds', list(['Where each red comes from is on its card in Item Search, in the game\'s own words.']) +
+      hint('The chance of a red, a Primal item or a jewel is not in the Patch 125 data. Numbers from before the patch no longer apply.'));
+    return h;
+  }
+
+
+  function curses125(GD) {
+    const C = Object.values(GD.curses || {}).filter(c => c.Kind && c.Name && c.Text);
+    let h = intro('Curses & Marks', 'Woes, Sentences and Hunter\'s Marks since Patch 125: what each does, in the game\'s own words, and how they add up.');
+    if (!C.length) return needData(h);
+    h += card('How they add up', list([
+      'Everything that makes an enemy take more Damage is <b>one sum</b>: Woes, Sentences, Marks, Shock and Brittle add to each other. They no longer multiply kind against kind.',
+      'What lowers a Resistance and what Penetrates it are one sum too, and the result may go below 0.',
+      'Woes that lower Armour lower the enemy\'s Physical Resistance.',
+      C.every(c => c.BossEffect === 1) && 'Every curse has its full effect on Guardians and bosses.',
+    ]) + hint(RULES125(GD) + '.'));
+    const kinds = ['Woe', 'Sentence', 'Mark'].concat([...new Set(C.map(c => c.Kind))].filter(k => !['Woe', 'Sentence', 'Mark'].includes(k)));
+    for (const k of kinds) { const rows = C.filter(c => c.Kind === k); if (!rows.length) continue;
+      h += card(k === 'Woe' ? 'Woes' : k === 'Sentence' ? 'Sentences' : k === 'Mark' ? 'Hunter\'s Marks' : esc(k), table(['Name', 'Lasts', 'The game\'s text'], rows.map(c => ['<b>' + esc(c.Name) + '</b>', c.Duration ? c.Duration + ' s' : '', esc(c.Text || '')])) +
+        list([
+          k === 'Woe' && rows[0].Dread && 'Dread: a Woe you cast by hand grows by ' + rows[0].Dread.EffectPct + '% a second, up to ' + rows[0].Dread.Cap + ' times.',
+          k === 'Sentence' && rows.some(c => c.PassOn) && 'When the Sentenced enemy dies, the Sentence passes to ' + esc(rows.find(c => c.PassOn).PassOn.To) + '.',
+          k === 'Mark' && rows[0].Dread && 'Up to ' + rows[0].Dread.Cap + ' Marks on one enemy.',
+        ])); }
+    return h + hint('The War Banner is no longer an effect on the enemy: it raises your own side\'s Damage (Vows, Curses, Sentences tab). Data: Broken Oath public API.');
+  }
+  function cube125(GD) {
+    const Q = GD.cubeRecipes || {}, R = Q.Rules || {}, V = R.Vows83 || {}, rec = (Q.recipes || []).filter(r => !r.bHidden && r.Name);
+    let h = intro('Cube, Inlays & Runes', 'What the Cube makes since Patch 125, in the game\'s own words.');
+    if (!rec.length) return needData(h);
+    h += card('The Cube', list([
+      R.CubeFromML != null && 'The Cube drops from monster level ' + R.CubeFromML + '.',
+      R.SocketCap && 'Add a socket: up to ' + R.SocketCap.Magic + ' on a magic item, ' + R.SocketCap.Rare + ' on a rare.',
+      (V.Runes || []).length && 'Inlays on one item cost ' + V.Runes.join(', ') + ' runes, one after the other' + (V.OathEmbers ? ', and ' + V.OathEmbers + ' Core Embers for an Oath' : '') + '.',
+    ]));
+    const fam = [...new Set(rec.map(r => r.Family || 'Other'))];
+    for (const f of fam) h += card(esc(f), table(['Recipe', 'Put in', 'What it makes'], rec.filter(r => (r.Family || 'Other') === f).map(r => ['<b>' + esc(r.Name) + '</b>', esc(r.Recipe || ''), esc(r.Result || r.Makes || '')])));
+    return h + hint('Only recipes the game data shows openly are listed. Data: Broken Oath public API.');
+  }
+  function items125(GD) {
+    const Q = GD.qualityStones, A = Object.values(GD.affixes || {}), riv = A.filter(a => a.Riven), my = GD.mythicLines || [];
+    let h = intro('Item Quality, Riven & Mythic', 'Quality stones, Riven lines and Mythic lines since Patch 125.');
+    if (!Q) return needData(h);
+    const pc = v => (Math.round(v * 10000) / 100) + '%';
+    h += card('Quality', list([
+      'Quality stones drop from area level ' + Q.FromAL + '. ' + Math.round(Q.WhetstoneShare * 100) + '% of them are Whetstones.',
+      Q.Step && 'One stone adds ' + ['Normal', 'Magic', 'Rare', 'Unique'].map(k => Q.Step[k] + '% on a ' + (k === 'Unique' ? 'red' : k.toLowerCase()) + ' item').join(', ') + ', up to ' + Q.Cap + '%.',
+      Q.Cog && 'A Cog drops from ' + ['Normal', 'Magic', 'Rare'].map(k => pc(Q.Cog[k]) + ' of ' + k.toLowerCase() + ' monsters').join(', ') + '; a Guardian drops ' + Q.Cog.Guardian + '.',
+    ]) + hint('What Quality raises on each kind of item is not stated in the Patch 125 data.'));
+    if (riv.length) { const il = [...new Set(riv.map(a => ((a.Tiers || [])[0] || {}).ILvl))].filter(Boolean);
+      h += card('Riven lines', list([riv.length + ' lines have a Riven tier above their best ordinary tier' + (il.length === 1 ? ', at item level ' + il[0] : '') + '.', 'Item Search shows each one with its range.'])); }
+    if (my.length) h += card('Mythic lines', table(['Name', 'Line'], my.map(m => ['<b>' + esc(((m.Tiers || [])[0] || {}).Name || m.Id) + '</b>', esc(lineText125(GD, Object.assign({}, m.Line, { V: ((m.Tiers || [])[0] || {}).Min })))])));
+    return h + hint('Data: Broken Oath public API. Numbers change with every patch.');
+  }
+
+
+
+
+
+  const FORGE_MATS125 = [
+    ['Ember', 'A coal that never cools. Tier I crafts.'],
+    ['Glyph Shard', 'A shard of a dwarven glyph. Tier II crafts, and unmaking a crafted mod.'],
+    ['Oathsteel', 'Steel from a broken vow. Tier III crafts.'],
+    ['Heartwood', 'Living wood from Myrh Forest. Pays for the forest\'s recipes.'],
+    ['Sunstone', 'A stone that holds the desert\'s noon. Pays for the Desolated Plains\' recipes.'],
+    ['Frost-Iron', 'Iron that never thaws. Pays for the snow lands\' recipes.'],
+    ['Massadian Essence', 'Ember-light bottled in the Massadian Fire Lands. Pays for the Fire Lands\' recipes.'],
+    ['Bog Amber', 'Sap the swamp turned to stone. Pays for the Kabarian Swamp\'s recipes.'],
+    ['Gloomsilver', 'Silver that drinks the light. It pays for the best tiers of a line, and for idol crafts in the Cube.'],
+    ['Oathcinder', 'What is left when an oath burns. Spent to Unswear a rare, red or Oathword.'],
+    ['Forgeheart', 'A Riven Lord\'s forge heart. It pays for the Red Forge and the Dwarven Forge.'],
+    ['Oathmark Shard', 'A splinter of an Oathmark. One cuts a rune socket past the normal limit of a magic or rare item.'],
+    ['Rivenstone', 'A stone the Rupture swore on. At the Forge it turns a tier 1 line you choose into a Riven line.'],
+    ['Core Ember', 'A coal from the Core. It pays for the best tiers of a line and for Dwarven Runes.'],
+  ];
+  const FORGE_CRAFTS125 = [ // [name, the Forge's group, the game's own text, how it is learned]
+    ['Hearthblood', 'Add', 'Adds a crafted maximum Life prefix', 'Known when the Forge opens'],
+    ['Ox Brand', 'Add', 'Adds a crafted Strength suffix', 'Forge Tablet, found in Myrh Forest'],
+    ['Hart Brand', 'Add', 'Adds a crafted Dexterity suffix', 'Forge Tablet, found in Myrh Forest'],
+    ['Owl Brand', 'Add', 'Adds a crafted Intelligence suffix', 'Forge Tablet, found in Myrh Forest'],
+    ['Mossmend', 'Add', 'Adds crafted Life Regeneration (a suffix)', 'Forge Tablet, found in Myrh Forest'],
+    ['Keen Edge', 'Add', 'Adds Physical Damage to melee weapons and bows, or Physical Damage for your hits to wands, rune daggers, tomes, quivers, shields, gloves, boots, rings and amulets', 'Forge Tablet, found in Myrh Forest'],
+    ['Quickened Steel', 'Add', 'Adds Attack Speed to melee weapons, bows, quivers, shields, gloves, rings and amulets, or Cast Speed to wands, rune daggers, staves, tomes, shields, gloves, rings and amulets', 'Forge Tablet, found in Myrh Forest'],
+    ['Emberward', 'Add', 'Adds a crafted Fire Resistance suffix', 'Forge Tablet, found in the Desolated Plains'],
+    ['Forgefire', 'Add', 'Adds Fire Damage to melee weapons and bows, or increased Fire Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', 'Forge Tablet, found in the Desolated Plains'],
+    ['Hawk\'s Eye', 'Add', 'Adds a crafted Critical Strike Chance suffix', 'Forge Tablet, found in the Desolated Plains'],
+    ['Wayfarer\'s Stride', 'Add', 'Adds crafted Movement Speed to boots (a suffix)', 'Forge Tablet, found in the Desolated Plains'],
+    ['Rimeward', 'Add', 'Adds a crafted Cold Resistance suffix', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Frostplate', 'Add', 'Adds increased Armour, Evasion and Energy Shield to armour and shields', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Rimeweave', 'Add', 'Adds maximum Energy Shield to tomes, armour with Energy Shield, shields, gloves, boots, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Rimebite', 'Add', 'Adds Cold Damage to melee weapons and bows, or increased Cold Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Second Strike', 'Reforge', 'All lines roll again inside their tiers', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Graveward', 'Add', 'Adds a crafted Poison Resistance suffix', 'Forge Tablet, found in the Massadian Fire Lands'],
+    ['Spellcraft', 'Add', 'Adds increased Damage with Spells to wands, rune daggers, staves, tomes, shields, helms, chests, gloves, boots and belts', 'Forge Tablet, found in the Massadian Fire Lands'],
+    ['Bloodbound', 'Add', 'Adds Leech of Life to any weapon, gloves and rings, or Leech of Mana or Energy Shield to gloves, rings and amulets', 'Forge Tablet, found in the Massadian Fire Lands'],
+    ['Grave Brand', 'Add', 'Adds Minion Damage to scythes, wands, holy maces, staves, tomes, shields, helms, chests, gloves, boots, belts, rings and amulets, or Minion Speed to wands, holy maces, tomes, shields, helms, gloves, boots, rings and amulets, or Minion Life to tomes, shields, helms, chests, belts and rings', 'Known when the Forge opens'],
+    ['Stormward', 'Add', 'Adds a crafted Lightning Resistance suffix', 'Forge Tablet, found in the Kabarian Swamp'],
+    ['Fen Spring', 'Add', 'Adds Mana Regeneration to wands, rune daggers, staves, tomes, helms, rings and amulets', 'Forge Tablet, found in the Kabarian Swamp'],
+    ['Stormcall', 'Add', 'Adds Lightning Damage to melee weapons and bows, or increased Lightning Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', 'Forge Tablet, found in the Kabarian Swamp'],
+    ['Wellspring', 'Add', 'Adds a crafted maximum Mana prefix', 'Edda teaches it at Forge level 2'],
+    ['Make magic', 'Reforge', 'White becomes magic', 'Edda teaches it at Forge level 2'],
+    ['Reroll all mods', 'Reforge', 'All lines are new. The cheapest way to try again', 'Edda teaches it at Forge level 3'],
+    ['Magic to rare', 'Reforge', 'Magic becomes rare, its lines stay', 'Edda teaches it at Forge level 3'],
+    ['Prefix Ward', 'Reforge', 'All suffixes are new, the prefixes stay', 'Edda teaches it at Forge level 4'],
+    ['Suffix Ward', 'Reforge', 'All prefixes are new, the suffixes stay', 'Edda teaches it at Forge level 4'],
+    ['Oathward', 'Add', 'Adds crafted resistance to all elements to a ring or amulet (a suffix)', 'Forge Tablet, from a Guardian'],
+    ['Deathblow', 'Add', 'Adds Critical Strike Multiplier to any weapon, tomes, quivers, shields, gloves, rings and amulets', 'Forge Tablet, from a Guardian'],
+    ['Widening Glyph', 'Add', 'Adds Area of Effect to helms, gloves and amulets', 'Forge Tablet, from a Guardian'],
+    ['Reroll a red', 'Mastery', 'A unique\'s values re-roll inside their ranges', 'Forge Tablet, from a Guardian'],
+    ['Whetstone', 'Slots', 'One line you choose rolls again inside its tier', 'Known when the Forge opens'],
+    ['Recast', 'Reforge', 'One line you choose becomes another of its kind at random', 'Edda teaches it at Forge level 2'],
+    ['Reroll tiers', 'Mastery', 'Every line gets a new tier the item level allows. Best on a fresh drop', 'Edda teaches it at Forge level 3'],
+    ['Chisel', 'Reforge', 'One line you choose is gone and its place is open', 'Known when the Forge opens'],
+    ['Anneal', 'Mastery', 'Raise one line you choose by one tier, up to tier 1', 'Edda teaches it at Forge level 2'],
+    ['Add', 'Slots', 'Any line you hold an Echo of joins an open place. Break an item to learn its Echoes: this gives bad drops a use', 'Known when the Forge opens'],
+    ['Add a socket', 'Reforge', 'Bores a rune socket into a magic or rare weapon, body armour, helmet or shield (up to 2 on magic, 1 on rare)', 'Known when the Forge opens'],
+    ['Hone', 'Slots', 'Quality +1%', 'Known when the Forge opens'],
+    ['Unswear', 'Mastery', 'Unswear a rare, red or Oathword: 5% destroys it; Forge and Cube then cannot change it', 'Known when the Forge opens'],
+    ['Oathmark Shard', 'Mastery', 'Cut one rune socket past the normal limit of a magic or rare item', 'Known when the Forge opens'],
+    ['Rivenstone', 'Mastery', 'One tier 1 line you choose becomes Riven', 'Known when the Forge opens'],
+    ['Red Forge', 'Mastery', 'Forges a red you choose from a plain (white) item of its base. Each Red Forge this league costs more', 'Known when the Forge opens'],
+    ['Fighter\'s Brand', 'Add', 'Adds Weapon Damage to a weapon that has none, else increased Attack or Physical Damage (a prefix)', 'Known when the Forge opens'],
+    ['Fenbite', 'Add', 'Adds Poison Damage to melee weapons and bows, or increased Poison Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', ''],
+    ['Wardbreaker', 'Add', 'Adds Penetration of the type you choose (a suffix)', ''],
+    ['Woundmaker', 'Add', 'Adds the chance for the ailment you choose (a suffix)', ''],
+    ['Rampart Rim', 'Add', 'Adds Chance to Block to a shield (a suffix)', ''],
+  ];
+  const FORGE_GROUPS125 = {'Add':'Add a line','Reforge':'Change the item','Slots':'One line','Mastery':'Mastery'};
+  function forge125(GD) {
+    const Q = GD.qualityStones || {};
+    let h = intro('Forge & Crafting', 'Edda\'s Forge: what each material pays for, what every craft does, and the Dwarven Forge.');
+    h += card('How the Forge works', list([
+      'Put an item on the anvil. Click a line to raise it, roll it again, change it or take it off; click an empty line to add one.',
+      '<b>Strain:</b> each craft on an item makes the next one on it 5% dearer. Nothing is refused, so start with an item that already has two or three lines you want.',
+      '<b>Anneal</b> raises one line you choose by one tier, up to tier 1. <b>Whetstone</b> rolls one line again inside its tier. <b>Recast</b> turns one line into another of its kind. <b>Chisel</b> takes one line off.',
+      '<b>Add</b> puts a line you hold an Echo of into an open place. You learn Echoes by breaking items that have the line.',
+      '<b>Rivenstone:</b> turns a tier 1 line you choose into a Riven line. The first on an item costs 2, then 3, 4, 5, 6 and 7: six Riven lines cost 27.',
+      '<b>Sockets:</b> two handed weapons and body armour hold up to 4, other pieces 3. White items get theirs at the Forge. A magic item takes 2 added sockets, a rare one 1, and an <b>Oathmark Shard</b> cuts one more.',
+      '<b>Quality:</b> each point makes the base of a weapon or armour 1% better. Runes raise it to 10, Oathsteel to ' + (Q.Cap || 20) + ', then Core Embers at a rising cost.',
+      '<b>Unswear</b> (one Oathcinder): one fate for a rare, red or Oathword. 1 in 20 destroys it, and Forge and Cube cannot change it afterwards.',
+      '<b>Red Forge</b> (CLASSIC, then Mastery): makes the red you name from a white item of its base and item level, for Forgehearts, Oathsteel and gold. Each one costs 50% more.',
+      'An item that holds runes takes no crafted lines. A white item has no lines: make it magic first, or set runes in it.',
+      'Recipes one hero learns are known by all your heroes in the same league. The Forge level counts each hero\'s own crafts: 3, 8, 16, 28 crafts for levels 2 to 5.',
+    ]));
+    h += card('Materials', table(['Material', 'The game says'], FORGE_MATS125.map(m => ['<b>' + esc(m[0]) + '</b>', esc(m[1])]), 'faq-wrap faq-two'));
+    h += card('Every craft', Object.keys(FORGE_GROUPS125).map(g => '<details class="at-faq-c"' + (g === 'Slots' ? ' open' : '') + '><summary>' + FORGE_GROUPS125[g] + '</summary>' +
+      table(['Craft', 'What it does', 'How you learn it'], FORGE_CRAFTS125.filter(c => c[1] === g).map(c => ['<b>' + esc(c[0]) + '</b>', esc(c[2]), esc(c[3] || '–')]), 'faq-wrap faq-two') + '</details>').join('') +
+      hint('The game\'s own craft texts. What each craft costs is left out: the game files give two different price lists.'));
+    h += card('Idols at the Forge', list([
+      'A magic idol becomes a fresh magic idol of the shape you pick: Chisel (2 cells, upright), Ingot (2 cells, flat), Pick (3 cells, upright), Seam (3 cells, flat), Pillar (4 cells, upright), Tunnel (4 cells, flat) or Ancestor (2 by 2, its own Ancestor line).',
+      'Raising, adding and fusing idol lines is done in the Cube (see <b>Cube, Inlays &amp; Runes</b>).',
+    ]));
+    h += card('The Dwarven Forge', list([
+      'Opens at Rupture Level 200, in your Oathhold or at the Forge. Nothing can break there.',
+      '<b>Shape:</b> a Dwarven Rune or a Tier IV rune becomes a fresh rare Dwarven Rune with 4 lines at tier 5 (8 Oathsteel, 20 Core Ember, 100,000 gold).',
+      '<b>Temper, tier 5 to 4:</b> 3 strikes (4 Oathsteel, 10 Core Ember, 40,000 gold a strike). Every strike counts.',
+      '<b>Temper, tier 4 to 3:</b> 5 strikes (3 Gloomsilver, 15 Core Ember, 90,000 gold a strike). Every strike counts.',
+      '<b>Temper, tier 3 to 2:</b> 8 strikes (5 Gloomsilver, 25 Core Ember, 170,000 gold a strike). Every strike counts.',
+      '<b>Temper, tier 2 to 1:</b> 10 strikes (1 Forgeheart, 2 Gloomsilver, 250,000 gold a strike). Every strike counts.',
+      '<b>Refine:</b> one line rolls a little higher inside its tier and never falls (4 Oathsteel, 10 Core Ember, 30,000 gold).',
+      '<b>Engrave:</b> one line becomes another line of its kind that you name, one tier lower (12 Gloomsilver, 300,000 gold).',
+      '<b>Cut a Dwarven Rune Socket</b> into a ring or amulet (4 Rivenstone, 2 Forgeheart, 10 Gloomsilver, 1,500,000 gold; each cut this league costs more). <b>Move the Socket</b> and its rune to another ring or amulet (1 Rivenstone, 500,000 gold).',
+      'Drops bring Dwarven Runes of tiers 3, 4 and 5. A rune has one Damage line and up to three for defence.',
+    ]));
+    return h + hint('From the Patch 125 game files and the in-game Guide (25 Dec 2026): the public game data does not hold the Forge. Numbers change with every patch.');
+  }
+  const TUNDRA_OATHS125 = [ // [name, Danger, the game's own text, extra]
+    ['Oath of Thick Blood', 2, 'Packs have 10% more Life. 10% more Rare monsters', ''],
+    ['Oath of Sharp Teeth', 2, 'Packs deal 12% more Damage', ''],
+    ['Oath of the Crowd', 2, '15% more monsters', ''],
+    ['Oath of the Long Night', 2, 'Packs have 4% more Life. Packs deal 6% more Damage. Pauses are 10% shorter', ''],
+    ['Oath of the Iron Hide', 3, 'Packs have 18% more Life. 18% more Rare monsters', ''],
+    ['Oath of the Horde', 3, '25% more monsters', ''],
+    ['Oath of the Swarm', 3, '15% more monsters. Pauses are 30% shorter', ''],
+    ['Oath of the Quick Wound', 2, 'Pauses are 60% shorter', ''],
+    ['Oath of Champions', 3, '40% more Rare monsters', ''],
+    ['Oath of the Red Debt', 3, 'Packs have 8% more Life. Packs deal 10% more Damage. 8% more Rare monsters', 'A sure red when you bank the run'],
+  ];
+  function tundra125(GD) {
+    const D = (GD.danger || {}).PerDanger || {};
+    let h = intro('Tundra Desert', 'The endless arena: hold the square against waves, and decide every 10 waves whether to take the chest and leave.');
+    h += card('How a run goes', list([
+      'Opens at Rupture Level <b>110</b>. Monsters come through 4 gates.',
+      'Every <b>10</b> waves there is a pause of 30 seconds and a chest: take it and leave, or stay.',
+      'A rare monster comes every 5 waves, a Guardian every <b>25</b>. Wave 100 is the boss.',
+      'Danger rises by 1 every 10 waves and never stops.',
+      'The chest pays runes. The game\'s Guide calls the Tundra Desert the best place for runes and Experience; Gloomsilver drops there too.',
+    ]));
+    h += card('Tundra Oaths', table(['Oath', 'Danger', 'What it does'], TUNDRA_OATHS125.map(o => ['<b>' + esc(o[0]) + '</b>', '+' + o[1], esc(o[2]) + (o[3] ? '. <b>' + esc(o[3]) + '</b>' : '')]), 'faq-wrap') +
+      hint('2 Oaths are on offer each week, out of a pool of 6. Each point of Danger pays 8% more loot, 2% more chance for reds and 4% more Experience.'));
+    return h + hint('From the Patch 125 game files and the in-game Guide (25 Dec 2026): the public game data does not hold the Tundra Desert. Numbers change with every patch.');
+  }
+
+
+  function dummy125() {
+    let h = intro('Training Dummy vs the Sim', 'Why the Boss DPS on this page can differ from what a training dummy shows, and how to test so the two numbers compare.');
+    h += card('What our Boss DPS counts', list([
+      'Your selected skill against the enemy set in <b>Configure Enemy</b> (rarity, Rupture Level, Guardian), plus every skill ticked <b>Include in Sim</b>.',
+      'A fight that has settled: everything ticked counts as up the whole time. Curses, Vows and Heralds, potions and charges.',
+      'Your skill while it is hitting: no moving, no downtime.',
+    ]));
+    h += card('Common reasons for a gap', list([
+      '<b>The enemy is set differently.</b> Another rarity or Rupture Level than the one you fought: Life and Resistance follow both.',
+      '<b>Something ticked that you did not use in the test:</b> a curse you did not cast, or a Herald ticked under <b>Try a Herald not on your bar</b>.',
+      '<b>Potions</b> count as always up. In the game each drink lasts only a few seconds.',
+      '<b>Charges</b> such as Fury count as held. In the game you may hold fewer, or none.',
+      '<b>The dummy\'s own panel</b> averages the whole session, including the seconds you are not hitting.',
+      '<b>The in-game skill tooltip</b> is another number again: your character sheet out of combat, against no enemy (see <b>Sim vs the Game Panel</b>).',
+    ]));
+    h += card('Since Patch 125', list([
+      'The page has not been compared with a training dummy on Patch 125 yet. Treat a gap as unknown until it has.',
+      'If your numbers are far apart, use <b>Report a problem</b> or <b>Send a check report</b>: each report is a check we do not have yet.',
+    ]));
+    return h;
+  }
+  function sim125faq() {
+    let h = intro('Sim vs the Game Panel', 'Why the numbers on the Damage tab can differ from the in-game skill panel, and from your real kills.');
+    h += card('Three different numbers', list([
+      '<b>Sheet DPS</b> (skill panel DPS) is what the game\'s skill panel shows: your hit, Critical Strikes and uses per second, against no enemy.',
+      '<b>DPS against an enemy</b> (the enemy settings on the Damage tab: level, rarity, Guardian type) takes the sheet and applies the enemy: its Resistance for the level, your Penetration, curses, Marks, Shock and Ailment damage. The game\'s panel shows none of this.',
+      '<b>Real DPS</b> is the enemy\'s Life ÷ the time the fight took.',
+    ]));
+    h += card('Why real DPS is lower than the sheet', list([
+      'Moving and dodging: every second you are not attacking counts.',
+      'Phases: a Guardian changes phase at set Life marks (see Guardian Fights).',
+      'Monster affixes like Armoured, Elemental Ward or Regenerating that the sheet does not count.',
+    ]));
+    h += card('How the sim is kept right', list([
+      'Since Patch 125 it follows the developer\'s own rules file and data files from the Broken Oath public API. Nothing of the formulas from before the patch is used.',
+      'Checked against the game so far: the Copy stats of a level 1 Warrior (82 numbers, all matching).',
+      'Not checked against the game yet: Spells, Minions, Ailments, supports, reds and Oathwords. Their numbers follow the published rules and can move as checks come in.',
+      'Lines the rules file does not explain are left out of the number and named in a note under the result.',
+      'A report with your Copy stats is the fastest way to get a skill checked: <b>Report a problem</b> or <b>Send a check report</b>.',
+    ]));
+    return h;
+  }
+
+
+
+
+
+
+
+  const GUIDE_NOTE125 = hint("From the game's own Guide (press F1 in the game), Patch 125, in short. The game's text wins where it says otherwise.");
+  function progress125(GD) {
+    let h = intro("Progression & Endgame", "The road from your first Rupture to the Riven Tiers: what opens when, and what each part of the endgame pays.") + GUIDE_NOTE125;
+    h += card("What opens when", table(["Rupture Level", "What opens"], [
+      ["10, 20, 30, 40, 50", "Each gives 5% to every Resistance. Keep Fire, Cold and Lightning Resistance at 75%, the most that counts."],
+      ["15", "White items drop with sockets, and runes start to drop."],
+      ["35", "Sigils drop. You can slot 2, 3 and 4 of them at Rupture Levels 62, 92 and 123."],
+      ["70", "Your first Core Sigil, and the Pit, the first kind of Core."],
+      ["80", "<b>The first Riven Lord.</b> Bring a full main Skill, Resistances near 75% and two kinds of defence. He gives you the Riven Atlas and 2 Atlas points."],
+      ["95", "The dwarven gate to the Catacombs opens on maps."],
+      ["110", "The Tundra Desert."],
+      ["120", "A Robo Sigil opens the Gnome Realms."],
+      ["130", "<b>The second Riven Lord.</b> First raise your Skill's lines at the Forge and set Dwarven Runes in the passive tree."],
+      ["135, 145", "The Siege and the Bulwark, the harder kinds of Core."],
+      ["160", "Guardians drop Pinnacle Fragments. Your first clears of 160, 165 and 170 always give one."],
+      ["170", "Pinnacle fights: 3 Fragments of one boss open its fight. They are spent, win or lose."],
+      ["180", "<b>The third Riven Lord</b>, the last before the Riven Tiers. First get the red your Skill wants at the Reclaiming Stone."],
+      ["200", "The Dwarven Forge and your first Rivenstone. After it the Riven Tiers begin. They have no end; loot grows until Riven Tier 100."],
+    ], "faq-wrap faq-two"));
+    h += card("The words", list([
+      "<b>Rupture:</b> a run into a land, with a Guardian at the end. <b>Rupture Level:</b> how hard it is, from 1 to 200. <b>Riven Tier:</b> a map past that.",
+      "<b>Gate:</b> every tenth Rupture Level, and every tenth Riven Tier up to 100. An Oath Boon is the gift after a Gate.",
+      "<b>Seal:</b> every tenth Riven Tier from 110. The boss has one move more. A Seal gives a mark on the ladder and a big part of a Reclaiming bar. If you lose, try again or step over it.",
+      "<b>Riven Lord:</b> a long fight at Rupture Levels 80, 130 and 180.",
+      "<b>Inscribed Quartz:</b> Gate and milestone Guardians drop it; using it gives one passive point. One you leave behind drops again at the next Guardian, and in a party each hero gets his own. Passive points come back free until Rupture 50; after that each costs gold.",
+    ]));
+    h += card("Picking maps", list([
+      "A clear opens up to 3 levels ahead, 5 from Rupture Level 100 on, in Riven Tiers too. A later Gate also gives what the ones you stepped over owe you.",
+      "A map marked Deadly is far above your level: a few levels from nearby Ruptures turn Deadly into Hard.",
+      "<b>The Favoured land:</b> one land on the map pays 6% more items and 20% more Experience. It changes after every clear.",
+      "On Riven maps a random rare never lasts longer than the Guardian, unless you make monsters stronger yourself.",
+      "NEXT STEP on the map shows what you can do now.",
+    ]));
+    h += card("Sigils and Danger", list([
+      "A Sigil adds one prize and one danger to a map. If you fall, one shatters. Right-click one in your pouch to slot it.",
+      "<b>Each point of Danger</b> pays 8% more loot, 2% more chance for reds and 4% more Experience, and gives the boss 10% more Life and his warned blows 4% more Damage. Sigils, the mods you light on Riven maps and Core Pressure all add to it.",
+      "A <b>Sigilbearer</b> drops Sigils. If it escapes, it sheds one.",
+      "A <b>red Oath Sigil</b> gives a map one Oath, one Burden and one sure reward, and takes 2 places. If you fall, it shatters first.",
+      "On Riven maps an amber row among the mods is a weak spot of your hero: fix it, or light another mod.",
+    ]));
+    h += card("The Core", list([
+      "A Core Sigil in a map's Core slot opens the Core. Rupture Level 70 gives the first; Guardians, world events and Oaths give more. One Sigil opens one Core and pays one chest. A friend who adds his own gets his own chest.",
+      "<b>The Pit</b> (from Rupture Level 70): 6 waves, then the Core Lord. <b>The Siege</b> (from 135): two Guardians under falling stones. <b>The Bulwark</b> (from 145): guard a ward. Harder ones have a bigger chest.",
+      "<b>Core Pressure</b> is set before you enter, up to 10. Each step adds 2 Danger, one twist, one prize and more Core Touched drops.",
+      "When the Lord is dead, open the chest, or <b>Press On</b> one step higher for 60% more. If you fall, that added part is lost.",
+    ]));
+    h += card("What each place pays", table(["Place", "From", "Best for"], [
+      ["The Core", "Rupture Level 70", "Oathsteel and its own reds"],
+      ["The Catacombs", "Rupture Level 95", "Dwarven Runes, more the deeper you go. Each entry costs Dust, and you have 3 lives"],
+      ["The Tundra Desert", "Rupture Level 110", "Runes and Experience (see <b>Tundra Desert</b>)"],
+      ["The Gnome Realms", "Rupture Level 120", "Gold"],
+      ["The Pinnacle", "Rupture Level 170", "Reds: 4 bosses, each with its own"],
+    ], "faq-wrap") + hint("Past Rupture Level 150 the jobs are Riven Atlas points, Red Shards, Dwarven Runes, and Pinnacle fights from 170. Atlas points: see <b>Riven Atlas</b>."));
+    return h;
+  }
+  function skills125(GD) {
+    const B = GD.blessings || {}, R = GD.ailmentRules || {};
+    const bl = id => B[id] && B[id].Text ? "<b>" + esc(B[id].Name) + ":</b> " + esc(B[id].Text) : "";
+    const hold = kind => { const v = [...new Set(Object.values(B).filter(b => b.Kind === kind && b.ReservePct).map(b => b.ReservePct))]; return v.length === 1 ? v[0] : 25; };
+    let h = intro("Skills, Gems & Supports", "How Skills get their Damage, how Supports and triggers work, and the rules for Minions, Vows, Heralds and Woes.") + GUIDE_NOTE125;
+    h += card("Where a Skill's Damage comes from", list([
+      "<b>Attacks</b> use your weapon's Damage. <b>Spells and Minions</b> want Spell Power, found on a wand, staff or scythe.",
+      "Increased lines add up, more lines multiply: two of 50% increased Damage are x2, two of 50% more are x2.25.",
+      "A critical strike deals " + (R.CritMulti || 150) + "% of your hit. Its chance starts at " + (R.CritBase || 8) + "%. Raise chance and Multiplier together.",
+      "All that makes an enemy take more Damage adds up. Lowered Resistance and Penetration multiply with it.",
+      "What counts is the Damage type your hit ends up with: as Fire it can Ignite, as Lightning it can Shock. Lines for the old type no longer help it.",
+      "Skills deal the same Damage for every class. A Skill of another class costs 50% more Mana.",
+      "The full rules are in <b>Damage Multipliers</b> and <b>Ailments</b>.",
+    ]));
+    h += card("Gems and Supports", list([
+      "Support sockets open at gem levels <b>1, 2, 4, 7, 16 and 19</b>. A Support helps only the Skill it sits in, and each one makes the Skill cost more Mana.",
+      "Fill the sockets of your main Skill first. Mix Supports: shape, Damage, your element or Ailment.",
+      "A gem plays at the highest level your attributes allow. Each gem level asks for more Strength, Dexterity or Intelligence; short on them, the gem stays lower and keeps its experience.",
+      "Click a Skill, then the Fits filter: only the Supports that work with it stay.",
+      "Supports drop, or you pick one of three on the cards. The Settler Wagon's Gems tab also makes one you name under COMMISSION: SUPPORTS, for about three minutes of your Gold.",
+      "The Gemwright sells more gems as your Rupture Level rises. Drops, trades and the Market give any gem at any level.",
+      "Ctrl + a skill key casts from the second bar: room for more Vows, Heralds and auras.",
+    ]));
+    h += card("Triggers", list([
+      "Socket a trigger in the Skill it should cast. What you do fills its Energy; when the Energy fills the Skill's own use time, the Skill goes off <b>for no Mana</b>.",
+      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy.",
+      "<b>Cast when Hit:</b> each time you lost 10% of your Life gives 0.6 seconds of Energy.",
+      "<b>Cast on Minion Death:</b> a Minion's death gives 1.3 seconds of Energy (one cast at most each time).",
+      "<b>Channel Conduit:</b> every second you Channel gives 20% of that use's time as Energy.",
+    ]) + hint("The numbers are the Guide's; a Support's own card shows them at your gem level."));
+    h += card("Totems, Traps, projectiles", list([
+      "Totems, Ballistas, Traps, Sparks and circling blades are your own Skill and use your lines. The first deals the full card, each more adds 35%. Only creatures you raise are Minions.",
+      "<b>Trap Support:</b> 5 Traps, each deals 49% of your hit. <b>Spell Totem:</b> 3 Totems, each deals 33% of your hit. Both cost 11% more Mana.",
+      "A <b>Bomb</b> hits nothing on the way, lands and bursts. A burst sets off your other Bombs and Traps close by. If you throw too many, the oldest bursts at once.",
+      "A projectile first <b>pierces</b>, then <b>forks</b> once, then <b>chains</b>. Pierce loses no Damage, each fork deals 100%, each chain 10% less than the one before.",
+      "<b>Burning ground</b> Ignites enemies in it. More ground does not make it hotter.",
+      "Hold the skill key to keep a beam or a spin going. Clicking to move steers Cyclone and Storm Whirl but ends a beam like Drain Life.",
+    ]));
+    h += card("Minions", list([
+      "A Minion has its own Damage and Life, from the level of its gem. A summon gem holds more Minions with its level.",
+      "<b>What raises them:</b> Minion lines, the gem's Supports, Spell Power, Intelligence (Strength for Holy Elementals), Woes and Shock. Your own Damage, Critical Strike and speed lines do not.",
+      "Your strongest kind deals full Damage, every other kind 35%. The fallen get up after 1 second. Past 36 Minions, each hits harder instead.",
+      "Only Skills with the Minion tag raise Minions. Orbs, Totems, Ballistas, Traps and the Storm Wolf are not Minions.",
+    ]));
+    h += card("Golem rings", table(["Golem", "What its ring gives"], [
+      ["Every Golem", "Minions have 20% increased maximum Life"],
+      ["<b>Grave Golem</b>", "Your nearest Golem takes 12% of each hit for you"],
+      ["<b>Flame Golem</b>", "Minions deal 16% increased Damage"],
+      ["<b>Ice Golem</b>", "Enemies deal 6% less Damage to you. Golems have 25% chance to Chill on Hit"],
+      ["<b>Storm Golem</b>", "Minions have 5% increased Attack, Cast and Movement Speed"],
+      ["<b>Venom Golem</b>", "Minions gain 4% of Base Damage as extra Poison Damage and have 15% chance to Poison on Hit"],
+    ], "faq-wrap faq-two"));
+    h += card("Vows, Heralds, Woes and charges", list([
+      "Each <b>Vow</b> holds " + hold("Vow") + "% of your Mana while it is on, each <b>Herald</b> " + hold("Herald") + "%, and a <b>Woe</b> you hold 25%.",
+      "An enemy carries one Woe of yours, the newest. Some lines allow one more. A Sentence and a Mark work beside it.",
+      "Vow effect strengthens Vows, Herald effect Heralds, curse effect Woes. One does not raise the others.",
+      "With a Herald, enemies you kill burst for a share of the hit that killed.",
+      "<b>Death bursts:</b> some kills burst for 160% of the hit that killed, within 2.5 m. Each burst set off by another is 25% weaker.",
+      bl("fury"), bl("insight"), bl("resolve"), bl("fortify"),
+    ]) + hint("Charge texts: Broken Oath public API."));
+    return h;
+  }
+  function reds125(GD) {
+    const R = GD.ailmentRules || {};
+    let h = intro("Reds & Special Items", "Where reds come from, how a red grows, and the rules for runes, Oathwords, idols and the best rares.") + GUIDE_NOTE125;
+    h += card("Where reds come from", list([
+      "A red's card names the home where it drops far more often. The <b>Collection</b>, the last stash tab, lists every red, found or not; it holds no items.",
+      "After 2.5 hours without a red, the next Guardian drops one.",
+      "The rarest reds come from the Core, the Pinnacle and the Catacombs: you see 3 and keep one.",
+      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear fills its bar, bosses and deeper maps more. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
+      "<b>Red Shards:</b> 4 to 12 fill the bar of their red. The Collection shows where to find them.",
+      "<b>Red Forge</b> (Edda's Forge, CLASSIC, then Mastery): makes the red you name from a white item of its base and item level, for Forgehearts, Oathsteel and gold. Each one costs 50% more.",
+    ]));
+    h += card("How a red grows", list([
+      "Two copies of a red make one with every value at its best.",
+      "An <b>Inlay</b> copies a rare's best line onto a red at 75% of its value. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
+      "An Inlay is a line on the item itself, tagged like Inlay 2 with its tier. Hold Alt to read the full text and range.",
+      "Quality makes the base better (see <b>Forge &amp; Crafting</b>).",
+      "<b>Core Touched</b> items have one line no other base has, and you can wear them early. They drop only inside the Core, more with Core Pressure.",
+      "<b>Unswearing</b> (Oathcinder): one fate for a rare, red or Oathword. 1 in 20 destroys it, and it cannot be changed after.",
+    ]));
+    h += card("Runes and Oathwords", list([
+      "Runes drop from Rupture Level 15, better tiers from 30, 55 and 70, red runes from 84, most from Guardians. 3 of one rune make the next in the Cube.",
+      "A rune alone has one effect in a weapon and another in armour. In an Oathword, the word takes their place.",
+      "An <b>Oathword</b> is the right runes, in order, in a white item with a socket for each rune. There is no Make button: set them in the Rune Codex at the Forge. A magic item can never be one.",
+      "White items with sockets drop from Rupture Level 15, or carve them in the Forge's RUNES tab. Hold one of a word's runes and the Oathwords screen shows what is missing.",
+      "A first one: Kaun, then Fe in a white weapon with two sockets is <b>Kindling</b>: enemies you kill burst into fire.",
+      "<b>Blank Slate</b> (Cube) makes a magic or rare weapon, body armour, helmet or shield white again. It needs empty sockets and two runes of Tier II or higher; sockets and Quality stay.",
+      "An <b>Ashen</b> base is white, with much higher numbers. It takes no crafted lines: carve its sockets and set an Oathword.",
+    ]));
+    h += card("The best rares", list([
+      "Tier 1 is a line's best tier, tier 8 the lowest. <b>Riven</b> is one step above tier 1.",
+      "Item level follows the Rupture Level. New tiers of lines open at item level 1, 10, 20, 32, 44, 56, 70 and 84; 84 is the highest.",
+      "A <b>Rivenstone</b> lifts a tier 1 line to Riven at the Forge. The first on an item costs 2, then 3, 4, 5, 6 and 7. You get one at Rupture Level 200, more at the Gates of Riven Tiers 20, 60 and 70 and from drops in Riven Tiers.",
+      "The <b>Oathsworn</b> line comes on top of a rare's six. It is made in the Cube with 3 Core Embers; each new roll takes twice the Core Embers.",
+      "<b>Sockets:</b> two handed weapons and body armour hold up to 4, other pieces 3. A magic item takes 2 added sockets, a rare one 1; an Oathmark Shard cuts one more; in the Cube, 4 runes of Tier III or higher add one to a full rare, up to 2.",
+      "<b>Oathmark Shards</b> come from Pinnacle bosses, the Bulwark, the deep Catacombs and the Weekly Oath chest.",
+    ]));
+    h += card("Four projects from the Guide", table(["Project", "How"], [
+      ["My first made weapon", "Set Kaun, then Fe in a white weapon with two sockets: Kindling."],
+      ["A great amulet", "An amulet has 3 places for Damage. Find a rare with two good lines, take off the weak ones, add what your Skill wants and raise them with Anneal."],
+      ["Your endgame weapon", "A rare weapon of item level 84 with Damage lines for your Skill. Raise them to tier 1, add an Oathsworn line in the Cube and bring Quality to 20."],
+      ["The perfect weapon", "Six Riven lines, an Oathsworn line, one more socket and high Quality. The six cost 27 Rivenstones on one item."],
+    ], "faq-wrap faq-two"));
+    h += card("Idols and Dwarven Runes", list([
+      "Idols in the idol grid count like gear: upright ones bring Damage, flat ones defence, an Ancestor idol its own rule. Right-click one in your bag to place it; it takes the first spot that fits.",
+      "The Cube raises or adds idol lines, and fuses 3 idols of one size into a bigger one.",
+      "An Ancestor line of the same name counts once. An idol marked Limited to 1 works once in your grid.",
+      "A <b>Dwarven Rune</b> has one Damage line and up to three for defence. It goes into the Passive Tree, later into rings and the amulet. Drops bring tiers 3, 4 and 5; the higher tiers come from the Dwarven Forge, from Rupture Level 200.",
+    ]));
+    h += card("Entropy", list([
+      "Entropy holds back a part of your hit for 3 seconds, then " + (R.EntropyPaysPct || 155) + "% of it bursts as Chaos Damage.",
+      "Notables for it: Debt of Ruin, Blood Ledger, Entropic Overload, Grave Debt and Ruin Fletching.",
+    ]));
+    return h;
+  }
+
   function minions(GD) {
     const MM = GD.minionMonsters, SK = Object.values(GD.skills || {});
     let h = intro('Minion Scaling', 'Every skill with its tags and base numbers, and a card for each minion: what the game data says about it and the rules the sim applies.');
@@ -18196,6 +18849,7 @@ window.BOFaq = function (ctx) {
 
 
   function ailments(GD) {
+    if (is125(GD)) return ailments125(GD);
 
     const A0 = (GD.scaling || {}).Ailments, b121 = +GD.apiBuild >= 121, role = b121 ? +(((GD.rules || {})['d18.SQUISH121.fAilScale121'] || {}).value ?? (GD.rules || {})['d18.SQUISH121.fAilScale121']) || 0.85 : 1;
     const A = A0 && b121 ? Object.assign({}, A0, { PoisonFracPerSec: A0.PoisonFracPerSec * role, IgniteFrac: A0.IgniteFrac * role, BleedFracPerSec: A0.BleedFracPerSec * role }) : A0, H = (GD.scaling || {}).Hero || {};
@@ -18332,6 +18986,7 @@ window.BOFaq = function (ctx) {
 
 
   function multipliers(GD) {
+    if (is125(GD)) return multipliers125(GD);
     let h = intro('Damage Multipliers', 'What adds together and what multiplies. The rule in one line: lines of the same group add to each other, and the groups multiply each other.');
     const kinds = +GD.apiBuild >= 84;
 
@@ -18449,6 +19104,7 @@ window.BOFaq = function (ctx) {
 
 
   function defences(GD) {
+    if (is125(GD)) return defences125(GD);
     const M = (GD.scaling || {}).Monster, H = (GD.scaling || {}).Hero || {};
     let h = intro('Enemy Defences', 'Why your damage goes down at higher levels even when the panel number stays the same.');
     if (!M) return needData(h);
@@ -18489,6 +19145,7 @@ window.BOFaq = function (ctx) {
 
 
   function yourDefences(GD) {
+    if (is125(GD)) return yourDefences125(GD);
     const H = (GD.scaling || {}).Hero || {};
     let h = intro('Your Defences', 'How armour, energy shield, evasion, block, resistances and leech keep you alive, and what the Toughness number on this page counts.');
     if (!GD.scaling) return needData(h);
@@ -18536,6 +19193,7 @@ window.BOFaq = function (ctx) {
 
 
   function monsters(GD) {
+    if (is125(GD)) return monsters125(GD);
     const M = (GD.scaling || {}).Monster;
     let h = intro('Monster Level & Rarity', 'How monster life and damage grow with level, and what Magic and Rare monsters add.');
     if (!M || !M.Rarity) return needData(h);
@@ -18579,7 +19237,17 @@ window.BOFaq = function (ctx) {
     if (a.EnrageTimerMult) t.push('Enrage timer is ' + pct(a.EnrageTimerMult) + '% as long');
     if (a.bHazardArena) t.push('Hazards appear in the arena');
     if (a.TwinLifeShare) t.push('A second Guardian, each at ' + pct(a.TwinLifeShare) + '% life');
-    if (a.bDeathBurst) t.push('Bursts where it dies: ' + a.HazardPct + '% ' + a.HazardElement + ' damage, ' + a.HazardRadius + ' radius, ' + a.HazardTelegraph + ' s warning');
+    if (a.BecomesPct) t.push(a.BecomesPct + '% of its Damage becomes ' + a.BecomesType);
+    if (a.ResistPhysical) t.push('+' + a.ResistPhysical + ' Physical Resistance');
+    if (a.ResistElemental) t.push('+' + a.ResistElemental + ' Fire, Cold and Lightning Resistance');
+    if (a.WarnedMorePct) t.push('Its warned blows deal ' + a.WarnedMorePct + '% more');
+    if (a.BurstShare) t.push('Each add bursts for ' + pct(a.BurstShare) + '% of a blow');
+    if (a.EchoShare) t.push('Its blow repeats after ' + a.EchoAfter + ' s at ' + pct(a.EchoShare) + '%');
+    if (a.PackLessTakenPct) t.push('Linked to up to ' + a.Links + ' of its pack, which take ' + a.PackLessTakenPct + '% less Damage');
+    if (a.PackSpeedPct) t.push('Its pack is ' + a.PackSpeedPct + '% faster');
+    if (a.SpeedPctPerFall) t.push(a.SpeedPctPerFall + '% faster for each of its pack that falls, ' + a.MostFalls + ' at most');
+    if (a.BlowShare && !a.HazardPct) { const w = pct(a.BlowShare) + '% of a blow as ' + a.HazardElement + ' Damage, ' + a.HazardRadius + ' radius, ' + a.HazardTelegraph + ' s warning'; t.push(a.bDeathBurst ? 'Bursts where it dies: ' + w : (a.PulseEvery ? 'Every ' + a.PulseEvery + ' s: ' : '') + w); }
+    else if (a.bDeathBurst) t.push('Bursts where it dies: ' + a.HazardPct + '% ' + a.HazardElement + ' damage, ' + a.HazardRadius + ' radius, ' + a.HazardTelegraph + ' s warning');
     else if (a.HazardPct) t.push((a.PulseEvery ? 'Every ' + a.PulseEvery + ' s: ' : '') + a.HazardPct + '% ' + a.HazardElement + ' damage, ' + a.HazardRadius + ' radius, ' + a.HazardTelegraph + ' s warning');
     if (a.bUnbudgeted) t.push('Its other mods are not paid for with extra life or less damage');
     return t.join('. ');
@@ -18590,9 +19258,11 @@ window.BOFaq = function (ctx) {
     if (a.DpsFactor && a.DpsFactor !== 1) t.push('damage ×' + a.DpsFactor);
     return t.join(', ') || '–';
   };
-  const affixTable = rows => table(['Affix', 'Rolls on', 'From', 'What it does', '<span title="What the game changes on the monster to pay for the affix (its life and its damage)">Cost</span>'],
-    rows.map(a => ({ off: !LIVE(a), cells: ['<b>' + esc(a.Name) + '</b>', WHO(a), starts(a), esc(effect(a)) + (a.Note ? '<small class="faq-note">' + esc(a.Note) + '</small>' : ''), budget(a)] })), 'faq-wide4');
+  const affixTable = rows => { const cost = rows.some(a => budget(a) !== '–');
+    return table(['Affix', 'Rolls on', 'From', 'What it does'].concat(cost ? ['<span title="What the game changes on the monster to pay for the affix (its life and its damage)">Cost</span>'] : []),
+    rows.map(a => ({ off: !LIVE(a), cells: ['<b>' + esc(a.Name) + '</b>', WHO(a), starts(a), esc(effect(a)) + (a.Note ? '<small class="faq-note">' + esc(a.Note) + '</small>' : '')].concat(cost ? [budget(a)] : []) })), 'faq-wide4'); };
   function affixes(GD) {
+    if (is125(GD) && !GD.guardianMods && ((GD.scaling || {}).Rift || {}).GuardianMods) GD = Object.assign({}, GD, { guardianMods: GD.scaling.Rift.GuardianMods });
     let h = intro('Monster Affixes', 'The extra mods a Guardian or an elite monster can roll, read from the game\'s data files. Numbers are the game\'s; this page does not change the damage sim.');
     const all = GD.monsterAffixes || [];
     if (!all.length) return needData(h);
@@ -18605,8 +19275,8 @@ window.BOFaq = function (ctx) {
       M.GateExtraFromML != null ? 'A Gate Guardian gets an extra mod from level <b>' + M.GateExtraFromML + '</b>' + (M.GateNoneBelowML ? ', and none below level <b>' + M.GateNoneBelowML + '</b>' : '') + '.' : '',
       M.Pinnacle === 0 ? 'Pinnacle Guardians roll <b>no</b> mods.' : '',
       M.DeepBase != null ? 'In the Deep (Rupture 81 and up) the file gives a base of <b>' + M.DeepBase + '</b> mods, <b>' + M.DeepPerRL + '</b> per Rupture level step, up to <b>' + M.DeepMax + '</b>. How that is applied is not spelled out in the file.' : '',
-    ]) + (M.bBudgetNeutral ? hint('Mods are budget neutral: the game takes the cost column from the monster\'s life or damage, so a modded Guardian is not meant to take longer to kill or hit harder overall. <b>Empowered</b> is the exception on purpose: it costs fight time for a bigger reward.') : '') +
-      hint('<b>Mild</b> mods are the small ones (speed, added element, summons). <b>Strong</b> mods change the fight (extra life, less damage taken, hazards).'));
+    ]) + (M.bBudgetNeutral && !is125(GD) ? hint('Mods are budget neutral: the game takes the cost column from the monster\'s life or damage, so a modded Guardian is not meant to take longer to kill or hit harder overall. <b>Empowered</b> is the exception on purpose: it costs fight time for a bigger reward.') : '') +
+      hint('<b>Mild</b> mods are the small ones (speed, added element, summons). <b>Strong</b> mods change the fight (extra life, ' + (is125(GD) ? 'Resistance' : 'less damage taken') + ', hazards).'));
     h += card('Guardian mods', affixTable(gu.filter(a => a.Mild).concat(gu.filter(a => !a.Mild))), gu.length + ' in the file');
     h += card('Elite affixes', affixTable(elite) + hint('Rupture level is the Rift level; it equals the monster level from 1 to 80. Greyed rows are in the file but not rolled in the game yet.'), 'rare and elite monsters in Rifts');
 
@@ -18615,6 +19285,7 @@ window.BOFaq = function (ctx) {
 
 
   function guardians(GD) {
+    if (is125(GD)) return guardians125(GD);
     const F = GD.fights;
     let h = intro('Guardian Fights', 'Phases, enrage, the harder tiers at higher Rupture levels, Gate rallies and what a kill gives you.');
 
@@ -18696,6 +19367,7 @@ window.BOFaq = function (ctx) {
 
 
   function curses(GD) {
+    if (is125(GD)) return curses125(GD);
     const C = Object.values(GD.curses || {}).filter(c => c.Kind && c.Kind !== 'Ailment');
     let h = intro('Curses & Marks', 'Woes, Sentences, Hunter\'s Marks and the War Banner: what stacks with what, and what a Guardian takes.');
     if (!C.length) return needData(h);
@@ -18834,6 +19506,7 @@ window.BOFaq = function (ctx) {
 
 
   function xp(GD) {
+    if (is125(GD)) return xp125(GD);
     const X = GD.xpPenalty;
     let h = intro('XP', 'How much XP monsters give: less when they are far below you, more in the Deep.');
     if (!X || X.PerLevel == null) return needData(h);
@@ -18888,6 +19561,7 @@ window.BOFaq = function (ctx) {
 
 
   function deep(GD) {
+    if (is125(GD)) return deep125(GD);
     const D = GD.deep;
     let h = intro('Rupture & the Deep', 'What a Rupture level means, and how the Deep past Rupture 80 keeps getting harder.');
     if (!D || !D.MapMaxLevel) return needData(h);
@@ -18920,6 +19594,7 @@ window.BOFaq = function (ctx) {
 
 
   function tundra(GD) {
+    if (is125(GD)) return tundra125(GD);
     const T = GD.tundra;
     let h = intro('Tundra Desert', 'The wave arena on the Atlas from Rupture 100: how its waves run and how its reward grows.');
     if (!T || !T.pace) return needData(h);
@@ -18956,6 +19631,7 @@ window.BOFaq = function (ctx) {
 
 
   function items(GD) {
+    if (is125(GD)) return items125(GD);
     const Q = GD.qualityStones, AF = Object.values(GD.affixes || {}), SIM = window.BOSim || {};
     const line = (a, t) => SIM.modText ? SIM.modText(GD, { stat: a.Mod.Stat, mode: a.Mod.Mode, tags: a.Mod.Tags || [], v: t.Max, v2: t.Max2 || 0 }).replace(/\+-/g, '-') : a.Id;
     let h = intro('Item Quality, Riven & Mythic', 'Quality stones, and the two kinds of item lines above the normal tiers.');
@@ -19041,7 +19717,7 @@ window.BOFaq = function (ctx) {
     h += card('Your characters and builds', list([
       '<b>Load saves folder</b> loads every character at once. <b>Copy save path</b> copies the folder\'s address: paste it into the file picker\'s address bar and press Enter. Saves are read in this tab only.',
       '<b>Copy share link</b> copies a short link to the character as you see it (gear, skills, supports, tree, Dragonling, potions). Opening it loads the build as a plan, so the other person can change it without touching yours.',
-      '<b>Load a build code</b> takes a tree code (BO1.), a plan code (BOP1.), a share link or an ItemDatabase planner link.',
+      '<b>Load a build code</b> takes a tree code (' + (is125(ctx.gd && ctx.gd()) ? 'BO2.' : 'BO1.') + '), a plan code (BOP1.), a share link or an ItemDatabase planner link.',
       '<b>Save as new build</b> puts the character in the <b>Saved Builds</b> tab. A saved build only changes when you press Save, so you can try things and discard them. Builds you opened from links are listed apart until you save them.',
       'Sign in with Discord (optional) to keep your saved builds on your other devices.',
     ]));
@@ -19065,6 +19741,7 @@ window.BOFaq = function (ctx) {
 
 
   function dummy() {
+    if (is125(ctx.gd && ctx.gd())) return dummy125();
     let h = intro('Training Dummy vs the Sim', 'Why the Boss DPS on this page can differ from what the training dummy shows, and how to test so the two numbers compare.');
     h += card('Two ways the dummy works', list([
       '<b>Left as it is</b>, the training dummy (the Guardian Post) never dies: whenever a hit would kill it, the game raises its life so it keeps standing. Your shocks and chills are sized by your hit against the enemy\'s life, and its freeze bar fills by a share of its life, so once its life has grown your shocks and chills stay near their smallest and it rarely freezes. It reads well under a real Guardian.',
@@ -19096,6 +19773,7 @@ window.BOFaq = function (ctx) {
     return h;
   }
   function sim() {
+    if (is125(ctx.gd && ctx.gd())) return sim125faq();
     let h = intro('Sim vs the Game Panel', 'Why the numbers on the Damage tab can differ from the in-game skill panel, and from your real kills.');
     h += card('Three different numbers', list([
       '<b>Sheet DPS</b> (skill panel DPS) is what the game\'s skill panel shows: your hit, crit and attacks or casts per second, against no enemy. Type the panel number on the Damage tab to see how close the sheet is.',
@@ -19128,8 +19806,8 @@ window.BOFaq = function (ctx) {
     let h = intro('Game Data & Patches', 'Where the numbers come from and how fast the site follows a game patch.');
     h += card('Where the numbers come from', list([
       'Skills, supports, items, the passive tree and monster rules come from the game\'s own data files, as the developer publishes them in the Broken Oath public API.',
-      'A few things the API does not publish (Guardian fight rules, the Rupture map, forge recipes, animation speeds) are from the game files of 12 Nov 2026 and stay as they were then.',
-      'Where the game log shows the game using another number than its data, the sim follows the log. Example: some unique lines are scaled when the game loads them.',
+      is125(GD) ? 'Since Patch 125 every number is from that API, with the developer\'s rules file for how Damage is worked out. What the API does not publish (the Forge, the Riven Atlas, the Tundra Desert and the in-game Guide) is read from the game\'s own Patch 125 files, and each of those sections says so.' : 'A few things the API does not publish (Guardian fight rules, the Rupture map, forge recipes, animation speeds) are from the game files of 12 Nov 2026 and stay as they were then.',
+      is125(GD) ? '' : 'Where the game log shows the game using another number than its data, the sim follows the log. Example: some unique lines are scaled when the game loads them.',
       built ? 'This page uses: <b>' + esc(built) + '</b>. On a computer the same line is near the bottom of the side menu, under the light/dark and report buttons.' : '',
     ]));
     h += card('After a game patch', list([
@@ -19166,6 +19844,7 @@ window.BOFaq = function (ctx) {
 
 
   function attrs(GD) {
+    if (is125(GD)) return attrs125(GD);
     const H = (GD.scaling || {}).Hero;
     let h = intro('Attributes', 'What Strength, Dexterity and Intelligence give, per point and per 10 points.');
     if (!H || H.LifePerStr == null) return needData(h);
@@ -19195,6 +19874,7 @@ window.BOFaq = function (ctx) {
 
 
   function forge(GD) {
+    if (is125(GD)) return forge125(GD);
     let h = intro('Forge & Crafting', 'Edda\'s Forge: what each material pays for, when a craft can reach the best tier, and what Gloomsilver and Core Embers are for.');
     h += '<div class="card faq-card">' + hint('The Forge file is not in the public API. The materials, recipes, costs, drop sources and Forge levels on this page are from the game files of 12 Nov 2026 and may have changed since. The Gloomsilver source, the Lightless Anneal cost (3) and the Oath Broker line are from the developer\'s patch notes up to patch 85. Two things are current (the API\'s game switches, build 79): Lightless Anneal reaching Tier 1 from Rupture 160, and Oathsteel and Gloomsilver Add crafts rolling one tier under the best.') + '</div>';
     h += card('Materials, by tier', table(['Material', 'Tier', 'Where it comes from', 'What it pays'], [
@@ -19212,12 +19892,7 @@ window.BOFaq = function (ctx) {
       '<b>Lightless Anneal</b> (<b>3 Gloomsilver</b> since patch 82, no Mettle since patch 84, known from the start) does what Anneal does and stops one tier short of the best as well, until <b>Rupture 160</b>: from there it reaches <b>Tier 1</b> (the game\'s switch <i>GloomTopRL97</i> is 160).',
       'Gloomsilver Guardian drops start at Rupture 150, so for Rupture 150 to 159 a dropped one only buys the second best tier. The Oath Broker\'s 5 a day (gold) is the steady source.',
     ], 'faq-wide4'));
-    h += card('What else Gloomsilver buys', table(['Craft', 'Gloomsilver', 'What it adds'], [
-      ['<b>Gloomsight</b>', '6', '+1 to level of all skill gems (amulet, helm, tome, wand, staff or melee weapon), a prefix'],
-      ['<b>Black Below Rot</b>', '4', 'Damage over time multiplier (weapon, amulet, quiver or tome), a prefix'],
-      ['<b>Abyssal Ward</b>', '3', 'Physical damage taken as elemental (chest, shield or helm), a suffix'],
-      ['<b>Lampwick</b>', '3', 'Cooldown recovery (amulet or weapon), a suffix'],
-    ]) + hint('Oathsteel and Gloomsilver Add crafts roll one tier under the best tier the item level allows (the game\'s switch <i>bCraftT3_95</i>). The best tier stays a drop, or a Skyforge result.'));
+
     h += card('What opens when', list([
       '<b>Known from the start:</b> Hearthblood (life), Unmake, Chisel, Whetstone (reroll one mod\'s value), the three Echo crafts, Socket, Hone, Ember Whetstone and Rivet (quality), Lightless Anneal and the Gloomsilver crafts.',
       '<b>Forge level 2:</b> Wellspring (mana), Kindle (a plain item becomes magic), Recast (swap one mod for another of the same kind), Anneal.',
@@ -19233,6 +19908,7 @@ window.BOFaq = function (ctx) {
 
 
   function cube(GD) {
+    if (is125(GD)) return cube125(GD);
 
     const sh = GD.vowShares || [], runes = (GD.vowRunes || []).length ? GD.vowRunes : [1, 2, 4, 6, 8, 10, 13, 17, 22, 28, 36];
     let h = intro('Cube, Inlays & Runes', 'What the Oathstone Cube can do with reds, rares and runes, and why runes give less on most items.');
@@ -19276,6 +19952,7 @@ window.BOFaq = function (ctx) {
 
 
   function drops(GD) {
+    if (is125(GD)) return drops125(GD);
     const L = GD.loot;
     let h = intro('Drop Chances', 'Chances a kill drops a unique, a Primal item or a rune, as the game data holds them. Not checked in play.');
     if (!L) return needData(h);
@@ -19326,6 +20003,7 @@ window.BOFaq = function (ctx) {
 
   const GUIDE_NOTE = hint('From the game\'s own Guide (press F1 in the game), build 107, in short. The game\'s text wins where it says otherwise.');
   function progress(GD) {
+    if (is125(GD)) return progress125(GD);
     let h = intro('Progression & Endgame', 'The road from your first Rupture to the Riven Tiers: what opens when, and what each place is for.') + GUIDE_NOTE;
     h += card('Early steps', list([
       '<b>Link your main skill first.</b> Supports linked to it and a real weapon beat the Gate boss every 10 levels. The Skills screen says what each support adds for you.',
@@ -19376,6 +20054,7 @@ window.BOFaq = function (ctx) {
     return h;
   }
   function skills(GD) {
+    if (is125(GD)) return skills125(GD);
     const GG = (GD.scaling || {}).Gem || {}, RL = GD.rules || {}, rv = k => { const v = RL[k]; return Number(v && typeof v === 'object' ? v.value : v); };
     const gemFlat = GG.BonusLevelGrowth > 1 && rv('r83.METAPLAN.BonusFadeFrom') === 0 ? +((GG.BonusLevelGrowth - 1) * 100).toFixed(1) : 0;
     let h = intro('Skills, Gems & Supports', 'How gems level, how links work, what triggers and auras ask of you, and the rules minions follow.') + GUIDE_NOTE;
@@ -19479,6 +20158,7 @@ window.BOFaq = function (ctx) {
     return h;
   }
   function reds(GD) {
+    if (is125(GD)) return reds125(GD);
     let h = intro('Reds & Special Items', 'Where reds come from, how they are made and grown, and the rarer kinds of items and crafts.') + GUIDE_NOTE;
     h += card('Where reds drop', list([
       'Any monster can drop a red; rares and Guardians far more often, and item rarity (Fortune Sigils) raises the chance. Drop chances are in <b>Drop Chances</b>.',
@@ -19550,7 +20230,7 @@ window.BOFaq = function (ctx) {
     return h;
   }
   function controls() {
-    let h = intro('Controls & Troubleshooting', 'Game controls and settings that are easy to miss, the bag and the Market, and fixes for when the game will not start.') + GUIDE_NOTE;
+    let h = intro('Controls & Troubleshooting', 'Game controls and settings that are easy to miss, the bag and the Market, and fixes for when the game will not start.') + (is125(ctx.gd && ctx.gd()) ? hint('From the game\'s own Guide (press F1 in the game), in short. The game\'s text wins where it says otherwise.') : GUIDE_NOTE);
     h += card('Skill bar and movement', list([
       'Click a key on the skill bar to choose its skill; the <b>Empty</b> choice takes it off. Drag a key onto another to swap them, or off the bar to remove it. A skill you take off stays off, your weapon\'s own skills too.',
       '<b>Settings, Controls, Movement</b> switches between click to move and WASD. With WASD the keys walk you and the mouse aims; movement skills can aim by your keys or by the mouse.',
@@ -19567,10 +20247,10 @@ window.BOFaq = function (ctx) {
       'Idols: right-click an idol in your bag to place it in the Fossil; it takes the first spot that fits, and big ones need room.',
     ]));
     h += card('Market and loot filter searches', list([
-      '<b>Market mod search:</b> commas mean AND (Life, Fire Resistance). A number with + is a minimum (Life 60+). T1 or T2 after a mod keeps its best rolls; T1 alone finds any mod at tier 1. Sockets 4+, Potential 6+ and Grade 80+ read the item itself. Truesworn finds Base Grade 90 and up; Riven (or T0) finds a Riven line. Our <b>Market</b> tab\'s <b>Copy search</b> and <b>Copy mods</b> make text for these boxes.',
+      '<b>Market mod search:</b> commas mean AND (Life, Fire Resistance). A number with + is a minimum (Life 60+). T1 or T2 after a mod keeps its best rolls; T1 alone finds any mod at tier 1. ' + (is125(ctx.gd && ctx.gd()) ? 'Sockets 4+ reads the item itself. Riven finds a Riven line.' : 'Sockets 4+, Potential 6+ and Grade 80+ read the item itself. Truesworn finds Base Grade 90 and up; Riven (or T0) finds a Riven line.') + ' Our <b>Market</b> tab\'s <b>Copy search</b> and <b>Copy mods</b> make text for these boxes.',
       '<b>Market price check:</b> top tier is a T1 mod or a Riven line. Only listings of the same base and rarity that are at least as strong count.',
-      '<b>Loot filter:</b> the first matching rule decides. Top roll is a line\'s best roll, Good roll its two best (most Top rolls need item level 84). Uniques, runes, Dwarven Runes, idols and currency always show; gems show unless a Gems rule hides them. A T0 drop always shows unless a rule names T0 lines. Crafted and red lines never count. Build one in our <b>Loot Filter</b> tab.',
-      '<b>Item level</b> rises with the Rupture Level an item drops in and reaches 84 at Rupture Level 180. A higher item level lets higher mod tiers roll.',
+      '<b>Loot filter:</b> the first matching rule decides. Top roll is a line\'s best roll, Good roll its two best (most Top rolls need item level 84). Uniques, runes, Dwarven Runes, idols and currency always show; gems show unless a Gems rule hides them. ' + (is125(ctx.gd && ctx.gd()) ? 'A drop with a Riven line always shows unless a rule names Riven lines.' : 'A T0 drop always shows unless a rule names T0 lines.') + ' Crafted and red lines never count. Build one in our <b>Loot Filter</b> tab.',
+      '<b>Item level</b> rises with the Rupture Level an item drops in' + (is125(ctx.gd && ctx.gd()) ? '' : ' and reaches 84 at Rupture Level 180') + '. A higher item level lets higher mod tiers roll.',
     ]));
     h += card('When something goes wrong', list([
       '<b>Error 11c7 at launch:</b> Windows Smart App Control blocked the game. It cannot allow a single game, so it has to be turned off in Windows Security (App &amp; browser control, Smart App Control settings); Windows may not let you turn it back on without a reset.',
@@ -19583,7 +20263,7 @@ window.BOFaq = function (ctx) {
   }
 
 
-  const atlas = () => ctx.atlas ? ctx.atlas.faqHtml({ intro, card, list, table, hint }) : intro('Riven Atlas', 'Not loaded.');
+  const atlas = GD => ctx.atlas ? ctx.atlas.faqHtml({ intro, card, list, table, hint }) : intro('Riven Atlas', 'Not loaded.');
 
 
 

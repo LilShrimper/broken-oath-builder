@@ -4304,3 +4304,4 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .ca-list { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
 .ca-hash { overflow-wrap: anywhere; }
 .ca-hash code, .ca-card .faq-note code { font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }
+

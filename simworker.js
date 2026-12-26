@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd2479d564a5a';
+self.BO_SIM_STAMP = '7f0d3124ae1b';
 
 
 
@@ -12931,7 +12931,9 @@ self.BO_SIM_STAMP = 'd2479d564a5a';
     const mh = itemIn(ch, 'MainHand'), oh = itemIn(ch, 'OffHand'), mb = mh && GD.bases[mh.base], ob = oh && GD.bases[oh.base], w = new Set();
     const cls = b => lc(b && b.Class), tags = b => arr(b && b.Tags).map(lc);
     if (!mb) w.add('fists');
-    if (mb) { w.add(cls(mb)); for (const t of tags(mb)) w.add(t); if (mb.bTwoHanded) w.add('two_handed'); if (/sword/.test(cls(mb))) w.add('sword'); }
+    if (mb) { w.add(cls(mb)); for (const t of tags(mb)) w.add(t); if (mb.bTwoHanded) w.add('two_handed'); if (cls(mb) === 'onehandsword') w.add('sword'); else w.delete('sword'); }
+
+
     if (ob) { w.add(cls(ob)); if (tags(ob).includes('weapon')) w.add('two_weapons'); }
     if (mb && !ob && !mb.bTwoHanded) w.add('free_hand');
     return w;
@@ -13041,6 +13043,10 @@ self.BO_SIM_STAMP = 'd2479d564a5a';
 
 
 
+
+
+
+  const atRest = opts => new Set(['you_still'].concat((opts && opts.when) || []));
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
     for (const w of arr(l.When)) {
@@ -13063,7 +13069,8 @@ self.BO_SIM_STAMP = 'd2479d564a5a';
         if (l.Stat === 'attribute' && (l.Of === name || l.Of === 'all_attributes')) v += num(l, roll);
         if (l.Stat === 'attribute_inc' && l.Of === name) inc += num(l, roll);
       }
-      out[k.toLowerCase()] = Math.floor(v * (1 + inc / 100) + 1e-9);
+
+      out[k.toLowerCase()] = Math.round(v * (1 + inc / 100));
     }
     return out;
   }
@@ -13071,7 +13078,7 @@ self.BO_SIM_STAMP = 'd2479d564a5a';
 
   function heroSheet(GD, ch, opts) {
     opts = opts || {};
-    const H = GD.scaling.Hero || {}, lines = collectLines(GD, ch), ctx = { tags: new Set(), wield: wield(GD, ch), when: new Set(opts.when || []) };
+    const H = GD.scaling.Hero || {}, lines = collectLines(GD, ch), ctx = { tags: new Set(), wield: wield(GD, ch), when: atRest(opts) };
     const at = attributes(GD, ch, lines, ctx), lv = Math.max(1, ch.level || 1);
     const tot = stat => { let v = 0; for (const { l, roll } of lines) if (l.Stat === stat && !arr(l.Tags).length && reaches(l, ctx) && !scaled(l)) v += num(l, roll); return v; };
     const first = Math.min(lv - 1, H.LifeFirstLevels || 0);
@@ -13267,7 +13274,7 @@ self.BO_SIM_STAMP = 'd2479d564a5a';
 
 
       if (sid === 'skyfall') tags.add('skyfall'); }
-    const ctx = { tags, wield: wield(GD, ch), when: new Set(opts.when || []) };
+    const ctx = { tags, wield: wield(GD, ch), when: atRest(opts) };
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
 
 
@@ -13366,8 +13373,12 @@ self.BO_SIM_STAMP = 'd2479d564a5a';
 
 
 
+
+
+
     {
-      const A = hero.attributes, spd = tot('speed');
+      const own = isAttack ? 'attack' : 'spell', heroSpeed = () => { let v = 0; const c2 = { tags: new Set([own]), wield: ctx.wield, when: ctx.when }; for (const { l, roll } of hero.lines) if (l.Stat === 'speed' && !scaled(l) && l.PerLevel == null && reaches(l, c2)) v += num(l, roll); return v; };
+      const A = hero.attributes, spd = heroSpeed();
       const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
       for (const { l } of fit) if (l.Stat === 'engine') {
         const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N, to = TYPES.indexOf(lc(arr(l.Types)[0]));

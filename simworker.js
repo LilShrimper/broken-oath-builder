@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '6fdb58b77f83';
+self.BO_SIM_STAMP = 'a451995f4c10';
 
 
 
@@ -268,7 +268,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-        const RR = GD.redRules || {}, share = it.itemLevel ? Math.max(RR.GrowFloor || 0, lineRow(RR.Grow, it.itemLevel) || 0) : 1;
+
+        const share = redShare(GD, it.itemLevel);
         (GD.uniques[it.unique].Mods || []).forEach((m, i) => {
           const roll = it.rolls && it.rolls[i] != null ? +it.rolls[i] : null, l = lineOf(m);
           if (m.Grow && share !== 1 && l && l.V != null) push(Object.assign({}, l, { V: Array.isArray(l.V) ? l.V.map(v => v * share) : l.V * share }), name, roll != null ? roll * share : null);
@@ -276,11 +277,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         });
       }
       const isWeapon = b && arr(b.Tags).includes('Weapon');
-      for (const r of it.runes || []) { const R = GD.runes[r]; if (R) for (const l of (isWeapon ? R.Weapon : R.Armour) || []) push(l, name + ' (' + R.Name + ')'); }
 
 
-
-      const w = oathwordOf(GD, it); if (w) for (const l of w.Mods || []) push(l, w.Name);
+      const w = oathwordOf(GD, it), own = !(w && (GD.runeRules || {}).WordReplacesRuneLines);
+      for (const r of own ? it.runes || [] : []) { const R = GD.runes[r]; if (R) for (const l of (isWeapon ? R.Weapon : R.Armour) || []) push(l, name + ' (' + R.Name + ')'); }
+      if (w) for (const l of (w.Mods || []).concat(frameLines(GD, it, w))) push(l, w.Name);
     }
 
 
@@ -291,10 +292,48 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const id of new Set(ch.bar || [])) { const S = GD.skills[id]; if (S && S.Role === 'helper' && +(S.Minion || {}).AttackEvery > 0) for (const l0 of S.Lines || []) { const l = lineOf(l0); if (l && l.Stat && !arr(l.Tags).length) push(l.Stat === 'enemy_resist_lowered' ? Object.assign({ foe: true }, l) : l, S.Name); } }
     return effects(GD, ch, layMarks(GD, ch, out));
   }
+
+  const redShare = (GD, level) => { const R = GD.redRules || {}; return level && R.Grow ? Math.max(R.GrowFloor || 0, lineRow(R.Grow, level) || 0) : 1; };
+
+
+  const RED_RANGE = /\((-?[\d.]+) to (-?[\d.]+)\)/;
+  function redLine(GD, um, level, v) {
+    const share = um.Grow ? redShare(GD, level) : 1, d = share === 1 ? 100 : 10, at = x => Math.round(x * share * d) / d;
+    const min = at(um.Min), max = at(um.Max), own = v != null ? String(at(v)) : min === max ? String(min) : '(' + min + ' to ' + max + ')';
+    let text = String(um.Text || '');
+    if (RED_RANGE.test(text)) text = text.replace(RED_RANGE, own);
+    else if (um.Grow) text = text.replace(new RegExp('(^|[^\\d.])' + String(Math.abs(um.Max)).replace('.', '\\.') + '(?![\\d]|\\.\\d)'), (m, a) => a + own.replace(/^-/, ''));
+    return { share, min, max, text };
+  }
   function oathwordOf(GD, it) {
     const b = it && GD.bases[it.base], runes = arr(it && it.runes).map(lc); if (!b || !runes.length || it.unique) return null;
     const tags = [b.Class, b.Slot].concat(arr(b.Tags)).map(lc);
     return arr(GD.runewords).find(w => arr(w.Runes).map(lc).join(',') === runes.join(',') && arr(w.Bases).some(t => tags.includes(lc(t)))) || null;
+  }
+
+
+
+
+  function frameLines(GD, it, word) {
+    const w = word || oathwordOf(GD, it); if (!w || !arr(w.Frame).length) return [];
+    const F = GD.runewordFrame || {}, top = Math.max(1, +F.FrameItemLevel || 1), from = +F.FrameWeaponFrom || 0, L = +it.itemLevel || 0, two = (GD.bases[it.base] || {}).bTwoHanded ? +F.FrameTwoHands || 1 : 1;
+    const plain = L ? Math.min(1, L / top) : 1, rise = Math.min(1, from / top);
+    const weapon = L && from < L && from < +F.FrameItemLevel ? rise + ((+F.FrameWeaponTop || 0) - rise) * Math.min(1, (L - from) / (F.FrameItemLevel - from)) : plain;
+    return w.Frame.map(l => Object.assign({}, l, { V: l.V * (l.Stat === 'weapon_damage_inc' ? weapon : plain * two) }));
+  }
+
+
+
+
+
+  const SHAPES = ['orbit', 'skyfall', 'rain', 'bomb', 'drift', 'tether', 'volley'];
+  const shapeOf = (GD, supId) => { const l = arr((GD.supports[lc(supId)] || {}).Mods).find(m => m && m.Rule === 'form'); return l ? SHAPES.indexOf(lc((l.Args || {}).form)) : -1; };
+  const shapesClash = (GD, a, b) => lc(a) !== lc(b) && shapeOf(GD, a) >= 0 && shapeOf(GD, b) >= 0;
+
+  function supportSet(GD, sups) {
+    let best = -1, n = 0; for (const s of sups || []) { const k = shapeOf(GD, s); if (k >= 0) { n++; if (best < 0 || k < best) best = k; } }
+    const totem = (sups || []).includes('totem_support') && sups.includes('trap_support');
+    return n < 2 && !totem ? sups || [] : sups.filter(s => { const k = shapeOf(GD, s); return (k < 0 || k === best) && !(totem && s === 'trap_support'); });
   }
 
 
@@ -336,6 +375,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function tagsOf(GD, id, supports) {
     const S = GD.skills[id] || {}, tags = new Set(arr(S.Tags).map(lc)); if (S.Delivery) tags.add(lc(S.Delivery));
+    supports = supportSet(GD, supports);
     if (S.Minion && S.Minion.MonsterId) { tags.add(lc(S.Minion.MonsterId)); if (/golem/.test(id)) tags.add('golem'); if (id === 'summon_skeletal_mage') tags.add('skeletal_mage'); }
     if (tags.has('brand')) tags.add('spark');
     for (const sid of supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
@@ -372,7 +412,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       let level = g.level || 1, more = 0, speed = 0;
       const add = (l, roll, sup) => { if (!BODY_STATS.has(l.Stat) || scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'extra_minions' && (!l.Of || ctx.tags.has(lc(l.Of)))) more += num(l, roll); if (l.Stat === 'speed' && (sup || forMinions(l))) speed += num(l, roll); };
       for (const e of lines) add(e.l, e.roll);
-      for (const sid of g.supports || []) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {}, undefined, true);
+      for (const sid of supportSet(GD, g.supports)) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {}, undefined, true);
       out.push({ id, speed, n: (o.BodyAt.filter(l => level >= l).length || 1) + (+o.GrowInstead && !golemBodies(GD, id) ? 0 : Math.floor(Math.max(0, more) + 1e-9)) });
     }
     return out;
@@ -568,6 +608,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (l.Stat === 'weapon_added') { const t = TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t >= 0) { min[t] += +a.v || 0; max[t] += +(a.v2 != null ? a.v2 : a.v) || 0; } }
       if (l.Stat === 'weapon_damage_inc') inc += +a.v || 0;
     }
+    for (const l of frameLines(GD, it)) if (l.Stat === 'weapon_damage_inc') inc += l.V; // an Oathword's Frame, a line of the weapon itself like the affix (0x6fd8340)
     const u = it.unique && GD.uniques[it.unique];
     if (u && u.Steel === 'weapon') {
 
@@ -784,8 +825,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const supIds = (gem.supports || []).slice();
-    { const own = tagsOf(GD, id, supIds); for (const { l } of hero.lines) if (l.Rule === 'grants_support' && ruleTags(l).every(t => own.has(t))) { const P = Object.values(GD.supports || {}).find(p => lc(p.Name) === lc((l.Args || {}).support)); if (P && !supIds.includes(lc(P.Id))) supIds.push(lc(P.Id)); } }
+    const supIds = supportSet(GD, gem.supports).slice();
+    for (const s of gem.supports || []) if (!supIds.includes(s)) { const k = shapeOf(GD, s), by = k < 0 ? 'totem_support' : supIds.find(x => shapeOf(GD, x) >= 0); notes.push((GD.supports[s] || { Name: s }).Name + ' does nothing here: ' + (GD.supports[by] || { Name: by }).Name + ' already changes how the Skill travels.'); }
+
+
+    const shaped = supIds.some(s => shapeOf(GD, s) >= 0);
+    { const own = tagsOf(GD, id, supIds); for (const { l } of hero.lines) if (l.Rule === 'grants_support' && ruleTags(l).every(t => own.has(t))) { const P = Object.values(GD.supports || {}).find(p => lc(p.Name) === lc((l.Args || {}).support)); if (P && !supIds.includes(lc(P.Id)) && !(shaped && shapeOf(GD, P.Id) >= 0)) supIds.push(lc(P.Id)); } }
     const tags = tagsOf(GD, id, supIds);
     const ctx = { tags, wield: wield(GD, ch), when: atRest(opts) };
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
@@ -1293,7 +1338,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { redShare, redLine, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1522,16 +1567,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       .replace(/\{(\w+)\}/g, (m, k) => V[k] == null ? m : V[k]);
   }
 
-
-
-  const SHAPES = ['orbit', 'skyfall', 'rain_support', 'trap_support', 'totem_support', 'arrow_totem'], TRAP_HOSTS = ['totem_support', 'arrow_totem'];
-  function shapesClash(a, b) {
-    a = lc(a); b = lc(b);
-    if (a === b || !SHAPES.includes(a) || !SHAPES.includes(b) || a === 'skyfall' || b === 'skyfall') return false;
-    return !((a === 'trap_support' && TRAP_HOSTS.includes(b)) || (b === 'trap_support' && TRAP_HOSTS.includes(a)));
-  }
-
-  const api = { extractCharacter, characterFromCode, swornOaths, shapesClash, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1731,6 +1767,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return Object.values(GD.supports).filter(P => P && P.Name && S5.supportFits(GD, skill, P.Id)).sort((a, b) => a.Name.localeCompare(b.Name))
       .map(P => ({ id: lc(P.Id), name: P.Name, desc: P.Text || P.Description || '' }));
   }
+
+  const shapesClash = (GD, a, b) => S5.shapesClash(GD, a, b);
+
+  const frameLines = (GD, it) => S5.frameLines(GD, { base: lc(it.base), unique: '', runes: it.runes, itemLevel: it.level || it.itemLevel });
   const dealsDamage = (GD, id) => S5.dealsDamage(GD, typeof id === 'string' ? id : (id && id.Id));
 
   function listSkills(GD, ch, all) {
@@ -1752,7 +1792,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const attrs = heroOf(GD, ch, o).attributes, met = id => S5.supportMet(GD, id, attrs);
     const pinned = (opt.pinned || []).map(lc).filter(id => fits.includes(id)).slice(0, slots);
     const pool = fits.filter(id => !blocked.has(id) && !pinned.includes(id) && met(id) && (opt.pool !== 'owned' || owned.has(id)));
-    const k = Math.max(0, Math.min(slots - pinned.length, pool.length)), keep = opt.keep || 15, results = [], seen = new Map();
+    let k = Math.max(0, Math.min(slots - pinned.length, pool.length)); const keep = opt.keep || 15, results = [], seen = new Map();
     let tried = 0;
     const evalSet = picks => {
       const key = picks.slice().sort().join('|'); if (seen.has(key)) return seen.get(key);
@@ -1769,11 +1809,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       seen.set(key, v); return v;
     };
+
+    const lost = sups => sups.length - S5.supportSet(GD, sups).length, lost0 = lost(pinned), goes = picks => lost(pinned.concat(picks)) <= lost0;
     function* climb() {
       let cur = [];
-      while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p)) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) break; cur = cur.concat(best); }
+      while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p) && goes(cur.concat(p))) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) { k = cur.length; seen.clear(); break; } cur = cur.concat(best); }
       let cv = evalSet(cur), better = true;
-      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; const nv = evalSet(n); yield; if (nv > cv * (1 + 1e-9)) { cur = n; cv = nv; better = true; } } }
+      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; if (!goes(n)) continue; const nv = evalSet(n); yield; if (nv > cv * (1 + 1e-9)) { cur = n; cv = nv; better = true; } } }
     }
     const gen = climb(), guess = k * pool.length * 2;
     let more = k > 0 || pinned.length > 0;
@@ -1866,7 +1908,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { redShare: S5.redShare, redLine: S5.redLine, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2360,7 +2402,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     };
 
 
-    const SOCKET_FROM_ILVL = 30;
+    const SOCKET_FROM_ILVL = +(GD.runeRules || {}).SocketFromML || 30;
 
 
 
@@ -2528,7 +2570,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return v;
     }
 
-    const runeList = Object.values(GD.runes).filter(r => r.Kind === 'rune' && lvOk(r.Level) && (r.Tier || 1) <= runeTierMax);
+
+
+    const runeList = Object.values(GD.runes).filter(r => r.Kind !== 'jewel' && lvOk(r.Level) && (r.Tier || 1) <= runeTierMax);
     function* fillRunes(items, slot, it, v, sockets) {
       const n = sockets != null ? sockets : rareSockets(baseOf(it));
       let cur = { ...it, runes: [] };

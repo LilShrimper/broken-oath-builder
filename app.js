@@ -3790,7 +3790,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     };
 
 
-    const SOCKET_FROM_ILVL = 30;
+    const SOCKET_FROM_ILVL = +(GD.runeRules || {}).SocketFromML || 30;
 
 
 
@@ -3958,7 +3958,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return v;
     }
 
-    const runeList = Object.values(GD.runes).filter(r => r.Kind === 'rune' && lvOk(r.Level) && (r.Tier || 1) <= runeTierMax);
+
+
+    const runeList = Object.values(GD.runes).filter(r => r.Kind !== 'jewel' && lvOk(r.Level) && (r.Tier || 1) <= runeTierMax);
     function* fillRunes(items, slot, it, v, sockets) {
       const n = sockets != null ? sockets : rareSockets(baseOf(it));
       let cur = { ...it, runes: [] };
@@ -4717,6 +4719,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 (function (root) {
   'use strict';
+  const SIM5 = () => root.BOSim125 || require('./sim125.js');
   const LINES = () => root.BOLines125 || require('./lines125.js');
   const lc = s => String(s == null ? '' : s).toLowerCase();
   const V1 = 111111, V2 = 222222; // stand-ins for {v} and {v2} when a line's text is made
@@ -4762,7 +4765,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const t of [...out]) out.add(t.replace(/\bincreased\b/g, 'reduced').replace(/\bmore\b/g, 'less').replace(/\bfaster\b/g, 'slower'));
     return [...out].map(template);
   }
-  const uniqueTpl = (GD, um) => um.Text ? [template(um.Text.replace(/\{(0|v)\}/g, V1).replace(/\{1\}/g, V2))] : wordings(GD, um.Line);
+  const uniqueTpl = (GD, um) => um.Text ? [template(um.Text.replace(/\(-?[\d.]+ to -?[\d.]+\)/, V1).replace(/\{(0|v)\}/g, V1).replace(/\{1\}/g, V2))] : wordings(GD, um.Line);
   const affixOk = (af, base) => { const tags = new Set((base && base.Tags) || []); return (af.BaseTags || []).some(t => tags.has(t)) && !(af.ExcludeTags || []).some(t => tags.has(t)) && (af.Tiers || []).length; };
 
   function tierFor(af, v, v2) {
@@ -4994,11 +4997,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const level = ilvlM ? Math.max(1, Math.min(100, +ilvlM[1])) : null;
     const grade = gradeM ? Math.max(1, Math.min(100, +gradeM[1])) : null;
     if (u) {
+
+
+      const grown = u.Mods.map((um, i) => um.Grow && uniqueVals[i] ? [um, uniqueVals[i]] : null).filter(Boolean);
+      const fits = L => grown.every(([um, x]) => { const r = SIM5().redLine(GD, um, L); return x.v >= r.min - 0.05 && x.v <= r.max + 0.05; });
+      let at = level || o.level || 1;
+      if (!level && grown.length && !fits(at)) { let L = 84; while (L > (u.Level || 1) && !fits(L)) L--; if (fits(L)) at = L; }
+      if (!level) notes.push('No item level in the text: ' + at + ' is used. Set the real one below.');
+      for (const [um, x] of grown) if (um.Min !== um.Max) x.v = Math.min(um.Max, Math.max(um.Min, x.v / SIM5().redShare(GD, at)));
       const mid = (lo, hi) => lo == null ? 0 : Math.round((lo + hi) / 2 * 100) / 100;
       const aff = u.Mods.map((um, i) => um.Line ? { id: 'unique:' + i, tier: 0, v: uniqueVals[i] ? uniqueVals[i].v : mid(um.Min, um.Max), v2: uniqueVals[i] ? uniqueVals[i].v2 : mid(um.Min2, um.Max2) } : null).filter(Boolean);
       const missing = u.Mods.filter((um, i) => um.Line && !uniqueVals[i] && um.Min != null && um.Min !== um.Max).length;
       if (missing) notes.push(missing + ' of ' + u.Name + '\'s lines were not read: they are set to the middle of their range.');
-      item = { slot, base: u.BaseId, rarity: 'Unique', unique: u.Id, name: u.Name, level: level || o.level || 1, affixes: aff.concat(affixes), runes: [] }; // affixes: its Vows
+      item = { slot, base: u.BaseId, rarity: 'Unique', unique: u.Id, name: u.Name, level: at, affixes: aff.concat(affixes), runes: [] }; // affixes: its Vows
     } else {
       const count = t => affixes.filter(a => GD.affixes[lc(a.id)].Type === t).length;
 
@@ -6044,9 +6055,9 @@ window.BOPlanner = function (ctx) {
     }
 
     const odd = currentWord ? oddWord(it).length : 0;
-    if (currentWord && (it.rarity !== 'Normal' || odd)) h += '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + (it.rarity !== 'Normal' ? ', so its runes count at half value' : '') + '. ' + (edit ? '<button class="btn small ghost" type="button" data-act="plainword"' + dis + '>Make it a plain Oathword</button>' : '') + '</p>';
+    if (currentWord && (it.rarity !== 'Normal' || odd)) h += '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + '. ' + (edit ? '<button class="btn small ghost" type="button" data-act="plainword"' + dis + '>Make it a plain Oathword</button>' : '') + '</p>';
     const base = GD.bases[lc(it.base)];
-    if (base) for (const m of (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : [])) h +='<div class="meta">Implicit: ' + esc(modLine(m)) + '</div>';
+    if (base && it.rarity !== 'Unique') for (const m of (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : [])) h +='<div class="meta">Implicit: ' + esc(modLine(m)) + '</div>';
     const bsl = baseStats(it, slot);
     if (bsl.length) h += '<div class="meta pl-base-stats">' + esc(bsl.map(baseLine).join(' · ')) + '</div>';
     if (it.rarity === 'Unique') {
@@ -6059,16 +6070,16 @@ window.BOPlanner = function (ctx) {
 
       if (u) h += it.affixes.map((a, ai) => {
         if (!a.id.startsWith('unique:')) return '';
-        const ui = +a.id.slice(7), um = u.Mods[ui]; if (!um) return '';
-        const text = esc(redText(um, a.v, a.v2));
+        const ui = +a.id.slice(7), raw = u.Mods[ui]; if (!raw) return '';
+        const um = redAt(raw, it.level), shown = redShown(raw, it.level, a.v), text = esc(redText(raw, a.v, a.v2, it.level));
         const rolls = (lo, hi) => lo != null && hi != null && lo !== hi;
         const box = (f, x, lo, hi) => '<input class="mini" type="number" step="any" data-f="' + f + '" value="' + x + '" min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '"' + dis + '>';
         const out = (x, lo, hi) => rolls(lo, hi) && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
         const r1 = rolls(um.Min, um.Max), r2 = rolls(um.Min2, um.Max2);
         if (!r1 && !r2) return '<div class="pl-affix"><span class="pl-type"></span><span class="pl-nobox"></span><span class="pl-text">' + text + '</span></div>';
         const range = (r1 ? um.Min + ' to ' + um.Max : '') + (r1 && r2 ? ' / ' : '') + (r2 ? um.Min2 + ' to ' + um.Max2 : '');
-        return '<div class="pl-affix" data-ai="' + ai + '"><span class="pl-type"></span>' + (r1 ? box('v', a.v, um.Min, um.Max) : '') + (r2 ? box('v2', a.v2, um.Min2, um.Max2) : '') +
-          '<span class="pl-text">' + text + ' <span class="meta">[' + range + ']</span>' + (out(a.v, um.Min, um.Max) || out(a.v2, um.Min2, um.Max2) ? ' <span class="bad">outside its range</span>' : '') + '</span></div>';
+        return '<div class="pl-affix" data-ai="' + ai + '"><span class="pl-type"></span>' + (r1 ? box('v', shown, um.Min, um.Max) : '') + (r2 ? box('v2', a.v2, um.Min2, um.Max2) : '') +
+          '<span class="pl-text">' + text + ' <span class="meta">[' + range + ']</span>' + (out(shown, um.Min, um.Max) || out(a.v2, um.Min2, um.Max2) ? ' <span class="bad">outside its range</span>' : '') + '</span></div>';
       }).join('');
 
 
@@ -6146,7 +6157,11 @@ window.BOPlanner = function (ctx) {
     return out;
   }
 
-  const redText = (um, v, v2) => (um.Text ? um.Text.replace(/\{(0|v)\}/g, v).replace(/\{1\}/g, v2) : modLine(um.Line, v, v2)).replace(/\+-/g, '-');
+
+  const redText = (um, v, v2, level) => (um.Text ? SIM.redLine(GD, um, level, v).text : modLine(um.Line, v, v2)).replace(/\+-/g, '-');
+  const redAt = (um, level) => { const r = SIM.redLine(GD, um, level); return Object.assign({}, um, { Min: r.min, Max: r.max }); };
+  const redShown = (um, level, v) => SIM.redLine(GD, { Min: v, Max: v, Grow: um.Grow }, level).max;
+  const redRoll = (it, a, v) => { const u = GD.uniques[lc(it.unique)], um = a.id.startsWith('unique:') && u && u.Mods[+a.id.slice(7)]; return um && um.Grow ? v / SIM.redShare(GD, it.level) : v; };
   const baseLine = x => x.text.replace('{0}', x.v).replace('{1}', x.v2);
 
   const wordRunes = it => {
@@ -6168,7 +6183,7 @@ window.BOPlanner = function (ctx) {
     const grade = it.grade > 0 && base && (base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) ? li('Base Grade: ' + it.grade + ', 100% of the base', 'meta') : '';
     const hold = it.hold && PARTS.runeHoldOk(Object.assign({}, it, { slot: slot || it.slot })) ? li('Dwarven Rune Socket (Rivenhold)', 'meta') : '';
     if (bs.length || grade || hold) h += '<ul class="pl-tip-base">' + bs.map(x => li(baseLine(x))).join('') + grade + hold + '</ul>';
-    const imp = base ? (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : []) : []; // FamilyLine: src/gamedata.js
+    const imp = base && !u ? (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : []) : []; // FamilyLine: src/gamedata.js; a red has no line of its base (sim125.js collectLines)
     if (imp.length) h += '<ul class="pl-tip-imp">' + imp.map(m => li(modLine(m))).join('') + '</ul>';
 
     const span = (lo, hi) => lo + (lo < 0 || hi < 0 ? ' – ' : '-') + hi; // -25 – -15 reads better than -25--15
@@ -6181,7 +6196,7 @@ window.BOPlanner = function (ctx) {
     for (const a of it.affixes) {
       if (a.id.startsWith('unique:')) {
         const um = u && u.Mods[+a.id.slice(7)];
-        if (um) uniq.push(roll('', redText(um, um.Text && a.v == null ? um.Max : a.v, a.v2), um));
+        if (um) uniq.push(roll('', redText(um, a.v, a.v2, it.level), redAt(um, it.level)));
       } else {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
@@ -6197,11 +6212,11 @@ window.BOPlanner = function (ctx) {
     const lines = uniq.concat(vows, pre, suf, extra, other);
     if (lines.length) h += '<ul>' + lines.join('') + '</ul>';
     if (word) {
-      h += '<ul>' + word.Mods.map(mm => li(mm.Text || modLine(mm))).join('') + '</ul>';
+      h += '<ul>' + SIM.frameLines(GD, it).map(l => Object.assign(l, { V: Math.round(l.V * 10) / 10 })).concat(word.Mods).map(mm => li(mm.Text || modLine(mm))).join('') + '</ul>';
     }
     const weaponSlot = (slot === 'MainHand' || slot === 'OffHand') && !!base && (base.Tags || []).includes('Weapon'); // shields/tomes: armour side
     const runes = it.runes.map(r => GD.runes[lc(r)]).filter(Boolean);
-    if (runes.length) h += '<ul class="pl-tip-runes">' + runes.map(rd => li('Rune ' + rd.Name + ': ' + (((weaponSlot ? rd.Weapon : rd.Armour) || []).map(m => modLine(m)).join(', ') || 'no effect here'))).join('') + '</ul>';
+    if (runes.length && !(word && (GD.runeRules || {}).WordReplacesRuneLines)) h += '<ul class="pl-tip-runes">' + runes.map(rd => li('Rune ' + rd.Name + ': ' + (((weaponSlot ? rd.Weapon : rd.Armour) || []).map(m => modLine(m)).join(', ') || 'no effect here'))).join('') + '</ul>';
     return h;
   }
 
@@ -6450,7 +6465,7 @@ window.BOPlanner = function (ctx) {
         else { ensureSocket(ch, skill); ch.hotbar = ch.hotbar.filter(h => h !== skill); }
         status = ''; return done({ skills: true });
       case 'main': ch.mainSkill = skill; return done({ select: skill });
-      case 'addsup': if (v && GD.skills[lc(skill)] && !SIM.supportChoices(GD, ch, skill).some(c => c.id === lc(v))) { status = ((GD.supports[lc(v)] || {}).Name || v) + ' cannot go into ' + GD.skills[lc(skill)].Name + '.'; return render(); } if (v) { const s = ensureSocket(ch, skill); if (!s.supports.some(x => lc(x) === lc(v))) s.supports.push(v); } return done({ skills: true });
+      case 'addsup': if (v && GD.skills[lc(skill)] && !SIM.supportChoices(GD, ch, skill).some(c => c.id === lc(v))) { status = ((GD.supports[lc(v)] || {}).Name || v) + ' cannot go into ' + GD.skills[lc(skill)].Name + '.'; return render(); } if (v) { const s = ensureSocket(ch, skill); if (!s.supports.some(x => lc(x) === lc(v))) { s.supports = s.supports.filter(x => !SIM.shapesClash(GD, v, x)); s.supports.push(v); } } return done({ skills: true });
       case 'conduit': {
         const s = ensureSocket(ch, skill);
         if (v && GD.skills[lc(skill)]) {
@@ -6557,7 +6572,7 @@ window.BOPlanner = function (ctx) {
         it.affixes.push(Object.assign({ id: af.Id, tier: ti, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }, t.dataset.x === 'oath' ? { oath: true } : t.dataset.x === 'scar' ? { scar: true } : {})); return done();
       }
       case 'tier': { const a = it.affixes[ai], af = GD.affixes[lc(a.id)], tt = af.Tiers[+v]; Object.assign(a, { tier: +v, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }); return done(); }
-      case 'v': it.affixes[ai].v = +v || 0; delete it.roll; return done(); // a hand-set unique line: no longer "rolls at N%"
+      case 'v': it.affixes[ai].v = redRoll(it, it.affixes[ai], +v || 0); delete it.roll; return done(); // a hand-set unique line: no longer "rolls at N%"
       case 'v2': it.affixes[ai].v2 = +v || 0; delete it.roll; return done();
       case 'rune': { it.runes[+t.dataset.ri] = v; it.runes = Array.from(it.runes, r => r || '').slice(0, runeSockets(GD.bases[lc(it.base)], it)).filter(Boolean); return done(); } // order matters for runewords: empty sockets close up
     }
@@ -6624,7 +6639,7 @@ window.BOPlanner = function (ctx) {
       const m = ctx.supMarks ? ctx.supMarks(skill) : null;
       if (s.supports.some(x => lc(x) === id)) { s.supports = s.supports.filter(x => lc(x) !== id); if (m) m.pin.delete(id); status = ''; return done({ skills: true }); }
       if (m) m.block.delete(id); // socketing a blocked support by hand allows it again
-      const swap = s.supports.find(x => PARTS.shapesClash(id, lc(x))) || null; // shapes that clash (Trap may sit next to a totem: buildparts.js shapesClash)
+      const swap = s.supports.find(x => SIM.shapesClash(GD, id, x)) || null; // two shapes clash (Trap may sit next to a totem, with any shape: sim125.js SHAPES)
       const slots = SIM.supportSockets(GD, ch, skill, ch.gemLevels[skill] || 1);
       if (GD.skills[lc(skill)] && !SIM.supportChoices(GD, ch, skill).some(c => c.id === id)) { status = supWhy(skill, id); return render(); }
       if (swap) { s.supports = s.supports.filter(x => x !== swap); status = (sd.Name || id) + ' replaces ' + (GD.supports[lc(swap)] || { Name: swap }).Name + ': only one shape support counts.'; }
@@ -6845,7 +6860,7 @@ window.BOPlanner = function (ctx) {
 
   const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMove, moveAffix, fixHands, handOk,
 
-    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, rollUnique, newUnique, topTier, runeSlots, runeSockets, runeList, modLine, redText, LIMIT, VOW_MAX };
+    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, rollUnique, newUnique, topTier, runeSlots, runeSockets, runeList, modLine, redText, redAt, redShown, redRoll, LIMIT, VOW_MAX };
 
   function removeSkill(ch, skill) {
     ch.sockets = ch.sockets.filter(s => s.skill !== skill); ch.hotbar = ch.hotbar.filter(h => h !== skill);
@@ -11069,6 +11084,15 @@ window.BOItemSearch = function (ctx) {
   const plain = (GD, m) => rangeText(GD, m);
 
   const wordLine = (GD, mm) => mm.Text || plain(GD, mm);
+
+
+  const FULL_AT = GD => { const g = (GD.redRules || {}).Grow || []; return g.length ? g[g.length - 1][0] : 0; };
+  function lowLine(GD, u, um) {
+    if (!um.Grow || !um.Text || !u.Level || u.Level >= FULL_AT(GD)) return '';
+    const r = SIM.redLine(GD, um, u.Level); return '[' + (r.min === r.max ? r.min : r.min + ' to ' + r.max) + ' at item level ' + u.Level + ']';
+  }
+  const redItems = (GD, u) => (u.Mods || []).map(m => [uniqueLine(GD, m), lowLine(GD, u, m)]).filter(x => x[0]).map(([t, low]) => '<li>' + esc(t) + (low ? ' <small class="meta">' + esc(low) + '</small>' : '') + '</li>').join('');
+  const fullNote = (GD, u) => (u.Mods || []).some(m => lowLine(GD, u, m)) ? 'The other numbers are for item level ' + FULL_AT(GD) + ' and up.' : '';
   function uniqueLine(GD, um) {
     if (um.Text) return String(um.Text).replace(/\{(0|v)\}/g, rng(um.Min, um.Max)).replace(/\{1\}/g, rng(um.Min2, um.Max2));
     return rangeText(GD, um.Line, um.Min, um.Max, um.Min2, um.Max2);
@@ -11382,7 +11406,8 @@ window.BOItemSearch = function (ctx) {
       const u = e.u, b = e.b;
       ico = art('uniq', u.Id, 'unique', ICON_NAMES[e.icon]) || icon(e.icon, 'unique');
       sub = (b ? b.Name + ' · ' + baseType(b) : u.BaseId) + ' · ' + window.BOItemSearch.redTierName(window.BOItemSearch.redTier(GD, u)); // as the game's Collection
-      body = implicits(GD, b) + '<ul class="is-lines unique">' + e.lines.map(t => li(t)).join('') + '</ul>' + (u.Flavour ? '<p class="is-flavour">' + esc(u.Flavour) + '</p>' : '');
+
+      body = '<ul class="is-lines unique">' + redItems(GD, u) + '</ul>' + (fullNote(GD, u) ? '<p class="is-into">' + esc(fullNote(GD, u)) + '</p>' : '') + (u.Flavour ? '<p class="is-flavour">' + esc(u.Flavour) + '</p>' : '');
 
 
       const fg = Array.isArray(u.Forged) ? (u.Mods || []).map((m, i) => [m, +u.Forged[i] || 1]).filter(([m, f]) => f > 1 && m.Max != null) : [];
@@ -11683,9 +11708,7 @@ window.BOItemSearch = function (ctx) {
     const GD = ctx.gd(), u = GD && GD.uniques[lc(id)]; if (!u) return '';
     const b = GD.bases[lc(u.BaseId)], li = t => '<li>' + esc(t) + '</li>';
     let h = '<b>' + esc(u.Name) + '</b><span class="pl-tip-sub">' + esc('Unique · ' + (b ? b.Name + ' · ' + baseType(b) : u.BaseId) + (u.Level ? ' · level ' + u.Level : '')) + '</span>';
-    const imp = b ? b.Implicits || [] : [];
-    if (imp.length) h += '<ul class="pl-tip-imp">' + imp.map(m => li(plain(GD, m))).join('') + '</ul>';
-    h += '<ul class="pl-tip-base">' + (u.Mods || []).map(m => li(uniqueLine(GD, m))).join('') + '</ul>';
+    h += '<ul class="pl-tip-base">' + redItems(GD, u) + '</ul>' + (fullNote(GD, u) ? '<span class="pl-tip-desc">' + esc(fullNote(GD, u)) + '</span>' : '');
     if (u.Flavour) h += '<span class="pl-tip-desc pl-tip-flavour">' + esc(u.Flavour) + '</span>';
     return h;
   }
@@ -21721,7 +21744,7 @@ window.BOCharacter = function (ctx) {
     return (it.affixes || []).map(a => {
       if (a.id.startsWith('unique:')) {
         const um = u && u.Mods[+a.id.slice(7)];
-        return um ? safe(() => G.redText(um, a.v, a.v2)) : '';
+        return um ? safe(() => G.redText(um, a.v, a.v2, it.level)) : '';
       }
       const af = gd.affixes[lc(a.id)];
       return af ? safe(() => G.modLine(af.Line, a.v, a.v2)) + (extraTag(a) ? ' (' + extraTag(a) + ')' : '') : '';
@@ -22022,8 +22045,8 @@ window.BOCharacter = function (ctx) {
     return g('base|avg') != null ? ['Average hit ' + g('base|avg') + ' · DPS ' + g('base|dps') + ' (mid rolls)'] : [];
   }
   function uniqueLines(u) {
-    const range = (lo, hi) => lo == null ? '0' : lo === hi ? String(lo) : lo + '-' + hi;
-    return (u.Mods || []).map(m => m.Text ? m.Text.replace(/\{(0|v)\}/g, range(m.Min, m.Max)).replace(/\{1\}/g, range(m.Min2, m.Max2)) : safe(() => G.modLine(m.Line, m.Max, m.Max2))).filter(Boolean);
+    const level = (H().current() || {}).level; // a picked item starts at the character's level
+    return (u.Mods || []).map(m => safe(() => G.redText(m, m.Text ? null : m.Max, m.Max2, level))).filter(Boolean);
   }
   const card = (kind, id, name, cls, sub, lines, a, tag, warn) => '<button type="button" class="io-card ' + cls + withArt(a) + '" data-io="pick" data-kind="' + kind + '" data-id="' + esc(id) + '">' + (a || '') + '<b>' + esc(name) + (tag ? ' <span class="is-badge tier io-tier">' + esc(tag) + '</span>' : '') + (warn ? ' <span class="is-badge nosrc io-tier">' + esc(warn) + '</span>' : '') + '</b><span class="io-sub">' + esc(sub) + '</span>' +
     lines.slice(0, 8).map(l => '<span class="io-line">' + esc(l) + '</span>').join('') + (lines.length > 8 ? '<span class="io-line meta">+' + (lines.length - 8) + ' more</span>' : '') + '</button>';
@@ -22375,7 +22398,8 @@ window.BOCharacter = function (ctx) {
         'This weapon on its own: its damage with its local lines, before your passives, gems and other gear. DPS = average hit x attacks per second.');
       lh += 6;
     }
-    const imp = base ? (ws.length ? (base.Implicits || []).map(m => safe(() => G.modLine(m))).filter(Boolean) : baseLines(base, it)) : [];
+    const own = isU ? [] : (base && base.Implicits) || []; // a red has no line of its base (sim125.js collectLines), only its Armour, Evasion ...
+    const imp = base ? (ws.length ? own.map(m => safe(() => G.modLine(m))).filter(Boolean) : baseLines(Object.assign({}, base, { Implicits: own }), it)) : [];
     lh += 1 + Math.max(1, imp.length);
     l += section('Implicits', imp.length ? imp.map(l => '<div class="io-imp">' + esc(l) + '</div>').join('') : '<div class="io-imp meta">None</div>');
     const isIdol = M.slot === 'Idol';
@@ -22383,14 +22407,15 @@ window.BOCharacter = function (ctx) {
       let un = '', uh = 1;
       if (u) un = it.affixes.map((a, ai) => {
         if (!a.id.startsWith('unique:')) return '';
-        const um = u.Mods[+a.id.slice(7)]; if (!um) return '';
+        const raw = u.Mods[+a.id.slice(7)]; if (!raw) return '';
+        const um = G.redAt(raw, it.level);
         uh += (um.Text || '').length > 70 ? 2 : 1;
-        const text = esc(safe(() => G.redText(um, a.v, a.v2)));
+        const text = esc(safe(() => G.redText(raw, a.v, a.v2, it.level)));
         const rolls = (lo, hi) => lo != null && hi != null && lo !== hi, r1 = rolls(um.Min, um.Max), r2 = rolls(um.Min2, um.Max2);
         const box = (f, x, lo, hi) => '<input class="mini" type="number" step="any" data-f="' + f + '" value="' + x + '" min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '">';
         if (!r1 && !r2) return '<div class="io-aff"><span class="io-afftext">' + text + '</span>' + fxSpan('rm:' + ai) + '</div>';
         const range = (r1 ? um.Min + ' to ' + um.Max : '') + (r1 && r2 ? ' / ' : '') + (r2 ? um.Min2 + ' to ' + um.Max2 : '');
-        return '<div class="io-aff" data-ai="' + ai + '"><span class="io-afftext">' + text + ' <span class="meta">[' + range + ']</span></span>' + fxSpan('rm:' + ai) + (r1 ? box('v', a.v, um.Min, um.Max) : '') + (r2 ? box('v2', a.v2, um.Min2, um.Max2) : '') + '</div>';
+        return '<div class="io-aff" data-ai="' + ai + '"><span class="io-afftext">' + text + ' <span class="meta">[' + range + ']</span></span>' + fxSpan('rm:' + ai) + (r1 ? box('v', G.redShown(raw, it.level, a.v), um.Min, um.Max) : '') + (r2 ? box('v2', a.v2, um.Min2, um.Max2) : '') + '</div>';
       }).join('');
       const nV = it.affixes.filter(a => !a.id.startsWith('unique:')).length;
 
@@ -22410,7 +22435,7 @@ window.BOCharacter = function (ctx) {
 
 
       const odd = G.oddWord(it).length, scar = it.affixes.map((a, ai) => ({ a, ai })).filter(x => x.a.scar);
-      let body = (it.rarity !== 'Normal' || odd ? '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + (it.rarity !== 'Normal' ? ', so its runes count at half value' : '') + '.</p><button class="btn small ghost" type="button" data-io="plainword">Make it a plain Oathword</button>' : '') +
+      let body = (it.rarity !== 'Normal' || odd ? '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + '.</p><button class="btn small ghost" type="button" data-io="plainword">Make it a plain Oathword</button>' : '') +
         scar.map(x => affixRow(it, x.a, x.ai, '', extraTag(x.a), '')).join('');
       if (!scar.length) body += addSelect(it, base, '', 'Add a Scarred line (Oathcinder: Unswearing at the Forge)', false, 'scar');
       r += section('Extra lines', body);
@@ -22547,7 +22572,7 @@ window.BOCharacter = function (ctx) {
       case 'ubase': { const u = gd.uniques[lc(it.unique)], b = u && G.markBases(u, M.slot, ch).find(x => lc(x.Id) === lc(v)); if (!b) return renderItem(); it.base = b.Id; break; }
       case 'addaffix': { const af = gd.affixes[lc(v)]; if (!af) return renderItem(); const ti = G.topTier(af, it.level || ch.level), tt = af.Tiers[ti]; it.affixes.push(Object.assign({ id: af.Id, tier: ti, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }, t.dataset.x === 'oath' ? { oath: true } : t.dataset.x === 'scar' ? { scar: true } : {})); break; }
       case 'tier': { const a = it.affixes[ai], af = a && gd.affixes[lc(a.id)], tt = af && af.Tiers[+v]; if (!tt) return; Object.assign(a, { tier: +v, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }); break; }
-      case 'v': if (!it.affixes[ai]) return; it.affixes[ai].v = +v || 0; delete it.roll; break;
+      case 'v': if (!it.affixes[ai]) return; it.affixes[ai].v = G.redRoll(it, it.affixes[ai], +v || 0); delete it.roll; break;
       case 'v2': if (!it.affixes[ai]) return; it.affixes[ai].v2 = +v || 0; delete it.roll; break;
       case 'rune': it.runes[+t.dataset.ri] = v; it.runes = Array.from(it.runes, r => r || '').slice(0, G.runeSockets(gd.bases[lc(it.base)], it)).filter(Boolean); break; // empty sockets close up (order matters for Oathwords)
       default: return;
@@ -24282,7 +24307,8 @@ window.BOCloud = function (ctx) {
 
 
 
-        const RR = GD.redRules || {}, share = it.itemLevel ? Math.max(RR.GrowFloor || 0, lineRow(RR.Grow, it.itemLevel) || 0) : 1;
+
+        const share = redShare(GD, it.itemLevel);
         (GD.uniques[it.unique].Mods || []).forEach((m, i) => {
           const roll = it.rolls && it.rolls[i] != null ? +it.rolls[i] : null, l = lineOf(m);
           if (m.Grow && share !== 1 && l && l.V != null) push(Object.assign({}, l, { V: Array.isArray(l.V) ? l.V.map(v => v * share) : l.V * share }), name, roll != null ? roll * share : null);
@@ -24290,11 +24316,11 @@ window.BOCloud = function (ctx) {
         });
       }
       const isWeapon = b && arr(b.Tags).includes('Weapon');
-      for (const r of it.runes || []) { const R = GD.runes[r]; if (R) for (const l of (isWeapon ? R.Weapon : R.Armour) || []) push(l, name + ' (' + R.Name + ')'); }
 
 
-
-      const w = oathwordOf(GD, it); if (w) for (const l of w.Mods || []) push(l, w.Name);
+      const w = oathwordOf(GD, it), own = !(w && (GD.runeRules || {}).WordReplacesRuneLines);
+      for (const r of own ? it.runes || [] : []) { const R = GD.runes[r]; if (R) for (const l of (isWeapon ? R.Weapon : R.Armour) || []) push(l, name + ' (' + R.Name + ')'); }
+      if (w) for (const l of (w.Mods || []).concat(frameLines(GD, it, w))) push(l, w.Name);
     }
 
 
@@ -24305,10 +24331,48 @@ window.BOCloud = function (ctx) {
     for (const id of new Set(ch.bar || [])) { const S = GD.skills[id]; if (S && S.Role === 'helper' && +(S.Minion || {}).AttackEvery > 0) for (const l0 of S.Lines || []) { const l = lineOf(l0); if (l && l.Stat && !arr(l.Tags).length) push(l.Stat === 'enemy_resist_lowered' ? Object.assign({ foe: true }, l) : l, S.Name); } }
     return effects(GD, ch, layMarks(GD, ch, out));
   }
+
+  const redShare = (GD, level) => { const R = GD.redRules || {}; return level && R.Grow ? Math.max(R.GrowFloor || 0, lineRow(R.Grow, level) || 0) : 1; };
+
+
+  const RED_RANGE = /\((-?[\d.]+) to (-?[\d.]+)\)/;
+  function redLine(GD, um, level, v) {
+    const share = um.Grow ? redShare(GD, level) : 1, d = share === 1 ? 100 : 10, at = x => Math.round(x * share * d) / d;
+    const min = at(um.Min), max = at(um.Max), own = v != null ? String(at(v)) : min === max ? String(min) : '(' + min + ' to ' + max + ')';
+    let text = String(um.Text || '');
+    if (RED_RANGE.test(text)) text = text.replace(RED_RANGE, own);
+    else if (um.Grow) text = text.replace(new RegExp('(^|[^\\d.])' + String(Math.abs(um.Max)).replace('.', '\\.') + '(?![\\d]|\\.\\d)'), (m, a) => a + own.replace(/^-/, ''));
+    return { share, min, max, text };
+  }
   function oathwordOf(GD, it) {
     const b = it && GD.bases[it.base], runes = arr(it && it.runes).map(lc); if (!b || !runes.length || it.unique) return null;
     const tags = [b.Class, b.Slot].concat(arr(b.Tags)).map(lc);
     return arr(GD.runewords).find(w => arr(w.Runes).map(lc).join(',') === runes.join(',') && arr(w.Bases).some(t => tags.includes(lc(t)))) || null;
+  }
+
+
+
+
+  function frameLines(GD, it, word) {
+    const w = word || oathwordOf(GD, it); if (!w || !arr(w.Frame).length) return [];
+    const F = GD.runewordFrame || {}, top = Math.max(1, +F.FrameItemLevel || 1), from = +F.FrameWeaponFrom || 0, L = +it.itemLevel || 0, two = (GD.bases[it.base] || {}).bTwoHanded ? +F.FrameTwoHands || 1 : 1;
+    const plain = L ? Math.min(1, L / top) : 1, rise = Math.min(1, from / top);
+    const weapon = L && from < L && from < +F.FrameItemLevel ? rise + ((+F.FrameWeaponTop || 0) - rise) * Math.min(1, (L - from) / (F.FrameItemLevel - from)) : plain;
+    return w.Frame.map(l => Object.assign({}, l, { V: l.V * (l.Stat === 'weapon_damage_inc' ? weapon : plain * two) }));
+  }
+
+
+
+
+
+  const SHAPES = ['orbit', 'skyfall', 'rain', 'bomb', 'drift', 'tether', 'volley'];
+  const shapeOf = (GD, supId) => { const l = arr((GD.supports[lc(supId)] || {}).Mods).find(m => m && m.Rule === 'form'); return l ? SHAPES.indexOf(lc((l.Args || {}).form)) : -1; };
+  const shapesClash = (GD, a, b) => lc(a) !== lc(b) && shapeOf(GD, a) >= 0 && shapeOf(GD, b) >= 0;
+
+  function supportSet(GD, sups) {
+    let best = -1, n = 0; for (const s of sups || []) { const k = shapeOf(GD, s); if (k >= 0) { n++; if (best < 0 || k < best) best = k; } }
+    const totem = (sups || []).includes('totem_support') && sups.includes('trap_support');
+    return n < 2 && !totem ? sups || [] : sups.filter(s => { const k = shapeOf(GD, s); return (k < 0 || k === best) && !(totem && s === 'trap_support'); });
   }
 
 
@@ -24350,6 +24414,7 @@ window.BOCloud = function (ctx) {
 
   function tagsOf(GD, id, supports) {
     const S = GD.skills[id] || {}, tags = new Set(arr(S.Tags).map(lc)); if (S.Delivery) tags.add(lc(S.Delivery));
+    supports = supportSet(GD, supports);
     if (S.Minion && S.Minion.MonsterId) { tags.add(lc(S.Minion.MonsterId)); if (/golem/.test(id)) tags.add('golem'); if (id === 'summon_skeletal_mage') tags.add('skeletal_mage'); }
     if (tags.has('brand')) tags.add('spark');
     for (const sid of supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
@@ -24386,7 +24451,7 @@ window.BOCloud = function (ctx) {
       let level = g.level || 1, more = 0, speed = 0;
       const add = (l, roll, sup) => { if (!BODY_STATS.has(l.Stat) || scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'extra_minions' && (!l.Of || ctx.tags.has(lc(l.Of)))) more += num(l, roll); if (l.Stat === 'speed' && (sup || forMinions(l))) speed += num(l, roll); };
       for (const e of lines) add(e.l, e.roll);
-      for (const sid of g.supports || []) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {}, undefined, true);
+      for (const sid of supportSet(GD, g.supports)) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {}, undefined, true);
       out.push({ id, speed, n: (o.BodyAt.filter(l => level >= l).length || 1) + (+o.GrowInstead && !golemBodies(GD, id) ? 0 : Math.floor(Math.max(0, more) + 1e-9)) });
     }
     return out;
@@ -24582,6 +24647,7 @@ window.BOCloud = function (ctx) {
       if (l.Stat === 'weapon_added') { const t = TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t >= 0) { min[t] += +a.v || 0; max[t] += +(a.v2 != null ? a.v2 : a.v) || 0; } }
       if (l.Stat === 'weapon_damage_inc') inc += +a.v || 0;
     }
+    for (const l of frameLines(GD, it)) if (l.Stat === 'weapon_damage_inc') inc += l.V; // an Oathword's Frame, a line of the weapon itself like the affix (0x6fd8340)
     const u = it.unique && GD.uniques[it.unique];
     if (u && u.Steel === 'weapon') {
 
@@ -24798,8 +24864,12 @@ window.BOCloud = function (ctx) {
 
 
 
-    const supIds = (gem.supports || []).slice();
-    { const own = tagsOf(GD, id, supIds); for (const { l } of hero.lines) if (l.Rule === 'grants_support' && ruleTags(l).every(t => own.has(t))) { const P = Object.values(GD.supports || {}).find(p => lc(p.Name) === lc((l.Args || {}).support)); if (P && !supIds.includes(lc(P.Id))) supIds.push(lc(P.Id)); } }
+    const supIds = supportSet(GD, gem.supports).slice();
+    for (const s of gem.supports || []) if (!supIds.includes(s)) { const k = shapeOf(GD, s), by = k < 0 ? 'totem_support' : supIds.find(x => shapeOf(GD, x) >= 0); notes.push((GD.supports[s] || { Name: s }).Name + ' does nothing here: ' + (GD.supports[by] || { Name: by }).Name + ' already changes how the Skill travels.'); }
+
+
+    const shaped = supIds.some(s => shapeOf(GD, s) >= 0);
+    { const own = tagsOf(GD, id, supIds); for (const { l } of hero.lines) if (l.Rule === 'grants_support' && ruleTags(l).every(t => own.has(t))) { const P = Object.values(GD.supports || {}).find(p => lc(p.Name) === lc((l.Args || {}).support)); if (P && !supIds.includes(lc(P.Id)) && !(shaped && shapeOf(GD, P.Id) >= 0)) supIds.push(lc(P.Id)); } }
     const tags = tagsOf(GD, id, supIds);
     const ctx = { tags, wield: wield(GD, ch), when: atRest(opts) };
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
@@ -25307,7 +25377,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { redShare, redLine, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -25536,16 +25606,7 @@ window.BOCloud = function (ctx) {
       .replace(/\{(\w+)\}/g, (m, k) => V[k] == null ? m : V[k]);
   }
 
-
-
-  const SHAPES = ['orbit', 'skyfall', 'rain_support', 'trap_support', 'totem_support', 'arrow_totem'], TRAP_HOSTS = ['totem_support', 'arrow_totem'];
-  function shapesClash(a, b) {
-    a = lc(a); b = lc(b);
-    if (a === b || !SHAPES.includes(a) || !SHAPES.includes(b) || a === 'skyfall' || b === 'skyfall') return false;
-    return !((a === 'trap_support' && TRAP_HOSTS.includes(b)) || (b === 'trap_support' && TRAP_HOSTS.includes(a)));
-  }
-
-  const api = { extractCharacter, characterFromCode, swornOaths, shapesClash, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -25968,6 +26029,10 @@ window.BOCloud = function (ctx) {
     return Object.values(GD.supports).filter(P => P && P.Name && S5.supportFits(GD, skill, P.Id)).sort((a, b) => a.Name.localeCompare(b.Name))
       .map(P => ({ id: lc(P.Id), name: P.Name, desc: P.Text || P.Description || '' }));
   }
+
+  const shapesClash = (GD, a, b) => S5.shapesClash(GD, a, b);
+
+  const frameLines = (GD, it) => S5.frameLines(GD, { base: lc(it.base), unique: '', runes: it.runes, itemLevel: it.level || it.itemLevel });
   const dealsDamage = (GD, id) => S5.dealsDamage(GD, typeof id === 'string' ? id : (id && id.Id));
 
   function listSkills(GD, ch, all) {
@@ -25989,7 +26054,7 @@ window.BOCloud = function (ctx) {
     const attrs = heroOf(GD, ch, o).attributes, met = id => S5.supportMet(GD, id, attrs);
     const pinned = (opt.pinned || []).map(lc).filter(id => fits.includes(id)).slice(0, slots);
     const pool = fits.filter(id => !blocked.has(id) && !pinned.includes(id) && met(id) && (opt.pool !== 'owned' || owned.has(id)));
-    const k = Math.max(0, Math.min(slots - pinned.length, pool.length)), keep = opt.keep || 15, results = [], seen = new Map();
+    let k = Math.max(0, Math.min(slots - pinned.length, pool.length)); const keep = opt.keep || 15, results = [], seen = new Map();
     let tried = 0;
     const evalSet = picks => {
       const key = picks.slice().sort().join('|'); if (seen.has(key)) return seen.get(key);
@@ -26006,11 +26071,13 @@ window.BOCloud = function (ctx) {
       }
       seen.set(key, v); return v;
     };
+
+    const lost = sups => sups.length - S5.supportSet(GD, sups).length, lost0 = lost(pinned), goes = picks => lost(pinned.concat(picks)) <= lost0;
     function* climb() {
       let cur = [];
-      while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p)) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) break; cur = cur.concat(best); }
+      while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p) && goes(cur.concat(p))) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) { k = cur.length; seen.clear(); break; } cur = cur.concat(best); }
       let cv = evalSet(cur), better = true;
-      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; const nv = evalSet(n); yield; if (nv > cv * (1 + 1e-9)) { cur = n; cv = nv; better = true; } } }
+      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; if (!goes(n)) continue; const nv = evalSet(n); yield; if (nv > cv * (1 + 1e-9)) { cur = n; cv = nv; better = true; } } }
     }
     const gen = climb(), guess = k * pool.length * 2;
     let more = k > 0 || pinned.length > 0;
@@ -26103,7 +26170,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { redShare: S5.redShare, redLine: S5.redLine, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -27423,7 +27490,7 @@ window.BOStartApp = function () {
       st.supports = st.supports.filter(s => s.toLowerCase() !== id); st.keepSup.delete(id); st.off.delete('support:' + id);
     } else {
       if (!SIM.supportChoices(GD, st.ch, st.skill).some(c => c.id === id)) { st.supMsg = planner.supWhy(st.skill, id) || (sd.Name || id) + ' cannot go into this skill.'; renderSupportPicker(st.last || sheet(st.skill, opts())); return; }
-      const swap = st.supports.find(s => PARTS.shapesClash(id, s.toLowerCase())) || null; // shapes that clash (Trap may sit next to a totem)
+      const swap = st.supports.find(s => SIM.shapesClash(GD, id, s)) || null; // two shapes clash (sim125.js SHAPES)
       if (swap) { st.supports = st.supports.filter(s => s !== swap); st.keepSup.delete(swap.toLowerCase()); st.supMsg = sd.Name + ' replaces ' + (GD.supports[swap.toLowerCase()] || { Name: swap }).Name + ': only one shape support counts.'; }
       else if (inSet.length >= supSockets()) { st.supMsg = 'All ' + supSockets() + ' sockets are used: take a support out first (a higher gem level opens more).'; renderSupportPicker(st.last || sheet(st.skill, opts())); return; }
       st.supports.push(sd.Id || id);
@@ -34674,4 +34741,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '6fdb58b77f83';
+;window.BO_SIM_STAMP = 'a451995f4c10';

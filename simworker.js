@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3f67d54a3813';
+self.BO_SIM_STAMP = '7b1f801d88d0';
 
 
 
@@ -13008,12 +13008,33 @@ self.BO_SIM_STAMP = '3f67d54a3813';
 
 
 
+
+
+
+
+
+
+  const FORM_FITS = { trap_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall'], tags: [], ids: ['summon_ballista'] },
+    totem_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall', 'bomb', 'slam'], tags: ['wave'], ids: [] } };
   const supportSockets = (GD, level) => arr(GD.supportSockets).filter(l => (level || 1) >= l).length;
   function supportFits(GD, skillId, supId) {
     const S = GD.skills[lc(skillId)], P = GD.supports[lc(supId)]; if (!S || !P) return false;
     const tags = arr(S.Tags).map(lc), need = arr(P.RequiresAnyTag).map(lc), no = arr(P.ExcludeTags).map(lc);
+    const F = FORM_FITS[lc(supId)];
+    if (arr(S.AcceptsSupports).map(lc).includes(lc(supId)) || (F && F.ids.includes(lc(skillId)))) return true;
+    if (F && !F.delivery.includes(lc(S.Delivery)) && !F.tags.some(t => tags.includes(t))) return false;
     return (!need.length || need.some(t => tags.includes(t))) && !no.some(t => tags.includes(t));
   }
+
+
+
+
+  function supportNeed(GD, supId) {
+    const P = GD.supports[lc(supId)], G = (GD.scaling || {}).Gem || {}; if (!P || !P.Attribute) return null;
+    const need = Math.floor((G.ReqBase || 0) + (G.ReqPerCharLevel || 0) * ((P.Level || 1) - (G.ReqLevelOffset || 0)) + 0.5);
+    return need < (G.ReqMinimum || 0) ? null : { attr: lc(P.Attribute), need };
+  }
+  const supportMet = (GD, supId, attributes) => { const n = supportNeed(GD, supId); return !n || Math.round((attributes || {})[n.attr] || 0) >= n.need; };
 
 
 
@@ -13595,7 +13616,7 @@ self.BO_SIM_STAMP = '3f67d54a3813';
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { TYPES, COUNTED, NOT_DAMAGE, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, weaponOf, enemyOf, calcSkill, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, oathwordOf };
+  const api = { TYPES, COUNTED, NOT_DAMAGE, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, weaponOf, enemyOf, calcSkill, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -13922,8 +13943,11 @@ self.BO_SIM_STAMP = '3f67d54a3813';
     const lvl = o.gemLevel || (ch.gemLevels || {})[skillId] || 1, slots = socketsFor(GD, ch, skillId, lvl);
     const blocked = new Set((opt.blocked || []).map(lc)), owned = OLD0.ownedSupports ? OLD0.ownedSupports(ch) : new Set();
     const fits = supportChoices(GD, ch, skillId).map(c => c.id);
+
+
+    const attrs = heroOf(GD, ch, o).attributes, met = id => S5.supportMet(GD, id, attrs);
     const pinned = (opt.pinned || []).map(lc).filter(id => fits.includes(id)).slice(0, slots);
-    const pool = fits.filter(id => !blocked.has(id) && !pinned.includes(id) && (opt.pool !== 'owned' || owned.has(id)));
+    const pool = fits.filter(id => !blocked.has(id) && !pinned.includes(id) && met(id) && (opt.pool !== 'owned' || owned.has(id)));
     const k = Math.max(0, Math.min(slots - pinned.length, pool.length)), keep = opt.keep || 15, results = [], seen = new Map();
     let tried = 0;
     const evalSet = picks => {

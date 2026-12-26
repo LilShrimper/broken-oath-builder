@@ -15767,7 +15767,7 @@ window.BOPatches = function (ctx) {
 
   function latestIn(sec) {
     if (!LOG || !LOG.builds.length) return null;
-    const cur = LOG.builds[LOG.builds.length - 1], n = /(\d+)\s*$/.exec(cur.label || '');
+    const cur = LOG.builds[LOG.builds.length - 1], n = /(\d+(?:\.\d+)*)\s*$/.exec(cur.label || '');
     const ids = new Map(LOG.changes.filter(c => c.b === cur.b && c.sec === sec && c.kind !== 'removed').map(c => [c.id, c.kind]));
     return { label: /^Patch /.test(cur.label || '') ? cur.label : n ? 'Patch ' + n[1] : cur.label, ids };
   }
@@ -38165,9 +38165,15 @@ window.BOCloud = function (ctx) {
       const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
     }
+
+
+
+
+    const mainId = lc(opts.main || ch.main) || id, focus = { v: 0, v2: 0, src: '' };
     const fit = []; let faster = 0;
     for (const e of lines) {
       const l = e.l;
+      if (l.Rule === 'focus') { const A = l.Args || {}; focus.v += +A.v || 0; focus.v2 += +A.v2 || 0; focus.src = focus.src || e.src; fit.push(e); continue; }
 
       if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
       if (l.Stat && NOT_DAMAGE.has(l.Stat)) continue;
@@ -38178,6 +38184,8 @@ window.BOCloud = function (ctx) {
 
       if (isMinion && !arr(l.Tags).map(lc).includes('minion') && !e.own && l.Stat !== 'extra_minions') continue;
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
+      if (lc(l.Of) === 'shock' && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below
+      if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
 
 
       if (lc(l.Per) === 'minion_kind' && l.Stat && COUNTED.has(l.Stat) && l.PerLevel == null) {
@@ -38264,6 +38272,10 @@ window.BOCloud = function (ctx) {
     steps.increased = avg();
     const moreK = TYPES.map(() => 1);
     for (const { l, roll } of fit) if (l.Stat === 'damage_more') for (let t = 0; t < TYPES.length; t++) if (typed(l, t)) moreK[t] *= Math.max(0, 1 + num(l, roll) / 100);
+    if (focus.src) {
+      const k = mainId === id ? 1 + focus.v / 100 : Math.max(0, 1 - focus.v2 / 100); for (let t = 0; t < TYPES.length; t++) moreK[t] *= k;
+      if (k === 0) notes.push(focus.src + ': only your main Skill deals Damage, and ' + S.Name + ' is not it.');
+    }
     for (let t = 0; t < TYPES.length; t++) { min[t] *= moreK[t]; max[t] *= moreK[t]; }
     steps.more = avg();
     const hitMin = min.slice(), hitMax = max.slice(), avgHit = avg();
@@ -38316,13 +38328,20 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
+    let shock = null;
     {
-      const sh = Object.values(GD.ailments || {}).find(a => a.Id === 'shock'), sl = sh && (sh.Mods || []).map(lineOf).find(l => l && l.Stat === 'enemy_takes_more');
-      const c = Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock')) / 100, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * (sh ? sh.Seconds : 0);
+      const sh = Object.values(GD.ailments || {}).find(a => a.Id === 'shock'), sl = sh && (sh.Mods || []).map(lineOf).find(l => l && l.Stat === 'enemy_takes_more'),
+        sure = hitMax[TYPES.indexOf('lightning')] > 0 ? fit.reduce((v, { l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' ? v + (l.Args.chance != null ? +l.Args.chance : 100) : v, 0) : 0;
+      const c = Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * (sh ? sh.Seconds : 0);
       if (sl && c > 0 && n > 0) {
         const stands = 1 - Math.pow(1 - c, Math.floor(n)) * (1 - (n - Math.floor(n)) * c), tm = tot('enemy_takes_more', l => !arr(l.Types).length);
-        const f = (100 + tm + sl.V * stands) / (100 + tm);
+        const f = (100 + tm + size * stands) / (100 + tm);
         for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; steps.enemy = afterEnemy; shockStands = stands;
+        shock = { chance: c * 100, size, stands, seconds: sh.Seconds, rate: n / sh.Seconds * c };
       }
     }
 
@@ -38351,13 +38370,17 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
     let ail = 0; const ailRows = [], part0 = parts.length ? share(parts[0]) : 1, lays = hitsK;
     const ailInc = (t, of) => incOf(t) + tot('ailment_damage_inc', l => of.includes(lc(l.Of)));
     for (const a of Object.values(GD.ailments || {})) {
       if (!a.PctOfHit) continue;
       const t = TYPES.indexOf(lc(a.Type)), chance = Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === a.Id)) / 100;
       const part = mid[t] * part0; if (!(chance > 0) || !(part > 0)) continue;
-      const k = (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * moreK[t] * (1 + tot('ailment_multi', l => [a.Id, 'all_dot'].includes(lc(l.Of))) / 100) * enemyK[t];
+      const k = (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * moreK[t] * (1 + tot('ailment_multi', l => !l.Of || [a.Id, 'all_dot'].includes(lc(l.Of))) / 100) * enemyK[t];
       const one = part * a.PctOfHit / 100 * k, laid = lays * chance;
       const secs = Math.max(0.5, Math.min(7.5, a.Seconds / Math.max(0.01, 1 + tot('ailment_faster', l => !l.Of || lc(l.Of) === a.Id) / 100)));
       let dps;
@@ -38430,7 +38453,7 @@ window.BOCloud = function (ctx) {
 
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana,
-      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, bodies, hitsOnOne, copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
+      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, hitsOnOne, copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
   }
 
 
@@ -38443,10 +38466,13 @@ window.BOCloud = function (ctx) {
 
   const dealsDamage = (GD, id) => { const S = GD.skills[lc(id)]; return !!S && (S.WeaponPct != null || S.BaseMin != null); };
 
+
   function sheet(GD, ch, opts) {
-    const hero = heroSheet(GD, ch, opts), skills = [];
-    for (const id of listSkills(GD, ch)) if (dealsDamage(GD, id)) skills.push(calcSkill(GD, ch, id, Object.assign({}, opts, { hero })));
-    const main = skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps)[0] || skills[0] || null;
+    const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero }, pin ? { main: pin } : {})));
+    const pin = lc((opts || {}).main || ch.main);
+    let skills = run(pin), main = skills.find(s => s.skill === pin) || skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps)[0] || skills[0] || null;
+
+    if (main && main.skill !== pin && hero.lines.some(({ l }) => l.Rule === 'focus')) { const id = main.skill; skills = run(id); main = skills.find(s => s.skill === id); }
 
 
 
@@ -38622,6 +38648,10 @@ window.BOCloud = function (ctx) {
     const kinds = new Set(lastGD ? cursesTicked(lastGD, o).map(c => c.Kind) : []), when = new Set(o.when || []);
     if (kinds.has('Woe')) when.add('enemy_woe'); if (kinds.has('Sentence')) when.add('enemy_sentenced'); if (kinds.has('Mark')) when.add('enemy_marked');
     if (when.size) out.when = [...when];
+
+
+    const pin = o.mainSkill || (ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '');
+    if (pin) out.main = lc(pin);
     return out;
   }
 
@@ -38677,7 +38707,9 @@ window.BOCloud = function (ctx) {
       hits: { repeats: 0, projectiles: 0, projOnTarget: 1, projWeight: 1, perHitFactor: 1, orbit: false, strikes: 1, hitsPerUse, hitsPerSec: usesPerSec * hitsPerUse, fullHitsPerSec: usesPerSec * hitsPerUse },
       hit, hitAvg: r.avgHit, hitAvgCrit: before, sheetHitDps: r.dpsHits, marks: null, hallowed: { sources: [], best: null, taken: 1, crit: 0, critBefore: r.critChance },
       enemy: { level: opts.ruptureLevel || opts.rivenTier || 1, rarity: 'boss', name: E.name, resist, pen, armour: 0, guardian: null, curses: curseRows(GD, ch, o), activeCurses: curseRows(GD, ch, o), curseEffInc: 0, life: E.life },
-      mitig, entropy: null, hitDpsByType, hitDps: r.dpsHits, shockHalf: 0, ailments: { dotMulti: 0, durationInc: 0, rows: r.ailments }, barShock: [], barShockNone: [], freeze: null,
+      mitig, entropy: null, hitDpsByType, hitDps: r.dpsHits, shockHalf: 0, ailments: Object.assign({ dotMulti: 0, durationInc: 0, rows: r.ailments },
+
+        r.shock ? { shock: { chance: r.shock.chance, size: r.shock.size, raw: r.shock.size, avg: r.shock.stands, stacks: 1, rate: r.shock.rate, duration: r.shock.seconds, pct: r.shock.size * r.shock.stands } } : {}), barShock: [], barShockNone: [], freeze: null,
       poisonDps: ail('poison'), igniteDps: ail('ignite'), bleedDps: ail('bleed'), entropyDps: 0,
       panelHitPart: r.dpsHits, panelBleedPart: 0, panelDps: r.dps, totalDps: r.dps, afterEnemyHit: after,
       mana: { max: pool, reserved: held, pool: pool - held, regen, cost, listed: cost, mult: 1, costInc: 0, cut: 1, refund: 0, spend, onHit: 0, leech: 0, gain: regen, sustained: regen >= spend, lasts: spend > regen ? pool / (spend - regen) : Infinity, ok: true, skip: !(cost > 0) },
@@ -39908,7 +39940,7 @@ window.BOStartApp = function () {
     let mainDps = null;
     const asMain = (c, id) => {
       if (mainDps == null) mainDps = dpsOf(S.calcSkill(GD, ch, st.skill, opts()));
-      const o = comboOpts(); o.gemLevel = ch.gemLevels[id] || undefined;
+      const o = comboOpts(); o.gemLevel = ch.gemLevels[id] || undefined; o.mainSkill = id; // "Your main Skill ..." lines are its own then
       return { asMain: dpsOf(S.calcSkill(GD, c, id, o)), main: mainDps, mainName: (GD.skills[lc(st.skill)] || {}).Name || st.skill };
     };
 
@@ -48180,4 +48212,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '0a23520ae0d7';
+;window.BO_SIM_STAMP = '9de05237a43c';

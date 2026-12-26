@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '557a9a0c88c8';
+self.BO_SIM_STAMP = '3489cfab204b';
 
 
 
@@ -421,7 +421,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return need < (G.ReqMinimum || 0) ? null : { attr: lc(P.Attribute), need };
   }
 
-  const ruleTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
+
+
+  const ruleTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim()).replace(/^(skeleton|skeletal) /, '$1_')).filter(Boolean);
   const gemIds = ch => [...new Set((ch.bar || []).map(lc).concat((ch.skills || []).map(g => g.id)))];
 
 
@@ -454,6 +456,23 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const golemBodies = (GD, id) => /A line that adds Golems adds one more/.test((GD.skills[id] || {}).Description || '');
 
   function armyOf(GD, ch, lines) { return armyBodies(GD, ch, lines).reduce((n, x) => n + x.n, 0); }
+
+
+
+
+  function golemLife(GD, ch, lines) {
+    const w = wield(GD, ch), when = atRest(), M = GD.minions || {}; let top = 0;
+    for (const id of new Set((ch.bar || []).map(lc))) {
+      const o = arr(M.Owners).find(x => lc(x.Id) === id && x.LifeCurve), g = (ch.skills || []).find(x => x.id === id) || { level: 1 }, ctx = { tags: tagsOf(GD, id, g.supports), wield: w, when };
+      if (!o || !(o.Life > 0) || !ctx.tags.has('golem')) continue;
+      let level = g.level || 1, inc = 0;
+      const add = (l, roll, sup) => { if (scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'life_inc' && (sup || forMinions(l))) inc += num(l, roll); };
+      for (const e of lines) add(e.l, e.roll);
+      for (const sid of supportSet(GD, g.supports)) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {}, undefined, true);
+      const C = arr(M.LifeCurve); top = Math.max(top, o.Life * (C[Math.max(1, Math.min(C.length, Math.round(level))) - 1] || 1) * Math.max(0, 1 + inc / 100));
+    }
+    return top;
+  }
 
   const BODY_STATS = new Set(['gem_level', 'extra_minions', 'speed']);
   function armyBodies(GD, ch, lines, only) {
@@ -772,6 +791,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const NOT_ON_SHEET = new Set(['splash', 'spread', 'culling', 'loot_burst', 'seeking', 'never_expire', 'absorb', 'strike_back', 'no_forsworn', 'free_crown', 'duration_inc']);
 
 
+  const NOT_ON_ONE = new Set(['chains', 'forks', 'pierce', 'jump_damage']);
+  const PLANNED = new Set(['enemy_low_life', 'you_not_hit', 'you_blocked', 'enemy_hallowed']);
+
+
   const EVENT_RATE = { hit: 2.983, crit: 1.742, use: 2.983, 'nth hit': 2.983, 'nth use': 2.983, 'nth poison': 2.983, warcry: 0.25, move: 0.1, sheathe: 0.333, 'when hit': 0.135, 'life lost': 2.025, evade: 0.045, 'trap off': 1.492, pulse: 1, 'channel pulse': 1 };
   const EVENT_N = { 'nth hit': 8, 'nth use': 8, 'life lost': 10, pulse: 4 }; // the program's own n where a rule names none (0x70646a0, build 126, read 26 Dec 2026, not measured)
 
@@ -832,7 +855,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-  const ENGINE_READS = new Set(['strength', 'dexterity', 'intelligence', 'life', 'mana', 'energy_shield', 'armour', 'evasion', 'block', 'attack_speed', 'cast_speed']);
+  const ENGINE_READS = new Set(['strength', 'dexterity', 'intelligence', 'life', 'mana', 'energy_shield', 'armour', 'evasion', 'block', 'attack_speed', 'cast_speed', 'minion_life']);
 
 
 
@@ -1020,6 +1043,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
     let armyN = null; const marks = (hero.lines.find(({ l }) => l.mark) || { l: {} }).l.mark || 0;
     const perCount = l => { const p = lc(l.Per); return p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'minion' ? (armyN == null ? (armyN = armyOf(GD, ch, hero.lines)) : armyN) : 0; };
 
@@ -1030,20 +1054,41 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const all = as.length ? lines.concat(...as.map(x => hero.lines.filter(({ l }) => (l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc') && arr(l.Tags).map(lc).includes(x.a) && !tags.has(x.a)).map(e => ({ l: Object.assign({}, e.l, { V: num(e.l, e.roll) * x.v / 100, Tags: arr(e.l.Tags).filter(t => lc(t) !== x.a).concat(x.b) }), src: e.src + ' (' + x.src + ')' })))) : lines;
     let neverCrit = 0, onShock = false, comeBack = 0; const hitMore = [], nexts = [];
     if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
-    for (let e of all) {
-      let l = e.l;
+
+
+
+
+
+
+
+
+
+
+    const planned = w => {
+      if (w === 'enemy_low_life') return 0.5;
+      if (w === 'you_not_hit') return 0.582;
+      if (w === 'you_blocked') return 1 - Math.exp(-4 * EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100);
+      let off = 1; // enemy_hallowed
+      for (const { l } of lines) if (l.Rule === 'hallow' && ruleTags(l).every(t => ctx.tags.has(t))) {
+        const A = l.Args || {}, ev = lc(A.event), r = ev === 'block' ? EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100 : eventRate(ev);
+        off *= Math.exp(-r / Math.max(1, +A.n || EVENT_N[ev] || 1) * (+A.s || 0));
+      }
+      return 1 - off;
+    };
+    for (const e0 of all) {
+      let e = e0, l = e.l;
       if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
       if (l.Rule === 'focus') { const A = l.Args || {}; focus.v += +A.v || 0; focus.v2 += +A.v2 || 0; focus.src = focus.src || e.src; fit.push(e); continue; }
 
       if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
-      if (l.Stat && NOT_DAMAGE.has(l.Stat)) continue;
+      if (l.Stat && (NOT_DAMAGE.has(l.Stat) || NOT_ON_ONE.has(l.Stat))) continue;
       if (noAilments(l)) { if (noAil) fit.push(e); continue; }
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
       if (l.Rule && (NOT_ON_SHEET.has(l.Rule) || (l.Rule === 'returning' && (l.Args || {}).only))) continue; // "what they missed on the way out": nothing on one enemy
       if (l.Rule === 'edge_of_death') { fit.push(e); continue; } // you_low_life, above
 
-
-      if (l.Stat && arr(l.When).includes('you_low_life') && !ctx.when.has('you_low_life')) { l = Object.assign({}, l, { V: num(l, e.roll) / 2, When: arr(l.When).filter(w => w !== 'you_low_life') }); e = { l, src: e.src, own: e.own, sup: e.sup }; }
+      if (l.Stat) for (const w of arr(l.When)) if (PLANNED.has(w) && !ctx.when.has(w)) { l = Object.assign({}, l, { V: num(l, e.roll) * planned(w), When: arr(l.When).filter(x => x !== w) }); e = { l, src: e.src, own: e.own, sup: e.sup }; }
+      if (l.Stat && l !== e0.l && !(Math.abs(+l.V) > 0)) continue;
 
       if (l.Stat && arr(l.When).includes('enemy_shocked') && !ctx.when.has('enemy_shocked')) {
         const l2 = Object.assign({}, l, { When: arr(l.When).filter(w => w !== 'enemy_shocked') });
@@ -1158,7 +1203,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     {
       const own = isAttack ? 'attack' : 'spell', heroSpeed = () => { let v = 0; const c2 = { tags: new Set([own]), wield: ctx.wield, when: ctx.when }; for (const { l, roll } of hero.lines) if (l.Stat === 'speed' && !scaled(l) && l.PerLevel == null && reaches(l, c2)) v += num(l, roll); return v; };
       const A = hero.attributes, spd = heroSpeed();
-      const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
+      const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, get minion_life() { return tags.has('golem') ? golemLife(GD, ch, hero.lines) : 0; }, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
       for (const { l } of fit) if (l.Stat === 'engine') {
         const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N, to = TYPES.indexOf(lc(arr(l.Types)[0]));
         for (let t = 0; t < TYPES.length; t++) { const k = to < 0 ? t : to; min[k] += baseMin[t] * pct / 100; max[k] += baseMax[t] * pct / 100; }
@@ -1326,7 +1371,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     let struck = 0, helperHits = 0, extraLays = 0;
     for (const n of notCounted) {
       const l = n.line, A = l.Args || {}, ev = lc(A.event), v = (A.v === 'rolled' ? +n.roll || num(l) : A.v != null ? +A.v : num(l, n.roll)) || 0, every = Math.max(1, +A.n || EVENT_N[ev] || 1);
-      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || t.split(' and ').some(p => p.split(' ').every(x => tags.has(x))));
+      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || tags.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => tags.has(x))));
       if (!fits || (ev === 'nth poison' && !ctx.when.has('enemy_poisoned'))) continue; // Poisons: only for a Skill that lays them, our reading
       const own = !isMinion && !handless, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeOne; n.used = true; } };
       if (l.Rule === 'stack_on' && lc(A.stack) === 'extra bleeds') {

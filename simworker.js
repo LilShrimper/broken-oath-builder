@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '9de05237a43c';
+self.BO_SIM_STAMP = 'c124571fbbde';
 
 
 
@@ -13448,6 +13448,7 @@ self.BO_SIM_STAMP = '9de05237a43c';
       }
     }
     steps.added = avg();
+    const addedMin = min.slice(), addedMax = max.slice();
 
 
 
@@ -13462,6 +13463,7 @@ self.BO_SIM_STAMP = '9de05237a43c';
       for (const v of [min, max]) { const d = changeTypes(CORE.map(t => v[t]), A, B, C); CORE.forEach((t, i) => { v[t] = d[i]; }); }
     }
     steps.change = avg();
+    const changedMin = min.slice(), changedMax = max.slice();
 
 
 
@@ -13473,7 +13475,7 @@ self.BO_SIM_STAMP = '9de05237a43c';
 
 
     const mid = TYPES.map((_, t) => (min[t] + max[t]) / 2);
-    const incOf = t => attrInc + tot('damage_inc', l => typed(l, t));
+    const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)), incSums = TYPES.map((_, t) => incOf(t));
     for (let t = 0; t < TYPES.length; t++) { const k = 1 + incOf(t) / 100; min[t] *= k; max[t] *= k; }
     steps.increased = avg();
     const moreK = TYPES.map(() => 1);
@@ -13498,7 +13500,7 @@ self.BO_SIM_STAMP = '9de05237a43c';
 
 
     const E = enemyOf(GD, opts);
-    let afterEnemy = 0, shockStands = 0;
+    let afterEnemy = 0;
     let enemyK = TYPES.map((_, t) => (100 - (E.resistBy[t] - tot('penetration', l => typed(l, t)) - tot('enemy_resist_lowered', l => typed(l, t)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, t))) / 100);
     const entShare = Math.max(0, Math.min(100, tot('entropy_share'))) / 100;
     for (let t = 0; t < TYPES.length; t++) afterEnemy += (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * (1 - entShare);
@@ -13546,7 +13548,7 @@ self.BO_SIM_STAMP = '9de05237a43c';
       if (sl && c > 0 && n > 0) {
         const stands = 1 - Math.pow(1 - c, Math.floor(n)) * (1 - (n - Math.floor(n)) * c), tm = tot('enemy_takes_more', l => !arr(l.Types).length);
         const f = (100 + tm + size * stands) / (100 + tm);
-        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; steps.enemy = afterEnemy; shockStands = stands;
+        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; steps.enemy = afterEnemy;
         shock = { chance: c * 100, size, stands, seconds: sh.Seconds, rate: n / sh.Seconds * c };
       }
     }
@@ -13597,7 +13599,8 @@ self.BO_SIM_STAMP = '9de05237a43c';
         dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100);
       }
       else dps = one * laid;
-      ail += dps; ailRows.push({ id: a.Id, chance: chance * 100, one, dps, seconds: secs });
+
+      const inLen = laid * secs; ail += dps; ailRows.push({ id: a.Id, chance: chance * 100, one, dps, seconds: secs, rate: laid, inc: ailInc(t, [a.Id, 'all_dot']), stands: 1 - Math.pow(1 - chance, Math.floor(lays * secs)) * (1 - (lays * secs - Math.floor(lays * secs)) * chance), held: inLen });
     }
     if (entShare > 0) {
       let one = 0; for (let t = 0; t < 5; t++) one += mid[t] * part0 * (1 + ailInc(t, ['entropy']) / 100) * moreK[t];
@@ -13659,7 +13662,12 @@ self.BO_SIM_STAMP = '9de05237a43c';
 
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana,
-      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, hitsOnOne, copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
+      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, hitsOnOne,
+
+      parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
+        critBase: (H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base'), critInc: tot('crit_chance_inc'), ailmentMulti: tot('ailment_multi', l => !l.Of || lc(l.Of) === 'all_dot'), ailmentFaster: tot('ailment_faster', l => !l.Of),
+        extraShots: arrowHits > 0 ? extraShots : 0, arrowHits, repeats, cooldown: cdEff, bodyK: steps.ailments > 0 ? steps.placed / steps.ailments : 1 },
+      copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
   }
 
 
@@ -13796,6 +13804,13 @@ self.BO_SIM_STAMP = '9de05237a43c';
     return out;
   }
 
+  function sourceRows(GD, ch, o) {
+    const all = Object.assign({}, o, { off: new Set() }), out = [];
+    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && B.Kind === 'Vow') out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
+    for (const p of (o || {}).potions || []) if (p && p.key) out.push({ key: p.key, label: p.label || p.name || p.src || p.key, group: 'Potions' });
+    return out;
+  }
+
   function potionLines(GD, o) {
     const off = o.off instanceof Set ? o.off : new Set(), out = [];
     for (const p of o.potions || []) { if (!p || off.has(p.key)) continue; for (const l of extraLines(GD, p.mods || p.Mods || [])) out.push(Object.assign({}, l, { src: p.name || p.src || 'Potion' })); }
@@ -13804,7 +13819,7 @@ self.BO_SIM_STAMP = '9de05237a43c';
 
   function curseRows(GD, ch, o) {
     return cursesOn(GD, ch, o).map(c => {
-      const row = { id: c.Id, name: c.Name, eff: 1, taken: 0, elem: {}, dot: 0, resDown: {}, dread: 0 };
+      const row = { id: c.Id, name: c.Name, kind: c.Kind, eff: 1, taken: 0, elem: {}, dot: 0, resDown: {}, dread: 0 };
       for (const l of S5.curseLines(GD, c.Id, ((ch && ch.gemLevels) || {})[c.Skill] || 1)) {
         const types = arr(l.Types).map(cap);
         if (l.Stat === 'enemy_takes_more') { if (types.length) for (const t of types) row.elem[t] = l.V; else row.taken = l.V; }
@@ -13886,37 +13901,50 @@ self.BO_SIM_STAMP = '9de05237a43c';
     if (o.coc === false) opts.hand = true; else if (o.cocSource) opts.triggerSource = lc(o.cocSource);
     const hero = S5.heroSheet(GD, c, opts), r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), W = S5.weaponOf(GD, c), E = S5.enemyOf(GD, opts);
     const isAttack = sk.WeaponPct != null, critK = 1 + r.critChance / 100 * (r.critMulti / 100 - 1);
-    const hit = {}, hitDpsByType = {}, mitig = { armourReduction: 0 }, resist = {}, pen = {}, baseParts = {}, convertedParts = {};
+    const hit = {}, hitDpsByType = {}, mitig = { armourReduction: 0 }, resist = {}, pen = {}, baseParts = {}, convertedParts = {}, scaleInfo = {};
     const usesPerSec = r.cycleS > 0 ? 1 / r.cycleS : 0, hitsPerUse = r.avgHit > 0 && usesPerSec > 0 && r.steps.enemy > 0 ? r.steps.copies / (r.steps.enemy * usesPerSec) : 1;
     TN.forEach((T, t) => {
-      const mn = r.min[t] || 0, mx = r.max[t] || 0; if (t < 5) { resist[T] = E.resistBy[t]; pen[T] = r.pen[t] || 0; mitig[T] = { effRes: E.resistBy[t] - (r.pen[t] || 0), k: 1, taken: 1 }; }
+      const mn = r.min[t] || 0, mx = r.max[t] || 0; if (t < 5) { resist[T] = E.resistBy[t]; pen[T] = r.pen[t] || 0; }
       if (!(mn + mx > 0)) return;
       hit[T] = { min: mn, max: mx, avg: (mn + mx) / 2 };
     });
 
-    const after = r.steps.enemy, before = r.steps.crit || 0;
-    for (const T of Object.keys(hit)) { const share = r.avgHit > 0 ? hit[T].avg / r.avgHit : 0; hitDpsByType[T] = r.dpsHits * share; }
-    const ail = idn => (r.ailments.find(a => a.id === idn) || {}).dps || 0;
+
+    const P = r.parts, after = r.steps.enemy, before = r.steps.crit || 0, bodyK = P.bodyK, met = {};
+    TN.forEach((T, t) => {
+      if (t < 5) { resist[T] -= P.lowered[t]; const eff = resist[T] - pen[T]; mitig[T] = { effRes: eff, k: P.enemyK[t], taken: eff < 100 ? P.enemyK[t] / ((100 - eff) / 100) : 1 }; }
+      if (P.addedMax[t] > 0) baseParts[T] = [P.addedMin[t], P.addedMax[t]];
+      if (hit[T]) { convertedParts[T] = [P.changedMin[t], P.changedMax[t]]; scaleInfo[T] = { inc: P.inc[t], more: P.more[t] }; met[T] = hit[T].avg * P.enemyK[t]; }
+    });
+    const metAll = Object.values(met).reduce((a, x) => a + x, 0), hitDps = r.dpsHits * bodyK;
+    for (const T of Object.keys(hit)) hitDpsByType[T] = metAll > 0 ? hitDps * met[T] / metAll : 0;
+
+    const row = idn => r.ailments.find(a => a.id === idn), ail = idn => (row(idn) || {}).dps * bodyK || 0, ailments = {};
+    for (const idn of ['poison', 'ignite', 'bleed']) {
+      const a = row(idn); if (!a) continue;
+      ailments[idn] = { chance: a.chance, dps: a.dps * bodyK, inc: a.inc, duration: a.seconds, tipDuration: a.seconds, uptime: a.stands, stacks: a.held, stacksRaw: a.held, cap: 'no limit', perStack: a.one / a.seconds, perHitTotal: a.one, dps1: a.one / a.seconds, rollsPerLife: a.held };
+    }
+    const ent = row('entropy'), entropy = ent ? { dps: ent.dps * bodyK, raw: ent.dps * bodyK / P.entropyPays, share: P.entropyShare, multi: (P.entropyPays - 1) * 100, more: 1, taken: 1 } : null;
     const miss = weaponMiss(GD, ch, sk, W);
     const pool = hero.mana, held = Math.min(hero.mana, S5.vowHold(GD, c, hero.mana)), cost = r.manaCost || 0, spend = cost * usesPerSec, regen = pool * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
-    const mods = r.counted.map(e => lineMod(GD, e)), notModelled = r.notCounted.map(e => ({ src: e.src, text: lineText(GD, e.line), line: e.line }));
+    const mods = r.counted.map(e => countedMod(GD, e, P.focus)), notModelled = r.notCounted.map(e => ({ src: e.src, text: lineText(GD, e.line), line: e.line }));
     return {
-      era: 125, skillId: id, skill: sk, weaponMiss: miss || undefined, notes: r.notes.concat(miss ? [miss + ': in the game it will not work.'] : []), used: new Set(), sources: [], supports: r.supports.slice(), mods, channelRamp: 0,
+      era: 125, skillId: id, skill: sk, weaponMiss: miss || undefined, notes: r.notes.concat(miss ? [miss + ': in the game it will not work.'] : []), used: new Set(mods), sources: sourceRows(GD, ch, o), supports: r.supports.slice(), mods, channelRamp: 0,
       attr: { Str: hero.attributes.str, Dex: hero.attributes.dex, Int: hero.attributes.int },
       gem: { own, bonus: r.gem - own, total: r.gem }, links: null,
       coc: r.fired ? { source: r.fired.source, sourceName: r.fired.sourceName, mode: r.fired.mode, event: r.fired.event, attack: isAttack, rate: r.fired.pace, pVolley: r.fired.event === 'crit' ? r.fired.crit / 100 : 1 } : undefined,
       base: { kind: isAttack ? 'attack' : 'spell', weapon: { name: W.bare ? 'Bare hands' : ((GD.bases[(c.items.find(i => i.slot === 'MainHand') || {}).base] || {}).Name || ''), dmg: {}, aps: W.time > 0 ? 1 / W.time : 0, crit: r.critChance, physInc: 0, isStaff: false, spellPower: W.spellPower },
         effectiveness: isAttack ? sk.WeaponPct / 100 * r.growth : null, levelFactor: r.growth },
-      baseParts, convertedParts, convTrace: [], scaleInfo: {},
-      crit: { base: r.critChance, chance: r.critChance, raw: r.critChance, multi: r.critMulti, factor: critK, inc: 0, crit29: null, sheetMulti: null },
-      speed: { inc: (r.speedMult - 1) * 100, more: 1, animRate: 1, rateMult: r.speedMult, usesPerSec, useTime: r.useS, cooldown: +sk.Cooldown || 0, stat: isAttack ? 'AttackSpeed' : 'CastSpeed', hitFactor: 1 },
-      hits: { repeats: 0, projectiles: 0, projOnTarget: 1, projWeight: 1, perHitFactor: 1, orbit: false, strikes: 1, hitsPerUse, hitsPerSec: usesPerSec * hitsPerUse, fullHitsPerSec: usesPerSec * hitsPerUse },
+      baseParts, convertedParts, convTrace: [], scaleInfo,
+      crit: { base: P.critBase, chance: r.critChance, raw: P.critBase * (1 + P.critInc / 100), multi: r.critMulti, factor: critK, inc: P.critInc, crit29: null, sheetMulti: null },
+      speed: { inc: (r.speedMult - 1) * 100, more: 1, animRate: 1, rateMult: r.speedMult, usesPerSec, useTime: r.useS, cooldown: P.cooldown, stat: isAttack ? 'AttackSpeed' : 'CastSpeed', hitFactor: 1 },
+      hits: { repeats: P.repeats, projectiles: P.extraShots ? P.extraShots + 1 : 0, projOnTarget: P.arrowHits + 1, projWeight: 1, perHitFactor: 1, orbit: false, strikes: 1, hitsPerUse, hitsPerSec: usesPerSec * hitsPerUse, fullHitsPerSec: usesPerSec * hitsPerUse },
       hit, hitAvg: r.avgHit, hitAvgCrit: before, sheetHitDps: r.dpsHits, marks: null, hallowed: { sources: [], best: null, taken: 1, crit: 0, critBefore: r.critChance },
-      enemy: { level: opts.ruptureLevel || opts.rivenTier || 1, rarity: 'boss', name: E.name, resist, pen, armour: 0, guardian: null, curses: curseRows(GD, ch, o), activeCurses: curseRows(GD, ch, o), curseEffInc: 0, life: E.life },
-      mitig, entropy: null, hitDpsByType, hitDps: r.dpsHits, shockHalf: 0, ailments: Object.assign({ dotMulti: 0, durationInc: 0, rows: r.ailments },
+      enemy: { level: opts.ruptureLevel || opts.rivenTier || 1, rarity: o.enemyRarity || 'boss', name: E.name, resist, pen, armour: 0, guardian: null, curses: curseRows(GD, ch, o), activeCurses: curseRows(GD, ch, o), curseEffInc: 0, life: E.life },
+      mitig, entropy, hitDpsByType, hitDps, shockHalf: 0, ailments: Object.assign({ dotMulti: P.ailmentMulti, durationInc: P.ailmentFaster ? (1 / Math.max(0.01, 1 + P.ailmentFaster / 100) - 1) * 100 : 0, rows: r.ailments }, ailments,
 
         r.shock ? { shock: { chance: r.shock.chance, size: r.shock.size, raw: r.shock.size, avg: r.shock.stands, stacks: 1, rate: r.shock.rate, duration: r.shock.seconds, pct: r.shock.size * r.shock.stands } } : {}), barShock: [], barShockNone: [], freeze: null,
-      poisonDps: ail('poison'), igniteDps: ail('ignite'), bleedDps: ail('bleed'), entropyDps: 0,
+      poisonDps: ail('poison'), igniteDps: ail('ignite'), bleedDps: ail('bleed'), entropyDps: ail('entropy'),
       panelHitPart: r.dpsHits, panelBleedPart: 0, panelDps: r.dps, totalDps: r.dps, afterEnemyHit: after,
       mana: { max: pool, reserved: held, pool: pool - held, regen, cost, listed: cost, mult: 1, costInc: 0, cut: 1, refund: 0, spend, onHit: 0, leech: 0, gain: regen, sustained: regen >= spend, lasts: spend > regen ? pool / (spend - regen) : Infinity, ok: true, skip: !(cost > 0) },
       notModelled, steps: r.steps, hero, r125: r,
@@ -13966,9 +13994,26 @@ self.BO_SIM_STAMP = '9de05237a43c';
     if (on) return { stat: on.stat, mode: on.mode, tags: on.tags, v: num(l, e.roll), v2: l.V2 != null ? +l.V2 : 0, local: false, src: e.src || '', key: e.key || '', text: lineText(GD, l), line: l };
     return { stat: l.Stat || l.Rule || '', mode: '', tags: arr(l.Tags).concat(arr(l.Types)), v: num(l, e.roll), v2: l.V2 != null ? +l.V2 : 0, local: false, src: e.src || '', key: e.key || '', text: lineText(GD, l), line: l };
   }
+
+  const AIL_NAME = { ailment_chance: 'Chance', ailment_damage_inc: 'Damage' };
+  function countedMod(GD, e, focus) {
+    const l = e.l, of = lc(l.Of), m = lineMod(GD, arr(l.When).length ? Object.assign({}, e, { l: Object.assign({}, l, { When: undefined }) }) : e);
+    const as = (stat, mode, v) => Object.assign(m, { stat, mode }, v != null ? { v } : {});
+    m.text = lineText(GD, l); m.line = l;
+    if (l.Rule === 'focus') { const A = l.Args || {}; as('Damage', 'More', focus > 0 ? +A.v || 0 : -(+A.v2 || 0)); }
+    else if (AIL_NAME[l.Stat] && /^(poison|ignite|bleed|shock)$/.test(of)) as(cap(of) + AIL_NAME[l.Stat], l.Stat === 'ailment_chance' ? 'Flat' : 'Inc');
+    else if (l.Stat === 'ailment_multi' && (!of || of === 'all_dot')) as('DotMulti', 'Flat');
+    else if (l.Stat === 'ailment_faster' && !of) as('AilmentDuration', 'Inc');
+    else if (l.Stat === 'effect_inc' && of === 'shock') as('ShockEffect', 'Inc');
+    else if (l.Stat === 'entropy_share') as('EntropyShare', 'Flat');
+    else if (l.Stat === 'cooldown_recovery') as('Cooldown', 'Inc');
+    else if (l.Stat === 'gain_as_extra') as('DamageAsExtra', 'Flat');
+    else if (l.Stat === 'change_type') as('Convert', 'Flat');
+    return m;
+  }
   function collectMods(GD, ch, o) {
     const c = toChar(GD, ch, o), lines = c ? S5.collectLines(GD, c) : [];
-    return { mods: [].concat(...lines.map(e => lineMods(GD, e))), notes: [], sources: [], fury: null };
+    return { mods: [].concat(...lines.map(e => lineMods(GD, e))), notes: [], sources: ch ? sourceRows(GD, ch, o) : [], fury: null };
   }
 
 

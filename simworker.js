@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'bf478a9e2ac6';
+self.BO_SIM_STAMP = '1735e742d15e';
 
 
 
@@ -98,12 +98,13 @@ self.BO_SIM_STAMP = 'bf478a9e2ac6';
     const first = Array.isArray(v) ? v[0] : v, T = GD.lineTexts || {};
     const p = (first < 0 && T[sig(l) + '-']) || T[sig(l)];
 
-    if (p && (v != null || !p.includes('{v}')) && (v2 == null || p.includes('{v2}'))) return { text: p.replace('{v}', fmt(v)).replace('{v2}', fmt(v2)), ours: false };
+
+    if (p && (v != null || !p.includes('{v}')) && (!v2 || p.includes('{v2}'))) return { text: p.replace('{v}', fmt(v)).replace('{v2}', fmt(v2)), ours: false };
 
     const ts = arr(l.Types);
     if (!l.Rule && ts.length === 1) for (const o of ['fire', 'cold', 'lightning', 'poison', 'physical']) {
       const q = o !== ts[0] && T[sig(Object.assign({}, l, { Types: [o] }))];
-      if (q && q.includes(cap(o)) && (v2 == null || q.includes('{v2}'))) return { text: q.split(cap(o)).join(cap(ts[0])).replace('{v}', fmt(v)).replace('{v2}', fmt(v2)), ours: false };
+      if (q && q.includes(cap(o)) && (!v2 || q.includes('{v2}'))) return { text: q.split(cap(o)).join(cap(ts[0])).replace('{v}', fmt(v)).replace('{v2}', fmt(v2)), ours: false };
     }
     return { text: plain(l, v, v2), ours: true };
   }

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'c124571fbbde';
+self.BO_SIM_STAMP = '9c4a38c0ec15';
 
 
 
@@ -13635,13 +13635,20 @@ self.BO_SIM_STAMP = 'c124571fbbde';
 
 
 
-    const owners = arr((GD.minions || {}).Owners), sup = (gem.supports || []).map(sid => owners.find(o => lc(o.Id) === sid && o.LinkedSkill)).find(Boolean);
+    const owners = arr((GD.minions || {}).Owners), sups = (gem.supports || []).map(sid => owners.find(o => lc(o.Id) === sid && o.LinkedSkill)).filter(Boolean),
+      sup = sups.find(o => lc(o.Id) === 'totem_support') || sups[0]; // "With a Trap on the same Skill the Totem counts" (Spell Totem's card, supports.json, build 125.2)
     const owner = sup || owners.find(o => lc(o.Id) === id && o.BodyAt);
-    let bodies = 1, bodyK = 1;
+    let bodies = 1, bodyK = 1, totems = null;
     if (owner) {
       const extra = Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => !l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of)))));
       const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
       bodies = at + (grow ? 0 : Math.floor(extra + 1e-9));
+
+
+      if (owner.Group === 'Placed' && (sup ? lc(sup.Id) === 'totem_support' : tags.has('totem'))) {
+        totems = { most: bodies, count: opts.totemCount > 0 ? Math.max(1, Math.floor(opts.totemCount)) : bodies };
+        bodies = totems.count;
+      }
 
 
 
@@ -13662,7 +13669,7 @@ self.BO_SIM_STAMP = 'c124571fbbde';
 
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana,
-      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, hitsOnOne,
+      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, totems, hitsOnOne,
 
       parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
         critBase: (H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base'), critInc: tot('crit_chance_inc'), ailmentMulti: tot('ailment_multi', l => !l.Of || lc(l.Of) === 'all_dot'), ailmentFaster: tot('ailment_faster', l => !l.Of),
@@ -13873,6 +13880,7 @@ self.BO_SIM_STAMP = 'c124571fbbde';
 
     const pin = o.mainSkill || (ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '');
     if (pin) out.main = lc(pin);
+    if (+o.totemCount > 0) out.totemCount = +o.totemCount;
     return out;
   }
 
@@ -13939,6 +13947,7 @@ self.BO_SIM_STAMP = 'c124571fbbde';
       crit: { base: P.critBase, chance: r.critChance, raw: P.critBase * (1 + P.critInc / 100), multi: r.critMulti, factor: critK, inc: P.critInc, crit29: null, sheetMulti: null },
       speed: { inc: (r.speedMult - 1) * 100, more: 1, animRate: 1, rateMult: r.speedMult, usesPerSec, useTime: r.useS, cooldown: P.cooldown, stat: isAttack ? 'AttackSpeed' : 'CastSpeed', hitFactor: 1 },
       hits: { repeats: P.repeats, projectiles: P.extraShots ? P.extraShots + 1 : 0, projOnTarget: P.arrowHits + 1, projWeight: 1, perHitFactor: 1, orbit: false, strikes: 1, hitsPerUse, hitsPerSec: usesPerSec * hitsPerUse, fullHitsPerSec: usesPerSec * hitsPerUse },
+      totem: r.totems ? { count: r.totems.count, most: r.totems.most, every: r.cycleS } : undefined, // "Totems are as fast as you" (the gem's card)
       hit, hitAvg: r.avgHit, hitAvgCrit: before, sheetHitDps: r.dpsHits, marks: null, hallowed: { sources: [], best: null, taken: 1, crit: 0, critBefore: r.critChance },
       enemy: { level: opts.ruptureLevel || opts.rivenTier || 1, rarity: o.enemyRarity || 'boss', name: E.name, resist, pen, armour: 0, guardian: null, curses: curseRows(GD, ch, o), activeCurses: curseRows(GD, ch, o), curseEffInc: 0, life: E.life },
       mitig, entropy, hitDpsByType, hitDps, shockHalf: 0, ailments: Object.assign({ dotMulti: P.ailmentMulti, durationInc: P.ailmentFaster ? (1 / Math.max(0.01, 1 + P.ailmentFaster / 100) - 1) * 100 : 0, rows: r.ailments }, ailments,

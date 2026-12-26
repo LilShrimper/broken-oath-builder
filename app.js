@@ -295,6 +295,16 @@ window.PAGE_LANGS = {
   const fmt = v => Array.isArray(v) ? (v[0] === v[1] ? fmtN(v[0]) : '(' + fmtN(v[0]) + ' to ' + fmtN(v[1]) + ')') : fmtN(v);
   const fmtN = v => typeof v === 'number' ? String(Math.round(Math.abs(v) * 100) / 100) : String(v);
 
+
+  const engineN = size => size > 0 ? +(1035 / size).toPrecision(2) : 0;
+  const ENGINE_WHO = { '': 'Your Skills', attack: 'Attacks', spell: 'Spells', melee: 'Melee Skills', holy: 'Holy Skills', golem: 'Golems', minion: 'Minions', holy_elemental: 'Holy Elementals' };
+  const ENGINE_READ = { armour: ' Armour', evasion: ' Evasion Rating', energy_shield: ' maximum Energy Shield', life: ' maximum Life', mana: ' maximum Mana', strength: ' Strength', dexterity: ' Dexterity', intelligence: ' Intelligence',
+    fortify: ' Fortify', block: '% Chance to Block', attack_speed: '% increased Attack Speed', cast_speed: '% increased Cast Speed', minion_life: ' maximum Life of your Golem' };
+  function engineText(l, size) {
+    const n = l.N || engineN(size), who = ENGINE_WHO[arr(l.Tags).join()], read = ENGINE_READ[l.Read];
+    return n >= 0.1 && who && read ? who + ' gain ' + fmt(l.Part || 1) + '% of Base Damage as extra ' + arr(l.Types).map(t => cap(t) + ' ').join('') + 'Damage for every ' + n.toLocaleString('en-US') + read : '';
+  }
+
   function plain(l, v, v2) {
     const types = arr(l.Types).map(cap).join(', '), tags = arr(l.Tags).map(cap).join(' '), who = tags ? ' with ' + tags + ' Skills' : '';
     const when = arr(l.When).length ? ' (' + arr(l.When).map(w => w.replace(/[_=]/g, ' ')).join(', ') + ')' : '';
@@ -312,7 +322,7 @@ window.PAGE_LANGS = {
       case 'crit_multi': return '+' + fmt(v) + '% to Critical Strike Multiplier' + who + when;
       case 'crit_chance_inc': return fmt(v) + '% increased Critical Strike Chance' + who + when;
       case 'gain_as_extra': return (tags ? tags + 's gain ' : 'Gain ') + fmt(v) + '% of Base ' + arr(l.From).map(cap).join(', ') + ' Damage as extra ' + cap(l.To) + ' Damage';
-      case 'engine': return (tags ? tags + ' Skills' : 'Your Skills') + ' gain extra ' + (types ? types + ' ' : '') + 'Damage from ' + cap(l.Read) + ' (' + fmt(v) + ')';
+      case 'engine': return engineText(l, +v) || (tags ? tags + ' Skills' : 'Your Skills') + ' gain extra ' + (types ? types + ' ' : '') + 'Damage from ' + cap(l.Read) + ' (' + fmt(v) + ')';
     }
     return cap(l.Stat) + (v != null ? ' ' + fmt(v) : '') + (l.Of ? ' (' + cap(l.Of) + ')' : '') + (types ? ' [' + types + ']' : '') + who + when;
   }
@@ -379,7 +389,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const hitTypes = l => arr(l.Types).filter(t => t !== 'chaos').map(cap);
   const ELEMENTS = ['fire', 'cold', 'lightning'], isElemental = l => arr(l.Types).length === 3 && ELEMENTS.every(t => l.Types.includes(t));
 
-  const api = { sig, learn, text, plain, say, value, standing, hitTypes, isElemental };
+  const api = { engineN, sig, learn, text, plain, say, value, standing, hitTypes, isElemental };
   root.BOLines125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -432,7 +442,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const affixes = {};
     const AF = J('Items/affixes.json');
     for (const a of AF.affixes) affixes[lc(a.Id)] = a;
-    for (const a of (opt('Items/affixes_riven95.json', {}).affixes || [])) affixes[lc(a.Id)] = Object.assign({ Riven: true }, a);
+
+
+
+    for (const a of (opt('Items/affixes_riven95.json', {}).affixes || [])) {
+      const twin = affixes[lc(a.Of || String(a.Id).replace(/^riven95_/i, ''))];
+      affixes[lc(a.Id)] = Object.assign({ Riven: true, Kind: 'Riven' }, a, twin ? { BaseTags: twin.BaseTags, ExcludeTags: twin.ExcludeTags } : {});
+    }
     const uniques = {};
     for (const u of J('Items/uniques.json').uniques) uniques[lc(u.Id)] = noLook(u);
     const IB = J('Items/item_bases.json'), bases = {};
@@ -3457,7 +3473,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return found;
   }
 
-  const ATTRS = ['Str', 'Dex', 'Int'], LINES = () => root.BOLines125 || require('./lines125.js');
+  const ATTRS = ['Str', 'Dex', 'Int'], LINES = () => root.BOLines125 || require('./lines125.js'), PARTS = () => root.BOBuildParts || require('./buildparts.js');
 
 
 
@@ -3872,10 +3888,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const used = () => new Set(cur.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       const count = t => cur.affixes.filter(a => !a.oath && !a.scar && (GD.affixes[lc(a.id)] || {}).Type === t).length; // a rare's Oathsworn / Scarred line sits on top of its 3 + 3
       const tops = list => list.filter(a => TOP.has(a)).length;
+
+      const BP = PARTS(), places = vow ? Infinity : BP.damagePlaces(GD, base), placeOk = (c, list) => c.af.Seat !== 'Damage' || BP.damageLines(GD, list) < places;
       const outsideRiven = put(items, slot, null).reduce((n, i) => n + rivenOn(i.affixes), 0); // Riven lines on every other item
       const rivenOk = (c, list) => !isRiven(c.a.id) || outsideRiven + rivenOn(list) < rivenMax;
       const topOk = (c, list) => !c.top || tops(list) < topMax;
-      const room = c => (vow ? cur.affixes.filter(a => !a.id.startsWith('unique:')).length < vowMax : count(c.type) < L.type && cur.affixes.length < L.total) && rivenOk(c, cur.affixes) && topOk(c, cur.affixes);
+      const room = c => (vow ? cur.affixes.filter(a => !a.id.startsWith('unique:')).length < vowMax : count(c.type) < L.type && cur.affixes.length < L.total) && rivenOk(c, cur.affixes) && topOk(c, cur.affixes) && placeOk(c, cur.affixes);
       const gains = new Map();
       let listed = null;
 
@@ -3917,9 +3935,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const a = cur.affixes[i]; if (a.id.startsWith('unique:') || a.oath || a.scar) continue;
         const rest = cur.affixes.filter((_, j) => j !== i), u = new Set(rest.map(x => (GD.affixes[lc(x.id)] || {}).Group));
         let bestA = null;
-        yield* want(listed.filter(c => !(u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest)) && (vow || c.type === (GD.affixes[lc(a.id)] || {}).Type)).map(c => put(items, slot, { ...cur, affixes: rest.concat([c.a]) })));
+        yield* want(listed.filter(c => !(u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest) || !placeOk(c, rest)) && (vow || c.type === (GD.affixes[lc(a.id)] || {}).Type)).map(c => put(items, slot, { ...cur, affixes: rest.concat([c.a]) })));
         for (const c of listed) {
-          if (u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest)) continue;
+          if (u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest) || !placeOk(c, rest)) continue;
           if (!vow && c.type !== (GD.affixes[lc(a.id)] || {}).Type) continue;
           const x = V(put(items, slot, { ...cur, affixes: rest.concat([c.a]) }));
           if (x > v * (1 + MIN_GAIN)) { v = x; bestA = c; }
@@ -4033,6 +4051,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (keep.includes(a) || affs.some(b => grp(b) === grp(a)) || !pool.has(lc(a.id))) continue;
         const n = affs.filter(b => !b.id.startsWith('unique:') && !b.oath && !b.scar && (isU || kind(b) === kind(a))).length;
         if (n >= (isU ? vowMax : per)) continue;
+        if (!isU && PARTS().isDamageLine(GD, a.id) && PARTS().damageLines(GD, affs) >= PARTS().damagePlaces(GD, baseOf(it0))) continue;
         const x = V(put(items, key, Object.assign({}, it0, { affixes: affs.concat([a]) })));
         if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); added = true; }
         if (due()) yield prog();
@@ -4865,6 +4884,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return { tier: best, fits: gap === 0, gap };
   }
 
+  const shareIn = l => { const m = String(l || '').match(/\b(?:vow|inlay)\s*\d+\W+(\d+)\s*%/i); return m ? +m[1] / 100 : 0; };
+  const noTag = l => l.replace(/\s*\(\s*(?:vow|inlay)\s*\d.*$/i, '');
+
+
+  function rollOf(af, val, share, decimals) {
+    const level = af.Line && af.Line.Stat === 'gem_level', whole = af.Line && af.Line.Rule || af.Group === 'IdolAncestor' && +af.Weight <= 1, k = level || whole ? 1 : share, two = af.Tiers[0].Min2 != null;
+    let v = val.v / k, v2 = val.v2 / k;
+    if (level) while (v < 20 && Math.max(1, Math.floor(v * share + 0.5)) < val.v) v++;
+    v = Math.round(v * 100) / 100; v2 = Math.round(v2 * 100) / 100;
+    const step = (decimals ? 0.05 : 0.5) / k + 1e-6, t = tierFor(af, v, two ? v2 : null), T = af.Tiers[t.tier];
+    const pull = (x, lo, hi) => lo == null ? x : x < lo && lo - x <= step ? lo : x > hi && x - hi <= step ? hi : x;
+    if (!level) { v = pull(v, T.Min, T.Max); if (two) v2 = pull(v2, T.Min2, T.Max2); }
+    return { v, v2, gap: tierFor(af, v, two ? v2 : null).gap };
+  }
+
   function values(tpl, line) {
     let nums = numbers(line);
 
@@ -4944,8 +4978,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const pre = {}, hints = {}, runeAt = {}, runeNotes = {};
     const above = i => { let j = i - 1; while (j >= 0 && pre[j]) j--; return j; };
     raw.forEach((l, i) => {
-      const tm = l.match(/^\W*([PS])\s*T\s*(\d+)\b/);
-      if (tm) { pre[i] = 'tier'; const j = above(i); if (j >= 0) hints[j] = { type: tm[1] === 'P' ? 'Prefix' : 'Suffix', tier: +tm[2] - 1, strong: true }; return; }
+
+      const tm = l.match(/^\W*([PS])\s*(?:[Ll]ine\s*)?T\s*(\d+)\b/);
+      if (tm) { pre[i] = 'tier'; const j = above(i); if (j >= 0) hints[j] = { type: tm[1] === 'P' ? 'Prefix' : 'Suffix', tier: Math.max(0, +tm[2] - 1), riven: +tm[2] === 0, strong: true }; return; }
       const sm = l.match(/^\W*([a-z]+)\s+in\s+this\s+socket/i), r = sm && runeList.find(x => likeness(lc(sm[1]), lc(x.Name)) >= 0.8);
       if (r) { pre[i] = 'socket'; runeNotes[r.Id] = (runeNotes[r.Id] || 0) + 1; const j = above(i); if (j >= 0) runeAt[j] = r; return; }
 
@@ -4957,7 +4992,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       else if ((/^\W*\d/.test(l) || /^[a-z ]+:\s*[\d.,%]+\s*$/i.test(l)) && !lc(l).replace(/[\d.,%]+|armour|evasion|rating|energy|shield|block|chance|ward|[^a-z]+/g, '')) pre[i] = 'base';
 
 
-      else if (/^\W*(base\s*grade\b|(armour|evasion(\s*rating)?|energy\s*shield|ward)\s*from\s*:|(flawless|great)\s*rare\b)/i.test(l)) pre[i] = 'header';
+
+      else if (/^\W*(base\s*grade\b|(armour|evasion(\s*rating)?|energy\s*shield|ward|[a-z]+\s*damage)\s*from\s*:|(flawless|great)\s*rare\b|next\s*inlay\b|\+?\s*\d+\s*%\s*increased\s*\(\s*quality\b|[\d.,]+\s*(weapon\s*dps|attacks?\s*a\s*second)\b|\d[\d.,]*\s*[-–]\s*\d[\d.,]*\s*(physical|fire|cold|lightning|holy|poison)\s*$)/i.test(l)) pre[i] = 'header';
     });
 
     const weapon = base && (base.Tags || []).includes('Weapon');
@@ -5012,7 +5048,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (pre[i]) { lines.push({ text: line, kind: 'info', label: pre[i] === 'tier' ? 'tier (Alt)' : pre[i] === 'share' ? 'skill\'s share of the item' : pre[i] === 'base' ? 'the base\'s defences' : pre[i] === 'header' ? 'item header' : '' }); continue; }
 
 
-      line = line.replace(/\s*\(\s*(?:vow|inlay)\s*\d.*$/i, '').replace(/\s*\[\s*\d[^\]]*\]?\W*$/, '');
+
+
+      let share = shareIn(line) || (pre[i + 1] === 'vow' ? shareIn(raw[i + 1]) : 0);
+      line = noTag(line).replace(/\s*\[\s*\d[^\]]*\]?\W*$/, '');
       if (runeAt[i]) { lines.push({ text: line, kind: 'affix', label: 'rune ' + runeAt[i].Name }); continue; }
       if (i <= headEnd) { lines.push({ text: line, kind: 'name' }); continue; }
       const hm = line.match(/\s+(?:(?:vow|inlay)\W*)?(prefix|suffix)\s*[tT]?\s*(\d+)?\s*$/i); // "Vow · Suffix T1" too
@@ -5029,9 +5068,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if ((u && likeness(k, keyOf(u.Name)) > 0.86) || (base && likeness(k, keyOf(base.Name)) > 0.86)) { lines.push({ text: line, kind: 'name' }); continue; }
       let m = best(k, line), text = line;
 
-      if (i + 1 < raw.length && !pre[i + 1] && !runeAt[i + 1] && !hint) {
-        const j = best(keyOf(line + ' ' + raw[i + 1]), line + ' ' + raw[i + 1]);
-        if (j.c && j.score >= MATCH && j.score > m.score + 0.05) { m = j; text = line + ' ' + raw[i + 1]; i++; hint = hints[i] || null; }
+      if (!hint) {
+
+        const joinable = n => i + n < raw.length && !pre[i + n] && !runeAt[i + n];
+        let to = 0, joined = line, later = 0, from = '';
+        for (let n = 1; n <= 3 && joinable(n); n++) { from += (from ? ' ' : '') + noTag(raw[i + n]); later = Math.max(later, best(keyOf(from), from).score); }
+        for (let n = 1; n <= 2 && joinable(n); n++) {
+          joined += ' ' + noTag(raw[i + n]);
+          const j = best(keyOf(joined), joined);
+          if (j.c && j.score >= MATCH && j.score > m.score + 0.05 && j.score > later) { m = j; text = joined; to = n; }
+        }
+        for (let n = 1; n <= to; n++) share = share || shareIn(raw[i + n]);
+        if (to) { i += to; hint = hints[i] || null; share = share || (pre[i + 1] === 'vow' ? shareIn(raw[i + 1]) : 0); }
       }
       if (!m.c || m.score < MATCH) {
 
@@ -5050,6 +5098,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (val.v !== was) misread = ' (shown ' + was + ' with the ' + rareKind + ' boost)';
         let same = cands.filter(x => x.kind === 'affix' && !used.has(x) && !groups.has(x.af.Group) && x.tpl.some(t => t.key === m.tpl.key));
         if (hint && same.some(x => x.af.Type === hint.type)) same = same.filter(x => x.af.Type === hint.type);
+        if (hint && hint.strong && same.some(x => !!x.af.Riven === !!hint.riven)) same = same.filter(x => !!x.af.Riven === !!hint.riven);
+        if (u && share > 0 && share < 1) {
+          const shown = val.v, back = same.map(x => ({ x, r: rollOf(x.af, val, share, /\d[.,]\d/.test(text)) })).sort((a, b) => a.r.gap - b.r.gap)[0];
+          if (back) { val.v = back.r.v; val.v2 = back.r.v2; c = back.x; if (val.v !== shown) misread = ' (shown ' + shown + ' at ' + Math.round(share * 100) + '%)'; same = [back.x]; }
+        }
 
         const gap = v => Math.min(Infinity, ...same.map(x => tierFor(x.af, v, null).gap));
         if (m.tpl.plusV && !/\+\s*\d/.test(text) && /^4\d/.test(String(val.v))) {
@@ -5077,7 +5130,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       affixes.push({ id: c.af.Id, tier: t.tier, v: val.v, v2: two ? val.v2 : 0 });
       const over = mw && val.v > c.af.Tiers[t.tier].Max;
-      lines.push({ text, kind: 'affix', label: (u ? 'Inlay ' : '') + c.af.Type + ' T' + (t.tier + 1) + misread + (t.fits ? '' : over ? ' (above its tier: Masterwork)' : ' (number outside its tiers: check it)') });
+      lines.push({ text, kind: 'affix', label: (u ? 'Inlay ' : '') + c.af.Type + (c.af.Riven ? ' Riven' : ' T' + (t.tier + 1)) + misread + (t.fits ? '' : over ? ' (above its tier: Masterwork)' : ' (number outside its tiers: check it)') });
     }
 
     let item;
@@ -5115,6 +5168,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       item = { slot, base: base ? base.Id : '', rarity, unique: 'None', name: '', level: lvl, affixes, runes };
     }
     if (item && grade) item.grade = grade;
+    const qualM = raw.join('\n').match(/\bquality\s*[:.]?\s*\+?\s*(\d+)\s*%/i);
+    if (item && qualM) item.quality = Math.min(100, +qualM[1]);
+
+
+    const sumM = u && u.Steel === 'weapon' && raw.join(' ').match(/damage\s*from\s*:.{0,60}?\+\s*(\d+)\s*%\s*increased/i);
+    if (sumM && SIM5()) {
+      const own = SIM5().affixLines(GD, { unique: lc(u.Id), affixes: affixes.map(a => ({ id: lc(a.id), v: a.v, v2: a.v2 })) }).reduce((n, l) => n + (l.Stat === 'weapon_damage_inc' ? l.V : 0), 0);
+      const steel = +sumM[1] - own - (item.quality || 0), step = ((GD.redRules || {}).SteelSteps || []).find(x => Math.abs(x[1] - steel) <= 1.5);
+      if (step) item.redStep = step[0];
+    }
     if (!baseFound && base) notes.push('No base name found: ' + base.Name + ' is used. Pick the right base below.');
     return { item: base ? item : null, lines, unread, baseFound, notes };
   }
@@ -6019,7 +6082,11 @@ window.BOPlanner = function (ctx) {
   }
 
   const extraTag = a => a.oath ? 'Oathsworn' : a.scar ? 'Scarred' : '';
-  const vowTag = n => 'Inlay ' + (n + 1);
+
+
+  const inlayOf = (a, n) => { const gs = SIM.inlayShown(GD, GD.affixes[lc(a.id)], a, n); return { sh: gs.sh, text: modLine(gs.l, gs.l.V, gs.l.V2) }; };
+  const inlayTag = (a, n) => { const A = GD.affixes[lc(a.id)], sh = A && A.Line ? inlayOf(a, n).sh : 1; return 'Inlay ' + (n + 1) + (sh < 1 ? ' · counts ' + Math.round(sh * 100) + '%' : ''); };
+  const inlayTip = (a, n) => { const A = GD.affixes[lc(a.id)], sh = A && A.Line ? inlayOf(a, n).sh : 1; return sh < 1 ? ' title="The game multiplies this line by ' + +sh.toFixed(2) + '. The box holds the roll as the save stores it; the text is what the game shows and counts."' : ''; };
 
 
 
@@ -6089,18 +6156,30 @@ window.BOPlanner = function (ctx) {
     }, true);
   })();
 
-  function affixRow(it, a, ai, edit, dis, tag, note, mv) {
+
+  function tierOptions(a) {
+    const af = GD.affixes[lc(a.id)], base = af.Kind === 'Riven' ? GD.affixes[lc(af.Of)] : af, rv = af.Kind === 'Riven' ? af : GD.affixes['riven95_' + lc(af.Id)];
+    return [rv, base].filter((x, i, l) => x && l.indexOf(x) === i).flatMap(x => x.Tiers.map((y, ti) => '<option value="' + esc(x.Id + '#' + ti) + '"' + (x === af && ti === a.tier ? ' selected' : '') + '>' +
+      (x.Kind || 'T' + (ti + 1)) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')</option>')).join('');
+  }
+
+  function tierPick(a, value) {
+    const [id, n] = String(value).split('#'), af = GD.affixes[lc(id)], tt = af && af.Tiers[+n]; if (!tt) return false;
+    Object.assign(a, { id: lc(id) === lc(a.id) ? a.id : af.Id, tier: +n, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }); return true;
+  }
+
+  function affixRow(it, a, ai, edit, dis, n, note, mv) { // n: the place of an Inlay, null for a rare's line
     const af = GD.affixes[lc(a.id)], x = edit ? '<button class="x" type="button" aria-label="Remove" data-act="rmaffix" data-ai="' + ai + '">×</button>' : '';
     if (!af) return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="meta bad">Unknown affix ' + esc(a.id) + '</span>' + x + '</div>';
-    const t = af.Tiers[a.tier] || af.Tiers[0], two = t && t.Min2 != null;
+    const t = af.Tiers[a.tier] || af.Tiers[0], two = t && t.Min2 != null, inlay = typeof n === 'number', tag = inlay ? inlayTag(a, n) : n;
 
     const lim = (lo, hi) => lo == null || hi == null ? '' : ' min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '"';
     const out = (x, lo, hi) => lo != null && hi != null && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
     const off = t && (out(a.v, t.Min, t.Max) || (two && out(a.v2, t.Min2, t.Max2)));
     return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="pl-type" title="' + (tag ? tag + ' · ' : '') + af.Type + '">' + (tag ? tag[0] : af.Type[0]) + '</span>' +
-      '<select data-f="tier"' + dis + '>' + af.Tiers.map((y, ti) => opt(ti, (af.Kind || 'T' + (ti + 1)) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')', ti === a.tier)).join('') + '</select>' +
+      '<select data-f="tier"' + dis + '>' + tierOptions(a) + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (t ? lim(t.Min, t.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
-      '<span class="pl-text">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(modLine(af.Line, a.v, a.v2)) + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
+      '<span class="pl-text">' + (tag ? '<span class="meta"' + (inlay ? inlayTip(a, n) : '') + '>' + esc(tag) + ':</span> ' : '') + esc(inlay ? inlayOf(a, n).text : modLine(af.Line, a.v, a.v2)) + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
   }
   function itemEditor(it, slot, idx, edit, dis, k = K) {
     const key = it ? idx : slot; // idols are found by index, other slots by name
@@ -6177,7 +6256,7 @@ window.BOPlanner = function (ctx) {
       const pool = vowPool(slot, base);
       const vix = it.affixes.map((a, ai) => a.id.startsWith('unique:') ? -1 : ai).filter(ai => ai >= 0);
       const reorder = edit && !dis && vix.length > 1;
-      if (vix.length) h += '<div class="vow-list" data-mv="act">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, edit, dis, vowTag(vi++), vowMisfit(pool, it.affixes[ai]),
+      if (vix.length) h += '<div class="vow-list" data-mv="act">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, edit, dis, vi++, vowMisfit(pool, it.affixes[ai]),
         reorder ? vowMove('act', ai, n ? vix[n - 1] : null, n < vix.length - 1 ? vix[n + 1] : null) : '')).join('') + '</div>';
       if (u && edit && nVows < VOW_MAX) {
         const all = vowAffixes(slot, base, it);
@@ -6194,14 +6273,15 @@ window.BOPlanner = function (ctx) {
       const over = ['Prefix', 'Suffix'].filter(t => count(t) > lim);
       if (over.length) h += '<p class="hint bad">' + it.rarity + ' items hold ' + lim + ' prefix' + (lim > 1 ? 'es' : '') + ' and ' + lim + ' suffix' + (lim > 1 ? 'es' : '') + '.</p>';
       if (edit) {
-        const grp = t => all.filter(a => a.Type === t && !used.has(a.Group)).sort((x, y) => x.Id.localeCompare(y.Id))
+        const dmg = PARTS.damageLines(GD, it.affixes), dmgMost = slot === 'Idol' ? Infinity : PARTS.damagePlaces(GD, base); // the game's Damage places
+        const grp = (t, extra) => all.filter(a => a.Type === t && !used.has(a.Group) && (extra || a.Seat !== 'Damage' || dmg < dmgMost)).sort((x, y) => x.Id.localeCompare(y.Id))
           .map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
-        h += '<label class="field"><span>Add an affix <span class="meta">' + count('Prefix') + '/' + lim + ' prefixes, ' + count('Suffix') + '/' + lim + ' suffixes; added at the top tier your item level allows</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
+        h += '<label class="field"><span>Add an affix <span class="meta">' + count('Prefix') + '/' + lim + ' prefixes, ' + count('Suffix') + '/' + lim + ' suffixes' + (isFinite(dmgMost) ? ', ' + dmg + '/' + dmgMost + ' damage lines' : '') + '; added at the top tier your item level allows</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
 
         if (it.rarity === 'Rare' && slot !== 'Idol') for (const [x, label, why] of [['oath', 'Add the Oathsworn line', 'Cube recipe: a 7th line'], ['scar', 'Add a Scarred line', 'from Unswearing at the Forge']]) {
           if (!it.affixes.some(a => a[x])) h += '<label class="field"><span>' + label + ' <span class="meta">' + why + '</span></span><select data-f="addaffix" data-x="' + x + '"><option value="">Pick an affix…</option>' +
-            '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
+            '<optgroup label="Prefixes">' + grp('Prefix', true) + '</optgroup><optgroup label="Suffixes">' + grp('Suffix', true) + '</optgroup></select></label>';
         }
       }
     }
@@ -6241,7 +6321,7 @@ window.BOPlanner = function (ctx) {
         { key: 'base|avg', text: 'Average hit: {0}', v: Math.round(avg) }, { key: 'base|dps', text: 'Weapon DPS: {0}', v: Math.round(avg * aps) });
     }
     if (it.quality > 0) out.push({ key: 'base|quality', text: 'Quality: +{0}%', v: it.quality });
-    for (const [s, name] of [['Armour', 'Armour'], ['Evasion', 'Evasion Rating'], ['EnergyShield', 'Energy Shield']]) if (own[s]) out.push({ key: 'base|' + s, text: name + ': {0}', v: Math.round(own[s]) });
+    for (const [s, name] of [['Armour', 'Armour'], ['Evasion', 'Evasion Rating'], ['EnergyShield', 'Energy Shield']]) if (own[s]) out.push({ key: 'base|' + s, text: name + ': {0}', v: Math.round((SIM.defencesOf(GD, it) || own)[s]) });
     if (own.Block) out.push({ key: 'base|block', text: 'Chance to Block: {0}%', v: own.Block });
     return out;
   }
@@ -6279,6 +6359,7 @@ window.BOPlanner = function (ctx) {
     const span = (lo, hi) => lo + (lo < 0 || hi < 0 ? ' – ' : '-') + hi; // -25 – -15 reads better than -25--15
     const range = r => r && r.Min != null && !(r.Min === r.Max && (r.Min2 == null || r.Min2 === r.Max2))
       ? ' <span class="pl-range">[' + span(r.Min, r.Max) + (r.Min2 != null ? ' / ' + span(r.Min2, r.Max2) : '') + ']</span>' : '';
+    const tierAt = (r, k) => r && k < 1 ? ['Min', 'Max', 'Min2', 'Max2'].reduce((o, f) => r[f] == null ? o : Object.assign(o, { [f]: Math.round(r[f] * k * 10) / 10 }), {}) : r; // an Inlay's range at its share, as its number
     const roll = (tier, text, r) => '<li>' + (tier ? '<span class="pl-tier">' + tier + '</span> ' : '') + esc(text) + range(r) + '</li>';
 
     const uniq = [], pre = [], suf = [], other = [], vows = [], extra = []; // vows: affixes bound to a unique; extra: a rare's Oathsworn / Scarred line
@@ -6291,7 +6372,8 @@ window.BOPlanner = function (ctx) {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
         const xt = u ? '' : extraTag(a);
-        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? vowTag(vi++) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), modLine(af.Line, a.v, a.v2) + (xt ? ' (' + xt + ')' : ''), af.Tiers[a.tier] || af.Tiers[0]));
+        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? inlayTag(a, vi) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), (u ? inlayOf(a, vi).text : modLine(af.Line, a.v, a.v2)) + (xt ? ' (' + xt + ')' : ''), tierAt(af.Tiers[a.tier] || af.Tiers[0], u ? inlayOf(a, vi).sh : 1)));
+        if (u) vi++;
       }
     }
     if (!u && it.rarity !== 'Normal') {
@@ -6661,7 +6743,7 @@ window.BOPlanner = function (ctx) {
         const ti = topTier(af, it.level || ch.level), tt = af.Tiers[ti];
         it.affixes.push(Object.assign({ id: af.Id, tier: ti, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }, t.dataset.x === 'oath' ? { oath: true } : t.dataset.x === 'scar' ? { scar: true } : {})); return done();
       }
-      case 'tier': { const a = it.affixes[ai], af = GD.affixes[lc(a.id)], tt = af.Tiers[+v]; Object.assign(a, { tier: +v, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }); return done(); }
+      case 'tier': tierPick(it.affixes[ai], v); return done();
       case 'v': it.affixes[ai].v = redRoll(it, it.affixes[ai], +v || 0); delete it.roll; return done(); // a hand-set unique line: no longer "rolls at N%"
       case 'v2': it.affixes[ai].v2 = +v || 0; delete it.roll; return done();
       case 'rune': { it.runes[+t.dataset.ri] = v; it.runes = Array.from(it.runes, r => r || '').slice(0, runeSockets(GD.bases[lc(it.base)], it)).filter(Boolean); return done(); } // order matters for runewords: empty sockets close up
@@ -6950,7 +7032,7 @@ window.BOPlanner = function (ctx) {
 
   const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMove, moveAffix, fixHands, handOk,
 
-    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, rollUnique, newUnique, topTier, runeSlots, runeSockets, runeList, modLine, redText, redAt, redShown, redRoll, LIMIT, VOW_MAX };
+    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, rollUnique, newUnique, topTier, tierOptions, tierPick, inlayOf, inlayTag, inlayTip, runeSlots, runeSockets, runeList, modLine, redText, redAt, redShown, redRoll, LIMIT, VOW_MAX };
 
   function removeSkill(ch, skill) {
     ch.sockets = ch.sockets.filter(s => s.skill !== skill); ch.hotbar = ch.hotbar.filter(h => h !== skill);
@@ -11684,7 +11766,7 @@ window.BOItemSearch = function (ctx) {
       field(L[0], '<select id="isSlot">' + opt('', L[1], !F.slot) + slots.map(s => opt(s, s, F.slot === s)).join('') + '</select>') +
       field(L[2], '<select id="isType">' + opt('', L[3], !F.type) + types.map(s => opt(s, s, F.type === s)).join('') + '</select>') +
       field(L[4], '<select id="isTier"' + (tierOk ? '' : ' disabled title="Pick a category first: each one has its own tiers"') + '>' + opt('', tierOk ? L[5] : 'Pick a category', !F.tier) + (tierOk ? tiers.map(s => opt(s, s, F.tier === s)).join('') : '') + '</select>') +
-      (F.cat === 'unique' ? field('Red Tier', '<select id="isGTier" title="The red&#39;s tier in the game&#39;s Collection, by the level it drops from. The Cube&#39;s red recipes go by it">' + opt('', 'Any tier', !F.gtier) + gtiers.map(t => opt(String(t), window.BOItemSearch.redTierName(t), F.gtier === String(t))).join('') + '</select>') : '') +
+      (F.cat === 'unique' ? field('Red Tier', '<select id="isGTier" title="The red&#39;s tier in the game&#39;s Collection. The Cube&#39;s red recipes go by it">' + opt('', 'Any tier', !F.gtier) + gtiers.map(t => opt(String(t), window.BOItemSearch.redTierName(t), F.gtier === String(t))).join('') + '</select>') : '') +
       (shardSrc.length ? field('Red Shards from', '<select id="isShard" title="Reds you can bind from Red Shards, by where the shards drop: a full set brings the plain base, Edda&#39;s Forge binds it">' + opt('', 'Anywhere', !F.shard) + shardSrc.map(x => opt(x.key, x.label + ' (' + x.count + ')', F.shard === x.key)).join('') + '</select>') : '') +
       (fromSrc.length ? field('Drops from', '<select id="isFrom" title="Where the red drops: a land or area, a kind of boss, Red Shards, or anywhere as a random drop. A red can drop in more than one">' + opt('', 'Any source', !F.from) + fromSrc.map(x => opt(x.key, x.label + ' (' + x.count + ')', F.from === x.key)).join('') + '</select>') : '') +
       (hasReclaim ? field('Reclaim Tier', '<select id="isRTier" title="The red&#39;s Reclaim Tier at the Reclaiming Stone: it sets the size of its bar">' + opt('', 'Any tier', !F.rtier) + Object.keys(rtiers).sort((a, b) => a - b).map(t => opt(t, 'Reclaim Tier ' + t + ' (' + rtiers[t] + ')', F.rtier === t)).join('') + '</select>') : '') +
@@ -11819,6 +11901,10 @@ window.BOItemSearch.TIERS = ['Standard', 'Signature', 'Core', 'Primal', 'Chase']
 window.BOItemSearch.RED_ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 window.BOItemSearch.redTier = (GD, u) => {
   if (!u) return 0;
+
+
+
+  const kind = { early: 1, road: 1, key: 2, chase: 3 }[u.Tier]; if (kind) return kind;
   const lv = (GD && GD.redTierLevels && GD.redTierLevels.length ? GD.redTierLevels : [1, 20, 40, 60]), L = +u.Level || 1;
   let t = 0; lv.forEach((m, i) => { if (L >= m) t = i + 1; });
   return t || 1;
@@ -14398,7 +14484,7 @@ window.BOOdds = function (ctx) {
       const tierBox = () => { const T = window.BOItemSearch ? window.BOItemSearch.TIERS : []; if (!T.length) return ''; const c = {}; for (const l of S.list || []) if (l._tier) c[l._tier] = (c[l._tier] || 0) + 1;
         const g = {}; for (const l of S.list || []) if (l._gt) g[l._gt] = (g[l._gt] || 0) + 1;
         const gl = Object.keys(g).map(Number).sort((a, b) => a - b);
-        return '<label class="field"><span>Red Tier</span><select id="mkGTier" title="The red&#39;s tier in the game&#39;s Collection, by the level it drops from. The Cube&#39;s red recipes go by it"><option value="">Any</option>' + gl.map(t => '<option value="' + t + '"' + (String(t) === F.gtier ? ' selected' : '') + '>' + window.BOItemSearch.redTierName(t) + ' (' + n(g[t]) + ')</option>').join('') + '</select></label>' +
+        return '<label class="field"><span>Red Tier</span><select id="mkGTier" title="The red&#39;s tier in the game&#39;s Collection. The Cube&#39;s red recipes go by it"><option value="">Any</option>' + gl.map(t => '<option value="' + t + '"' + (String(t) === F.gtier ? ' selected' : '') + '>' + window.BOItemSearch.redTierName(t) + ' (' + n(g[t]) + ')</option>').join('') + '</select></label>' +
           '<label class="field"><span>Unique kind</span><select id="mkTier"><option value="">Any</option>' + T.map(t => '<option value="' + t + '"' + (t === F.utier ? ' selected' : '') + '>' + t + (c[t] ? ' (' + n(c[t]) + ')' : '') + '</option>').join('') + '</select></label>'; };
       const gItem = '<label class="field"><span>Slot</span><select id="mkSlot"><option value="">All slots</option>' + slots.map(s => '<option value="' + esc(s) + '"' + (s === F.slot ? ' selected' : '') + '>' + esc(SLOT_NAME[s] || s) + ' (' + n(fac.slot[s]) + ')</option>').join('') + '</select></label>' +
         rangeBox('ilvl', 'Item level') + rangeBox('req', 'Wearable at level') + rangeBox('sock', 'Sockets') + rangeBox('grade', 'Base Grade') +
@@ -17375,7 +17461,7 @@ window.BOAdvanced = function (ctx) {
 
   function gearRows(ch, stat) {
     const out = [];
-    for (const it of ch.items || []) { const b = ctx.gd().bases[String(it.base || '').toLowerCase()]; if (b && b[stat]) out.push({ src: (b.Name || it.base) + ' (' + it.slot + ')', v: b[stat] }); }
+    for (const it of ch.items || []) { const b = ctx.gd().bases[String(it.base || '').toLowerCase()]; const d = b && window.BOBuild125.defencesOf(ctx.gd(), it); if (d && d[stat]) out.push({ src: (b.Name || it.base) + ' (' + it.slot + ')', v: d[stat] }); }
     return out;
   }
 
@@ -22118,14 +22204,14 @@ window.BOCharacter = function (ctx) {
 
 
   function baseLines(b, it) {
-    const out = [], q = it && !b.DamageMin ? Math.max(0, Math.min(999, +it.quality || 0)) : 0;
-    const def = v => q ? Math.round(v * (1 + q / 100)) + ' (base ' + v + ', quality +' + q + '%)' : String(v);
+    const out = [], d = it && !b.DamageMin ? safe(() => window.BOBuild125.defencesOf(GD(), it)) : null, r1 = x => Math.round(x * 10) / 10;
+    const def = k => d && (d.quality || d.lines) ? Math.round(d[k]) + ' (base ' + d.base[k] + (d.quality ? ', quality +' + r1(d.quality) + '%' : '') + (d.lines ? ', lines +' + r1(d.lines) + '%' : '') + ')' : String(d ? d.base[k] : b[k]);
     if (b.DamageMin) {
       const avg = (b.DamageMin + b.DamageMax) / 2;
       out.push('Damage ' + b.DamageMin + '-' + b.DamageMax); if (b.AttacksPerSecond) out.push('Base attack rate ' + b.AttacksPerSecond);
       out.push('Average hit ' + Math.round(avg) + (b.AttacksPerSecond ? ' · DPS ' + Math.round(avg * b.AttacksPerSecond) : ''));
     }
-    for (const [k, n] of [['Armour', 'Armour'], ['Evasion', 'Evasion'], ['EnergyShield', 'Energy Shield']]) if (b[k]) out.push(n + ' ' + def(b[k]));
+    for (const [k, n] of [['Armour', 'Armour'], ['Evasion', 'Evasion'], ['EnergyShield', 'Energy Shield']]) if (b[k]) out.push(n + ' ' + def(k));
     if (b.Block) out.push('Block ' + b.Block + '%');
     for (const m of b.Implicits || []) { const t = safe(() => G.modLine(m)); if (t) out.push(t); }
     return out;
@@ -22308,21 +22394,21 @@ window.BOCharacter = function (ctx) {
     }
     fxPump();
   }
-  function affixRow(it, a, ai, tag, after, note, mv) {
+  function affixRow(it, a, ai, tag, after, note, mv) { // tag: a number is the place of an Inlay
     const af = GD().affixes[lc(a.id)];
     if (!af) return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="meta bad">Unknown affix ' + esc(a.id) + '</span><button class="io-rm" type="button" data-io="rmaffix" data-ai="' + ai + '" title="Remove">×</button></div>';
-    const t = af.Tiers[a.tier] || af.Tiers[0], two = t && t.Min2 != null;
+    const t = af.Tiers[a.tier] || af.Tiers[0], two = t && t.Min2 != null, n = typeof tag === 'number' ? tag : -1; if (n >= 0) tag = G.inlayTag(a, n);
 
 
     const lim = (lo, hi) => lo == null || hi == null ? '' : ' min="' + Math.min(lo, hi) + '" max="' + Math.max(lo, hi) + '" title="Rolls ' + lo + ' to ' + hi + '"';
     const out = (x, lo, hi) => lo != null && hi != null && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
     const off = t && (out(a.v, t.Min, t.Max) || (two && out(a.v2, t.Min2, t.Max2)));
-    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta">' + esc(tag) + ':</span> ' : '') + esc(safe(() => G.modLine(af.Line, a.v, a.v2))) +
-      chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
+    return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (n >= 0 ? G.inlayTip(a, n) : '') + '>' + esc(tag) + ':</span> ' : '') + esc(safe(() => n >= 0 ? G.inlayOf(a, n).text : G.modLine(af.Line, a.v, a.v2))) +
+      (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') + chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
       (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') +
       (a.held ? ' <span class="meta" title="Rolled before the game\'s current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + a.held.v + (two ? ' / ' + a.held.v2 : '') + ', counts the current top)</span>' : '') +
       (off && !a.held ? ' <span class="bad">outside this tier\'s range (' + t.Min + ' to ' + t.Max + (two ? ' / ' + t.Min2 + ' to ' + t.Max2 : '') + ')</span>' : '') + (note || '') + '</span>' + fxSpan('rm:' + ai) +
-      '<select data-f="tier" aria-label="Tier">' + af.Tiers.map((y, ti) => '<option value="' + ti + '"' + (ti === a.tier ? ' selected' : '') + '>T' + (ti + 1) + ' ' + y.Min + '-' + y.Max + (y.Min2 != null ? ' / ' + y.Min2 + '-' + y.Max2 : '') + ' (ilvl ' + y.ILvl + ')</option>').join('') + '</select>' +
+      '<select data-f="tier" aria-label="Tier">' + G.tierOptions(a) + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '" aria-label="Value"' + (t ? lim(t.Min, t.Max) : '') + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '" aria-label="Second value"' + lim(t.Min2, t.Max2) + '>' : '') +
       '<button class="io-rm" type="button" data-io="rmaffix" data-ai="' + ai + '" title="Remove">×</button></div>';
   }
@@ -22334,7 +22420,9 @@ window.BOCharacter = function (ctx) {
 
     const all = vow ? G.vowAffixes(M.slot, base, it) : base ? G.affixesFor(base) : isIdol ? Object.values(gd.affixes).filter(a => (a.BaseTags || []).some(t => /^Idol/.test(t)) && (a.Tiers || []).length) : G.affixesFor(base);
 
-    const opts = T => all.filter(a => a.Type === T && !used.has(a.Group)).map(a => ({ id: a.Id, t: safe(() => G.modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2)), c: rollChance(a, base) })).sort((x, y) => x.t.localeCompare(y.t))
+
+    const full = !flag && !vow && !isIdol && PARTS.damageLines(gd, it.affixes) >= PARTS.damagePlaces(gd, base);
+    const opts = T => all.filter(a => a.Type === T && !used.has(a.Group) && !(full && a.Seat === 'Damage')).map(a => ({ id: a.Id, t: safe(() => G.modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2)) + (a.Kind ? ' (' + a.Kind + ')' : ''), c: rollChance(a, base) })).sort((x, y) => x.t.localeCompare(y.t))
       .map(o => '<option value="' + esc(o.id) + '"' + (o.c ? ' data-c="' + esc(o.c.pct + '|' + o.c.of) + '"' : '') + '>' + esc(o.t) + '</option>').join('');
     return '<select class="io-add" data-f="addaffix"' + (flag ? ' data-x="' + flag + '"' : '') + ' aria-label="' + esc(label) + '"><option value="">&lt;' + esc(label) + '&gt;</option>' +
       (Array.isArray(type) ? type : type ? [type] : ['Prefix', 'Suffix']).map(T => '<optgroup label="' + T + 'es">' + opts(T) + '</optgroup>').join('') + '</select>';
@@ -22413,7 +22501,7 @@ window.BOCharacter = function (ctx) {
       const ord = a => ((gd.affixes[lc(a.id)] || {}).Type === 'Suffix' ? 1 : 0), byKind = list => isU ? list : list.slice().sort((a, b) => ord(a) - ord(b)); // prefixes first
       const now = byKind(it.affixes.filter(mine)), found = byKind(r.item.affixes.filter(mine));
       const text = (a, on) => { const af = gd.affixes[lc(a.id)]; if (!af) return a.id; const n = isU ? on.affixes.filter(mine).indexOf(a) : -1; // a Vow says its place
-        return (a.oath ? 'Oathsworn' : isU ? 'Inlay' + (n >= 0 ? ' ' + (n + 1) : '') : af.Type) + ' T' + (a.tier + 1) + ': ' + safe(() => G.modLine(af.Line, a.v, a.v2)); };
+        return (a.oath ? 'Oathsworn' : isU ? n >= 0 ? G.inlayTag(a, n) : 'Inlay' : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => n >= 0 ? G.inlayOf(a, n).text : G.modLine(af.Line, a.v, a.v2)); };
       const runeN = l => (l || []).map(r => (gd.runes[lc(r)] || { Name: r }).Name).join(' · '), runesNow = runeN(it.runes), runesFound = runeN(r.item.runes);
       const baseNow = (gd.bases[lc(it.base)] || { Name: it.base }).Name, baseFound = (gd.bases[lc(r.item.base || it.base)] || { Name: r.item.base }).Name, baseMoved = lc(r.item.base || it.base) !== lc(it.base);
 
@@ -22520,7 +22608,7 @@ window.BOCharacter = function (ctx) {
       const pool = G.vowPool(M.slot, base); // a Vow its base can't roll is marked (planner.js vowMisfit)
 
       const vix = it.affixes.map((a, ai) => a.id.startsWith('unique:') ? -1 : ai).filter(ai => ai >= 0);
-      if (vix.length) vows += '<div class="vow-list" data-mv="io">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, 'Inlay ' + (++vi), '', G.vowMisfit(pool, it.affixes[ai]),
+      if (vix.length) vows += '<div class="vow-list" data-mv="io">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, vi++, '', G.vowMisfit(pool, it.affixes[ai]),
         vix.length > 1 ? G.vowMove('io', ai, n ? vix[n - 1] : null, n < vix.length - 1 ? vix[n + 1] : null) : '')).join('') + '</div>';
       if (u && nV < G.VOW_MAX) vows += addSelect(it, base, '', 'Add an Inlay', isIdol, '', true);
       r += section('Inlays <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxOnBox(), vows || '<div class="io-imp meta">None</div>');
@@ -22546,6 +22634,8 @@ window.BOCharacter = function (ctx) {
         if (mine.length > lim) body += '<p class="hint bad">' + it.rarity + ' items hold ' + lim + ' ' + T.toLowerCase() + (lim === 1 ? '' : 'es') + '.</p>';
         counts.push(mine.length + ' / ' + lim + ' ' + T.toLowerCase() + (lim === 1 ? '' : 'es'));
       }
+      const dmgMost = isIdol ? Infinity : PARTS.damagePlaces(gd, base);
+      if (lim && isFinite(dmgMost)) counts.push(PARTS.damageLines(gd, it.affixes) + ' / ' + dmgMost + ' damage lines');
       if (!lim) body += '<div class="io-imp meta">Normal items have no affixes. Set the rarity to Magic or Rare.</div>';
       else if (room.length) body += addSelect(it, base, room, room.length > 1 ? 'Add a prefix or suffix' : 'Add a ' + room[0].toLowerCase());
       r += section('Prefixes and suffixes' + (lim ? ' <small>' + counts.join(' · ') + '</small>' : '') + fxOnBox(), body);
@@ -22664,7 +22754,7 @@ window.BOCharacter = function (ctx) {
       }
       case 'ubase': { const u = gd.uniques[lc(it.unique)], b = u && G.markBases(u, M.slot, ch).find(x => lc(x.Id) === lc(v)); if (!b) return renderItem(); it.base = b.Id; break; }
       case 'addaffix': { const af = gd.affixes[lc(v)]; if (!af) return renderItem(); const ti = G.topTier(af, it.level || ch.level), tt = af.Tiers[ti]; it.affixes.push(Object.assign({ id: af.Id, tier: ti, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }, t.dataset.x === 'oath' ? { oath: true } : t.dataset.x === 'scar' ? { scar: true } : {})); break; }
-      case 'tier': { const a = it.affixes[ai], af = a && gd.affixes[lc(a.id)], tt = af && af.Tiers[+v]; if (!tt) return; Object.assign(a, { tier: +v, v: tt.Max, v2: tt.Max2 != null ? tt.Max2 : 0 }); break; }
+      case 'tier': if (!it.affixes[ai] || !G.tierPick(it.affixes[ai], v)) return; break;
       case 'v': if (!it.affixes[ai]) return; it.affixes[ai].v = G.redRoll(it, it.affixes[ai], +v || 0); delete it.roll; break;
       case 'v2': if (!it.affixes[ai]) return; it.affixes[ai].v2 = +v || 0; delete it.roll; break;
       case 'rune': it.runes[+t.dataset.ri] = v; it.runes = Array.from(it.runes, r => r || '').slice(0, G.runeSockets(gd.bases[lc(it.base)], it)).filter(Boolean); break; // empty sockets close up (order matters for Oathwords)
@@ -24325,7 +24415,8 @@ window.BOCloud = function (ctx) {
   function wield(GD, ch) {
     const mh = itemIn(ch, 'MainHand'), oh = itemIn(ch, 'OffHand'), mb = mh && GD.bases[mh.base], ob = oh && GD.bases[oh.base], w = new Set();
     const cls = b => lc(b && b.Class), tags = b => arr(b && b.Tags).map(lc);
-    if (!mb) w.add('fists');
+
+    if (!mb || ['fist', 'claw'].includes(cls(mb))) w.add('fists');
     if (mb) { w.add(cls(mb)); for (const t of tags(mb)) w.add(t); if (mb.bTwoHanded) w.add('two_handed'); if (cls(mb) === 'onehandsword') w.add('sword'); else w.delete('sword'); }
 
 
@@ -24361,22 +24452,58 @@ window.BOCloud = function (ctx) {
   const inlayShares = GD => arr((((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).Shares);
   const shareAt = (GD, n) => { const s = inlayShares(GD); return s.length ? +s[Math.min(n, s.length - 1)] : 1; };
   const lessLevels = (v, k) => { if (k >= 0.9999 || !v) return v; if (Math.abs(v - Math.round(v)) > 1e-8) return Math.floor(v * k * 10 + 0.5) / 10; return Math.floor(v * k + 0.5) || Math.sign(v); };
-  const scaleLine = (l, k) => { if (k === 1) return l; const x = v => v == null ? v : l.Stat === 'gem_level' ? lessLevels(+v, k) : Array.isArray(v) ? v.map(n => n * k) : v * k; return Object.assign({}, l, { V: x(l.V) }, l.V2 != null ? { V2: x(l.V2) } : {}); };
+  const scaleLine = (l, k) => { if (k === 1) return l; if (l.Stat === 'engine') return Object.assign({}, l, { Part: (l.Part || 1) * k }); const x = v => v == null ? v : l.Stat === 'gem_level' ? lessLevels(+v, k) : Array.isArray(v) ? v.map(n => n * k) : v * k; return Object.assign({}, l, { V: x(l.V) }, l.V2 != null ? { V2: x(l.V2) } : {}); };
+
+
+
+
+  const engineN = size => size > 0 ? +(1035 / size).toPrecision(2) : 0;
+
+  function affixLine(A, a, k) {
+    const l = Object.assign({}, A.Line, { V: a.v, V2: a.v2 }, A.Line.Stat === 'engine' && !A.Line.N ? { N: engineN(+a.v) } : {});
+    if (k === 1 || l.Rule || (A.Group === 'IdolAncestor' && +A.Weight <= 1)) return { l, sh: 1 };
+    const s = scaleLine(l, k); return { l: s, sh: l.Stat === 'gem_level' && +l.V ? s.V / l.V : k };
+  }
 
   function affixLines(GD, it) {
     const red = it.unique && GD.uniques[it.unique], out = []; let n = 0;
     for (const a of it.affixes || []) {
       const A = GD.affixes[a.id]; if (!A || !A.Line) continue;
-      const l = Object.assign({}, A.Line, { V: a.v, V2: a.v2 }), inlay = red && !a.whole, k = inlay ? shareAt(GD, n++) : 1;
-      out.push(inlay && !l.Rule && !(A.Group === 'IdolAncestor' && +A.Weight <= 1) ? scaleLine(l, k) : l);
+      out.push(affixLine(A, a, red && !a.whole ? shareAt(GD, n++) : 1).l);
     }
     return out;
   }
 
 
+  const inlayShown = (GD, A, a, n) => affixLine(A, a, a.whole || a.crafted || a.oath ? 1 : shareAt(GD, n)); // the page's own marks of a whole line (build125.js character)
+
+
   function markLine(GD, it) {
     const u = it && it.unique && GD.uniques[it.unique], b = u && GD.bases[it.base], L = b && arr(b.Implicits);
     return L && lc(b.Id) !== lc(u.BaseId) && isMarked(b) && L.length > 1 ? scaleLine(L[L.length - 1], shareAt(GD, 0)) : null;
+  }
+
+
+  function runeLines(GD, it) {
+    if (oathwordOf(GD, it) && (GD.runeRules || {}).WordReplacesRuneLines) return [];
+    const b = GD.bases[it.base], side = b && arr(b.Tags).includes('Weapon') ? 'Weapon' : 'Armour';
+    return arr(it.runes).map(r => GD.runes[lc(r)]).filter(Boolean).flatMap(R => arr(R[side]).map(l => ({ l, R })));
+  }
+
+
+
+
+
+
+
+  function itemDefences(GD, it) {
+    const b = itemBase(GD, it); if (!b) return null; // a red's by its item level
+    const u = it.unique && GD.uniques[it.unique], RR = GD.redRules || {}, w = oathwordOf(GD, it); let lines = 0;
+    const own = affixLines(GD, it).concat(runeLines(GD, it).map(x => x.l), w ? arr(w.Mods).map(lineOf).concat(frameLines(GD, it, w)) : []);
+    for (const l of own) if (l && l.Stat === 'item_defences_inc') lines += +l.V || 0;
+    if (u && (u.Steel === 'defences' || ['Helm', 'Chest', 'Gloves', 'Boots'].includes(b.Slot))) lines += lineRow(+b.Evasion && (+b.EnergyShield || +b.Armour) ? RR.SteelDefencesMixed : +b.Armour && !+b.EnergyShield ? RR.SteelDefencesArmour : RR.SteelDefencesInc, it.itemLevel || u.Level || 1) || 0;
+    const quality = (+it.quality || 0) * ((GD.hands || {}).QualityPerPoint || 0), k = 1 + (lines + quality) / 100;
+    return { base: b, lines, quality, Armour: (+b.Armour || 0) * k, Evasion: (+b.Evasion || 0) * k, EnergyShield: (+b.EnergyShield || 0) * k, Block: +b.Block || 0 };
   }
 
 
@@ -24459,11 +24586,10 @@ window.BOCloud = function (ctx) {
           else push(m, name, roll);
         });
       }
-      const isWeapon = b && arr(b.Tags).includes('Weapon');
 
 
-      const w = oathwordOf(GD, it), own = !(w && (GD.runeRules || {}).WordReplacesRuneLines);
-      for (const r of own ? it.runes || [] : []) { const R = GD.runes[r]; if (R) for (const l of (isWeapon ? R.Weapon : R.Armour) || []) push(l, name + ' (' + R.Name + ')'); }
+      const w = oathwordOf(GD, it);
+      for (const { l, R } of runeLines(GD, it)) push(l, name + ' (' + R.Name + ')');
       if (w) for (const l of (w.Mods || []).concat(frameLines(GD, it, w))) push(l, w.Name);
     }
 
@@ -24741,25 +24867,21 @@ window.BOCloud = function (ctx) {
     const tot = stat => { let v = 0; for (const { l, roll } of lines) if (l.Stat === stat && !arr(l.Tags).length && reaches(l, ctx) && !scaled(l)) v += num(l, roll); return v; };
     const first = Math.min(lv - 1, H.LifeFirstLevels || 0);
     const lifeBase = (H.LifeBase || 0) + first * (H.LifePerFirstLevel || H.LifePerLevel || 0) + (lv - 1 - first) * (H.LifePerLevel || 0);
-    const life = Math.round((lifeBase + tot('life')) * (1 + (tot('life_inc') + at.str / 10 * (H.StrLifePer10 || 0)) / 100));
+
+
+    const less = lines.reduce((v, { l }) => l.Rule === 'edge_of_death' ? Math.max(v, +(l.Args || {}).v || 0) : v, 0);
+    const life = Math.round((lifeBase + tot('life')) * (1 + (tot('life_inc') + at.str / 10 * (H.StrLifePer10 || 0)) / 100) * (1 - less / 100));
     const late = Math.max(0, lv - (H.ManaLateFromLevel || 1e9));
     const manaBase = (H.ManaBase || 0) + (lv - 1 - late) * (H.ManaPerLevel || 0) + late * (H.ManaPerLevelLate || 0);
     const mana = Math.round((manaBase + tot('mana')) * (1 + (tot('mana_inc') + at.int / 10 * (H.IntManaPer10 || 0)) / 100));
     let worn = { Armour: 0, Evasion: 0, EnergyShield: 0, Block: 0 };
-
-
-
-
-    for (const it of ch.items || []) {
-      const b = itemBase(GD, it); if (!b) continue; // a red's by its item level
-      const u = it.unique && GD.uniques[it.unique], RR = GD.redRules || {}; let inc = 0;
-      for (const l of affixLines(GD, it)) if (l.Stat === 'item_defences_inc') inc += +l.V || 0;
-      if (u && (u.Steel === 'defences' || ['Helm', 'Chest', 'Gloves', 'Boots'].includes(b.Slot))) inc += lineRow(+b.Evasion && (+b.EnergyShield || +b.Armour) ? RR.SteelDefencesMixed : +b.Armour && !+b.EnergyShield ? RR.SteelDefencesArmour : RR.SteelDefencesInc, it.itemLevel || u.Level || 1) || 0;
-      for (const k of Object.keys(worn)) worn[k] += (+b[k] || 0) * (k === 'Block' ? 1 : 1 + inc / 100);
-    }
+    for (const it of ch.items || []) { const d = itemDefences(GD, it); if (d) for (const k of Object.keys(worn)) worn[k] += d[k]; }
     const armour = Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
     const evasion = Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
-    const es = Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100));
+
+
+    const fromEvasion = lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === 'evasion' && reaches(l, ctx) ? v + num(l, roll) : v, 0);
+    const es = Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
 
 
     const steps = (H.AttrPipAt || []).filter(n => at.str >= n).length, stepBlock = sum(arr(H.StepBlock).slice(0, steps));
@@ -25181,9 +25303,23 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
     const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem' };
-    const as = isMinion ? [] : hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, ctx)).map(e => ({ src: e.src, a: AS[lc(e.l.Args.a)], b: AS[lc(e.l.Args.b)], v: +e.l.Args.v || 0 })).filter(x => x.a && x.b && tags.has(x.b));
-    const all = as.length ? lines.concat(...as.map(x => hero.lines.filter(({ l }) => (l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc') && arr(l.Tags).map(lc).includes(x.a) && !tags.has(x.a)).map(e => ({ l: Object.assign({}, e.l, { V: num(e.l, e.roll) * x.v / 100, Tags: arr(e.l.Tags).filter(t => lc(t) !== x.a).concat(x.b) }), src: e.src + ' (' + x.src + ')' })))) : lines;
+    const pairs = hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, isMinion ? Object.assign({}, ctx, { tags: new Set() }) : ctx)).map(e => ({ src: e.src, a: lc(e.l.Args.a), b: lc(e.l.Args.b), v: +e.l.Args.v || 0 }));
+    const copied = (from, x, how) => from.map(e => Object.assign({}, e, { l: Object.assign({}, e.l, how(e)), roll: undefined, src: e.src + ' (' + x.src + ')' })), at = (e, x) => num(e.l, e.roll) * x.v / 100, incLine = l => l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc';
+    const all = pairs.length ? lines.concat(...pairs.map(x => {
+      const a = AS[x.a], b = x.b === 'minions' ? 'minion' : AS[x.b];
+      if (a && b) return tags.has(b) && isMinion === (b === 'minion') ? copied(hero.lines.filter(({ l }) => incLine(l) && arr(l.Tags).map(lc).includes(a) && (isMinion ? !forMinions(l) : !tags.has(a))), x, e => ({ V: at(e, x), Tags: arr(e.l.Tags).filter(t => lc(t) !== a).concat(b) })) : [];
+      if (x.a === 'your engines') return isMinion && b === 'minion' ? copied(hero.lines.filter(({ l }) => l.Stat === 'engine' && !forMinions(l)), x, e => ({ Part: (e.l.Part || 1) * x.v / 100, Tags: arr(e.l.Tags).concat(b) })) : [];
+      if (isMinion) return [];
+      if (x.a === 'fire damage' && x.b === 'bleeding') return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && arr(l.Types).map(lc).includes('fire')), x, e => ({ Stat: 'ailment_damage_inc', Of: 'bleed', Types: undefined, V: at(e, x) }));
+      if (x.a === 'bleed damage' && x.b === 'poisons') return copied(lines.filter(({ l }) => l.Stat === 'ailment_damage_inc' && lc(l.Of) === 'bleed'), x, e => ({ Of: 'poison', V: at(e, x) }));
+      if (x.a === 'chill effect' && x.b === 'shock') return copied(lines.filter(({ l }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill'), x, e => ({ Of: 'shock', V: at(e, x) }));
+      return [];
+    })) : lines;
     let neverCrit = 0, onShock = false, comeBack = 0; const hitMore = [], nexts = [];
     if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
 
@@ -25215,6 +25351,8 @@ window.BOCloud = function (ctx) {
       if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
       if (l.Stat && (NOT_DAMAGE.has(l.Stat) || NOT_ON_ONE.has(l.Stat))) continue;
       if (noAilments(l)) { if (noAil) fit.push(e); continue; }
+
+      if (l.Rule === 'grants_support' && !Object.values(GD.supports || {}).some(p => lc(p.Name) === lc((l.Args || {}).support))) { notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
       if (l.Rule && (NOT_ON_SHEET.has(l.Rule) || (l.Rule === 'returning' && (l.Args || {}).only))) continue; // "what they missed on the way out": nothing on one enemy
       if (l.Rule === 'edge_of_death') { fit.push(e); continue; } // you_low_life, above
@@ -25337,7 +25475,7 @@ window.BOCloud = function (ctx) {
       const A = hero.attributes, spd = heroSpeed();
       const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, get minion_life() { return tags.has('golem') ? golemLife(GD, ch, hero.lines) : 0; }, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
       for (const { l } of fit) if (l.Stat === 'engine') {
-        const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N, to = TYPES.indexOf(lc(arr(l.Types)[0]));
+        const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N * (l.Part || 1), to = TYPES.indexOf(lc(arr(l.Types)[0]));
         for (let t = 0; t < TYPES.length; t++) { const k = to < 0 ? t : to; min[k] += baseMin[t] * pct / 100; max[k] += baseMax[t] * pct / 100; }
       }
     }
@@ -25713,7 +25851,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { redShare, redLine, itemBase, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -25942,7 +26080,21 @@ window.BOCloud = function (ctx) {
       .replace(/\{(\w+)\}/g, (m, k) => V[k] == null ? m : V[k]);
   }
 
-  const api = { extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+
+
+
+
+
+  function damagePlaces(GD, base) {
+    const P = GD.affixPlaces || {}, tags = (base && base.Tags) || [];
+    if (!base) return Infinity;
+    const k = base.Slot === 'MainHand' ? 'Weapon' : Object.keys(P).find(p => base.Slot === p || base.Class === p || tags.includes(p));
+    return P[k] > 0 ? P[k] : Infinity;
+  }
+  const isDamageLine = (GD, id) => (GD.affixes[String(id || '').toLowerCase()] || {}).Seat === 'Damage';
+  const damageLines = (GD, affixes) => (affixes || []).filter(a => !a.oath && !a.scar && isDamageLine(GD, a.id)).length;
+
+  const api = { damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -26461,6 +26613,12 @@ window.BOCloud = function (ctx) {
   }
 
 
+  function defencesOf(GD, item) {
+    const it = item && character(GD, { classId: '', level: 1, items: [item] }).items[0];
+    return it ? S5.itemDefences(GD, it) : null;
+  }
+
+
   const heroOf = (GD, ch, o) => S5.heroSheet(GD, character(GD, ch, o), options(GD, ch, o));
 
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
@@ -26516,7 +26674,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -28633,7 +28791,8 @@ window.BOStartApp = function () {
         if (!['Prefix', 'Suffix'].includes(affix.Type) || usedSlots[affix.Type] >= limit) continue;
         if (!(affix.BaseTags || []).some(tag => tags.has(tag)) || (affix.ExcludeTags || []).some(tag => tags.has(tag))) continue;
         if (usedGroups.has(affix.Group || affix.Id)) continue;
-        if (!affix.Line || !S5.COUNTED.has(affix.Line.Stat)) continue;
+        if (affix.Seat === 'Damage' && PARTS.damageLines(GD, item.affixes) >= PARTS.damagePlaces(GD, base)) continue; // no Damage place left
+        if (!affix.Line || !(S5.COUNTED.has(affix.Line.Stat) || affix.Line.Stat === 'engine')) continue;
         const tierIndex = (affix.Tiers || []).findIndex(tier => tier.ILvl <= (item.level || ch.level));
         if (tierIndex < 0) continue;
         const tier = affix.Tiers[tierIndex];
@@ -35246,4 +35405,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '7c7edc943889';
+;window.BO_SIM_STAMP = 'bf478a9e2ac6';

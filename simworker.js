@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '7c7edc943889';
+self.BO_SIM_STAMP = 'bf478a9e2ac6';
 
 
 
@@ -56,6 +56,16 @@ self.BO_SIM_STAMP = '7c7edc943889';
   const fmt = v => Array.isArray(v) ? (v[0] === v[1] ? fmtN(v[0]) : '(' + fmtN(v[0]) + ' to ' + fmtN(v[1]) + ')') : fmtN(v);
   const fmtN = v => typeof v === 'number' ? String(Math.round(Math.abs(v) * 100) / 100) : String(v);
 
+
+  const engineN = size => size > 0 ? +(1035 / size).toPrecision(2) : 0;
+  const ENGINE_WHO = { '': 'Your Skills', attack: 'Attacks', spell: 'Spells', melee: 'Melee Skills', holy: 'Holy Skills', golem: 'Golems', minion: 'Minions', holy_elemental: 'Holy Elementals' };
+  const ENGINE_READ = { armour: ' Armour', evasion: ' Evasion Rating', energy_shield: ' maximum Energy Shield', life: ' maximum Life', mana: ' maximum Mana', strength: ' Strength', dexterity: ' Dexterity', intelligence: ' Intelligence',
+    fortify: ' Fortify', block: '% Chance to Block', attack_speed: '% increased Attack Speed', cast_speed: '% increased Cast Speed', minion_life: ' maximum Life of your Golem' };
+  function engineText(l, size) {
+    const n = l.N || engineN(size), who = ENGINE_WHO[arr(l.Tags).join()], read = ENGINE_READ[l.Read];
+    return n >= 0.1 && who && read ? who + ' gain ' + fmt(l.Part || 1) + '% of Base Damage as extra ' + arr(l.Types).map(t => cap(t) + ' ').join('') + 'Damage for every ' + n.toLocaleString('en-US') + read : '';
+  }
+
   function plain(l, v, v2) {
     const types = arr(l.Types).map(cap).join(', '), tags = arr(l.Tags).map(cap).join(' '), who = tags ? ' with ' + tags + ' Skills' : '';
     const when = arr(l.When).length ? ' (' + arr(l.When).map(w => w.replace(/[_=]/g, ' ')).join(', ') + ')' : '';
@@ -73,7 +83,7 @@ self.BO_SIM_STAMP = '7c7edc943889';
       case 'crit_multi': return '+' + fmt(v) + '% to Critical Strike Multiplier' + who + when;
       case 'crit_chance_inc': return fmt(v) + '% increased Critical Strike Chance' + who + when;
       case 'gain_as_extra': return (tags ? tags + 's gain ' : 'Gain ') + fmt(v) + '% of Base ' + arr(l.From).map(cap).join(', ') + ' Damage as extra ' + cap(l.To) + ' Damage';
-      case 'engine': return (tags ? tags + ' Skills' : 'Your Skills') + ' gain extra ' + (types ? types + ' ' : '') + 'Damage from ' + cap(l.Read) + ' (' + fmt(v) + ')';
+      case 'engine': return engineText(l, +v) || (tags ? tags + ' Skills' : 'Your Skills') + ' gain extra ' + (types ? types + ' ' : '') + 'Damage from ' + cap(l.Read) + ' (' + fmt(v) + ')';
     }
     return cap(l.Stat) + (v != null ? ' ' + fmt(v) : '') + (l.Of ? ' (' + cap(l.Of) + ')' : '') + (types ? ' [' + types + ']' : '') + who + when;
   }
@@ -140,7 +150,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const hitTypes = l => arr(l.Types).filter(t => t !== 'chaos').map(cap);
   const ELEMENTS = ['fire', 'cold', 'lightning'], isElemental = l => arr(l.Types).length === 3 && ELEMENTS.every(t => l.Types.includes(t));
 
-  const api = { sig, learn, text, plain, say, value, standing, hitTypes, isElemental };
+  const api = { engineN, sig, learn, text, plain, say, value, standing, hitTypes, isElemental };
   root.BOLines125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -193,7 +203,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   function wield(GD, ch) {
     const mh = itemIn(ch, 'MainHand'), oh = itemIn(ch, 'OffHand'), mb = mh && GD.bases[mh.base], ob = oh && GD.bases[oh.base], w = new Set();
     const cls = b => lc(b && b.Class), tags = b => arr(b && b.Tags).map(lc);
-    if (!mb) w.add('fists');
+
+    if (!mb || ['fist', 'claw'].includes(cls(mb))) w.add('fists');
     if (mb) { w.add(cls(mb)); for (const t of tags(mb)) w.add(t); if (mb.bTwoHanded) w.add('two_handed'); if (cls(mb) === 'onehandsword') w.add('sword'); else w.delete('sword'); }
 
 
@@ -229,22 +240,58 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const inlayShares = GD => arr((((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).Shares);
   const shareAt = (GD, n) => { const s = inlayShares(GD); return s.length ? +s[Math.min(n, s.length - 1)] : 1; };
   const lessLevels = (v, k) => { if (k >= 0.9999 || !v) return v; if (Math.abs(v - Math.round(v)) > 1e-8) return Math.floor(v * k * 10 + 0.5) / 10; return Math.floor(v * k + 0.5) || Math.sign(v); };
-  const scaleLine = (l, k) => { if (k === 1) return l; const x = v => v == null ? v : l.Stat === 'gem_level' ? lessLevels(+v, k) : Array.isArray(v) ? v.map(n => n * k) : v * k; return Object.assign({}, l, { V: x(l.V) }, l.V2 != null ? { V2: x(l.V2) } : {}); };
+  const scaleLine = (l, k) => { if (k === 1) return l; if (l.Stat === 'engine') return Object.assign({}, l, { Part: (l.Part || 1) * k }); const x = v => v == null ? v : l.Stat === 'gem_level' ? lessLevels(+v, k) : Array.isArray(v) ? v.map(n => n * k) : v * k; return Object.assign({}, l, { V: x(l.V) }, l.V2 != null ? { V2: x(l.V2) } : {}); };
+
+
+
+
+  const engineN = size => size > 0 ? +(1035 / size).toPrecision(2) : 0;
+
+  function affixLine(A, a, k) {
+    const l = Object.assign({}, A.Line, { V: a.v, V2: a.v2 }, A.Line.Stat === 'engine' && !A.Line.N ? { N: engineN(+a.v) } : {});
+    if (k === 1 || l.Rule || (A.Group === 'IdolAncestor' && +A.Weight <= 1)) return { l, sh: 1 };
+    const s = scaleLine(l, k); return { l: s, sh: l.Stat === 'gem_level' && +l.V ? s.V / l.V : k };
+  }
 
   function affixLines(GD, it) {
     const red = it.unique && GD.uniques[it.unique], out = []; let n = 0;
     for (const a of it.affixes || []) {
       const A = GD.affixes[a.id]; if (!A || !A.Line) continue;
-      const l = Object.assign({}, A.Line, { V: a.v, V2: a.v2 }), inlay = red && !a.whole, k = inlay ? shareAt(GD, n++) : 1;
-      out.push(inlay && !l.Rule && !(A.Group === 'IdolAncestor' && +A.Weight <= 1) ? scaleLine(l, k) : l);
+      out.push(affixLine(A, a, red && !a.whole ? shareAt(GD, n++) : 1).l);
     }
     return out;
   }
 
 
+  const inlayShown = (GD, A, a, n) => affixLine(A, a, a.whole || a.crafted || a.oath ? 1 : shareAt(GD, n)); // the page's own marks of a whole line (build125.js character)
+
+
   function markLine(GD, it) {
     const u = it && it.unique && GD.uniques[it.unique], b = u && GD.bases[it.base], L = b && arr(b.Implicits);
     return L && lc(b.Id) !== lc(u.BaseId) && isMarked(b) && L.length > 1 ? scaleLine(L[L.length - 1], shareAt(GD, 0)) : null;
+  }
+
+
+  function runeLines(GD, it) {
+    if (oathwordOf(GD, it) && (GD.runeRules || {}).WordReplacesRuneLines) return [];
+    const b = GD.bases[it.base], side = b && arr(b.Tags).includes('Weapon') ? 'Weapon' : 'Armour';
+    return arr(it.runes).map(r => GD.runes[lc(r)]).filter(Boolean).flatMap(R => arr(R[side]).map(l => ({ l, R })));
+  }
+
+
+
+
+
+
+
+  function itemDefences(GD, it) {
+    const b = itemBase(GD, it); if (!b) return null; // a red's by its item level
+    const u = it.unique && GD.uniques[it.unique], RR = GD.redRules || {}, w = oathwordOf(GD, it); let lines = 0;
+    const own = affixLines(GD, it).concat(runeLines(GD, it).map(x => x.l), w ? arr(w.Mods).map(lineOf).concat(frameLines(GD, it, w)) : []);
+    for (const l of own) if (l && l.Stat === 'item_defences_inc') lines += +l.V || 0;
+    if (u && (u.Steel === 'defences' || ['Helm', 'Chest', 'Gloves', 'Boots'].includes(b.Slot))) lines += lineRow(+b.Evasion && (+b.EnergyShield || +b.Armour) ? RR.SteelDefencesMixed : +b.Armour && !+b.EnergyShield ? RR.SteelDefencesArmour : RR.SteelDefencesInc, it.itemLevel || u.Level || 1) || 0;
+    const quality = (+it.quality || 0) * ((GD.hands || {}).QualityPerPoint || 0), k = 1 + (lines + quality) / 100;
+    return { base: b, lines, quality, Armour: (+b.Armour || 0) * k, Evasion: (+b.Evasion || 0) * k, EnergyShield: (+b.EnergyShield || 0) * k, Block: +b.Block || 0 };
   }
 
 
@@ -327,11 +374,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           else push(m, name, roll);
         });
       }
-      const isWeapon = b && arr(b.Tags).includes('Weapon');
 
 
-      const w = oathwordOf(GD, it), own = !(w && (GD.runeRules || {}).WordReplacesRuneLines);
-      for (const r of own ? it.runes || [] : []) { const R = GD.runes[r]; if (R) for (const l of (isWeapon ? R.Weapon : R.Armour) || []) push(l, name + ' (' + R.Name + ')'); }
+      const w = oathwordOf(GD, it);
+      for (const { l, R } of runeLines(GD, it)) push(l, name + ' (' + R.Name + ')');
       if (w) for (const l of (w.Mods || []).concat(frameLines(GD, it, w))) push(l, w.Name);
     }
 
@@ -609,25 +655,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const tot = stat => { let v = 0; for (const { l, roll } of lines) if (l.Stat === stat && !arr(l.Tags).length && reaches(l, ctx) && !scaled(l)) v += num(l, roll); return v; };
     const first = Math.min(lv - 1, H.LifeFirstLevels || 0);
     const lifeBase = (H.LifeBase || 0) + first * (H.LifePerFirstLevel || H.LifePerLevel || 0) + (lv - 1 - first) * (H.LifePerLevel || 0);
-    const life = Math.round((lifeBase + tot('life')) * (1 + (tot('life_inc') + at.str / 10 * (H.StrLifePer10 || 0)) / 100));
+
+
+    const less = lines.reduce((v, { l }) => l.Rule === 'edge_of_death' ? Math.max(v, +(l.Args || {}).v || 0) : v, 0);
+    const life = Math.round((lifeBase + tot('life')) * (1 + (tot('life_inc') + at.str / 10 * (H.StrLifePer10 || 0)) / 100) * (1 - less / 100));
     const late = Math.max(0, lv - (H.ManaLateFromLevel || 1e9));
     const manaBase = (H.ManaBase || 0) + (lv - 1 - late) * (H.ManaPerLevel || 0) + late * (H.ManaPerLevelLate || 0);
     const mana = Math.round((manaBase + tot('mana')) * (1 + (tot('mana_inc') + at.int / 10 * (H.IntManaPer10 || 0)) / 100));
     let worn = { Armour: 0, Evasion: 0, EnergyShield: 0, Block: 0 };
-
-
-
-
-    for (const it of ch.items || []) {
-      const b = itemBase(GD, it); if (!b) continue; // a red's by its item level
-      const u = it.unique && GD.uniques[it.unique], RR = GD.redRules || {}; let inc = 0;
-      for (const l of affixLines(GD, it)) if (l.Stat === 'item_defences_inc') inc += +l.V || 0;
-      if (u && (u.Steel === 'defences' || ['Helm', 'Chest', 'Gloves', 'Boots'].includes(b.Slot))) inc += lineRow(+b.Evasion && (+b.EnergyShield || +b.Armour) ? RR.SteelDefencesMixed : +b.Armour && !+b.EnergyShield ? RR.SteelDefencesArmour : RR.SteelDefencesInc, it.itemLevel || u.Level || 1) || 0;
-      for (const k of Object.keys(worn)) worn[k] += (+b[k] || 0) * (k === 'Block' ? 1 : 1 + inc / 100);
-    }
+    for (const it of ch.items || []) { const d = itemDefences(GD, it); if (d) for (const k of Object.keys(worn)) worn[k] += d[k]; }
     const armour = Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
     const evasion = Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
-    const es = Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100));
+
+
+    const fromEvasion = lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === 'evasion' && reaches(l, ctx) ? v + num(l, roll) : v, 0);
+    const es = Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
 
 
     const steps = (H.AttrPipAt || []).filter(n => at.str >= n).length, stepBlock = sum(arr(H.StepBlock).slice(0, steps));
@@ -1049,9 +1091,23 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
     const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem' };
-    const as = isMinion ? [] : hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, ctx)).map(e => ({ src: e.src, a: AS[lc(e.l.Args.a)], b: AS[lc(e.l.Args.b)], v: +e.l.Args.v || 0 })).filter(x => x.a && x.b && tags.has(x.b));
-    const all = as.length ? lines.concat(...as.map(x => hero.lines.filter(({ l }) => (l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc') && arr(l.Tags).map(lc).includes(x.a) && !tags.has(x.a)).map(e => ({ l: Object.assign({}, e.l, { V: num(e.l, e.roll) * x.v / 100, Tags: arr(e.l.Tags).filter(t => lc(t) !== x.a).concat(x.b) }), src: e.src + ' (' + x.src + ')' })))) : lines;
+    const pairs = hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, isMinion ? Object.assign({}, ctx, { tags: new Set() }) : ctx)).map(e => ({ src: e.src, a: lc(e.l.Args.a), b: lc(e.l.Args.b), v: +e.l.Args.v || 0 }));
+    const copied = (from, x, how) => from.map(e => Object.assign({}, e, { l: Object.assign({}, e.l, how(e)), roll: undefined, src: e.src + ' (' + x.src + ')' })), at = (e, x) => num(e.l, e.roll) * x.v / 100, incLine = l => l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc';
+    const all = pairs.length ? lines.concat(...pairs.map(x => {
+      const a = AS[x.a], b = x.b === 'minions' ? 'minion' : AS[x.b];
+      if (a && b) return tags.has(b) && isMinion === (b === 'minion') ? copied(hero.lines.filter(({ l }) => incLine(l) && arr(l.Tags).map(lc).includes(a) && (isMinion ? !forMinions(l) : !tags.has(a))), x, e => ({ V: at(e, x), Tags: arr(e.l.Tags).filter(t => lc(t) !== a).concat(b) })) : [];
+      if (x.a === 'your engines') return isMinion && b === 'minion' ? copied(hero.lines.filter(({ l }) => l.Stat === 'engine' && !forMinions(l)), x, e => ({ Part: (e.l.Part || 1) * x.v / 100, Tags: arr(e.l.Tags).concat(b) })) : [];
+      if (isMinion) return [];
+      if (x.a === 'fire damage' && x.b === 'bleeding') return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && arr(l.Types).map(lc).includes('fire')), x, e => ({ Stat: 'ailment_damage_inc', Of: 'bleed', Types: undefined, V: at(e, x) }));
+      if (x.a === 'bleed damage' && x.b === 'poisons') return copied(lines.filter(({ l }) => l.Stat === 'ailment_damage_inc' && lc(l.Of) === 'bleed'), x, e => ({ Of: 'poison', V: at(e, x) }));
+      if (x.a === 'chill effect' && x.b === 'shock') return copied(lines.filter(({ l }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill'), x, e => ({ Of: 'shock', V: at(e, x) }));
+      return [];
+    })) : lines;
     let neverCrit = 0, onShock = false, comeBack = 0; const hitMore = [], nexts = [];
     if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
 
@@ -1083,6 +1139,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
       if (l.Stat && (NOT_DAMAGE.has(l.Stat) || NOT_ON_ONE.has(l.Stat))) continue;
       if (noAilments(l)) { if (noAil) fit.push(e); continue; }
+
+      if (l.Rule === 'grants_support' && !Object.values(GD.supports || {}).some(p => lc(p.Name) === lc((l.Args || {}).support))) { notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
       if (l.Rule && (NOT_ON_SHEET.has(l.Rule) || (l.Rule === 'returning' && (l.Args || {}).only))) continue; // "what they missed on the way out": nothing on one enemy
       if (l.Rule === 'edge_of_death') { fit.push(e); continue; } // you_low_life, above
@@ -1205,7 +1263,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const A = hero.attributes, spd = heroSpeed();
       const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, get minion_life() { return tags.has('golem') ? golemLife(GD, ch, hero.lines) : 0; }, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
       for (const { l } of fit) if (l.Stat === 'engine') {
-        const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N, to = TYPES.indexOf(lc(arr(l.Types)[0]));
+        const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N * (l.Part || 1), to = TYPES.indexOf(lc(arr(l.Types)[0]));
         for (let t = 0; t < TYPES.length; t++) { const k = to < 0 ? t : to; min[k] += baseMin[t] * pct / 100; max[k] += baseMax[t] * pct / 100; }
       }
     }
@@ -1581,7 +1639,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { redShare, redLine, itemBase, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1810,7 +1868,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       .replace(/\{(\w+)\}/g, (m, k) => V[k] == null ? m : V[k]);
   }
 
-  const api = { extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+
+
+
+
+
+  function damagePlaces(GD, base) {
+    const P = GD.affixPlaces || {}, tags = (base && base.Tags) || [];
+    if (!base) return Infinity;
+    const k = base.Slot === 'MainHand' ? 'Weapon' : Object.keys(P).find(p => base.Slot === p || base.Class === p || tags.includes(p));
+    return P[k] > 0 ? P[k] : Infinity;
+  }
+  const isDamageLine = (GD, id) => (GD.affixes[String(id || '').toLowerCase()] || {}).Seat === 'Damage';
+  const damageLines = (GD, affixes) => (affixes || []).filter(a => !a.oath && !a.scar && isDamageLine(GD, a.id)).length;
+
+  const api = { damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2106,6 +2178,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
 
+  function defencesOf(GD, item) {
+    const it = item && character(GD, { classId: '', level: 1, items: [item] }).items[0];
+    return it ? S5.itemDefences(GD, it) : null;
+  }
+
+
   const heroOf = (GD, ch, o) => S5.heroSheet(GD, character(GD, ch, o), options(GD, ch, o));
 
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
@@ -2161,7 +2239,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2322,7 +2400,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return found;
   }
 
-  const ATTRS = ['Str', 'Dex', 'Int'], LINES = () => root.BOLines125 || require('./lines125.js');
+  const ATTRS = ['Str', 'Dex', 'Int'], LINES = () => root.BOLines125 || require('./lines125.js'), PARTS = () => root.BOBuildParts || require('./buildparts.js');
 
 
 
@@ -2737,10 +2815,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const used = () => new Set(cur.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       const count = t => cur.affixes.filter(a => !a.oath && !a.scar && (GD.affixes[lc(a.id)] || {}).Type === t).length; // a rare's Oathsworn / Scarred line sits on top of its 3 + 3
       const tops = list => list.filter(a => TOP.has(a)).length;
+
+      const BP = PARTS(), places = vow ? Infinity : BP.damagePlaces(GD, base), placeOk = (c, list) => c.af.Seat !== 'Damage' || BP.damageLines(GD, list) < places;
       const outsideRiven = put(items, slot, null).reduce((n, i) => n + rivenOn(i.affixes), 0); // Riven lines on every other item
       const rivenOk = (c, list) => !isRiven(c.a.id) || outsideRiven + rivenOn(list) < rivenMax;
       const topOk = (c, list) => !c.top || tops(list) < topMax;
-      const room = c => (vow ? cur.affixes.filter(a => !a.id.startsWith('unique:')).length < vowMax : count(c.type) < L.type && cur.affixes.length < L.total) && rivenOk(c, cur.affixes) && topOk(c, cur.affixes);
+      const room = c => (vow ? cur.affixes.filter(a => !a.id.startsWith('unique:')).length < vowMax : count(c.type) < L.type && cur.affixes.length < L.total) && rivenOk(c, cur.affixes) && topOk(c, cur.affixes) && placeOk(c, cur.affixes);
       const gains = new Map();
       let listed = null;
 
@@ -2782,9 +2862,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const a = cur.affixes[i]; if (a.id.startsWith('unique:') || a.oath || a.scar) continue;
         const rest = cur.affixes.filter((_, j) => j !== i), u = new Set(rest.map(x => (GD.affixes[lc(x.id)] || {}).Group));
         let bestA = null;
-        yield* want(listed.filter(c => !(u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest)) && (vow || c.type === (GD.affixes[lc(a.id)] || {}).Type)).map(c => put(items, slot, { ...cur, affixes: rest.concat([c.a]) })));
+        yield* want(listed.filter(c => !(u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest) || !placeOk(c, rest)) && (vow || c.type === (GD.affixes[lc(a.id)] || {}).Type)).map(c => put(items, slot, { ...cur, affixes: rest.concat([c.a]) })));
         for (const c of listed) {
-          if (u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest)) continue;
+          if (u.has(c.g) || c.a === a || !rivenOk(c, rest) || !topOk(c, rest) || !placeOk(c, rest)) continue;
           if (!vow && c.type !== (GD.affixes[lc(a.id)] || {}).Type) continue;
           const x = V(put(items, slot, { ...cur, affixes: rest.concat([c.a]) }));
           if (x > v * (1 + MIN_GAIN)) { v = x; bestA = c; }
@@ -2898,6 +2978,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (keep.includes(a) || affs.some(b => grp(b) === grp(a)) || !pool.has(lc(a.id))) continue;
         const n = affs.filter(b => !b.id.startsWith('unique:') && !b.oath && !b.scar && (isU || kind(b) === kind(a))).length;
         if (n >= (isU ? vowMax : per)) continue;
+        if (!isU && PARTS().isDamageLine(GD, a.id) && PARTS().damageLines(GD, affs) >= PARTS().damagePlaces(GD, baseOf(it0))) continue;
         const x = V(put(items, key, Object.assign({}, it0, { affixes: affs.concat([a]) })));
         if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); added = true; }
         if (due()) yield prog();

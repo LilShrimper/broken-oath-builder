@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '4c5a13bd6095';
+self.BO_SIM_STAMP = '720a562102fb';
 
 
 
@@ -13395,6 +13395,11 @@ self.BO_SIM_STAMP = '4c5a13bd6095';
 
     const mainId = lc(opts.main || ch.main) || id, focus = { v: 0, v2: 0, src: '' };
     const fit = []; let faster = 0;
+
+
+
+    const ruleTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
+    const canChain = tags.has('chain') || +S.Chains > 0 || lines.some(({ l, roll }) => l.Stat === 'chains' && reaches(l, ctx) && num(l, roll) > 0); let jumpHits = 0;
     for (const e of lines) {
       const l = e.l;
       if (l.Rule === 'focus') { const A = l.Args || {}; focus.v += +A.v || 0; focus.v2 += +A.v2 || 0; focus.src = focus.src || e.src; fit.push(e); continue; }
@@ -13409,6 +13414,7 @@ self.BO_SIM_STAMP = '4c5a13bd6095';
 
       if (isMinion && !arr(l.Tags).map(lc).includes('minion') && !e.own && l.Stat !== 'extra_minions') continue;
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
+      if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { fit.push(e); jumpHits += +(l.Args || {}).max || 1; } continue; } // the parts step below
       if (lc(l.Of) === 'shock' && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
 
@@ -13553,7 +13559,7 @@ self.BO_SIM_STAMP = '4c5a13bd6095';
 
     const arrowsOf = n => parts.length ? sum(parts.filter(p => p.Copy === 'Arrow').map(p => n * (+p.PerShot || 0) * share(p))) : (tags.has('projectile') ? n : 0);
     const shotsAdd = arrowsOf(extraShots) > 0, onTarget = shotsAdd && opts.projOnTarget > 0 ? Math.min(extraShots, Math.max(0, Math.floor(opts.projOnTarget) - 1)) : extraShots;
-    let arrowHits = arrowsOf(onTarget);
+    let arrowHits = arrowsOf(onTarget) + jumpHits;
     const hitsFree = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
@@ -14249,7 +14255,7 @@ self.BO_SIM_STAMP = '4c5a13bd6095';
     skillDesc: (sk, lvl) => OLD0.skillDesc(sk, lvl),
     addedEffOf: (GD, id) => { const k = GD.skills[lc(id)]; return k && k.AddedPct != null ? k.AddedPct / 100 : 1; },
 
-    counted: stat => S5.COUNTED.has(stat) || S5.NOT_DAMAGE.has(stat) || stat === 'attribute', damageStat: stat => S5.COUNTED.has(stat), ruleCounted: m => S5.noAilments(m), trigCounted: () => false, uniqueLineScale: () => 1, uniqueLineShown: (uid, i, um) => um, uniqueLineValue: (uid, i, x) => x, critLineK: () => 1,
+    counted: stat => S5.COUNTED.has(stat) || S5.NOT_DAMAGE.has(stat) || stat === 'attribute', damageStat: stat => S5.COUNTED.has(stat), ruleCounted: m => S5.noAilments(m) || (!!m && m.Rule === 'unused_jumps'), trigCounted: () => false, uniqueLineScale: () => 1, uniqueLineShown: (uid, i, um) => um, uniqueLineValue: (uid, i, x) => x, critLineK: () => 1,
 
 
 

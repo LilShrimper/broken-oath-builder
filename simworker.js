@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '7f0d3124ae1b';
+self.BO_SIM_STAMP = '0a23520ae0d7';
 
 
 
@@ -12919,6 +12919,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
 
 
 
+
   function characterFromBuild(b) {
     b = b || {};
     return { classId: b.c || '', level: +b.l || 1, title: b.t || '', passives: arr(b.p).slice(), dragon: { aspect: b.da || '', nodes: arr(b.dn).slice() }, oaths: Object.assign({}, b.om || {}),
@@ -13258,10 +13259,60 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
 
   const ENGINE_READS = new Set(['strength', 'dexterity', 'intelligence', 'life', 'mana', 'energy_shield', 'armour', 'evasion', 'block', 'attack_speed', 'cast_speed']);
 
+
+
+
+
+
+
+
+
+  const TRIGGER_EVENTS = new Set(['crit', 'use']);
+  const triggerRule = P => arr(P && P.Mods).find(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked' && TRIGGER_EVENTS.has(lc((l.Args || {}).event)) && +(l.Args || {}).energy > 0);
+  const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
+  const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
+  const lasting = (GD, id) => arr((GD.minions || {}).Owners).some(o => !o.LinkedSkill && lc(o.Id) === id) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
+  const linkOf = gem => gem.link && gem.link !== 'none' && gem.link !== gem.id ? gem.link : '';
+
+  const ownTrigger = (GD, gem) => gem && gem.link !== undefined && !linkOf(gem) ? triggerIn(GD, gem) : null;
+
+  function triggerOf(GD, ch, id, opts) {
+    const gems = ch.skills || [], me = gems.find(s => s.id === id);
+    if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
+    const by = gems.find(s => s.id !== id && linkOf(s) === id && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
+    const fired = g => gems.some(s => s.id !== g.id && linkOf(s) === g.id && triggerIn(GD, s)) || !!ownTrigger(GD, g);
+    const canFire = (g, any) => dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (any || !fired(g));
+    if (opts.triggerSource) {
+      const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
+      return g && g.id !== id && canFire(g, true) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
+    }
+    if (by) return canFire(by, false) ? Object.assign({ source: by.id, mode: 'link', turns: [id] }, triggerIn(GD, by)) : null;
+    if (!ownT) return null;
+
+
+    const bar = new Set((ch.bar || []).map(lc)), can = gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false));
+    const main = can.length < 2 ? can[0] : can.map(g => ({ g, dps: calcSkill(GD, ch, g.id, Object.assign({}, opts, { hand: true })).dps })).sort((a, b) => b.dps - a.dps)[0].g;
+    if (!main) return null;
+    const turns = gems.filter(g => bar.has(g.id) && (ownTrigger(GD, g) || {}).support === ownT.support && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && !gems.some(s => linkOf(s) === g.id && triggerIn(GD, s))).map(g => g.id);
+    return Object.assign({ source: main.id, mode: 'self', turns: turns.includes(id) ? turns : [id] }, ownT);
+  }
+  function firedPace(GD, ch, id, T, opts) {
+    const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
+    const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 : 1), charge = T.energy / 100 * p.charge.base;
+    let turns = 0;
+    for (const x of T.turns) { const c = hand(x).charge, need = c.need / Math.max(1e-9, 1 + c.faster / 100); if (need > 0 && charge > 0) turns += need / Math.min(need, charge); }
+    return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
+  }
+
+
   function calcSkill(GD, ch, skillId, opts) {
     opts = opts || {};
     const id = lc(skillId), S = GD.skills[id];
     if (!S) return null;
+    if (!opts.hand && !opts.fired) {
+      const T = triggerOf(GD, ch, id, opts), f = T && firedPace(GD, ch, id, T, opts);
+      if (f) return calcSkill(GD, ch, id, Object.assign({}, opts, { fired: f }));
+    }
     const gem = (ch.skills || []).find(s => s.id === id) || { id, level: 1, supports: [] };
     const hero = opts.hero || heroSheet(GD, ch, opts), W = weaponOf(GD, ch), notes = W.notes.slice(), notCounted = [];
     const tags = new Set(arr(S.Tags).map(lc)); if (S.Delivery) tags.add(lc(S.Delivery));
@@ -13292,6 +13343,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
       const P = GD.supports[sid]; if (!P) { notes.push('Support not in the game data: ' + sid); continue; }
       for (const l0 of (P.Mods || []).concat(P.Lines || [])) {
         let l = lineOf(l0);
+        if (l.Rule === 'cast_on' && l === triggerRule({ Mods: [l] })) continue; // counted at the Skill it fires (triggerOf)
 
 
         const steps = P.LinesAtGemLevel && l.Stat && P.LinesAtGemLevel[l.Stat];
@@ -13319,9 +13371,11 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
       const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
     }
-    const fit = [];
+    const fit = []; let faster = 0;
     for (const e of lines) {
       const l = e.l;
+
+      if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
       if (l.Stat && NOT_DAMAGE.has(l.Stat)) continue;
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
       if (!reaches(l, ctx)) continue;
@@ -13447,8 +13501,10 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
 
     const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = +S.Cooldown || 0;
     const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
-    const cycle = Math.max(useS, cdEff);
+    const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
     const usesK = cycle > 0 && isFinite(cycle) ? 1 / cycle : 0;
+
+    const charge = { base: useBase, need: Math.max(useBase, CORE_COOLDOWN.has(id) || CORE_INTERVAL.has(id) ? cdS : 0), faster };
 
 
 
@@ -13580,7 +13636,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
 
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana,
-      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, bodies, hitsOnOne, copyPrice: price, notCounted, notes, counted: fit };
+      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, bodies, hitsOnOne, copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
   }
 
 
@@ -13596,14 +13652,14 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
   function sheet(GD, ch, opts) {
     const hero = heroSheet(GD, ch, opts), skills = [];
     for (const id of listSkills(GD, ch)) if (dealsDamage(GD, id)) skills.push(calcSkill(GD, ch, id, Object.assign({}, opts, { hero })));
-    const main = skills.slice().sort((a, b) => b.dps - a.dps)[0] || null;
+    const main = skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps)[0] || skills[0] || null;
 
 
 
 
 
     const bar = new Set((ch.bar || []).map(lc)), owners = new Set(arr((GD.minions || {}).Owners).filter(o => !o.LinkedSkill).map(o => lc(o.Id)));
-    const total = main ? main.dps + skills.filter(s => s !== main && bar.has(s.skill) && owners.has(s.skill)).reduce((a, s) => a + s.dps, 0) : 0;
+    const total = main ? main.dps + skills.filter(s => s !== main && (s.fired || (bar.has(s.skill) && owners.has(s.skill)))).reduce((a, s) => a + s.dps, 0) : 0;
     return { hero, skills, main, total };
   }
 
@@ -13633,7 +13689,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { TYPES, COUNTED, NOT_DAMAGE, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, weaponOf, enemyOf, calcSkill, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { TYPES, COUNTED, NOT_DAMAGE, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -13671,20 +13727,35 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
 
     if (OLD0.socketedRunes) ch = OLD0.socketedRunes(GD, ch);
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {};
-    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: lv[s.skill] || lv[lc(s.skill)] || 1, supports: (s.supports || []).map(x => lc(x).replace('@granted', '')) }));
+    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: lv[s.skill] || lv[lc(s.skill)] || 1, supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: lv[h] || 1, supports: [] });
-    return { extra: extraLines(GD, o.extra).concat(enemyLines(GD, ch, o), potionLines(GD, o)), blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
+    const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: ch.dragonNodes || [], cls: OLD0.dragonClass ? OLD0.dragonClass(GD, ch) : lc(ch.classId) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
         unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), v: a.v, v2: a.v2 })),
         rolls: redRolls(GD, i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0 })) };
+    c.extra = extraLines(GD, o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o));
+    return c;
   }
 
 
-  const cursesOn = (GD, o) => Object.entries((o && o.curses) || {}).filter(([id, c]) => c && c.on && (GD.curses || {})[lc(id)]).map(([id]) => GD.curses[lc(id)]);
-  function enemyLines(GD, ch, o) {
+
+  const woesOf = (GD, c) => 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
+  const woeLimit = (GD, ch) => woesOf(GD, toChar(GD, ch, {}));
+
+  function woesHeld(GD, ch, list, c) {
+    const woes = list.filter(x => x.Kind === 'Woe'); if (woes.length < 2) return list;
+    const bar = arr(ch && ch.hotbar).map(lc), at = x => { const i = bar.indexOf(lc(x.Skill || x.Id)); return i < 0 ? 1e3 : i; };
+    const keep = new Set(woes.map((x, i) => [x, at(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(-(c ? woesOf(GD, c) : woeLimit(GD, ch))).map(x => x[0]));
+    return list.filter(x => x.Kind !== 'Woe' || keep.has(x));
+  }
+
+
+  const cursesTicked = (GD, o) => Object.entries((o && o.curses) || {}).filter(([id, c]) => c && c.on && (GD.curses || {})[lc(id)]).map(([id]) => GD.curses[lc(id)]);
+  const cursesOn = (GD, ch, o, c) => woesHeld(GD, ch, cursesTicked(GD, o), c);
+  function enemyLines(GD, ch, o, c0) {
     const out = [], lv = (ch && ch.gemLevels) || {};
-    for (const c of cursesOn(GD, o)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1));
+    for (const c of cursesOn(GD, ch, o, c0)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1));
     if (+o.extraTakenPct) out.push({ Stat: 'enemy_takes_more', V: +o.extraTakenPct, src: 'Configure Enemy' });
     return out;
   }
@@ -13706,7 +13777,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
   }
 
   function curseRows(GD, ch, o) {
-    return cursesOn(GD, o).map(c => {
+    return cursesOn(GD, ch, o).map(c => {
       const row = { id: c.Id, name: c.Name, eff: 1, taken: 0, elem: {}, dot: 0, resDown: {}, dread: 0 };
       for (const l of S5.curseLines(GD, c.Id, ((ch && ch.gemLevels) || {})[c.Skill] || 1)) {
         const types = arr(l.Types).map(cap);
@@ -13754,7 +13825,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
     if (o.guardianStrong) out.guardianStrong = lc(o.guardianStrong);
     if (o.guardianWeak) out.guardianWeak = lc(o.guardianWeak);
 
-    const kinds = new Set(lastGD ? cursesOn(lastGD, o).map(c => c.Kind) : []), when = new Set(o.when || []);
+    const kinds = new Set(lastGD ? cursesTicked(lastGD, o).map(c => c.Kind) : []), when = new Set(o.when || []);
     if (kinds.has('Woe')) when.add('enemy_woe'); if (kinds.has('Sentence')) when.add('enemy_sentenced'); if (kinds.has('Mark')) when.add('enemy_marked');
     if (when.size) out.when = [...when];
     return out;
@@ -13782,6 +13853,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
     if (o.gemLevel) g.level = +o.gemLevel;
     const sup = o.supportsOverride || o.supports; if (Array.isArray(sup)) g.supports = sup.map(x => lc(x).replace('@granted', ''));
     const own = g.level, opts = toOpts(ch, o);
+    if (o.coc === false) opts.hand = true; else if (o.cocSource) opts.triggerSource = lc(o.cocSource);
     const hero = S5.heroSheet(GD, c, opts), r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), W = S5.weaponOf(GD, c), E = S5.enemyOf(GD, opts);
     const isAttack = sk.WeaponPct != null, critK = 1 + r.critChance / 100 * (r.critMulti / 100 - 1);
     const hit = {}, hitDpsByType = {}, mitig = { armourReduction: 0 }, resist = {}, pen = {}, baseParts = {}, convertedParts = {};
@@ -13802,6 +13874,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
       era: 125, skillId: id, skill: sk, weaponMiss: miss || undefined, notes: r.notes.concat(miss ? [miss + ': in the game it will not work.'] : []), used: new Set(), sources: [], supports: r.supports.slice(), mods, channelRamp: 0,
       attr: { Str: hero.attributes.str, Dex: hero.attributes.dex, Int: hero.attributes.int },
       gem: { own, bonus: r.gem - own, total: r.gem }, links: null,
+      coc: r.fired ? { source: r.fired.source, sourceName: r.fired.sourceName, mode: r.fired.mode, event: r.fired.event, attack: isAttack, rate: r.fired.pace, pVolley: r.fired.event === 'crit' ? r.fired.crit / 100 : 1 } : undefined,
       base: { kind: isAttack ? 'attack' : 'spell', weapon: { name: W.bare ? 'Bare hands' : ((GD.bases[(c.items.find(i => i.slot === 'MainHand') || {}).base] || {}).Name || ''), dmg: {}, aps: W.time > 0 ? 1 / W.time : 0, crit: r.critChance, physInc: 0, isStaff: false, spellPower: W.spellPower },
         effectiveness: isAttack ? sk.WeaponPct / 100 * r.growth : null, levelFactor: r.growth },
       baseParts, convertedParts, convTrace: [], scaleInfo: {},
@@ -14030,6 +14103,13 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
 
 
   const heroOf = (GD, ch, o) => S5.heroSheet(GD, toChar(GD, ch, o), toOpts(ch, o));
+
+  function cocAttacks(GD, ch, skillId) {
+    if (skillId && S5.lasting(GD, lc(skillId))) return [];
+    const c = toChar(GD, ch, {});
+    return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support'))
+      .map(s => ({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }));
+  }
   let lastGD = null; // heroMaxMana is called with the Hero scaling row in place of the game data (sim.js heroMaxMana)
   const heroMaxLife = (GD, ch) => heroOf(GD, ch).life;
   const heroMaxMana = (H, ch) => lastGD ? heroOf(lastGD, ch).mana : 0;
@@ -14039,7 +14119,7 @@ self.BO_SIM_STAMP = '7f0d3124ae1b';
     heroOf, heroMaxLife, heroMaxMana, attrsFrom, hitOnYou: S5.hitOnYou, kindTags: () => [], noFitWhy: () => '', conduitHost: () => null, sim125: S5,
 
 
-    statWeights, weaponStats, affixLineShown,
+    statWeights, weaponStats, affixLineShown, woeLimit, cocAttacks,
 
 
 

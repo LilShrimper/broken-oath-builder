@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '7b1f801d88d0';
+self.BO_SIM_STAMP = 'd2479d564a5a';
 
 
 
@@ -13016,10 +13016,13 @@ self.BO_SIM_STAMP = '7b1f801d88d0';
 
   const FORM_FITS = { trap_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall'], tags: [], ids: ['summon_ballista'] },
     totem_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall', 'bomb', 'slam'], tags: ['wave'], ids: [] } };
+
+
+  const ALSO_FITS = { penetration: ['spell'] };
   const supportSockets = (GD, level) => arr(GD.supportSockets).filter(l => (level || 1) >= l).length;
   function supportFits(GD, skillId, supId) {
     const S = GD.skills[lc(skillId)], P = GD.supports[lc(supId)]; if (!S || !P) return false;
-    const tags = arr(S.Tags).map(lc), need = arr(P.RequiresAnyTag).map(lc), no = arr(P.ExcludeTags).map(lc);
+    const tags = arr(S.Tags).map(lc), need0 = arr(P.RequiresAnyTag).map(lc), need = need0.length ? need0.concat(ALSO_FITS[lc(supId)] || []) : need0, no = arr(P.ExcludeTags).map(lc);
     const F = FORM_FITS[lc(supId)];
     if (arr(S.AcceptsSupports).map(lc).includes(lc(supId)) || (F && F.ids.includes(lc(skillId)))) return true;
     if (F && !F.delivery.includes(lc(S.Delivery)) && !F.tags.some(t => tags.includes(t))) return false;
@@ -13260,7 +13263,10 @@ self.BO_SIM_STAMP = '7b1f801d88d0';
 
 
     if (tags.has('brand')) tags.add('spark');
-    for (const sid of gem.supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap'); }
+    for (const sid of gem.supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
+
+
+      if (sid === 'skyfall') tags.add('skyfall'); }
     const ctx = { tags, wield: wield(GD, ch), when: new Set(opts.when || []) };
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
 

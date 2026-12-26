@@ -18222,6 +18222,12 @@ window.BOFaq = function (ctx) {
       ]) + hint('One Resistance for all Damage types of a row. Data: Broken Oath public API, monster levels.'));
     return h;
   }
+
+
+  function gateRes125(GD) {
+    const v = ((GD.defenceLayers || {}).OathScars || []).map(s => ((s.Lines || [])[0] || {}).V + '%');
+    return !v.length ? '5%' : v.every(x => x === v[0]) ? v[0] : v.slice(0, -1).join(', ') + ' and ' + v[v.length - 1];
+  }
   function yourDefences125(GD) {
     const H = (GD.scaling || {}).Hero || {}, D = GD.defenceLayers || {}, M = GD.monsterLevels || {};
     let h = intro('Your Defences', 'How Evasion, Block, Armour, Resistances and Energy Shield keep you alive since Patch 125, and what the EHP number on this page counts.');
@@ -18246,8 +18252,8 @@ window.BOFaq = function (ctx) {
       H.TakenLaterSeconds != null && 'Damage "taken over time" comes over ' + H.TakenLaterSeconds + ' seconds.',
     ]));
     if ((D.ClassLines || []).length) h += card('Each class has a defence of its own', table(['Class', 'Name', 'What it gives'], D.ClassLines.map(c => [esc(c.Class), '<b>' + esc(c.Name) + '</b>', (c.Lines || []).map(m => esc(lineText125(GD, m))).filter(Boolean).join('<br>') || '']))) ;
-    if ((D.OathScars || []).length) { const g = D.OathScars.map(s => s.Gate), v = ((D.OathScars[0].Lines || [])[0] || {}).V;
-      h += card('Resistance from Gates', list(['Passing the Gates at Rupture ' + g.join(', ') + ' gives ' + v + '% to Fire, Cold, Lightning and Poison Resistance each.'])); }
+    if ((D.OathScars || []).length) { const g = D.OathScars.map(s => s.Gate), v = gateRes125(GD);
+      h += card('Resistance from Gates', list(['Passing the Gates at Rupture ' + g.join(', ') + ' gives ' + v + ' to Fire, Cold, Lightning and Poison Resistance' + (/,/.test(v) ? '.' : ' each.')])); }
     h += card('EHP on this page', list([
       'The EHP on this page is your Life and Energy Shield divided by the share of a hit that gets through, with the rules above at the enemy level set in Configure Enemy.',
       'It counts you at rest: no potion drunk. It is our own number and is not checked against the game\'s sheet on Patch 125 yet.',
@@ -18615,7 +18621,7 @@ window.BOFaq = function (ctx) {
   function progress125(GD) {
     let h = intro("Progression & Endgame", "The road from your first Rupture to the Riven Tiers: what opens when, and what each part of the endgame pays.") + GUIDE_NOTE125;
     h += card("What opens when", table(["Rupture Level", "What opens"], [
-      ["10, 20, 30, 40, 50", "Each gives 5% to every Resistance. Keep Fire, Cold and Lightning Resistance at 75%, the most that counts."],
+      [((GD.defenceLayers || {}).OathScars || []).map(s => s.Gate).join(", ") || "10, 20, 30, 40, 50", (/,/.test(gateRes125(GD)) ? "They give " + gateRes125(GD) : "Each gives " + gateRes125(GD)) + " to Fire, Cold, Lightning and Poison Resistance. Keep Fire, Cold and Lightning Resistance at 75%, the most that counts."],
       ["15", "White items drop with sockets, and runes start to drop."],
       ["35", "Sigils drop. You can slot 2, 3 and 4 of them at Rupture Levels 62, 92 and 123."],
       ["70", "Your first Core Sigil, and the Pit, the first kind of Core."],
@@ -37726,10 +37732,13 @@ window.BOCloud = function (ctx) {
 
   const FORM_FITS = { trap_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall'], tags: [], ids: ['summon_ballista'] },
     totem_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall', 'bomb', 'slam'], tags: ['wave'], ids: [] } };
+
+
+  const ALSO_FITS = { penetration: ['spell'] };
   const supportSockets = (GD, level) => arr(GD.supportSockets).filter(l => (level || 1) >= l).length;
   function supportFits(GD, skillId, supId) {
     const S = GD.skills[lc(skillId)], P = GD.supports[lc(supId)]; if (!S || !P) return false;
-    const tags = arr(S.Tags).map(lc), need = arr(P.RequiresAnyTag).map(lc), no = arr(P.ExcludeTags).map(lc);
+    const tags = arr(S.Tags).map(lc), need0 = arr(P.RequiresAnyTag).map(lc), need = need0.length ? need0.concat(ALSO_FITS[lc(supId)] || []) : need0, no = arr(P.ExcludeTags).map(lc);
     const F = FORM_FITS[lc(supId)];
     if (arr(S.AcceptsSupports).map(lc).includes(lc(supId)) || (F && F.ids.includes(lc(skillId)))) return true;
     if (F && !F.delivery.includes(lc(S.Delivery)) && !F.tags.some(t => tags.includes(t))) return false;
@@ -37970,7 +37979,10 @@ window.BOCloud = function (ctx) {
 
 
     if (tags.has('brand')) tags.add('spark');
-    for (const sid of gem.supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap'); }
+    for (const sid of gem.supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
+
+
+      if (sid === 'skyfall') tags.add('skyfall'); }
     const ctx = { tags, wield: wield(GD, ch), when: new Set(opts.when || []) };
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
 
@@ -47990,4 +48002,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '7b1f801d88d0';
+;window.BO_SIM_STAMP = 'd2479d564a5a';

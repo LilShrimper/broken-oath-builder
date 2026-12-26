@@ -10633,6 +10633,8 @@ window.BOLootFilter = function (ctx) {
 
 
 
+
+
 window.BOReclaim = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -10652,7 +10654,7 @@ window.BOReclaim = function (ctx) {
     const R = RC(), U = (ctx.gd() || {}).uniques || {}; if (!R) return [];
     return Object.keys(R.reds || {}).map(id => {
       const u = U[id.toLowerCase()], r = R.reds[id], primal = /_primal$/i.test(id);
-      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, bar: r.bar || (R.rules.Bar || [])[r.tier - 1] || 0, shards: r.shards || 0, base: u && u.BaseId };
+      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, bar: r.bar || (R.rules.Bar || [])[r.tier - 1] || 0, shards: r.shards || 0, base: u && u.BaseId, ilvl: u && u.Level ? Math.max(15, u.Level) : 0 };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   const num = (v, lo, hi) => { const x = parseFloat(v); return isFinite(x) ? Math.min(hi, Math.max(lo, x)) : 0; };
@@ -10723,6 +10725,7 @@ window.BOReclaim = function (ctx) {
     const pct = bar ? Math.min(100, (have + off.all) / bar * 100) : 0;
     h += '<div class="rc-bar" title="' + n1(pct) + '% filled before the runs"><span style="width:' + pct.toFixed(2) + '%"></span></div>';
     const rows = [['Points a run', per ? n1(per) + ' (' + (Math.round(per / bar * 1e4) / 100).toFixed(2) + '% of the bar)' : '0']];
+    if (R.ShardShare && red.ilvl) rows.push(['Item level', red.ilvl + (red.ilvl < 84 ? ' at any Rupture Level; one that drops takes its Rupture\'s, up to 84' : '')]);
     if (have) rows.push(['Already on the bar', n0(have)]);
     if (off.all) rows.push(['From offers', n0(off.all) + ' (' + [['Gold', off.gold], ['Land materials', off.land], ['Red Shards', off.shards], ['Spare reds', off.spare]].filter(x => x[1]).map(x => '<span>' + x[0] + '</span> ' + n0(x[1])).join(', ') + ')']);
     if (R.ShardShare && +S.shards) rows.push(['Red Shards', red.shards ? red.shards + ' fill this red\'s bar' : 'this red has none']);

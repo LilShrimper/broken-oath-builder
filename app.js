@@ -432,6 +432,13 @@ window.PAGE_LANGS = {
     });
 
     if (LINES) GD.lineTexts = LINES.learn(GD);
+
+    const RC = opt('Items/reclaim125.json', null);
+    if (RC && RC.reds) {
+      const reds = {};
+      for (const id of Object.keys(RC.reds)) { const u = uniques[lc(id)]; if (u && u.Name && !/^(hidden|undiscovered)/i.test(u.Name)) reds[id] = RC.reds[id]; }
+      GD.dropSources = { reclaim: { rules: RC.rules, reds } };
+    }
     return GD;
   }
 
@@ -10863,6 +10870,15 @@ window.BOLootFilter = function (ctx) {
 
 
 
+
+
+
+
+
+
+
+
+
 window.BOReclaim = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -10882,21 +10898,27 @@ window.BOReclaim = function (ctx) {
     const R = RC(), U = (ctx.gd() || {}).uniques || {}; if (!R) return [];
     return Object.keys(R.reds || {}).map(id => {
       const u = U[id.toLowerCase()], r = R.reds[id], primal = /_primal$/i.test(id);
-      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, base: u && u.BaseId };
+      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, bar: r.bar || (R.rules.Bar || [])[r.tier - 1] || 0, shards: r.shards || 0, base: u && u.BaseId };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   const num = (v, lo, hi) => { const x = parseFloat(v); return isFinite(x) ? Math.min(hi, Math.max(lo, x)) : 0; };
 
   function perClear(R, red, rl, rt, kills, boss) {
     if (red && rl < red.minRL) return 0;
-    return (R.Clear + R.KillsPer800 * kills / 800) * (1 + rl / R.RLDiv + rt / R.RTDiv) * (boss ? R.BossMult || 1 : 1);
+    return (R.Clear + R.KillsPer800 * kills / 800) * (1 + (R.RLDiv ? rl / R.RLDiv : 0) + (R.RTDiv ? rt / R.RTDiv : 0)) * (boss ? R.BossMult || 1 : 1);
   }
-  function offerPts(R) {
-    const bar = R.Bar || [];
+
+  function sparePts(R, list, t) {
+    const k = (R.RedOfferByTier || [])[t - 1] || R.RedOffer || 0, b = list.filter(r => r.tier === t).map(r => Math.round(k * r.bar));
+    return b.length ? [Math.min(...b), Math.max(...b)] : [0, 0];
+  }
+
+  const shardPts = (R, red) => R.ShardShare ? (red.shards ? Math.ceil(red.bar / red.shards) : 0) : R.Shard || 0;
+  function offerPts(R, list, red) {
     const gold = Math.floor(num(S.gold, 0, 1e13) / (R.GoldPer || 1)) * (R.GoldPts || 0);
     const land = Math.floor(num(S.land, 0, 1e9) / (R.LandPer || 1)) * (R.LandPts || 0);
-    const shards = Math.floor(num(S.shards, 0, 1e6)) * (R.Shard || 0);
-    const spare = [S.r1, S.r2, S.r3].reduce((s, c, i) => s + Math.floor(num(c, 0, 1e5)) * (R.RedOffer || 0) * (bar[i] || 0), 0);
+    const shards = Math.floor(num(S.shards, 0, 1e6)) * shardPts(R, red);
+    const spare = [S.r1, S.r2, S.r3].reduce((s, c, i) => s + Math.floor(num(c, 0, 1e5)) * sparePts(R, list, i + 1)[0], 0);
     return { gold, land, shards, spare, all: gold + land + shards + spare };
   }
   function art(red, cls) {
@@ -10934,8 +10956,8 @@ window.BOReclaim = function (ctx) {
   function result(R, list) {
     const red = list.find(r => r.id === S.red);
     if (!red) return '<div class="card rc-out"><p class="hint">Pick the red you want above.</p></div>';
-    const bar = (R.Bar || [])[red.tier - 1] || 0, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 100), kills = num(S.kills, 0, 1e6);
-    const have = bar * num(S.have, 0, 100) / 100, off = offerPts(R), left = Math.max(0, bar - have - off.all);
+    const bar = red.bar, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 100), kills = num(S.kills, 0, 1e6);
+    const have = bar * num(S.have, 0, 100) / 100, off = offerPts(R, list, red), left = Math.max(0, bar - have - off.all);
     const per = perClear(R, red, rl, rt, kills, S.boss), runs = per > 0 ? Math.ceil(left / per) : Infinity;
     let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint"><b class="rc-tier">Reclaim Tier ' + red.tier + '</b> · bar ' + n0(bar) + ' points · clears count from Rupture Level ' + red.minRL + '</p></div></div>';
     if (left <= 0) h += '<p class="rc-big">Your offers fill the bar: no runs needed.</p>';
@@ -10949,13 +10971,14 @@ window.BOReclaim = function (ctx) {
     const rows = [['Points a run', per ? n1(per) + ' (' + (Math.round(per / bar * 1e4) / 100).toFixed(2) + '% of the bar)' : '0']];
     if (have) rows.push(['Already on the bar', n0(have)]);
     if (off.all) rows.push(['From offers', n0(off.all) + ' (' + [['Gold', off.gold], ['Land materials', off.land], ['Red Shards', off.shards], ['Spare reds', off.spare]].filter(x => x[1]).map(x => '<span>' + x[0] + '</span> ' + n0(x[1])).join(', ') + ')']);
+    if (R.ShardShare && +S.shards) rows.push(['Red Shards', red.shards ? red.shards + ' fill this red\'s bar' : 'this red has none']);
     rows.push(['Still to fill', n0(left)]);
 
     if (!kills) rows.push(['Kills', 'none counted: a full map is about 500 to 700']);
     h += '<table class="rc-tab"><tbody>' + rows.map(r => '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</tbody></table>';
 
     const lv = [...new Set([red.minRL, rl, Math.min(200, rl + 25), Math.min(200, rl + 50), 200].filter(x => x >= red.minRL && x <= 200))].sort((a, b) => a - b);
-    if (left > 0 && lv.length > 1) {
+    if (left > 0 && lv.length > 1 && R.RLDiv) {
       h += '<h3>At other Rupture Levels</h3><table class="rc-tab rc-cmp"><thead><tr><th>Rupture Level</th><th>Points a run</th><th>Runs</th></tr></thead><tbody>' +
         lv.map(x => { const p = perClear(R, red, x, rt, kills, S.boss); return '<tr' + (x === rl ? ' class="on"' : '') + '><td>' + x + '</td><td>' + n1(p) + '</td><td>' + n0(Math.ceil(left / p)) + '</td></tr>'; }).join('') + '</tbody></table>';
     }
@@ -10965,14 +10988,14 @@ window.BOReclaim = function (ctx) {
   function render() {
     const el = $('#reclaimPane'); if (!el || el.hidden) return;
     const R = RC() && RC().rules;
-    let h = '<div class="cmp-intro"><div class="eyebrow">REDS</div><h2>Reclaim Calculator</h2><p>How many Rupture clears the Reclaiming Stone in the Oathhold needs to drop the red you pick. Uses the game\'s own numbers (Patch 117); kills a run are your estimate.</p></div>';
+    let h = '<div class="cmp-intro"><div class="eyebrow">REDS</div><h2>Reclaim Calculator</h2><p>How many Rupture clears the Reclaiming Stone in the Oathhold needs to drop the red you pick. Uses the game\'s own numbers (Patch ' + (R && !R.RLDiv ? 125 : 117) + '); kills a run are your estimate.</p></div>';
     if (!R) { el.innerHTML = h + '<div class="card"><p class="hint">This game data has no Reclaiming Stone (it came with Patch 117).</p></div>'; return; }
     const list = reds(), cur = list.find(r => r.id === S.red);
     h += '<div class="rc-wrap"><div class="card rc-form"><h2>Your runs</h2>';
     h += '<div class="field rc-red"><label for="rcRed">Red</label><input type="text" id="rcRed" data-rc="redName" value="' + esc(cur ? cur.name : '') + '" placeholder="Type a red\'s name" autocomplete="off" spellcheck="false" role="combobox" aria-controls="rcSuggest" aria-autocomplete="list">' +
       '<div class="mk-suggest rc-suggest" id="rcSuggest" role="listbox" aria-label="Reds" hidden></div></div>';
     const f = (k, label, attrs, hint) => '<label class="field"><span>' + label + '</span><input type="number" data-rc="' + k + '" value="' + esc(String(S[k])) + '" ' + attrs + '>' + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
-    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + f('rt', 'Riven Tier', 'min="0" max="100" step="1"', 'The map\'s own, 0 to 100; Plays like, Sigils and Core Pressure do not count') +
+    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + (!R.RTDiv ? '' : f('rt', 'Riven Tier', 'min="0" max="100" step="1"', 'The map\'s own, 0 to 100; Plays like, Sigils and Core Pressure do not count')) +
       f('kills', 'Monsters killed a run', 'min="0" step="50"', 'Your estimate') + f('have', 'Already on the bar (%)', 'min="0" max="100" step="0.1"') +
       '<div class="field rc-time"><span>Time per run</span><div class="rc-time-in">' +
         '<label><input type="number" data-rc="mins" value="' + esc(String(S.mins)) + '" min="0" step="1" placeholder="0" aria-label="Minutes per run"> min</label>' +
@@ -10983,9 +11006,9 @@ window.BOReclaim = function (ctx) {
     h += '<details class="rc-offers"' + (anyOffer ? ' open' : '') + '><summary>Offers at the Stone</summary><div class="rc-grid">' +
       f('gold', 'Gold', 'min="0" step="' + (R.GoldPer || 1) + '" placeholder="0"', R.GoldPts + ' points per ' + n0(R.GoldPer)) +
       f('land', 'Land materials', 'min="0" step="' + (R.LandPer || 1) + '" placeholder="0"', R.LandPts + ' points per ' + n0(R.LandPer)) +
-      f('shards', 'Red Shards', 'min="0" step="1" placeholder="0"', R.Shard + ' points each') +
-      [1, 2, 3].map(t => f('r' + t, 'Spare Reclaim Tier ' + t + ' reds', 'min="0" step="1" placeholder="0"', n0((R.RedOffer || 0) * ((R.Bar || [])[t - 1] || 0)) + ' points each')).join('') + '</div></details>';
-    h += '<p class="hint rc-rule">A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills) × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ') points, × ' + (R.BossMult || 1) + ' for a Riven Lord, Pinnacle or Core. Sigils, Core Pressure and the Plays like tier add nothing. A Tundra Desert run that ends standing counts as a clear at its level; a party clear counts once.</p>';
+      f('shards', 'Red Shards', 'min="0" step="1" placeholder="0"', R.ShardShare ? 'Of the picked red' : R.Shard + ' points each') +
+      [1, 2, 3].map(t => f('r' + t, 'Spare Reclaim Tier ' + t + ' reds', 'min="0" step="1" placeholder="0"', (([a, b]) => a === b ? n0(a) : n0(a) + ' to ' + n0(b))(sparePts(R, list, t)) + ' points each')).join('') + '</div></details>';
+    h += '<p class="hint rc-rule">A clear gives (' + R.Clear + ' + ' + R.KillsPer800 + ' for every 800 kills)' + (R.RLDiv ? ' × (1 + Rupture Level / ' + R.RLDiv + ' + Riven Tier / ' + R.RTDiv + ')' : '') + ' points, × ' + (R.BossMult || 1) + ' for a Riven Lord, Pinnacle or Core. ' + (R.RLDiv ? 'Sigils, Core Pressure and the Plays like tier add nothing.' : 'A higher Rupture Level or Riven Tier adds nothing' + (R.Seals ? ', except a Seal (every tenth Riven Tier from ' + R.Seals[0][0] + '): ' + n0(R.Seals[0][1]) + ' points, once per hero; not counted here.' : '.')) + ' A Tundra Desert run that ends standing counts as a clear at its level; a party clear counts once.</p>';
     h += '</div>' + result(R, list) + '</div>';
     el.innerHTML = h;
   }
@@ -11026,7 +11049,7 @@ window.BOReclaim = function (ctx) {
   return {
     render() { wire(); render(); },
 
-    open(id) { if (id && RC() && (RC().reds || {})[id]) { S.red = id; const r = RC().reds[id]; if (num(S.rl, 1, 200) < r.minRL) S.rl = r.minRL; save(); } },
+    open(id) { if (id && RC() && (RC().reds || {})[id]) { S.red = id; const r = RC().reds[id]; if (num(S.rl, 1, 200) < r.minRL) S.rl = Math.min(200, r.minRL); save(); } },
   };
 };
 
@@ -12297,7 +12320,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   function reclaimOf(g, u) {
     const R = ((g || {}).dropSources || {}).reclaim; if (!R || !u) return null;
     const id = lc(u.Id), k = Object.keys(R.reds || {}).find(x => lc(x) === id); if (!k) return null;
-    const r = R.reds[k], bar = ((R.rules || {}).Bar || [])[r.tier - 1] || 0;
+    const r = R.reds[k], bar = r.bar /* its own since Patch 125 */ || ((R.rules || {}).Bar || [])[r.tier - 1] || 0;
     return { minRL: r.minRL, tier: r.tier, bar };
   }
 
@@ -18741,7 +18764,7 @@ window.BOFaq = function (ctx) {
       "A red's card names the home where it drops far more often. The <b>Collection</b>, the last stash tab, lists every red, found or not; it holds no items.",
       "After 2.5 hours without a red, the next Guardian drops one.",
       "The rarest reds come from the Core, the Pinnacle and the Catacombs: you see 3 and keep one.",
-      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear fills its bar, bosses and deeper maps more. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
+      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear at or above its Rupture Level fills its bar, a Riven Lord, Pinnacle or Core clear 1.5 times as much. A higher Rupture Level or Riven Tier adds nothing, except a Seal: 13,024 points, once per hero. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
       "<b>Red Shards:</b> 4 to 12 fill the bar of their red. The Collection shows where to find them.",
       "<b>Red Forge</b> (Edda's Forge, CLASSIC, then Mastery): makes the red you name from a white item of its base and item level, for Forgehearts, Oathsteel and gold. Each one costs 50% more.",
     ]));

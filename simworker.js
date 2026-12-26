@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3489cfab204b';
+self.BO_SIM_STAMP = '7c7edc943889';
 
 
 
@@ -2288,8 +2288,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
-  const realSlot = key => key === 'DwarvenRune2' ? 'DwarvenRune' : /^Idol\d+$/.test(key) ? 'Idol' : key;
-  const nthOf = key => key === 'DwarvenRune2' ? 1 : /^Idol\d+$/.test(key) ? +key.slice(4) : 0;
+  const realSlot = key => /^DwarvenRune\d$/.test(key) ? 'DwarvenRune' : /^Idol\d+$/.test(key) ? 'Idol' : key;
+  const nthOf = key => /^DwarvenRune\d$/.test(key) ? key.slice(-1) - 1 : /^Idol\d+$/.test(key) ? +key.slice(4) : 0;
   const baseSlot = key => /^Ring\d$/.test(key) ? 'Ring' : realSlot(key);
 
   const GRID_N = 5;
@@ -2503,7 +2503,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const checkReq = !cfg.ignoreAttr;
+
+
+    const checkReq = !cfg.ignoreAttr && !cfg.reds;
 
 
     const lines0 = (goals[0] && goals[0].r && goals[0].r.counted) || null, attr0 = goals[0] && goals[0].r && goals[0].r.hero && goals[0].r.hero.attributes;
@@ -2648,7 +2650,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const kindOk = kindFilter(cfg.dmgKinds), kindLine = af => !kindOk || !af.Line || kindOk(af.Line);
 
 
-    const tierFor = af => af.Tiers.findIndex(t => t.ILvl <= ilvl); // tiers run best first; -1: too low an item level for any
+    const tierFor = (af, il) => af.Tiers.findIndex(t => t.ILvl <= (il || ilvl)); // tiers run best first; -1: too low an item level for any
     const runeSlots = base => {
       const R = GD.runeSockets || {}, tags = base.Tags || [], keys = Object.keys(R).filter(k => tags.includes(k) || base.Slot === k);
       return keys.length ? Math.max(...keys.map(k => R[k])) : 0;
@@ -2701,6 +2703,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
     function* fillAffixes(items, slot, it, vow, L) {
       L = L || { type: LIMIT, total: lineMax };
       const base = baseOf(it), pool = [], cap = vow ? vowMax : L.total;
@@ -2725,7 +2728,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return { af, g: af.Group, type: af.Type, top, a };
       };
       for (const af of lines) {
-        const ti = tierFor(af); if (ti < 0) continue;
+        const ti = tierFor(af, L.ilvl); if (ti < 0) continue;
         if (topMax > 0) pool.push(entry(af, ti, true));
         if (topMax < cap && af.Tiers[ti + 1]) pool.push(entry(af, ti + 1, false));
       }
@@ -2911,6 +2914,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const refilled = new Set(); // slots whose worn or locked item has had its lines chosen once
     const worn0 = new Set(ch.items || []);
 
+
+
+
+    const qOf = b => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 999);
     const uniqueIds = items => new Set(items.filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
 
     function* bestFor(slot, items, filter, K) {
@@ -2943,10 +2950,6 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (slot === 'MainHand' && !offOk(baseOf(it), baseOf(at(its, 'OffHand')))) its = put(its, 'OffHand', null);
         return its;
       };
-
-
-
-      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 999);
       const mk = (b, over) => {
         const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
         it.quality = qOf(b, it.rarity);
@@ -3339,6 +3342,89 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
       return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
+    }
+
+
+
+
+
+
+    if (cfg.reds) {
+      const wornIdols = items.filter(i => i.slot === 'Idol'), idolLoss = new Map(), runesOn = items.filter(i => i.slot === 'DwarvenRune').length;
+      const skip = { level: 0, weapon: 0, room: 0, blocked: 0 }, cands = [];
+      curPhase = 'Your gear'; curP = 0; yield prog();
+      if (wornIdols.length && cfg.reds.some(r => { const u = GD.uniques[lc(r.id)]; return u && (GD.bases[lc(u.BaseId)] || {}).Slot === 'Idol'; })) {
+        yield* want(wornIdols.map(i => items.filter(x => x !== i)));
+        for (const i of wornIdols) { idolLoss.set(i, base0 - V(items.filter(x => x !== i))); if (due()) yield prog(); }
+      }
+
+      const roomCache = {};
+      const roomFor = b => {
+        const w = b.Width || 1, h = b.Height || 1, k = w + 'x' + h; if (k in roomCache) return roomCache[k];
+        const fits = out => firstLayout(wornIdols.filter(i => !out.includes(i)).map(sizeOfIdol).concat([[w, h]]));
+        if (fits([])) return (roomCache[k] = []);
+        let best = null, bl = Infinity;
+        const byLoss = wornIdols.slice().sort((x, y) => idolLoss.get(x) - idolLoss.get(y)); // cheapest first, so most sets are cut before the layout check
+        const go = (from, out, loss) => {
+          for (let i = from; i < wornIdols.length; i++) {
+            const o = out.concat([byLoss[i]]), l = loss + Math.max(0, idolLoss.get(byLoss[i]));
+            if (l >= bl) break;
+            if (fits(o)) { best = o; bl = l; } else if (o.length < 3) go(i + 1, o, l);
+          }
+        };
+        go(0, [], 0);
+        return (roomCache[k] = best);
+      };
+      for (const { id, ilvl: il } of cfg.reds) {
+        const u = GD.uniques[lc(id)], b = u && GD.bases[lc(u.BaseId)]; if (!b) continue;
+        if (blkU(u.Id)) { skip.blocked++; continue; }
+        if (!lvOk(u.Level || b.Level)) { skip.level++; continue; }
+        const it = { slot: b.Slot, base: b.Id, rarity: 'Unique', unique: u.Id, name: u.Name, level: il, quality: qOf(b), affixes: [], runes: [] };
+        rollUnique(it, uRoll);
+        const places = [], place = (key, from, out) => { if (!uniqueIds(put(from, key, null)).has(lc(u.Id))) places.push({ key, from, out: out || [] }); };
+        if (b.Slot === 'Idol') {
+          const out = roomFor(b); if (!out) { skip.room++; continue; }
+          const from = items.filter(i => !out.includes(i)); place('Idol' + idolCount(from), from, out);
+        } else if (b.Slot === 'DwarvenRune') {
+          const n = Math.max(runesOn, +cfg.runeRoom || 0); if (!n) { skip.room++; continue; }
+          for (let k = runesOn < n ? runesOn + 1 : 1; k <= Math.min(9, runesOn < n ? runesOn + 1 : runesOn); k++) place(k > 1 ? 'DwarvenRune' + k : 'DwarvenRune', items);
+        } else if (b.Slot === 'MainHand' || b.Slot === 'OffHand') {
+          const mb = baseOf(at(items, 'MainHand')), wield = b.Slot === 'OffHand' || mainOk(b);
+          if (b.Slot === 'MainHand' && wield) { const ob = baseOf(at(items, 'OffHand')), off = ob && !offOk(b, ob); place('MainHand', off ? put(items, 'OffHand', null) : items, off ? [at(items, 'OffHand')] : []); }
+          if ((b.Slot === 'OffHand' || oneHandWeapon(b) && wield && mb) && offOk(mb, b)) place('OffHand', items);
+          if (!places.length) { skip.weapon++; continue; }
+        } else if (b.Slot === 'Ring') { place('Ring1', items); place('Ring2', items); }
+        else place(b.Slot, items);
+        for (const p of places) cands.push(Object.assign(p, { u, il, it: Object.assign({}, it, { slot: realSlot(p.key) }) }));
+      }
+      const setOf = (c, it) => put(c.from, c.key, it);
+      curPhase = 'Reds without Inlays'; curP = 0.02; yield prog();
+      for (let i = 0; i < cands.length && !late(); i += 60) {
+        const part = cands.slice(i, i + 60);
+        yield* want(part.map(c => setOf(c, c.it)));
+        for (const c of part) { c.v = V(setOf(c, c.it)); if (due()) yield prog(); }
+      }
+      const byRed = new Map();
+      for (const c of cands) if (c.v > 0 && !(byRed.has(c.u.Id) && byRed.get(c.u.Id).v >= c.v)) byRed.set(c.u.Id, c);
+      const list = [...byRed.values()].sort((a, b) => b.v - a.v), noDps = new Set(cands.map(c => c.u.Id)).size - list.length, rows = [];
+      const side = Math.max(1, Math.round(+cfg.slotK || 8));
+      for (let i = 0; i < list.length && !late(); i += side) {
+        curPhase = 'Inlays (' + Math.min(list.length, i + side) + ' of ' + list.length + ' reds)'; curP = 0.05 + 0.95 * i / list.length; yield prog();
+        const part = list.slice(i, i + side);
+        const filled = !useVows ? part.map(c => ({ item: c.it })) : yield* together(part.map(c => (function* () { return yield* fillAffixes(c.from, c.key, c.it, true, { ilvl: c.il }); })()));
+
+        if (useVows && late()) break;
+        part.forEach((c, k) => rows.push(Object.assign(c, { item: filled[k].item })));
+      }
+      for (const row of rows) {
+        const its = setOf(row, row.item);
+        row.bare = row.v / base0 - 1; row.v = V(its); row.gain = row.v / base0 - 1; row.dpsAdd = addDps(its); row.dps = dpsOf(goals[0], its);
+        row.was = [at(row.from, row.key)].filter(Boolean).concat(row.out);
+        if (due()) yield prog();
+      }
+      rows.sort((a, b) => b.v - a.v);
+      return { reds: true, rows: rows.map(r => ({ id: r.u.Id, key: r.key, item: r.item, out: r.out, was: r.was, v: r.v, bare: r.bare, gain: r.gain, dps: r.dps, dpsAdd: r.dpsAdd })), tried: cfg.reds.length, left: list.length - rows.length, noDps, skip,
+        base: base0, dps0: goals[0].base, calcs, pooled, ms: Date.now() - t0, timedOut: late(), vowMax: useVows ? vowMax : 0, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, ...slotInfo };
     }
 
 

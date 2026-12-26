@@ -3740,6 +3740,11 @@ details.sw-sub.sw-sup { background: var(--panel); }
 .io-card .io-tier { margin-left: 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0; vertical-align: 1px; }
 @media (max-width: 520px) { .io-tiers .cmp-mode { flex: 0 1 auto; } }
 /* Best Rivenstone (Item Simulator's fourth tool) */
+/* Reclaim Finder: the red and the item it replaces wrap, so the gain and the buttons stay in view */
+.rf-table td:nth-child(2) { white-space: nowrap; font-weight: 700; }
+.rf-table td:nth-child(3), .rf-table td:nth-child(4) { white-space: normal; min-width: 150px; }
+.rf-table th:nth-child(4), .rf-table td:nth-child(4) { text-align: left; }
+.rf-table .sbs-acts .btn { display: block; width: 100%; margin: 0 0 6px; }
 .rv-controls { align-items: center; margin-bottom: 12px; }
 .rv-controls .rv-roll .cmp-modes { margin: 0; }
 .rv-controls .check-row { margin: 0; }

@@ -3423,8 +3423,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
-  const realSlot = key => key === 'DwarvenRune2' ? 'DwarvenRune' : /^Idol\d+$/.test(key) ? 'Idol' : key;
-  const nthOf = key => key === 'DwarvenRune2' ? 1 : /^Idol\d+$/.test(key) ? +key.slice(4) : 0;
+  const realSlot = key => /^DwarvenRune\d$/.test(key) ? 'DwarvenRune' : /^Idol\d+$/.test(key) ? 'Idol' : key;
+  const nthOf = key => /^DwarvenRune\d$/.test(key) ? key.slice(-1) - 1 : /^Idol\d+$/.test(key) ? +key.slice(4) : 0;
   const baseSlot = key => /^Ring\d$/.test(key) ? 'Ring' : realSlot(key);
 
   const GRID_N = 5;
@@ -3638,7 +3638,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const checkReq = !cfg.ignoreAttr;
+
+
+    const checkReq = !cfg.ignoreAttr && !cfg.reds;
 
 
     const lines0 = (goals[0] && goals[0].r && goals[0].r.counted) || null, attr0 = goals[0] && goals[0].r && goals[0].r.hero && goals[0].r.hero.attributes;
@@ -3783,7 +3785,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const kindOk = kindFilter(cfg.dmgKinds), kindLine = af => !kindOk || !af.Line || kindOk(af.Line);
 
 
-    const tierFor = af => af.Tiers.findIndex(t => t.ILvl <= ilvl); // tiers run best first; -1: too low an item level for any
+    const tierFor = (af, il) => af.Tiers.findIndex(t => t.ILvl <= (il || ilvl)); // tiers run best first; -1: too low an item level for any
     const runeSlots = base => {
       const R = GD.runeSockets || {}, tags = base.Tags || [], keys = Object.keys(R).filter(k => tags.includes(k) || base.Slot === k);
       return keys.length ? Math.max(...keys.map(k => R[k])) : 0;
@@ -3836,6 +3838,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
     function* fillAffixes(items, slot, it, vow, L) {
       L = L || { type: LIMIT, total: lineMax };
       const base = baseOf(it), pool = [], cap = vow ? vowMax : L.total;
@@ -3860,7 +3863,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return { af, g: af.Group, type: af.Type, top, a };
       };
       for (const af of lines) {
-        const ti = tierFor(af); if (ti < 0) continue;
+        const ti = tierFor(af, L.ilvl); if (ti < 0) continue;
         if (topMax > 0) pool.push(entry(af, ti, true));
         if (topMax < cap && af.Tiers[ti + 1]) pool.push(entry(af, ti + 1, false));
       }
@@ -4046,6 +4049,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const refilled = new Set(); // slots whose worn or locked item has had its lines chosen once
     const worn0 = new Set(ch.items || []);
 
+
+
+
+    const qOf = b => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 999);
     const uniqueIds = items => new Set(items.filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
 
     function* bestFor(slot, items, filter, K) {
@@ -4078,10 +4085,6 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (slot === 'MainHand' && !offOk(baseOf(it), baseOf(at(its, 'OffHand')))) its = put(its, 'OffHand', null);
         return its;
       };
-
-
-
-      const qOf = (b, rarity) => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 999);
       const mk = (b, over) => {
         const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
         it.quality = qOf(b, it.rarity);
@@ -4474,6 +4477,89 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
       return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
+    }
+
+
+
+
+
+
+    if (cfg.reds) {
+      const wornIdols = items.filter(i => i.slot === 'Idol'), idolLoss = new Map(), runesOn = items.filter(i => i.slot === 'DwarvenRune').length;
+      const skip = { level: 0, weapon: 0, room: 0, blocked: 0 }, cands = [];
+      curPhase = 'Your gear'; curP = 0; yield prog();
+      if (wornIdols.length && cfg.reds.some(r => { const u = GD.uniques[lc(r.id)]; return u && (GD.bases[lc(u.BaseId)] || {}).Slot === 'Idol'; })) {
+        yield* want(wornIdols.map(i => items.filter(x => x !== i)));
+        for (const i of wornIdols) { idolLoss.set(i, base0 - V(items.filter(x => x !== i))); if (due()) yield prog(); }
+      }
+
+      const roomCache = {};
+      const roomFor = b => {
+        const w = b.Width || 1, h = b.Height || 1, k = w + 'x' + h; if (k in roomCache) return roomCache[k];
+        const fits = out => firstLayout(wornIdols.filter(i => !out.includes(i)).map(sizeOfIdol).concat([[w, h]]));
+        if (fits([])) return (roomCache[k] = []);
+        let best = null, bl = Infinity;
+        const byLoss = wornIdols.slice().sort((x, y) => idolLoss.get(x) - idolLoss.get(y)); // cheapest first, so most sets are cut before the layout check
+        const go = (from, out, loss) => {
+          for (let i = from; i < wornIdols.length; i++) {
+            const o = out.concat([byLoss[i]]), l = loss + Math.max(0, idolLoss.get(byLoss[i]));
+            if (l >= bl) break;
+            if (fits(o)) { best = o; bl = l; } else if (o.length < 3) go(i + 1, o, l);
+          }
+        };
+        go(0, [], 0);
+        return (roomCache[k] = best);
+      };
+      for (const { id, ilvl: il } of cfg.reds) {
+        const u = GD.uniques[lc(id)], b = u && GD.bases[lc(u.BaseId)]; if (!b) continue;
+        if (blkU(u.Id)) { skip.blocked++; continue; }
+        if (!lvOk(u.Level || b.Level)) { skip.level++; continue; }
+        const it = { slot: b.Slot, base: b.Id, rarity: 'Unique', unique: u.Id, name: u.Name, level: il, quality: qOf(b), affixes: [], runes: [] };
+        rollUnique(it, uRoll);
+        const places = [], place = (key, from, out) => { if (!uniqueIds(put(from, key, null)).has(lc(u.Id))) places.push({ key, from, out: out || [] }); };
+        if (b.Slot === 'Idol') {
+          const out = roomFor(b); if (!out) { skip.room++; continue; }
+          const from = items.filter(i => !out.includes(i)); place('Idol' + idolCount(from), from, out);
+        } else if (b.Slot === 'DwarvenRune') {
+          const n = Math.max(runesOn, +cfg.runeRoom || 0); if (!n) { skip.room++; continue; }
+          for (let k = runesOn < n ? runesOn + 1 : 1; k <= Math.min(9, runesOn < n ? runesOn + 1 : runesOn); k++) place(k > 1 ? 'DwarvenRune' + k : 'DwarvenRune', items);
+        } else if (b.Slot === 'MainHand' || b.Slot === 'OffHand') {
+          const mb = baseOf(at(items, 'MainHand')), wield = b.Slot === 'OffHand' || mainOk(b);
+          if (b.Slot === 'MainHand' && wield) { const ob = baseOf(at(items, 'OffHand')), off = ob && !offOk(b, ob); place('MainHand', off ? put(items, 'OffHand', null) : items, off ? [at(items, 'OffHand')] : []); }
+          if ((b.Slot === 'OffHand' || oneHandWeapon(b) && wield && mb) && offOk(mb, b)) place('OffHand', items);
+          if (!places.length) { skip.weapon++; continue; }
+        } else if (b.Slot === 'Ring') { place('Ring1', items); place('Ring2', items); }
+        else place(b.Slot, items);
+        for (const p of places) cands.push(Object.assign(p, { u, il, it: Object.assign({}, it, { slot: realSlot(p.key) }) }));
+      }
+      const setOf = (c, it) => put(c.from, c.key, it);
+      curPhase = 'Reds without Inlays'; curP = 0.02; yield prog();
+      for (let i = 0; i < cands.length && !late(); i += 60) {
+        const part = cands.slice(i, i + 60);
+        yield* want(part.map(c => setOf(c, c.it)));
+        for (const c of part) { c.v = V(setOf(c, c.it)); if (due()) yield prog(); }
+      }
+      const byRed = new Map();
+      for (const c of cands) if (c.v > 0 && !(byRed.has(c.u.Id) && byRed.get(c.u.Id).v >= c.v)) byRed.set(c.u.Id, c);
+      const list = [...byRed.values()].sort((a, b) => b.v - a.v), noDps = new Set(cands.map(c => c.u.Id)).size - list.length, rows = [];
+      const side = Math.max(1, Math.round(+cfg.slotK || 8));
+      for (let i = 0; i < list.length && !late(); i += side) {
+        curPhase = 'Inlays (' + Math.min(list.length, i + side) + ' of ' + list.length + ' reds)'; curP = 0.05 + 0.95 * i / list.length; yield prog();
+        const part = list.slice(i, i + side);
+        const filled = !useVows ? part.map(c => ({ item: c.it })) : yield* together(part.map(c => (function* () { return yield* fillAffixes(c.from, c.key, c.it, true, { ilvl: c.il }); })()));
+
+        if (useVows && late()) break;
+        part.forEach((c, k) => rows.push(Object.assign(c, { item: filled[k].item })));
+      }
+      for (const row of rows) {
+        const its = setOf(row, row.item);
+        row.bare = row.v / base0 - 1; row.v = V(its); row.gain = row.v / base0 - 1; row.dpsAdd = addDps(its); row.dps = dpsOf(goals[0], its);
+        row.was = [at(row.from, row.key)].filter(Boolean).concat(row.out);
+        if (due()) yield prog();
+      }
+      rows.sort((a, b) => b.v - a.v);
+      return { reds: true, rows: rows.map(r => ({ id: r.u.Id, key: r.key, item: r.item, out: r.out, was: r.was, v: r.v, bare: r.bare, gain: r.gain, dps: r.dps, dpsAdd: r.dpsAdd })), tried: cfg.reds.length, left: list.length - rows.length, noDps, skip,
+        base: base0, dps0: goals[0].base, calcs, pooled, ms: Date.now() - t0, timedOut: late(), vowMax: useVows ? vowMax : 0, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, ...slotInfo };
     }
 
 
@@ -19188,7 +19274,7 @@ window.BOFaq = function (ctx) {
     h += card('Gear', list([
       '<b>Item Compare</b> (Item Simulator tab): pick one of your items, then fill in the item you found or paste a screenshot of it, to see what swapping does to your damage and defence.',
       '<b>Gear Set Sim</b> looks through every unique, Oathword and rare for the best gear for a skill. <b>Sim by Slot</b> ranks everything that fits one slot, with the rest of your gear as it is.',
-      '<b>Best Rivenstone</b> shows which line on your gear is worth a Rivenstone.',
+      '<b>Best Rivenstone</b> shows which line on your gear is worth a Rivenstone. <b>Reclaim Finder</b> lists the reds the Reclaiming Stone can give by what each would add to your build.',
       'The <b>Market</b> tab shows "+x% DPS" on each listing for the character on screen, and <b>Only upgrades</b> keeps just those. Nothing is bought on the site: listings are a snapshot, you buy in the game.',
     ]));
     h += card('Checking and sharing', list([
@@ -32753,7 +32839,7 @@ window.BOStartApp = function () {
   }
   const gsPrioText = p => p <= 0 ? 'DPS only' : p >= 100 ? 'Defence only' : (100 - p) + '% DPS · ' + p + '% defence';
   const cmpModesHtml = () => '<div class="cmp-modes" role="tablist" aria-label="Item Simulator tools">' +
-    [['item', 'Item Compare', 'M3 7h13M12 3l4 4-4 4M21 17H8M12 13l-4 4 4 4'], ['gear', 'Gear Set Sim', 'M12 3 4 6v6c0 4.5 3.4 7.8 8 9 4.6-1.2 8-4.5 8-9V6z'], ['slot', 'Sim by Slot', 'M4 6h10M4 12h16M4 18h7M17 4v4M14 18h6'], ['riven', 'Best Rivenstone', 'M12 3 5 9l7 12 7-12zM5 9h14M9.5 9 12 21l2.5-12'], ['idol', 'Idol Sim', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']].map(([k, n, d]) => '<button type="button" class="cmp-mode' + (CMP.mode === k ? ' on' : '') + '" role="tab" aria-selected="' + (CMP.mode === k) + '" data-cmpmode="' + k + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><span>' + n + '</span></button>').join('') + '</div>';
+    [['item', 'Item Compare', 'M3 7h13M12 3l4 4-4 4M21 17H8M12 13l-4 4 4 4'], ['gear', 'Gear Set Sim', 'M12 3 4 6v6c0 4.5 3.4 7.8 8 9 4.6-1.2 8-4.5 8-9V6z'], ['slot', 'Sim by Slot', 'M4 6h10M4 12h16M4 18h7M17 4v4M14 18h6'], ['riven', 'Best Rivenstone', 'M12 3 5 9l7 12 7-12zM5 9h14M9.5 9 12 21l2.5-12'], ['idol', 'Idol Sim', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], ['reclaim', 'Reclaim Finder', 'M12 3a9 9 0 1 0 9 9M21 4v5h-5M12 8v4l3 2']].map(([k, n, d]) => '<button type="button" class="cmp-mode' + (CMP.mode === k ? ' on' : '') + '" role="tab" aria-selected="' + (CMP.mode === k) + '" data-cmpmode="' + k + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><span>' + n + '</span></button>').join('') + '</div>';
 
   function gsKey() {
     if (!st.ch) return '';
@@ -33339,6 +33425,135 @@ window.BOStartApp = function () {
 
 
 
+  const RF = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', slot: '', set: Object.assign({ n: 3, roll: 'avg', rl: 200 }, store.get('reclaimFinder', {})) };
+  if (!RV_ROLLS[RF.set.roll]) RF.set.roll = 'avg';
+  const RF_ROLL = { lo: 0, avg: 0.5, hi: 1 }, RF_SHOWN = 40;
+  const rfKey = () => gsKey() + '|' + JSON.stringify([RF.set, gsBlocked()]);
+  const rfStone = () => ((GD.dropSources || {}).reclaim || {}).reds || {};
+
+  const rfWorn = () => new Set(((st.ch && st.ch.items) || []).filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
+  const rfReds = () => { const R = rfStone(), worn = rfWorn(); return Object.keys(R).filter(id => GD.uniques[lc(id)] && R[id].minRL <= RF.set.rl && !worn.has(lc(id))).map(id => ({ id, ilvl: Math.max(15, GD.uniques[lc(id)].Level || 0) })); };
+  function rfRun() {
+    if (!st.ch || !st.skill || RF.running || !window.BOGearOpt) return;
+    const job = ++RF.job, key = rfKey();
+    Object.assign(RF, { running: true, res: null, msg: '', slot: '', phase: 'Starting', p: 0, t0: performance.now(), key });
+    const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
+    const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
+    const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
+    const sockets = PARTS.runeSeats(GD, st.ch).sockets.length + PARTS.gearRuneRoom(GD, st.ch.items || []);
+    const gen = BOGearOpt.optimize(GD, SIM, st.ch, goal, o, { seconds: 300, reds: rfReds(), maxVows: RF.set.n, uniqueRoll: RF_ROLL[RF.set.roll], lineRoll: RF_ROLL[RF.set.roll], quality: GS.set.quality, runeRoom: sockets,
+      ignoreLevel: GS.set.ignoreLevel, block: gsBlocked(), dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100 });
+    renderCompare();
+    const step = () => {
+      if (job !== RF.job) return;
+      const t = performance.now(); let r;
+      try { do { r = gen.next(); if (r.value && r.value.phase) { RF.phase = r.value.phase; RF.p = r.value.p || 0; } } while (!r.done && !r.value.need && performance.now() - t < 30); }
+      catch (err) { RF.running = false; RF.msg = 'The search failed: ' + err.message; return renderCompare(); }
+      if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return gsProgress(RF, 'rf');
+      if (!r.done) { gsProgress(RF, 'rf'); soon(step); return; }
+      RF.running = false;
+      if (r.value.error) RF.msg = r.value.error; else RF.res = Object.assign(r.value, { key, skill: st.skill, n: RF.set.n, roll: RF.set.roll, rl: RF.set.rl });
+      renderCompare();
+    };
+    soon(step);
+  }
+  function rfCancel() { RF.job++; RF.running = false; RF.msg = 'Search stopped.'; renderCompare(); }
+
+  const rfBare = it => { const c = Object.assign({}, it); delete c.gx; delete c.gy; return JSON.stringify(c); };
+  function rfItems(items, row) {
+    const out = items.slice();
+    for (const w of row.was) { const i = out.findIndex(x => rfBare(x) === rfBare(w)); if (i >= 0) out.splice(i, 1); }
+    return out;
+  }
+
+  function rfMarks(row) {
+    if (row.marks) return row.marks;
+    const items = rfItems(st.ch.items || [], row).concat([row.item]), lines = SIM.linesOf(GD, Object.assign({}, st.ch, { items }), {}), now = SIM.linesOf(GD, st.ch, {});
+    const own = BOGearOpt.wearShort(GD, st.ch, lines, row.item);
+    const others = items.filter(it => it !== row.item && !BOGearOpt.wearShort(GD, st.ch, now, it)).map(it => { const s = BOGearOpt.wearShort(GD, st.ch, lines, it); return s && Object.assign({ item: it }, s); }).filter(Boolean);
+    return (row.marks = { own, others });
+  }
+  function rfEquip(i) {
+    const r = RF.res, row = r && r.rows[i]; if (!row || !st.ch || r.key !== rfKey()) return;
+    const ch = buildEditable(), item = JSON.parse(JSON.stringify(row.item)), before = ch.items;
+    ch.items = rfItems(ch.items, row);
+    if (item.slot === 'Idol') {
+      if (!character || !character.placeIdol(ch, item, -1, null)) { ch.items = before; RF.msg = 'No room in the Fossil for ' + itemName(item) + ' with your other idols where they are.'; return renderCompare(); }
+    } else {
+      if (item.slot === 'DwarvenRune' && row.was[0] && row.was[0].socket != null) item.socket = row.was[0].socket;
+      ch.items.push(item);
+    }
+    RF.res = null; CMP.aEdited = false; CMP.a = null; CMP.b = null; CMP.read = null;
+    RF.msg = 'Equipped ' + itemName(item) + ' on ' + ch.name + ' in this page; the Build and Damage tabs use it too. Search again to see what to reclaim after it.' + (ch.plan ? '' : ' Your save is never changed: Reset to save on the Build tab undoes it.');
+    if (ch.plan) planChanged(ch, {}); else buildEdited(ch, {});
+  }
+  const rfSlot = row => row.item.slot === 'Ring1' || row.item.slot === 'Ring2' ? 'Ring' : row.item.slot;
+  const rfSlotName = s => s === 'Ring' ? 'Ring' : s === 'Idol' ? 'Idol' : gsSlotName(s);
+  function rfResultHtml(r) {
+    const skillName = (GD.skills[lc(r.skill)] || {}).Name || r.skill, R = rfStone(), add = r.add || [], score = r.scored || (r.multi && (r.weighted ?? true));
+    const dps0 = (r.dps0 || 0) + add.reduce((a, g) => a + g.base, 0), dpsOfRow = x => (x.dps || 0) + (add.length ? x.dpsAdd || 0 : 0);
+    const plus = r.rows.map((x, i) => ({ x, i })).filter(e => e.x.gain > 0.0005);
+    let h = '<div class="card cmp-result"><h2>Best reds to reclaim <span class="hint">' + esc(skillName) + ', vs the configured enemy</span></h2>';
+    const sk = r.skip || {}, notes = [];
+    if (r.left) notes.push('<b>The search ran out of time: ' + r.left + ' reds that looked weakest without Inlays were not finished.</b>');
+    if (sk.level) notes.push(sk.level + ' reds above your level were left out.');
+    if (sk.weapon) notes.push(sk.weapon + ' weapons and off hands do not work with this skill or your other hand.');
+    if (sk.room) notes.push(sk.room + ' idols and Dwarven Runes have no room in your Fossil or no Dwarven Rune Socket.');
+    if (sk.blocked) notes.push(sk.blocked + ' reds are on your Blocked items list.');
+    if (rfWorn().size) notes.push('Reds you wear now are not listed.');
+    if (r.noDps) notes.push(r.noDps + ' reds stop this skill from dealing damage.');
+    const foot = '<p class="hint">Each red is simmed alone, with the rest of your gear as it is, so the gains of two reds do not simply add up. Its item level is the one the Reclaiming Stone hands over: the red\'s own level, not your Rupture\'s. ' +
+      (r.vowMax ? 'It carries up to ' + r.vowMax + ' Inlay' + (r.vowMax > 1 ? 's' : '') + ', the ones that add the most, on the best tier that item level allows. ' : 'No Inlays are counted. ') + 'Reds and Inlays are at their ' + RV_ROLLS[r.roll].toLowerCase() + '.' + (r.scored ? ' ' + gsDefNote() : '') + '</p>' + (notes.length ? '<p class="hint">' + notes.join(' ') + '</p>' : '');
+    if (!plus.length) return h + '<p>No red the Stone can give beats what you wear' + (r.vowMax ? ' with ' + r.vowMax + ' Inlay' + (r.vowMax > 1 ? 's' : '') : ' without Inlays') + '.</p>' + foot + '</div>';
+    const slots = [...new Set(plus.map(e => rfSlot(e.x)))], on = slots.includes(RF.slot) ? RF.slot : '', all = on ? plus.filter(e => rfSlot(e.x) === on) : plus, list = all.slice(0, RF_SHOWN);
+    const inv = (() => { try { const v = grail && grail.inventory(); return v && v.loaded ? v.found : null; } catch (e) { return null; } })();
+    const dpsCh = x => dps0 > 0 ? dpsOfRow(x) / dps0 - 1 : null, best = plus[0].x, nm = x => itemName(x.item) + (/_primal$/i.test(x.id) ? ' (Primal)' : '');
+    const why = [r.scored ? 'defence (Prioritize slider at ' + Math.round((r.defWeight || 0) * 100) + '% Defence)' : '', r.multi && (r.weighted ?? true) ? 'the skills under Also count' : ''].filter(Boolean).join(' and ');
+    h += '<div class="headline small">' + stat('Your DPS now', num(dps0), '', '', esc([skillName].concat(add.map(g => sName(g.id))).join(' + '))) +
+      stat('Go for next', '<span class="notranslate">' + esc(nm(best)) + '</span>', '<div class="delta up">' + pct(best.gain) + (score ? ' score' : ' DPS') + '</div>', 'main', (score ? 'ranked by a score that also counts ' + why + '; ' : '') + 'found in ' + (r.ms / 1000).toFixed(0) + ' s') + '</div>';
+    if (slots.length > 1) h += '<div class="gs-controls"><label class="field inline"><span>Show</span><select id="rfSlot"><option value="">All slots</option>' + slots.map(s => '<option value="' + s + '"' + (s === on ? ' selected' : '') + '>' + esc(rfSlotName(s)) + '</option>').join('') + '</select></label></div>';
+    h += '<div class="table-wrap"><table class="tbl gs-table rf-table"><thead><tr><th>#</th><th title="' + (score ? 'Score' : 'DPS') + ' with the finished red against the gear you wear now">Gain</th><th>Red</th><th>In place of</th><th>DPS</th>' + (score ? '<th>DPS change</th>' : '') + '<th></th></tr></thead><tbody>' +
+      list.map(({ x, i }, n) => {
+        const c = R[x.id] || {}, m = rfMarks(x), have = inv && inv.has(lc(x.id)) ? 'You have one' : '';
+        return '<tr class="gs-changed"><td>' + (n + 1) + '</td><td><span class="up">' + pct(x.gain) + '</span></td><td class="gs-hov" data-rf-tip="' + i + '">' + gsItemLabel(x.item, true) + (/_primal$/i.test(x.id) ? ' <span class="is-badge">Primal</span>' : '') + (have ? ' <span class="is-badge craft">' + have + '</span>' : '') +
+          '<div class="hint">Item level ' + x.item.level + ' · Reclaim Tier ' + c.tier + ' · from Rupture Level ' + c.minRL + (c.bar ? ' · bar ' + num(c.bar) + ' points' : '') + '</div>' +
+          '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' +
+          (m.own ? '<div class="hint bad gs-req">Needs ' + m.own.need + ' ' + ATTR_NAME[m.own.attr] + ' and you would have ' + m.own.have + '.</div>' : '') +
+          m.others.map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td>' +
+          '<td>' + (x.was.length ? x.was.map(w => '<div>' + gsItemLabel(w) + '</div>').join('') : '<span class="meta">' + (x.item.slot === 'Idol' ? 'free cells' : 'empty') + '</span>') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '') + '</td>' : '') +
+          '<td class="sbs-acts"><button class="btn small" type="button" data-rf-equip="' + i + '">Equip</button> <button class="btn small ghost" type="button" data-reclaim="' + esc(x.id) + '" title="Open this red in the Reclaim Calculator">Runs needed</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    if (all.length > list.length) h += '<p class="hint">The best ' + list.length + ' of ' + all.length + ' reds that are an upgrade.</p>';
+    return h + foot + '</div>';
+  }
+  function rfHtml() {
+    const key = rfKey();
+    if (RF.running && RF.key !== key) { RF.job++; RF.running = false; RF.msg = 'The character or a setting changed, so the search was stopped.'; }
+    if (RF.res && RF.res.key !== key) RF.res = null;
+    const off = RF.running, dis = off ? ' disabled' : '', n = rfReds().length, never = Object.values(rfStone()).filter(r => r.minRL > 200).length;
+    let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Reclaim Finder</h2><p class="hint">Which red to go for next at the Reclaiming Stone: every red it can give is simmed on your gear with the Inlays you set, and listed by what the finished red adds.</p></div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + dis + '>' + cmpSkillOptions() + '</select></label>' + (off ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
+      bareItemsNote() +
+      '<div class="gs-controls rv-controls"><label class="field inline" title="How many Inlays you will put on the red (0 to 11). The search picks the ones that add the most"><span>Inlays on each red</span><input type="number" min="0" max="11" id="rfInlays" value="' + RF.set.n + '"' + dis + '></label>' +
+      '<label class="field inline" title="A clear fills a red\'s bar only from that red\'s Rupture Level up. Reds that need a higher one are left out"><span>Highest Rupture Level you clear</span><input type="number" min="1" max="200" id="rfLevel" value="' + RF.set.rl + '"' + dis + '></label>' +
+      '<div class="gs-tier rv-roll"><span class="meta">Rolls of the red and its Inlays</span><div class="cmp-modes gs-tiers" role="radiogroup" aria-label="Rolls of the red and its Inlays">' + Object.keys(RV_ROLLS).map(k => '<button type="button" class="cmp-mode' + (k === RF.set.roll ? ' on' : '') + '" role="radio" aria-checked="' + (k === RF.set.roll) + '" data-rf-roll="' + k + '"' + dis + '><span>' + RV_ROLLS[k] + '</span></button>').join('') + '</div></div>' +
+      '<label class="check-row" title="Off: only reds your character\'s level can wear"><input type="checkbox" data-gs-set="ignoreLevel"' + (GS.set.ignoreLevel ? ' checked' : '') + dis + '><span>Ignore level requirements</span></label></div>' +
+      '<p class="hint">' + n + ' reds you do not wear can be reclaimed at that Rupture Level.' + (never ? ' ' + never + ' more ask for a Rupture Level above 200, which no Rupture has.' : '') + '</p>' + gsBlockHtml(off) +
+      '<div class="gs-controls gs-goal">' + gsPrioHtml(off) + gsLayersHtml(off) + gsKindsHtml(off) + '</div>' +
+      '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-rf="cancel">Stop</button>' :
+        '<button class="btn" type="button" data-rf="run"' + (st.skill && n ? '' : ' disabled') + '>Find the best red to reclaim</button>') +
+      '<span class="hint">' + (st.skill ? 'Can take a minute or more with many Inlays; the page stays usable.' : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
+      (off ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="rf" style="width:' + Math.max(2, Math.round(RF.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(RF.phase) + '</div></div>' : '') +
+      (RF.msg ? '<p class="hint pl-status">' + esc(RF.msg) + '</p>' : '') + '</div>';
+    if (RF.res) h += rfResultHtml(RF.res);
+    return h;
+  }
+
+
+
+
+
+
+
   const IDO = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', set: Object.assign({ n: 4, spare: true }, store.get('idolSim', {})) };
   const IDO_N = 5, idoIn = (x, y) => x >= 0 && y >= 0 && x < IDO_N && y < IDO_N && !((x === 0 || x === IDO_N - 1) && (y === 0 || y === IDO_N - 1));
   const IDO_CELLS = []; for (let y = 0; y < IDO_N; y++) for (let x = 0; x < IDO_N; x++) if (idoIn(x, y)) IDO_CELLS.push([x, y]);
@@ -33534,12 +33749,13 @@ window.BOStartApp = function () {
   function renderCompare() {
     renderIdoWin();
     const el = $('#comparePane'); if (!el || el.hidden) return;
-    let h = cmpModesHtml() + '<div class="cmp-intro"><div class="eyebrow">BUILD TOOLS</div><h2>Item Simulator</h2><p>' + (CMP.mode === 'gear' ? 'Find the best gear for a skill from every unique, Oathword and rare, for damage, defence or both, and see what it would do.' : CMP.mode === 'riven' ? 'See which line on your gear is worth a Rivenstone, or the best lines for all the stones you have.' : CMP.mode === 'idol' ? 'Find the best idols for a skill, with the best lines, in a Fossil layout that fits; the rest of your gear stays as it is.' : CMP.mode === 'slot' ? 'Pick one slot and see every unique, Oathword and rare that fits it, ranked by what it does for your skill with the rest of your gear as it is.' : 'Pick one of your items, then fill in the item you found or paste a screenshot of it, to see what swapping does to your damage and defence, and which one to wear.') + '</p></div>';
+    let h = cmpModesHtml() + '<div class="cmp-intro"><div class="eyebrow">BUILD TOOLS</div><h2>Item Simulator</h2><p>' + (CMP.mode === 'reclaim' ? 'See which red is the best one to reclaim next for your build.' : CMP.mode === 'gear' ? 'Find the best gear for a skill from every unique, Oathword and rare, for damage, defence or both, and see what it would do.' : CMP.mode === 'riven' ? 'See which line on your gear is worth a Rivenstone, or the best lines for all the stones you have.' : CMP.mode === 'idol' ? 'Find the best idols for a skill, with the best lines, in a Fossil layout that fits; the rest of your gear stays as it is.' : CMP.mode === 'slot' ? 'Pick one slot and see every unique, Oathword and rare that fits it, ranked by what it does for your skill with the rest of your gear as it is.' : 'Pick one of your items, then fill in the item you found or paste a screenshot of it, to see what swapping does to your damage and defence, and which one to wear.') + '</p></div>';
     if (!st.ch) { el.innerHTML = h + '<div class="empty">Load a character or start a plan first.</div>'; return; }
     if (CMP.mode === 'gear') { el.innerHTML = h + gsHtml(); return; }
     if (CMP.mode === 'slot') { el.innerHTML = h + sbsHtml(); return; }
     if (CMP.mode === 'riven') { el.innerHTML = h + rvHtml(); return; }
     if (CMP.mode === 'idol') { el.innerHTML = h + idoHtml(); return; }
+    if (CMP.mode === 'reclaim') { el.innerHTML = h + rfHtml(); return; }
     cmpSync();
     const g = planner.gear, slot = cmpSlot(), ia = CMP.a.items[0] || null, ib = CMP.b.items[0] || null;
     h += '<div class="card cmp-pick"><div class="cmp-pick-head"><h2>Item slot</h2>' +
@@ -33637,6 +33853,8 @@ window.BOStartApp = function () {
       if (t.id === 'gsResTarget') { const v = Math.max(1, Math.min(200, Math.round(+t.value) || 0)); GS.set.resTarget = v === gsResCap() ? 0 : v; store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsRareSock') { GS.set.rareSockets = Math.max(0, Math.min(4, Math.round(+t.value) || 0)); gsTierTouch('rareSockets'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'rvCount') { RV.set.n = Math.max(1, Math.min(30, Math.round(+t.value) || 1)); store.set('rivenSim', RV.set); RV.msg = ''; return renderCompare(); }
+      if (t.id === 'rfInlays' || t.id === 'rfLevel') { const v = Math.round(+t.value); if (t.id === 'rfInlays') RF.set.n = Math.max(0, Math.min(11, v || 0)); else RF.set.rl = Math.max(1, Math.min(200, v || 200)); store.set('reclaimFinder', RF.set); RF.msg = ''; return renderCompare(); }
+      if (t.id === 'rfSlot') { RF.slot = t.value; return renderCompare(); }
       if (t.id === 'gsIdol') { GS.set.idolAffixes = t.value === '' ? '' : Math.max(1, Math.min(6, Math.round(+t.value) || 1)); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxRiven') { const v = String(t.value).trim(); GS.set.maxRiven = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxRiven'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxVows') { const v = String(t.value).trim(); GS.set.maxVows = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(11, Math.round(+v))); gsTierTouch('maxVows');
@@ -33670,6 +33888,8 @@ window.BOStartApp = function () {
       if (g1) { gsEquipOne(+g1.dataset.gsOne); return; }
       const rvb = e.target.closest('[data-rv],[data-rv-roll]');
       if (rvb) { const d = rvb.dataset; if (d.rv === 'run') rvRun(); else if (d.rv === 'cancel') rvCancel(); else if (d.rv === 'apply') rvApply(); else if (d.rvRoll && !RV.running && d.rvRoll !== RV.set.roll) { RV.set.roll = d.rvRoll; store.set('rivenSim', RV.set); RV.msg = ''; renderCompare(); } return; }
+      const rfb = e.target.closest('[data-rf],[data-rf-roll],[data-rf-equip]');
+      if (rfb) { const d = rfb.dataset; if (d.rf === 'run') rfRun(); else if (d.rf === 'cancel') rfCancel(); else if (d.rfEquip != null) rfEquip(+d.rfEquip); else if (d.rfRoll && !RF.running && d.rfRoll !== RF.set.roll) { RF.set.roll = d.rfRoll; store.set('reclaimFinder', RF.set); RF.msg = ''; renderCompare(); } return; }
       const idb = e.target.closest('[data-ido]');
       if (idb) { const a = idb.dataset.ido; if (a === 'run') idoRun(); else if (a === 'cancel') idoCancel(); else if (a === 'equip') idoEquip(); return; }
       const idn = e.target.closest('[data-ido-n]');
@@ -33729,6 +33949,9 @@ window.BOStartApp = function () {
       }
       else if ((sb = e.target.closest && e.target.closest('[data-rv-tip]')) && RV.res) { // Best Rivenstone: the item a line is on
         key = 'rv:' + sb.dataset.rvTip; it = RV.res.ch.items[+sb.dataset.rvTip];
+      }
+      else if ((sb = e.target.closest && e.target.closest('[data-rf-tip]')) && RF.res) { // Reclaim Finder: a listed red
+        key = 'rf:' + sb.dataset.rfTip; it = (RF.res.rows[+sb.dataset.rfTip] || {}).item;
       }
       else if ((sb = e.target.closest && e.target.closest('[data-ido-tip]')) && IDO.res) { // Idol Layout: an idol in a grid or a row
         key = 'ido:' + sb.dataset.idoTip; const [g, j] = sb.dataset.idoTip.split(':'), e2 = (g === 'n' ? IDO.res.wasLaid || [] : IDO.res.laid)[+j]; it = e2 && e2.it;
@@ -35023,4 +35246,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '3489cfab204b';
+;window.BO_SIM_STAMP = '7c7edc943889';

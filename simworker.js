@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '1735e742d15e';
+self.BO_SIM_STAMP = '08cc24ff9424';
 
 
 
@@ -564,6 +564,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+  function armyLays(GD, ch, hero, of) {
+    return (ch.bar || []).map(lc).some(id => {
+      const S = GD.skills[id], o = S && ownerOf(GD, id); if (!o || o.Group !== 'Army' || S.Role === 'helper') return false;
+      const t = tagsOf(GD, id, ((ch.skills || []).find(g => g.id === id) || {}).supports);
+      return (S.Lines || []).map(lineOf).concat(hero.lines.map(e => e.l)).some(l => l && l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && !((l.Args || {}).chance < 100) && ruleTags(l).length && ruleTags(l).every(x => t.has(x)));
+    });
+  }
+
+
+
+
 
 
 
@@ -665,16 +676,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const mana = Math.round((manaBase + tot('mana')) * (1 + (tot('mana_inc') + at.int / 10 * (H.IntManaPer10 || 0)) / 100));
     let worn = { Armour: 0, Evasion: 0, EnergyShield: 0, Block: 0 };
     for (const it of ch.items || []) { const d = itemDefences(GD, it); if (d) for (const k of Object.keys(worn)) worn[k] += d[k]; }
-    const armour = Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
-    const evasion = Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
+
+
+    const gone = what => lines.some(({ l }) => l.Rule === 'give_up' && lc((l.Args || {}).what) === what) ? 0 : 1;
+    const armour = gone('armour') * Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
+    const evasion = gone('evasion') * Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
 
 
     const fromEvasion = lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === 'evasion' && reaches(l, ctx) ? v + num(l, roll) : v, 0);
-    const es = Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
+    const es = gone('energy shield') * Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
 
 
     const steps = (H.AttrPipAt || []).filter(n => at.str >= n).length, stepBlock = sum(arr(H.StepBlock).slice(0, steps));
-    const block = Math.min(H.BlockMax || 75, worn.Block + tot('block') + stepBlock);
+    const block = gone('block') * Math.min(H.BlockMax || 75, worn.Block + tot('block') + stepBlock);
     const res = {}, cap = H.ResistCap || 75;
     for (const t of TYPES.slice(0, 5)) {
       let v = 0; for (const { l, roll } of lines) if (l.Stat === 'resist' && arr(l.Types).map(lc).includes(t) && reaches(l, ctx) && !scaled(l)) v += num(l, roll);
@@ -914,8 +928,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   const otherUse = (GD, sid) => +((/Any other use charges it by (\d+(?:\.\d+)?)%/.exec((GD.supports[sid] || {}).Text || (GD.supports[sid] || {}).Description || '') || [])[1] || 0);
   const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
+
+
+
+  const ownerOf = (GD, id) => ((GD.skills || {})[id] || {}).Owner || ((GD.supports || {})[id] || {}).Owner || arr((GD.minions || {}).Owners).find(o => lc(o.Id) === id);
+
+
+  const fillsTriggers = (GD, id) => arr((ownerOf(GD, id) || {}).Flags).includes('FillsTriggers');
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
-  const lasting = (GD, id) => arr((GD.minions || {}).Owners).some(o => !o.LinkedSkill && lc(o.Id) === id) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
+  const lasting = (GD, id) => !!(ownerOf(GD, id) && !ownerOf(GD, id).LinkedSkill) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
   const linkOf = gem => gem.link && gem.link !== 'none' && gem.link !== gem.id ? gem.link : '';
 
   const ownTrigger = (GD, gem) => gem && gem.link !== undefined && !linkOf(gem) ? triggerIn(GD, gem) : null;
@@ -925,7 +946,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
     const by = gems.find(s => s.id !== id && linkOf(s) === id && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
     const fired = g => gems.some(s => s.id !== g.id && linkOf(s) === g.id && triggerIn(GD, s)) || !!ownTrigger(GD, g);
-    const canFire = (g, any) => dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (any || !fired(g));
+    const canFire = (g, any) => dealsDamage(GD, g.id) && (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g) && (any || !fired(g));
     if (opts.triggerSource) {
       const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
       return g && g.id !== id && canFire(g, true) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
@@ -958,6 +979,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
   }
 
+
+  const ADDED_AT = [[1, 0.01], [5, 0.025], [8, 0.055], [10, 0.08], [13, 0.18], [15, 0.3], [16, 0.52], [18, 0.75], [20, 1], [25, 1.2]];
+  const addedAt = lv => { const i = ADDED_AT.findIndex(r => lv <= r[0]); if (i <= 0) return ADDED_AT[i < 0 ? ADDED_AT.length - 1 : 0][1]; const [a, x] = ADDED_AT[i - 1], [b, y] = ADDED_AT[i]; return x + (y - x) * (lv - a) / (b - a); };
 
   function manaOf(GD, S, level, W) {
     const perS = ((GD.gemGrowth || {}).ManaASecondByLevel || [])[level - 1], own = (S.ManaByLevel || [])[level - 1] != null ? S.ManaByLevel[level - 1] : +S.ManaCost || 0;
@@ -1027,7 +1051,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     {
       const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
 
-      if (laid('maim')) ctx.when.add('enemy_maimed');
+      if (laid('maim') || armyLays(GD, ch, hero, 'maim')) ctx.when.add('enemy_maimed');
 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
@@ -1045,6 +1069,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const exTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
       const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
+      else if (ex && ex.V > 0 && isMinion && armyLays(GD, ch, hero, 'exposed')) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: ['minion'] }, ex.Name);
     }
 
 
@@ -1243,9 +1268,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const addK = (S.AddedPct != null ? S.AddedPct : 100) / 100 * (isAttack && (S.AddedByWeaponTime || S.WeaponTimePct > 0) ? W.time / (((GD.gemGrowth || {}).Fit || {}).StandardUseTime || 0.6) : 1);
-    for (const { l } of fit) if (l.Stat === 'added') {
-      const t = TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
-      const lo = Array.isArray(l.V) ? l.V[0] : +l.V || 0, hi = l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : lo;
+
+
+
+
+
+    for (const { l, src } of fit) if (l.Stat === 'added') {
+      const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? own : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
+      if (flat && focus.src && src === focus.src && mainId !== id) continue;
+      const k = flat ? addedAt(level) : 1, lo = k * (Array.isArray(l.V) ? l.V[0] : +l.V || 0), hi = k * (l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : +l.V || 0);
       min[t] += lo * addK; max[t] += hi * addK;
     }
     for (const { l, roll } of fit) if (l.Stat === 'gain_as_extra') {
@@ -1546,12 +1577,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const owners = arr((GD.minions || {}).Owners), sups = (gem.supports || []).map(sid => owners.find(o => lc(o.Id) === sid && o.LinkedSkill)).filter(Boolean),
+    const sups = (gem.supports || []).map(sid => ownerOf(GD, sid)).filter(o => o && o.LinkedSkill),
       sup = sups.find(o => lc(o.Id) === 'totem_support') || sups[0]; // "With a Trap on the same Skill the Totem counts" (Spell Totem's card, supports.json, build 125.2)
-    const owner = sup || owners.find(o => lc(o.Id) === id && o.BodyAt);
-    let bodies = 1, bodyK = 1, totems = null;
+    const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
+    let bodies = 1, bodyK = 1, totems = null; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
     if (owner) {
-      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of))))));
+
+
+      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || (sup ? lc(owner.Id).startsWith(lc(l.Of)) : tags.has(lc(l.Of))))));
       const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
       const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
       bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
@@ -1564,7 +1597,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      bodyK = (owner.BodyShare != null ? owner.BodyShare / 100 : 1) * (1 + grow / 100 * extra) * (owner.Group === 'Army' ? bodies : 1 + (bodies - 1) * Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + tot('copy_share', l => !l.Of || lc(l.Of) === 'all') / 100));
+      bodyK = (owner.BodyShare != null ? owner.BodyShare / 100 : 1) * (1 + grow / 100 * extra) * (owner.Group === 'Army' ? bodies : 1 + (bodies - 1) * Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100));
     }
     const army = !!owner && owner.Group === 'Army';
     steps.summons = steps.ailments * (army ? bodyK : 1); steps.placed = steps.summons * (owner && !army ? bodyK : 1);
@@ -1577,7 +1610,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const mana = manaOf(GD, S, level, W) * manaMult * (1 - tot('skill_cost') / 100);
 
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
-      min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana,
+      min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
       pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, totems, hitsOnOne,
 
       parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
@@ -1609,9 +1642,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const bar = new Set((ch.bar || []).map(lc)), owners = new Set(arr((GD.minions || {}).Owners).filter(o => !o.LinkedSkill).map(o => lc(o.Id)));
-    const total = main ? main.dps + skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && owners.has(s.skill)))).reduce((a, s) => a + s.dps, 0) : 0;
-    return { hero, skills, main, total };
+    const bar = new Set((ch.bar || []).map(lc)), stays = id => { const o = ownerOf(GD, id); return !!o && !o.LinkedSkill; };
+    const inSum = main ? [main].concat(skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && stays(s.skill))))) : [];
+
+
+
+
+
+    const shares = new Map(inSum.map(s => [s.skill, 1]));
+    for (const g of ['Army', 'Placed']) { const of = inSum.filter(s => s.group === g && s.dps > 0).sort((a, b) => b.dps - a.dps); for (const s of of.slice(1)) shares.set(s.skill, s.beside); }
+    return { hero, skills, main, total: inSum.reduce((a, s) => a + s.dps * shares.get(s.skill), 0), shares: Object.fromEntries(shares) };
   }
 
 

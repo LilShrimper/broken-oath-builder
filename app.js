@@ -18233,14 +18233,14 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("Triggers", list([
       "Socket a trigger in the Skill it should cast. What you do fills its Energy; when it is full, the Skill goes off <b>for no Mana</b>.",
-      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy, any other use 10%.",
+      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy, any other use 10%. Only Skills your own hand uses and Orbit Skills charge it.",
       "<b>Cast when Hit:</b> each time you lost 10% of your Life gives 0.6 seconds of Energy.",
       "<b>Cast on Minion Death:</b> a Minion's death gives 1.3 seconds of Energy (one cast at most each time).",
       "<b>Channel Conduit:</b> every second you Channel gives 20% of that use's time as Energy.",
     ]) + hint("The numbers are the Guide's; a Support's own card shows them at your gem level."));
     h += card("Totems, Traps, projectiles", list([
       "Totems, Ballistas, Traps, Sparks and circling blades are your own Skill and use your lines. The first deals the full card, each more adds 35%. Only creatures you raise are Minions.",
-      "<b>Trap Support:</b> 5 Traps, each deals 49% of your hit. <b>Spell Totem:</b> 3 Totems, each deals 33% of your hit. Both cost 11% more Mana.",
+      "<b>Trap Support:</b> 5 Traps, each deals 49% of your hit. <b>Spell Totem:</b> 4 Totems, each deals 21% of your hit, and it adds 660 to 1100 Damage at gem level 20. Both cost 11% more Mana.",
       "A <b>Bomb</b> hits nothing on the way, lands and bursts. A burst sets off your other Bombs and Traps close by. If you throw too many, the oldest bursts at once.",
       "A projectile first <b>pierces</b>, then <b>forks</b> once, then <b>chains</b>. Pierce loses no Damage, each fork deals 100%, each chain 10% less than the one before.",
       "<b>Burning ground</b> Ignites enemies in it. More ground does not make it hotter.",
@@ -18249,7 +18249,7 @@ window.BOFaq = function (ctx) {
     h += card("Minions", list([
       "A Minion has its own Damage and Life, from the level of its gem. A summon gem holds more Minions with its level.",
       "<b>What raises them:</b> Minion lines, the gem's Supports, Spell Power, Intelligence (Strength for Holy Elementals), Woes and Shock. Your own Damage, Critical Strike and speed lines do not.",
-      "Your strongest kind deals full Damage, every other kind 35%. The fallen get up after 1 second. Past 36 Minions, each hits harder instead.",
+      "Your strongest kind deals full Damage, every other kind 50% (60% with Harmony). The fallen get up after 1 second. Past 36 Minions, each hits harder instead.",
       "Only Skills with the Minion tag raise Minions. Orbs, Totems, Ballistas, Traps and the Storm Wolf are not Minions.",
     ]));
     h += card("Golem rings", table(["Golem", "What its ring gives"], [
@@ -18346,12 +18346,13 @@ window.BOFaq = function (ctx) {
     const owner = s => s.Owner || M.Owners.find(o => lc(o.Id) === lc(s.Id));
     const army = SK.filter(s => (s.Tags || []).includes('Minion') && (owner(s) || {}).Group === 'Army');
     army.sort((a, b) => (a.BaseMin != null ? 0 : 1) - (b.BaseMin != null ? 0 : 1)); // the Minions that deal Damage first, then the Companions
-    const beside = M.BesidePct != null ? M.BesidePct : 35;
+
+    const beside = (M.BesidePct != null ? M.BesidePct : 35) + army.reduce((v, s) => Math.max(v, ...(s.Lines || []).map(l => l.Stat === 'copy_share' && l.Of === 'body' ? +l.V || 0 : 0)), 0);
     h += card('How a minion\'s damage is worked out', '<p class="faq-stats faq-formula"><b>Hit</b> = the gem\'s own Damage × Spell Power ÷ 100 × the gem\'s growth at its level × your Minion lines and the gem\'s Supports</p>' +
       list([
         'Without Spell Power on the main hand it counts as 100.',
-        'A summon gem holds more Minions with its level. The first deals its full Damage, each more of the same kind adds ' + beside + '%.',
-        'Your strongest kind deals full Damage, every other kind ' + beside + '%.',
+        'A summon gem holds more Minions with its level. Each of them deals its full Damage.',
+        'Your strongest kind deals full Damage, every other kind ' + beside + '% (more with Harmony).',
         '<b>What raises them:</b> Minion lines, the gem\'s Supports, Spell Power, Intelligence (Strength for Holy Elementals), Woes and Shock. Your own Damage, Critical Strike and speed lines do not.',
       ]) + hint('Minion numbers follow the game\'s published rules and are not yet checked against the game.'));
     let cards = '';
@@ -24776,6 +24777,17 @@ window.BOCloud = function (ctx) {
 
 
 
+  function armyLays(GD, ch, hero, of) {
+    return (ch.bar || []).map(lc).some(id => {
+      const S = GD.skills[id], o = S && ownerOf(GD, id); if (!o || o.Group !== 'Army' || S.Role === 'helper') return false;
+      const t = tagsOf(GD, id, ((ch.skills || []).find(g => g.id === id) || {}).supports);
+      return (S.Lines || []).map(lineOf).concat(hero.lines.map(e => e.l)).some(l => l && l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && !((l.Args || {}).chance < 100) && ruleTags(l).length && ruleTags(l).every(x => t.has(x)));
+    });
+  }
+
+
+
+
 
 
 
@@ -24877,16 +24889,19 @@ window.BOCloud = function (ctx) {
     const mana = Math.round((manaBase + tot('mana')) * (1 + (tot('mana_inc') + at.int / 10 * (H.IntManaPer10 || 0)) / 100));
     let worn = { Armour: 0, Evasion: 0, EnergyShield: 0, Block: 0 };
     for (const it of ch.items || []) { const d = itemDefences(GD, it); if (d) for (const k of Object.keys(worn)) worn[k] += d[k]; }
-    const armour = Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
-    const evasion = Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
+
+
+    const gone = what => lines.some(({ l }) => l.Rule === 'give_up' && lc((l.Args || {}).what) === what) ? 0 : 1;
+    const armour = gone('armour') * Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
+    const evasion = gone('evasion') * Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
 
 
     const fromEvasion = lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === 'evasion' && reaches(l, ctx) ? v + num(l, roll) : v, 0);
-    const es = Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
+    const es = gone('energy shield') * Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
 
 
     const steps = (H.AttrPipAt || []).filter(n => at.str >= n).length, stepBlock = sum(arr(H.StepBlock).slice(0, steps));
-    const block = Math.min(H.BlockMax || 75, worn.Block + tot('block') + stepBlock);
+    const block = gone('block') * Math.min(H.BlockMax || 75, worn.Block + tot('block') + stepBlock);
     const res = {}, cap = H.ResistCap || 75;
     for (const t of TYPES.slice(0, 5)) {
       let v = 0; for (const { l, roll } of lines) if (l.Stat === 'resist' && arr(l.Types).map(lc).includes(t) && reaches(l, ctx) && !scaled(l)) v += num(l, roll);
@@ -25126,8 +25141,15 @@ window.BOCloud = function (ctx) {
 
   const otherUse = (GD, sid) => +((/Any other use charges it by (\d+(?:\.\d+)?)%/.exec((GD.supports[sid] || {}).Text || (GD.supports[sid] || {}).Description || '') || [])[1] || 0);
   const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
+
+
+
+  const ownerOf = (GD, id) => ((GD.skills || {})[id] || {}).Owner || ((GD.supports || {})[id] || {}).Owner || arr((GD.minions || {}).Owners).find(o => lc(o.Id) === id);
+
+
+  const fillsTriggers = (GD, id) => arr((ownerOf(GD, id) || {}).Flags).includes('FillsTriggers');
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
-  const lasting = (GD, id) => arr((GD.minions || {}).Owners).some(o => !o.LinkedSkill && lc(o.Id) === id) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
+  const lasting = (GD, id) => !!(ownerOf(GD, id) && !ownerOf(GD, id).LinkedSkill) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
   const linkOf = gem => gem.link && gem.link !== 'none' && gem.link !== gem.id ? gem.link : '';
 
   const ownTrigger = (GD, gem) => gem && gem.link !== undefined && !linkOf(gem) ? triggerIn(GD, gem) : null;
@@ -25137,7 +25159,7 @@ window.BOCloud = function (ctx) {
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
     const by = gems.find(s => s.id !== id && linkOf(s) === id && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
     const fired = g => gems.some(s => s.id !== g.id && linkOf(s) === g.id && triggerIn(GD, s)) || !!ownTrigger(GD, g);
-    const canFire = (g, any) => dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (any || !fired(g));
+    const canFire = (g, any) => dealsDamage(GD, g.id) && (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g) && (any || !fired(g));
     if (opts.triggerSource) {
       const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
       return g && g.id !== id && canFire(g, true) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
@@ -25170,6 +25192,9 @@ window.BOCloud = function (ctx) {
     return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
   }
 
+
+  const ADDED_AT = [[1, 0.01], [5, 0.025], [8, 0.055], [10, 0.08], [13, 0.18], [15, 0.3], [16, 0.52], [18, 0.75], [20, 1], [25, 1.2]];
+  const addedAt = lv => { const i = ADDED_AT.findIndex(r => lv <= r[0]); if (i <= 0) return ADDED_AT[i < 0 ? ADDED_AT.length - 1 : 0][1]; const [a, x] = ADDED_AT[i - 1], [b, y] = ADDED_AT[i]; return x + (y - x) * (lv - a) / (b - a); };
 
   function manaOf(GD, S, level, W) {
     const perS = ((GD.gemGrowth || {}).ManaASecondByLevel || [])[level - 1], own = (S.ManaByLevel || [])[level - 1] != null ? S.ManaByLevel[level - 1] : +S.ManaCost || 0;
@@ -25239,7 +25264,7 @@ window.BOCloud = function (ctx) {
     {
       const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
 
-      if (laid('maim')) ctx.when.add('enemy_maimed');
+      if (laid('maim') || armyLays(GD, ch, hero, 'maim')) ctx.when.add('enemy_maimed');
 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
@@ -25257,6 +25282,7 @@ window.BOCloud = function (ctx) {
       const exTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
       const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
+      else if (ex && ex.V > 0 && isMinion && armyLays(GD, ch, hero, 'exposed')) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: ['minion'] }, ex.Name);
     }
 
 
@@ -25455,9 +25481,15 @@ window.BOCloud = function (ctx) {
 
 
     const addK = (S.AddedPct != null ? S.AddedPct : 100) / 100 * (isAttack && (S.AddedByWeaponTime || S.WeaponTimePct > 0) ? W.time / (((GD.gemGrowth || {}).Fit || {}).StandardUseTime || 0.6) : 1);
-    for (const { l } of fit) if (l.Stat === 'added') {
-      const t = TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
-      const lo = Array.isArray(l.V) ? l.V[0] : +l.V || 0, hi = l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : lo;
+
+
+
+
+
+    for (const { l, src } of fit) if (l.Stat === 'added') {
+      const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? own : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
+      if (flat && focus.src && src === focus.src && mainId !== id) continue;
+      const k = flat ? addedAt(level) : 1, lo = k * (Array.isArray(l.V) ? l.V[0] : +l.V || 0), hi = k * (l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : +l.V || 0);
       min[t] += lo * addK; max[t] += hi * addK;
     }
     for (const { l, roll } of fit) if (l.Stat === 'gain_as_extra') {
@@ -25758,12 +25790,14 @@ window.BOCloud = function (ctx) {
 
 
 
-    const owners = arr((GD.minions || {}).Owners), sups = (gem.supports || []).map(sid => owners.find(o => lc(o.Id) === sid && o.LinkedSkill)).filter(Boolean),
+    const sups = (gem.supports || []).map(sid => ownerOf(GD, sid)).filter(o => o && o.LinkedSkill),
       sup = sups.find(o => lc(o.Id) === 'totem_support') || sups[0]; // "With a Trap on the same Skill the Totem counts" (Spell Totem's card, supports.json, build 125.2)
-    const owner = sup || owners.find(o => lc(o.Id) === id && o.BodyAt);
-    let bodies = 1, bodyK = 1, totems = null;
+    const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
+    let bodies = 1, bodyK = 1, totems = null; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
     if (owner) {
-      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of))))));
+
+
+      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || (sup ? lc(owner.Id).startsWith(lc(l.Of)) : tags.has(lc(l.Of))))));
       const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
       const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
       bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
@@ -25776,7 +25810,7 @@ window.BOCloud = function (ctx) {
 
 
 
-      bodyK = (owner.BodyShare != null ? owner.BodyShare / 100 : 1) * (1 + grow / 100 * extra) * (owner.Group === 'Army' ? bodies : 1 + (bodies - 1) * Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + tot('copy_share', l => !l.Of || lc(l.Of) === 'all') / 100));
+      bodyK = (owner.BodyShare != null ? owner.BodyShare / 100 : 1) * (1 + grow / 100 * extra) * (owner.Group === 'Army' ? bodies : 1 + (bodies - 1) * Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100));
     }
     const army = !!owner && owner.Group === 'Army';
     steps.summons = steps.ailments * (army ? bodyK : 1); steps.placed = steps.summons * (owner && !army ? bodyK : 1);
@@ -25789,7 +25823,7 @@ window.BOCloud = function (ctx) {
     const mana = manaOf(GD, S, level, W) * manaMult * (1 - tot('skill_cost') / 100);
 
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
-      min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana,
+      min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
       pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, totems, hitsOnOne,
 
       parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
@@ -25821,9 +25855,16 @@ window.BOCloud = function (ctx) {
 
 
 
-    const bar = new Set((ch.bar || []).map(lc)), owners = new Set(arr((GD.minions || {}).Owners).filter(o => !o.LinkedSkill).map(o => lc(o.Id)));
-    const total = main ? main.dps + skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && owners.has(s.skill)))).reduce((a, s) => a + s.dps, 0) : 0;
-    return { hero, skills, main, total };
+    const bar = new Set((ch.bar || []).map(lc)), stays = id => { const o = ownerOf(GD, id); return !!o && !o.LinkedSkill; };
+    const inSum = main ? [main].concat(skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && stays(s.skill))))) : [];
+
+
+
+
+
+    const shares = new Map(inSum.map(s => [s.skill, 1]));
+    for (const g of ['Army', 'Placed']) { const of = inSum.filter(s => s.group === g && s.dps > 0).sort((a, b) => b.dps - a.dps); for (const s of of.slice(1)) shares.set(s.skill, s.beside); }
+    return { hero, skills, main, total: inSum.reduce((a, s) => a + s.dps * shares.get(s.skill), 0), shares: Object.fromEntries(shares) };
   }
 
 
@@ -35406,4 +35447,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '1735e742d15e';
+;window.BO_SIM_STAMP = '08cc24ff9424';

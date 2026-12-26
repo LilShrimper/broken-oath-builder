@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '9c4a38c0ec15';
+self.BO_SIM_STAMP = '4c5a13bd6095';
 
 
 
@@ -12954,7 +12954,16 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
     for (const l of (GD.hands || {}).TwoWeapons || []) push(l, 'Two weapons');
     for (const c of (GD.defenceLayers.ClassLines || [])) if (lc(c.Class) === cls) for (const l of c.Lines || []) push(l, 'Class: ' + c.Name);
-    for (const id of ch.passives || []) { const n = GD.nodes[id]; if (n) for (const l of n.Mods || []) push(l, n.Name || id); }
+
+
+
+
+    const taken = (ch.passives || []).map(id => GD.nodes[id]).filter(Boolean), names = {}, same = new Set();
+    for (const n of taken) if (n.Kind === 'Notable') names[n.Name] = (names[n.Name] || 0) + 1;
+    for (const n of taken) {
+      if ((n.Mods || []).length && (n.Kind === 'Keystone' || (n.Kind === 'Notable' && names[n.Name] > 1))) { const k = JSON.stringify(n.Mods); if (same.has(k)) continue; same.add(k); }
+      for (const l of n.Mods || []) push(l, n.Name || n.Id);
+    }
 
 
 
@@ -13047,7 +13056,9 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
 
 
-  const atRest = opts => new Set(['you_still'].concat((opts && opts.when) || []));
+
+
+  const atRest = opts => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat((opts && opts.when) || [], d > 7 ? ['enemy_far'] : d > 0 && d <= 3 ? ['enemy_near'] : [])); };
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
     for (const w of arr(l.When)) {
@@ -13217,6 +13228,12 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
 
 
+
+  const noAilments = l => !!l && l.Rule === 'give_up' && lc((l.Args || {}).what) === 'ailments';
+
+
+
+
   const CORE = [0, 3, 2, 1, 4];
 
 
@@ -13291,7 +13308,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
 
     const bar = new Set((ch.bar || []).map(lc)), can = gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false));
-    const main = can.length < 2 ? can[0] : can.map(g => ({ g, dps: calcSkill(GD, ch, g.id, Object.assign({}, opts, { hand: true })).dps })).sort((a, b) => b.dps - a.dps)[0].g;
+    const main = can.length < 2 ? can[0] : can.map(g => ({ g, dps: calcSkill(GD, ch, g.id, Object.assign({}, opts, { hand: true, hitsPerSec: 0, projOnTarget: 0, totemCount: 0 })).dps })).sort((a, b) => b.dps - a.dps)[0].g;
     if (!main) return null;
     const turns = gems.filter(g => bar.has(g.id) && (ownTrigger(GD, g) || {}).support === ownT.support && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && !gems.some(s => linkOf(s) === g.id && triggerIn(GD, s))).map(g => g.id);
     return Object.assign({ source: main.id, mode: 'self', turns: turns.includes(id) ? turns : [id] }, ownT);
@@ -13359,8 +13376,9 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
 
 
+    const noAil = !isMinion && lines.some(({ l }) => noAilments(l));
     {
-      const can = id => lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
+      const can = id => !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
       for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (can(id)) ctx.when.add(w);
       for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') add(l, a.Name); }
 
@@ -13383,6 +13401,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
       if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
       if (l.Stat && NOT_DAMAGE.has(l.Stat)) continue;
+      if (noAilments(l)) { if (noAil) fit.push(e); continue; }
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
       if (!reaches(l, ctx)) continue;
 
@@ -13526,11 +13545,19 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
 
     const parts = arr(S.Parts), share = p => (p.Share != null ? +p.Share : 100) / 100, firsts = parts.filter(p => p.Copy === 'First');
-    const hitsOnOne = firsts.length ? sum(firsts.map(p => (+p.OnOne || 0) * share(p))) : (S.HitsOnOne != null ? S.HitsOnOne : 1);
+    let hitsOnOne = firsts.length ? sum(firsts.map(p => (+p.OnOne || 0) * share(p))) : (S.HitsOnOne != null ? S.HitsOnOne : 1);
     const price0 = (GD.gemGrowth || {}).CopyPrice != null ? GD.gemGrowth.CopyPrice : 0.35;
     const priceOf = kind => Math.max(0, price0 + tot('copy_share', l => !l.Of || lc(l.Of) === 'all' || lc(l.Of) === kind) / 100), price = priceOf('arrow');
     const extraShots = Math.max(0, Math.floor(tot('extra_projectiles') + 1e-9)), repeats = Math.max(0, tot('repeats'));
-    const arrowHits = parts.length ? sum(parts.filter(p => p.Copy === 'Arrow').map(p => extraShots * (+p.PerShot || 0) * share(p))) : (tags.has('projectile') ? extraShots : 0);
+
+
+    const arrowsOf = n => parts.length ? sum(parts.filter(p => p.Copy === 'Arrow').map(p => n * (+p.PerShot || 0) * share(p))) : (tags.has('projectile') ? n : 0);
+    const shotsAdd = arrowsOf(extraShots) > 0, onTarget = shotsAdd && opts.projOnTarget > 0 ? Math.min(extraShots, Math.max(0, Math.floor(opts.projOnTarget) - 1)) : extraShots;
+    let arrowHits = arrowsOf(onTarget);
+    const hitsFree = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
+
+
+    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; hitsOnOne *= f; arrowHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
     const hitsK = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
@@ -13544,7 +13571,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
     {
       const sh = Object.values(GD.ailments || {}).find(a => a.Id === 'shock'), sl = sh && (sh.Mods || []).map(lineOf).find(l => l && l.Stat === 'enemy_takes_more'),
         sure = hitMax[TYPES.indexOf('lightning')] > 0 ? fit.reduce((v, { l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' ? v + (l.Args.chance != null ? +l.Args.chance : 100) : v, 0) : 0;
-      const c = Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * (sh ? sh.Seconds : 0);
+      const c = noAil ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * (sh ? sh.Seconds : 0);
       if (sl && c > 0 && n > 0) {
         const stands = 1 - Math.pow(1 - c, Math.floor(n)) * (1 - (n - Math.floor(n)) * c), tm = tot('enemy_takes_more', l => !arr(l.Types).length);
         const f = (100 + tm + size * stands) / (100 + tm);
@@ -13585,7 +13612,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
     let ail = 0; const ailRows = [], part0 = parts.length ? share(parts[0]) : 1, lays = hitsK;
     const ailInc = (t, of) => incOf(t) + tot('ailment_damage_inc', l => of.includes(lc(l.Of)));
     for (const a of Object.values(GD.ailments || {})) {
-      if (!a.PctOfHit) continue;
+      if (!a.PctOfHit || noAil) continue;
       const t = TYPES.indexOf(lc(a.Type)), chance = Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === a.Id)) / 100;
       const part = mid[t] * part0; if (!(chance > 0) || !(part > 0)) continue;
       const k = (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * moreK[t] * (1 + tot('ailment_multi', l => !l.Of || [a.Id, 'all_dot'].includes(lc(l.Of))) / 100) * enemyK[t];
@@ -13673,7 +13700,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
       parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
         critBase: (H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base'), critInc: tot('crit_chance_inc'), ailmentMulti: tot('ailment_multi', l => !l.Of || lc(l.Of) === 'all_dot'), ailmentFaster: tot('ailment_faster', l => !l.Of),
-        extraShots: arrowHits > 0 ? extraShots : 0, arrowHits, repeats, cooldown: cdEff, bodyK: steps.ailments > 0 ? steps.placed / steps.ailments : 1 },
+        extraShots: shotsAdd ? extraShots : 0, onTarget: shotsAdd ? onTarget : 0, hitsPerSec: hitsK, hitsFree, repeats, cooldown: cdEff, bodyK: steps.ailments > 0 ? steps.placed / steps.ailments : 1 },
       copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
   }
 
@@ -13730,7 +13757,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { TYPES, COUNTED, NOT_DAMAGE, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -13881,6 +13908,9 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
     const pin = o.mainSkill || (ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '');
     if (pin) out.main = lc(pin);
     if (+o.totemCount > 0) out.totemCount = +o.totemCount;
+    if (+o.projOnTarget > 0) out.projOnTarget = +o.projOnTarget;
+    if (+o.hitsPerSecOverride > 0) out.hitsPerSec = +o.hitsPerSecOverride;
+    if (+o.enemyDistance > 0) out.distance = +o.enemyDistance;
     return out;
   }
 
@@ -13910,7 +13940,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
     const hero = S5.heroSheet(GD, c, opts), r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), W = S5.weaponOf(GD, c), E = S5.enemyOf(GD, opts);
     const isAttack = sk.WeaponPct != null, critK = 1 + r.critChance / 100 * (r.critMulti / 100 - 1);
     const hit = {}, hitDpsByType = {}, mitig = { armourReduction: 0 }, resist = {}, pen = {}, baseParts = {}, convertedParts = {}, scaleInfo = {};
-    const usesPerSec = r.cycleS > 0 ? 1 / r.cycleS : 0, hitsPerUse = r.avgHit > 0 && usesPerSec > 0 && r.steps.enemy > 0 ? r.steps.copies / (r.steps.enemy * usesPerSec) : 1;
+    const usesPerSec = r.cycleS > 0 ? 1 / r.cycleS : 0, hitsPerUse = usesPerSec > 0 ? r.parts.hitsPerSec / usesPerSec : 1;
     TN.forEach((T, t) => {
       const mn = r.min[t] || 0, mx = r.max[t] || 0; if (t < 5) { resist[T] = E.resistBy[t]; pen[T] = r.pen[t] || 0; }
       if (!(mn + mx > 0)) return;
@@ -13944,9 +13974,11 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
       base: { kind: isAttack ? 'attack' : 'spell', weapon: { name: W.bare ? 'Bare hands' : ((GD.bases[(c.items.find(i => i.slot === 'MainHand') || {}).base] || {}).Name || ''), dmg: {}, aps: W.time > 0 ? 1 / W.time : 0, crit: r.critChance, physInc: 0, isStaff: false, spellPower: W.spellPower },
         effectiveness: isAttack ? sk.WeaponPct / 100 * r.growth : null, levelFactor: r.growth },
       baseParts, convertedParts, convTrace: [], scaleInfo,
+
+      kindTrace: [].concat(...S5.TYPES.map((f, i) => P.addedMax[i] > P.changedMax[i] + 1e-9 ? S5.TYPES.filter((t, j) => P.changedMax[j] > P.addedMax[j] + 1e-9).map(t => ({ from: cap(f), to: cap(t), pct: 1, extra: false })) : [])),
       crit: { base: P.critBase, chance: r.critChance, raw: P.critBase * (1 + P.critInc / 100), multi: r.critMulti, factor: critK, inc: P.critInc, crit29: null, sheetMulti: null },
       speed: { inc: (r.speedMult - 1) * 100, more: 1, animRate: 1, rateMult: r.speedMult, usesPerSec, useTime: r.useS, cooldown: P.cooldown, stat: isAttack ? 'AttackSpeed' : 'CastSpeed', hitFactor: 1 },
-      hits: { repeats: P.repeats, projectiles: P.extraShots ? P.extraShots + 1 : 0, projOnTarget: P.arrowHits + 1, projWeight: 1, perHitFactor: 1, orbit: false, strikes: 1, hitsPerUse, hitsPerSec: usesPerSec * hitsPerUse, fullHitsPerSec: usesPerSec * hitsPerUse },
+      hits: { repeats: P.repeats, projectiles: P.extraShots ? P.extraShots + 1 : 0, projOnTarget: P.onTarget + 1, auto: P.hitsFree, projWeight: 1, perHitFactor: 1, orbit: false, strikes: 1, hitsPerUse, hitsPerSec: usesPerSec * hitsPerUse, fullHitsPerSec: usesPerSec * hitsPerUse },
       totem: r.totems ? { count: r.totems.count, most: r.totems.most, every: r.cycleS } : undefined, // "Totems are as fast as you" (the gem's card)
       hit, hitAvg: r.avgHit, hitAvgCrit: before, sheetHitDps: r.dpsHits, marks: null, hallowed: { sources: [], best: null, taken: 1, crit: 0, critBefore: r.critChance },
       enemy: { level: opts.ruptureLevel || opts.rivenTier || 1, rarity: o.enemyRarity || 'boss', name: E.name, resist, pen, armour: 0, guardian: null, curses: curseRows(GD, ch, o), activeCurses: curseRows(GD, ch, o), curseEffInc: 0, life: E.life },
@@ -14217,7 +14249,7 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
     skillDesc: (sk, lvl) => OLD0.skillDesc(sk, lvl),
     addedEffOf: (GD, id) => { const k = GD.skills[lc(id)]; return k && k.AddedPct != null ? k.AddedPct / 100 : 1; },
 
-    counted: stat => S5.COUNTED.has(stat) || S5.NOT_DAMAGE.has(stat) || stat === 'attribute', damageStat: stat => S5.COUNTED.has(stat), trigCounted: () => false, uniqueLineScale: () => 1, uniqueLineShown: (uid, i, um) => um, uniqueLineValue: (uid, i, x) => x, critLineK: () => 1,
+    counted: stat => S5.COUNTED.has(stat) || S5.NOT_DAMAGE.has(stat) || stat === 'attribute', damageStat: stat => S5.COUNTED.has(stat), ruleCounted: m => S5.noAilments(m), trigCounted: () => false, uniqueLineScale: () => 1, uniqueLineShown: (uid, i, um) => um, uniqueLineValue: (uid, i, x) => x, critLineK: () => 1,
 
 
 
@@ -14310,7 +14342,45 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
   const KIND_EL = { Physical: 'physical', Fire: 'fire', Cold: 'cold', Lightning: 'lightning', Poison: 'poison', Holy: 'holy', VsShocked: 'lightning', VsFrozen: 'cold', VsBurning: 'fire' };
   const KIND_NONE = new Set(['Resist', 'MaxResist', 'PhysTakenAsElemental', 'DamageTaken', 'NeverCrit', 'MinionNeverCrit29']);
   const KIND_AIL_EL = { bleed: 'physical', ignite: 'fire', poison: 'poison' };
+
+
+
+
+
+  const KIND_NONE125 = new Set(['resist', 'max_resist', 'damage_taken', 'taken_as', 'taken_over_time', 'recoup', 'armour_vs_elements', 'enemy_deals_less', 'reservation', 'never_crit', 'give_up']);
+  const KIND_WHEN125 = { enemy_bleeding: ['bleed', 'dot'], enemy_poisoned: ['poison', 'dot'], enemy_burning: ['ignite', 'dot', 'fire'], enemy_shocked: ['lightning'], enemy_chilled: ['cold'], enemy_brittle: ['cold'] };
+  const KIND_DOTS = ['dot', 'bleed', 'ignite', 'poison'];
+  const MINION125 = /minion|skelet|zombie|golem|holy[_ ]elemental|risen|husk/;
+  const list125 = x => (Array.isArray(x) ? x : x == null ? [] : [x]).map(lc);
+  function kindGroups125(m) {
+    const stat = lc(m.Rule || m.Stat), out = [], A = m.Args || {}; if (KIND_NONE125.has(stat)) return out;
+    const tags = list125(m.Tags), of = list125(m.Of).concat(list125(A.of)).join(' '), per = list125(m.Per).join(' '), argTags = lc(A.tags);
+    const el = new Set(), ail = new Set();
+    const type = t => { if (t === 'elemental') ['fire', 'cold', 'lightning'].forEach(x => el.add(x)); else if (t === 'chaos') out.push(['entropy']); else if (/^(physical|fire|cold|lightning|poison|holy)$/.test(t)) el.add(t); };
+    if (m.To != null) list125(m.To).forEach(type); else list125(m.Types).forEach(type);
+    list125(A.type).forEach(type); if (A.tags) argTags.split(/[^a-z]+/).forEach(type);
+    if (tags.includes('holy')) el.add('holy');
+    for (const k of ['bleed', 'ignite', 'poison']) if (of.includes(k)) ail.add(k);
+    if (/shock/.test(of)) el.add('lightning');
+    if (/chill|freeze|brittle/.test(of)) el.add('cold');
+    if (/elemental_status/.test(of)) type('elemental');
+    if (ail.size) { for (const k of ail) el.delete(KIND_AIL_EL[k]); out.push([...ail, 'dot']); }
+    else if (/all_dot/.test(of) || /^ailment_(multi|faster|damage_inc)$/.test(stat) && !of) out.push(KIND_DOTS.slice());
+    if (stat === 'extra_ignite') out.push(['ignite', 'dot']);
+    if (el.size) out.push(el.has('poison') ? [...el, 'dot'] : [...el]);
+    for (const w of list125(m.When)) if (KIND_WHEN125[w]) out.push(KIND_WHEN125[w].slice());
+    if (/^entropy/.test(stat) || /entropy/.test(of)) out.push(['entropy']);
+    if (/^crit_|^sure_crit$/.test(stat) || lc(A.event) === 'crit') out.push(['crit']);
+
+    const who = [tags.join(' '), of, per, /spell|attack/.test(argTags) ? '' : argTags, lc(A.bodies), lc(A.b), lc(A.helper), lc(A.who), /^minion_/.test(stat) || lc(A.event) === 'minion death' ? 'minion' : ''].join(' ');
+    const body = []; if (/trap/.test(who)) body.push('trap'); if (/totem|ballista/.test(who)) body.push('totem'); if (MINION125.test(who)) body.push('minion');
+    if (body.length) out.push(body);
+    return out;
+  }
+
+  const givesUpAilments = m => !!m && m.Rule === 'give_up' && lc((m.Args || {}).what) === 'ailments';
   function kindGroups(m) {
+    if (m && (m.Rule || /^[a-z]/.test(String(m.Stat || '')))) return kindGroups125(m);
     const stat = String((m && m.Stat) || ''), tags = (m && m.Tags) || [], out = [];
     if (!stat || KIND_NONE.has(stat)) return out;
     const has = t => tags.includes(t);
@@ -14336,7 +14406,9 @@ self.BO_SIM_STAMP = '9c4a38c0ec15';
 
   function kindFilter(on) {
     if (!on || !DMG_KINDS.some(([k]) => on[k])) return null;
-    return m => kindGroups(m).every(g => g.some(k => on[k]));
+    const ok = m => kindGroups(m).every(g => g.some(k => on[k]));
+    ok.never = m => givesUpAilments(m) && KIND_DOTS.some(k => on[k]);
+    return ok;
   }
 
 

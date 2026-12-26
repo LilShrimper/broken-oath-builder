@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '32555cec473e';
+self.BO_SIM_STAMP = '6fdb58b77f83';
 
 
 
@@ -738,15 +738,25 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
       return g && g.id !== id && canFire(g, true) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
     }
-    if (by) return canFire(by, false) ? Object.assign({ source: by.id, mode: 'link', turns: [id] }, triggerIn(GD, by)) : null;
-    if (!ownT) return null;
 
 
-    const bar = new Set((ch.bar || []).map(lc)), can = gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false));
+
+
+
+    const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc));
+    if (by) return canFire(by, by.id === pin) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
+    if (!ownT || (pin && pin === id)) return null;
+
+    const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false));
     const main = can.length < 2 ? can[0] : can.map(g => ({ g, dps: calcSkill(GD, ch, g.id, Object.assign({}, opts, { hand: true, hitsPerSec: 0, projOnTarget: 0, totemCount: 0 })).dps })).sort((a, b) => b.dps - a.dps)[0].g;
-    if (!main) return null;
-    const turns = gems.filter(g => bar.has(g.id) && (ownTrigger(GD, g) || {}).support === ownT.support && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && !gems.some(s => linkOf(s) === g.id && triggerIn(GD, s))).map(g => g.id);
-    return Object.assign({ source: main.id, mode: 'self', turns: turns.includes(id) ? turns : [id] }, ownT);
+    return main ? Object.assign({ source: main.id, mode: 'self', turns: turnsOf(GD, ch, id, main.id, ownT.support, true) }, ownT) : null;
+  }
+
+  function turnsOf(GD, ch, id, source, support, isMain) {
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => gems.filter(s => s.id !== g.id && linkOf(s) === g.id && triggerIn(GD, s));
+    const out = gems.filter(g => g.id !== source && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (linked(g).length ? linked(g).some(s => s.id === source && triggerIn(GD, s).support === support)
+      : isMain && bar.has(g.id) && (ownTrigger(GD, g) || {}).support === support)).map(g => g.id);
+    return out.includes(id) ? out : [id];
   }
   function firedPace(GD, ch, id, T, opts) {
     const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
@@ -1251,8 +1261,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
     const bar = new Set((ch.bar || []).map(lc)), owners = new Set(arr((GD.minions || {}).Owners).filter(o => !o.LinkedSkill).map(o => lc(o.Id)));
-    const total = main ? main.dps + skills.filter(s => s !== main && (s.fired || (bar.has(s.skill) && owners.has(s.skill)))).reduce((a, s) => a + s.dps, 0) : 0;
+    const total = main ? main.dps + skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && owners.has(s.skill)))).reduce((a, s) => a + s.dps, 0) : 0;
     return { hero, skills, main, total };
   }
 
@@ -1658,8 +1669,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (when.size) out.when = [...when];
 
 
-    const pin = o.mainSkill || (ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '');
+
+    const own = ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '', pin = o.mainSkill || own;
     if (pin) out.main = lc(pin);
+    out.pin = lc(own);
     if (+o.totemCount > 0) out.totemCount = +o.totemCount;
     if (+o.projOnTarget > 0) out.projOnTarget = +o.projOnTarget;
     if (+o.hitsPerSecOverride > 0) out.hitsPerSec = +o.hitsPerSecOverride;

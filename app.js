@@ -25123,6 +25123,10 @@ window.BOCloud = function (ctx) {
 
     const intoOf = (t, id) => noAil ? 0 : tot('hit_into', l => typed(l, t) && (!id || lc(l.Of) === id)) / 100, intoK = TYPES.map((_, t) => Math.max(0, Math.min(1, intoOf(t))));
     for (let t = 0; t < TYPES.length; t++) afterEnemy += (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare - intoK[t]);
+
+    const noBomb = TYPES.map((_, t) => tags.has('bomb') ? (100 + incOf(t) - tot('damage_inc', l => typed(l, t) && arr(l.Tags).some(x => lc(x) === 'bomb'))) / (100 + incOf(t)) : 1);
+    let strikeOne = 0, helperOne = 0;
+    for (let t = 0; t < TYPES.length; t++) { const d = (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare); helperOne += d; strikeOne += d * noBomb[t]; }
     steps.enemy = afterEnemy;
 
 
@@ -25184,7 +25188,7 @@ window.BOCloud = function (ctx) {
       if (own > 0 || by.length) {
         const tm = tot('enemy_takes_more', l => !arr(l.Types).length), rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
         const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest), f = (100 + tm + avg) / (100 + tm);
-        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; steps.enemy = afterEnemy;
+        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; strikeOne *= f; helperOne *= f; steps.enemy = afterEnemy;
         shock = { chance: own > 0 ? c * 100 : 0, size: by.length ? avg / any : size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
       }
     }
@@ -25194,15 +25198,28 @@ window.BOCloud = function (ctx) {
 
 
 
-    let ruleHits = 0;
+
+
+
+
+
+
+
+
+
+
+    let ruleHits = 0, helperHits = 0;
     for (const n of notCounted) {
-      const l = n.line, A = l.Args || {}, ev = lc(A.event); if ((l.Rule !== 'burst_on' && l.Rule !== 'dragonling_attack') || !(A.v > 0)) continue;
-      if (A.tags && !String(A.tags).split(/,\s*/).every(t => tags.has(lc(t)))) continue;
-      const k = ev === 'nth hit' ? 1 / Math.max(1, +A.n || 1) : ev === 'crit' ? critChance / 100 : 0;
-      ruleHits += hitsK * k * A.v / 100;
+      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = +(A.v != null ? A.v : A.only ? 0 : l.V) || 0; if (!(v > 0)) continue;
+      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || t.split(' ').every(x => tags.has(x)));
+      if (!fits) continue;
+      if (l.Rule === 'burst_on' || l.Rule === 'dragonling_attack') ruleHits += hitsK * (ev === 'nth hit' ? 1 / Math.max(1, +A.n || 1) : ev === 'crit' ? critChance / 100 : 0) * v / 100;
+      else if (l.Rule === 'heavy_blow') ruleHits += hitsK / Math.max(1, +A.n || 1) * v / 100;
+      else if (l.Rule === 'call_on' && !isMinion && !handless && ['orbiting blade', 'spectral copy'].includes(lc(A.helper)) && (ev === 'nth hit' || (ev === 'crit' && critChance > 0))) helperHits += hitsK * v / 100;
     }
-    steps.uses = afterEnemy * usesK * hitsOnOne;
-    steps.copies = afterEnemy * (hitsK + ruleHits);
+
+    steps.uses = afterEnemy * usesK * hitsOnOne + strikeOne * ruleHits;
+    steps.copies = afterEnemy * hitsK + strikeOne * ruleHits + helperOne * helperHits;
 
 
 
@@ -34744,4 +34761,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a451995f4c10';
+;window.BO_SIM_STAMP = 'f7fa9da32671';

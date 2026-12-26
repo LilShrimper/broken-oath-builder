@@ -3308,6 +3308,9 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .pt-entry.pt-up .pt-kind.pt-tone { color: var(--good); border-color: color-mix(in srgb, var(--good) 60%, transparent); background: color-mix(in srgb, var(--good) 16%, transparent); }
 .pt-entry.pt-down .pt-kind.pt-tone { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .pt-entry { border-top: 1px solid var(--line); padding: 10px 0; }
+/* Patch 126 lists about 3,560 entries (133,000 elements): the browser lays out and draws only those near the screen. Everything stays in
+   the page, so Ctrl+F still finds it. The size is a guess until an entry has been on screen once (the average, 26 Dec 2026). */
+.patch-pane .pt-entry { content-visibility: auto; contain-intrinsic-size: auto 170px; }
 .pt-entry:first-of-type { border-top: 0; }
 .pt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pt-head .meta { color: var(--faint); font-size: 12px; }

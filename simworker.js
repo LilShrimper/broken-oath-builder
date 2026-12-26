@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '5c4441f34eec';
+self.BO_SIM_STAMP = '49188ab68094';
 
 
 
@@ -13081,6 +13081,10 @@ self.BO_SIM_STAMP = '5c4441f34eec';
   const MINION_TAGS = new Set(['minion', 'golem', 'zombie', 'skeleton_warrior', 'skeletal_mage', 'holy_elemental']);
   const forMinions = l => l.foe || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
 
+
+
+  const golemBodies = (GD, id) => /A line that adds Golems adds one more/.test((GD.skills[id] || {}).Description || '');
+
   function armyOf(GD, ch, lines) {
     const w = wield(GD, ch), when = atRest(); let n = 0;
     for (const id of new Set((ch.bar || []).map(lc))) {
@@ -13090,7 +13094,7 @@ self.BO_SIM_STAMP = '5c4441f34eec';
       const add = (l, roll) => { if (scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'extra_minions' && (!l.Of || ctx.tags.has(lc(l.Of)))) more += num(l, roll); };
       for (const e of lines) add(e.l, e.roll);
       for (const sid of g.supports || []) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {});
-      n += (o.BodyAt.filter(l => level >= l).length || 1) + (+o.GrowInstead ? 0 : Math.floor(Math.max(0, more) + 1e-9));
+      n += (o.BodyAt.filter(l => level >= l).length || 1) + (+o.GrowInstead && !golemBodies(GD, id) ? 0 : Math.floor(Math.max(0, more) + 1e-9));
     }
     return n;
   }
@@ -13367,6 +13371,13 @@ self.BO_SIM_STAMP = '5c4441f34eec';
   const CORE_COOLDOWN = new Set(['leap_slam', 'toll_of_dread', 'flame_dash', 'vampire_dash', 'hammerstorm', 'consecrated_ground', 'holy_charge', 'wind_vault', 'iaido_thrust', 'moonfall', 'shield_charge']);
 
 
+
+
+
+  const cooldownAt = (S, level) => {
+    const c = +S.Cooldown || 0, late = +S.CooldownLate || 0, at = +S.CooldownLateAt || 0;
+    return c && late && at > 1 ? c + (late - c) * Math.min(1, Math.max(0, (level - 1) / (at - 1))) : c;
+  };
   const CORE_INTERVAL = new Set(['ns103_ancestral_warrior', 'ns103_horn_of_jarls', 'winter_orb', 'storm_brand', 'ember_spark', 'rime_spark', 'venom_spark', 'wayward_orb', 'summon_ballista', 'blade_vortex']);
 
 
@@ -13383,6 +13394,9 @@ self.BO_SIM_STAMP = '5c4441f34eec';
 
   const TRIGGER_EVENTS = new Set(['crit', 'use']);
   const triggerRule = P => arr(P && P.Mods).find(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked' && TRIGGER_EVENTS.has(lc((l.Args || {}).event)) && +(l.Args || {}).energy > 0);
+
+
+  const otherUse = (GD, sid) => +((/Any other use charges it by (\d+(?:\.\d+)?)%/.exec((GD.supports[sid] || {}).Text || (GD.supports[sid] || {}).Description || '') || [])[1] || 0);
   const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
   const lasting = (GD, id) => arr((GD.minions || {}).Owners).some(o => !o.LinkedSkill && lc(o.Id) === id) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
@@ -13412,7 +13426,7 @@ self.BO_SIM_STAMP = '5c4441f34eec';
   }
   function firedPace(GD, ch, id, T, opts) {
     const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
-    const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 : 1), charge = T.energy / 100 * p.charge.base;
+    const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 + (1 - p.critChance / 100) * otherUse(GD, T.support) / T.energy : 1), charge = T.energy / 100 * p.charge.base;
     let turns = 0;
     for (const x of T.turns) { const c = hand(x).charge, need = c.need / Math.max(1e-9, 1 + c.faster / 100); if (need > 0 && charge > 0) turns += need / Math.min(need, charge); }
     return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
@@ -13691,7 +13705,7 @@ self.BO_SIM_STAMP = '5c4441f34eec';
 
 
 
-    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = +S.Cooldown || 0;
+    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = cooldownAt(S, level);
     const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
     const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
     const usesK = cycle > 0 && isFinite(cycle) ? 1 / cycle : 0;
@@ -13827,9 +13841,10 @@ self.BO_SIM_STAMP = '5c4441f34eec';
     const owner = sup || owners.find(o => lc(o.Id) === id && o.BodyAt);
     let bodies = 1, bodyK = 1, totems = null;
     if (owner) {
-      const extra = Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => !l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of)))));
+      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of))))));
+      const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
       const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
-      bodies = at + (grow ? 0 : Math.floor(extra + 1e-9));
+      bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
 
 
       if (owner.Group === 'Placed' && (sup ? lc(sup.Id) === 'totem_support' : tags.has('totem'))) {

@@ -18786,8 +18786,8 @@ window.BOFaq = function (ctx) {
       "Ctrl + a skill key casts from the second bar: room for more Vows, Heralds and auras.",
     ]));
     h += card("Triggers", list([
-      "Socket a trigger in the Skill it should cast. What you do fills its Energy; when the Energy fills the Skill's own use time, the Skill goes off <b>for no Mana</b>.",
-      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy.",
+      "Socket a trigger in the Skill it should cast. What you do fills its Energy; when it is full, the Skill goes off <b>for no Mana</b>.",
+      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy, any other use 10%.",
       "<b>Cast when Hit:</b> each time you lost 10% of your Life gives 0.6 seconds of Energy.",
       "<b>Cast on Minion Death:</b> a Minion's death gives 1.3 seconds of Energy (one cast at most each time).",
       "<b>Channel Conduit:</b> every second you Channel gives 20% of that use's time as Energy.",
@@ -18837,7 +18837,7 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("How a red grows", list([
       "Two copies of a red make one with every value at its best.",
-      "An <b>Inlay</b> copies a rare's best line onto a red at 75% of its value. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
+      "An <b>Inlay</b> copies a rare's best line onto a red at 50% of its value. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
       "An Inlay is a line on the item itself, tagged like Inlay 2 with its tier. Hold Alt to read the full text and range.",
       "Quality makes the base better (see <b>Forge &amp; Crafting</b>).",
       "<b>Core Touched</b> items have one line no other base has, and you can wear them early. They drop only inside the Core, more with Core Pressure.",
@@ -20694,49 +20694,40 @@ window.BOFaq = function (ctx) {
   const SKILL_SOLD125 = soldRows({
     1: 'caustic_arrow death_coil ember_bolt four_winds gash grave_reap ground_slam hallowed_slam holy_slash power_shot shuriken_fan split_shot storm_brand strike summon_skeletons viper_fang zap',
     2: 'flame_dash holy_charge iaido_thrust leap_slam moonfall shield_charge vampire_dash wind_vault',
-    5: 'arc crescent_slash cyclone drain_life frost_nova judgement lightning_arrow summon_zombie wheeling_axe',
-    8: 'flurry jarls_roar vow_of_clarity vow_of_iron vow_of_the_bulwark vow_of_the_wind vow_of_vigor',
-    9: 'summon_bone_golem',
-    10: 'summon_skeletal_mage',
-    12: 'consecrated_ground grave_call pyre_of_faith sentence_of_chains unholy_void winter_orb woe_of_faltering woe_of_sundering',
-    15: 'arrow_rain blade_vortex death_sentence earthshatter ember_keg ember_spark fuse_arrow glacial_shards gravefeast hammerstorm herald_of_embers marrow_lance orbiting_hammers plague_urn pyre_burst rime_spark sheathe shield_throw skipshell storm_whirl stormflock summon_ballista thousand_cuts thousand_sparks thunderfall viper_smoke woe_of_cinders woe_of_withering',
-    22: 'blade_bloom hoarfrost_volley rending_slam soul_rend toll_of_dread venom_spark wayward_orb',
-    25: 'firefurrow_arrow herald_of_rime herald_of_rot stormstone summon_flame_golem summon_holy_elemental sunwake tide_of_the_dead woe_of_rime woe_of_the_tempest',
-    28: 'rime_needles shieldglare',
-    30: 'rockslide summon_ice_golem war_banner_skill',
-    32: 'hailwalk',
-    35: 'bellstrike cindertide herald_of_steel herald_of_storms ns103_ancestral_warrior ns103_brass_sentinels ns103_cinder_mites ns103_elemental_echo ns103_horn_of_jarls ns103_oath_fallen ns103_rime_sprites summon_storm_golem summon_venom_golem',
-    40: 'gravebind',
-    50: 'sentence_of_exposure sentence_of_rot',
-    65: 'vow_of_judgement vow_of_precision vow_of_ruin vow_of_warding',
-    80: 'vow_of_zeal woe_of_entropy',
+    3: 'summon_zombie winter_orb',
+    5: 'arc crescent_slash cyclone drain_life frost_nova judgement lightning_arrow summon_ballista wheeling_axe',
+    6: 'blade_vortex orbiting_hammers summon_bone_golem viper_smoke',
+    8: 'flurry fuse_arrow herald_of_embers jarls_roar pyre_of_faith shield_throw summon_skeletal_mage vow_of_clarity vow_of_iron vow_of_the_bulwark vow_of_the_wind vow_of_vigor',
+    10: 'consecrated_ground ember_spark glacial_shards grave_call gravefeast marrow_lance pyre_burst rime_spark skipshell summon_holy_elemental thousand_cuts unholy_void',
+    12: 'arrow_rain earthshatter herald_of_rime herald_of_rot hoarfrost_volley plague_urn sentence_of_chains storm_whirl stormstone summon_flame_golem war_banner_skill woe_of_faltering woe_of_sundering',
+    14: 'ember_keg hammerstorm sheathe stormflock thousand_sparks thunderfall venom_spark woe_of_cinders woe_of_withering',
+    15: 'death_sentence ns103_ancestral_warrior summon_ice_golem',
+    16: 'blade_bloom herald_of_steel herald_of_storms rending_slam wayward_orb',
+    18: 'firefurrow_arrow soul_rend summon_storm_golem sunwake tide_of_the_dead toll_of_dread',
+    20: 'rime_needles rockslide shieldglare summon_venom_golem woe_of_rime woe_of_the_tempest',
+    22: 'bellstrike cindertide hailwalk ns103_brass_sentinels ns103_cinder_mites ns103_rime_sprites',
+    25: 'gravebind ns103_elemental_echo ns103_horn_of_jarls ns103_oath_fallen',
+    30: 'sentence_of_exposure sentence_of_rot vow_of_judgement vow_of_precision vow_of_ruin vow_of_warding vow_of_zeal woe_of_entropy',
   });
   const SUP_SOLD125 = soldRows({
     1: 'brutality chain elemental_focus fork increased_area melee_splash minion_damage multiple_projectiles pierce ravening_host skyfall toxic_focus',
     3: 'minion_life rend',
     4: 'channel_mastery faster_attacks faster_casting inspiration venom_support',
-    5: 'controlled_destruction flame_support ice_support life_leech minion_speed ruthless zap_support',
+    5: 'controlled_destruction flame_support ice_support life_leech minion_speed ruthless trap_support zap_support',
     6: 'bloodlust_support hunters_mark_support kindling_support orbit swift_step tithe unravel_support',
     7: 'concentrated contagion_flame deep_wounds gravesown living_storm shatter tether vicious_projectiles volatile_dead',
     8: 'bloodbound channel_conduit economical_vow funeral_pyre gather_fury honed_edge multiple_totems oathcall totem_support',
-    10: 'deathblow grave_muster quarry_command rain_support trap_support woe_bearer woebringer',
+    10: 'deathblow grave_muster quarry_command rain_support woe_bearer woebringer',
     11: 'added_cold added_fire added_lightning added_poison',
-    12: 'affliction_support cast_on_minion_death cast_when_hit frostbreak haemorrhage ironclad_fury kindled_remains oathkin oathstone_answer rampart_strike rimewake ruinous_herald sanctified_support stormfrost_support tempered_aura woeweaver',
+    12: 'affliction_support cast_on_crit cast_on_minion_death cast_when_hit frostbreak haemorrhage ironclad_fury kindled_remains oathkin oathstone_answer rampart_strike rimewake ruinous_herald sanctified_support stormfrost_support tempered_aura woeweaver',
     13: 'maim',
     14: 'chain_detonation conjured_pair dawnbringer defiant_roar fervent_vow focused_volley rallying_standard spreading_pyre whirling_host',
     15: 'homeward',
-    16: 'cast_on_crit deepened_woe lone_herald skyward_oath venom_bloom',
-    18: 'bladewake chaos executioner grave_conscription pale_apprentices penetration',
-    19: 'multistrike',
-    20: 'bombard stormhound_pact',
-    22: 'bonequake',
-    24: 'hastened_ruin linstock',
-    25: 'quakeheart sunpath',
-    26: 'trail_of_embers',
-    27: 'cascading_ruin entropic_focus',
-    28: 'arc_conduit plague_catapult repeat_support seedburst spell_echo',
-    30: 'boltwheel brass_phalanx rimeriders tinderfoot',
-    32: 'driftbolt',
+    16: 'bladewake bombard chaos deepened_woe executioner grave_conscription lone_herald multistrike pale_apprentices penetration skyward_oath stormhound_pact venom_bloom',
+    18: 'bonequake hastened_ruin linstock',
+    20: 'cascading_ruin entropic_focus quakeheart sunpath trail_of_embers',
+    22: 'arc_conduit boltwheel brass_phalanx plague_catapult repeat_support rimeriders seedburst spell_echo tinderfoot',
+    24: 'driftbolt',
   });
   function gemLevels(GD) {
     const N = is125(GD), skillAt = s => N ? SKILL_SOLD125[lc(s.Id)] : null, supAt = s => N ? SUP_SOLD125[lc(s.Id)] : +s.Level;
@@ -37942,6 +37933,10 @@ window.BOCloud = function (ctx) {
   const MINION_TAGS = new Set(['minion', 'golem', 'zombie', 'skeleton_warrior', 'skeletal_mage', 'holy_elemental']);
   const forMinions = l => l.foe || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
 
+
+
+  const golemBodies = (GD, id) => /A line that adds Golems adds one more/.test((GD.skills[id] || {}).Description || '');
+
   function armyOf(GD, ch, lines) {
     const w = wield(GD, ch), when = atRest(); let n = 0;
     for (const id of new Set((ch.bar || []).map(lc))) {
@@ -37951,7 +37946,7 @@ window.BOCloud = function (ctx) {
       const add = (l, roll) => { if (scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'extra_minions' && (!l.Of || ctx.tags.has(lc(l.Of)))) more += num(l, roll); };
       for (const e of lines) add(e.l, e.roll);
       for (const sid of g.supports || []) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {});
-      n += (o.BodyAt.filter(l => level >= l).length || 1) + (+o.GrowInstead ? 0 : Math.floor(Math.max(0, more) + 1e-9));
+      n += (o.BodyAt.filter(l => level >= l).length || 1) + (+o.GrowInstead && !golemBodies(GD, id) ? 0 : Math.floor(Math.max(0, more) + 1e-9));
     }
     return n;
   }
@@ -38228,6 +38223,13 @@ window.BOCloud = function (ctx) {
   const CORE_COOLDOWN = new Set(['leap_slam', 'toll_of_dread', 'flame_dash', 'vampire_dash', 'hammerstorm', 'consecrated_ground', 'holy_charge', 'wind_vault', 'iaido_thrust', 'moonfall', 'shield_charge']);
 
 
+
+
+
+  const cooldownAt = (S, level) => {
+    const c = +S.Cooldown || 0, late = +S.CooldownLate || 0, at = +S.CooldownLateAt || 0;
+    return c && late && at > 1 ? c + (late - c) * Math.min(1, Math.max(0, (level - 1) / (at - 1))) : c;
+  };
   const CORE_INTERVAL = new Set(['ns103_ancestral_warrior', 'ns103_horn_of_jarls', 'winter_orb', 'storm_brand', 'ember_spark', 'rime_spark', 'venom_spark', 'wayward_orb', 'summon_ballista', 'blade_vortex']);
 
 
@@ -38244,6 +38246,9 @@ window.BOCloud = function (ctx) {
 
   const TRIGGER_EVENTS = new Set(['crit', 'use']);
   const triggerRule = P => arr(P && P.Mods).find(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked' && TRIGGER_EVENTS.has(lc((l.Args || {}).event)) && +(l.Args || {}).energy > 0);
+
+
+  const otherUse = (GD, sid) => +((/Any other use charges it by (\d+(?:\.\d+)?)%/.exec((GD.supports[sid] || {}).Text || (GD.supports[sid] || {}).Description || '') || [])[1] || 0);
   const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
   const lasting = (GD, id) => arr((GD.minions || {}).Owners).some(o => !o.LinkedSkill && lc(o.Id) === id) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
@@ -38273,7 +38278,7 @@ window.BOCloud = function (ctx) {
   }
   function firedPace(GD, ch, id, T, opts) {
     const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
-    const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 : 1), charge = T.energy / 100 * p.charge.base;
+    const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 + (1 - p.critChance / 100) * otherUse(GD, T.support) / T.energy : 1), charge = T.energy / 100 * p.charge.base;
     let turns = 0;
     for (const x of T.turns) { const c = hand(x).charge, need = c.need / Math.max(1e-9, 1 + c.faster / 100); if (need > 0 && charge > 0) turns += need / Math.min(need, charge); }
     return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
@@ -38552,7 +38557,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = +S.Cooldown || 0;
+    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = cooldownAt(S, level);
     const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
     const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
     const usesK = cycle > 0 && isFinite(cycle) ? 1 / cycle : 0;
@@ -38688,9 +38693,10 @@ window.BOCloud = function (ctx) {
     const owner = sup || owners.find(o => lc(o.Id) === id && o.BodyAt);
     let bodies = 1, bodyK = 1, totems = null;
     if (owner) {
-      const extra = Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => !l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of)))));
+      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || tags.has(lc(l.Of)) || (sup && lc(owner.Id).startsWith(lc(l.Of))))));
+      const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
       const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
-      bodies = at + (grow ? 0 : Math.floor(extra + 1e-9));
+      bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
 
 
       if (owner.Group === 'Placed' && (sup ? lc(sup.Id) === 'totem_support' : tags.has('totem'))) {
@@ -48544,4 +48550,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '5c4441f34eec';
+;window.BO_SIM_STAMP = '49188ab68094';

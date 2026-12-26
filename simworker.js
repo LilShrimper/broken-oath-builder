@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'f7fa9da32671';
+self.BO_SIM_STAMP = '361a22b87999';
 
 
 
@@ -394,7 +394,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const MINION_TAGS = new Set(['minion', 'golem', 'zombie', 'skeleton_warrior', 'skeletal_mage', 'holy_elemental']);
-  const forMinions = l => l.foe || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
+  const forMinions = l => l.foe || l.minionsToo || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
 
 
 
@@ -470,7 +470,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-  const FX = { vow: ['vows'], herald: ['heralds'], woe: ['woe', 'curses'], sentence: ['sentence', 'curses'], mark: ['hunters_mark'], unravel: ['unravel'] };
+
+  const FX = { vow: ['vows'], herald: ['heralds'], banner: ['banner'], woe: ['woe', 'curses'], sentence: ['sentence', 'curses'], mark: ['hunters_mark'], unravel: ['unravel'] };
   function effectSum(GD, ch, lines, fx, by) {
     const ctx = { tags: new Set(), wield: wield(GD, ch), when: atRest() }; let v = 0;
     for (const { l, roll } of lines) {
@@ -495,7 +496,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-  const atRest = opts => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat((opts && opts.when) || [], d > 7 ? ['enemy_far'] : d > 0 && d <= 3 ? ['enemy_near'] : [])); };
+
+
+
+  const small = opts => ['white', 'magic'].includes(lc(opts && opts.rank));
+  const atRest = opts => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat(small(opts) ? [] : ['enemy_big'], (opts && opts.when) || [], d > 7 ? ['enemy_far'] : d > 0 && d <= 3 ? ['enemy_near'] : [])); };
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
     for (const w of arr(l.When)) {
@@ -655,21 +660,36 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
+
+
   function blessingLines(GD, id, level, stacks) {
     const b = (GD.blessings || {})[lc(id)]; if (!b) return [];
-    const out = [], n = +stacks || 0, lv = Math.max(1, +level || 1);
+    const out = [], n = +stacks || 0, lv = Math.max(1, +level || 1), both = arr(b.Reach).map(lc).includes('minions');
     for (const l of b.Mods || []) {
       const st = l.PerStack || l.Per != null; if (st && (!(n > 0) || (l.Per != null && lc(l.Per) !== lc(id)))) continue;
-      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, /^vow_/.test(lc(id)) ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : {}));
+      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, both ? { minionsToo: true } : {}, /^vow_/.test(lc(id)) ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : lc(id) === 'war_banner' ? { fx: 'banner', by: 'war_banner_skill' } : {}));
     }
     return out;
   }
 
 
+
+
+
   function vowHold(GD, ch, maxMana, lines) {
-    let pct = 0; for (const b of ch.blessings || []) pct += ((GD.blessings || {})[lc(b.id)] || {}).ReservePct || 0;
-    let less = 0; for (const e of lines || collectLines(GD, ch)) if (e.l.Stat === 'reservation' && !scaled(e.l) && !(e.l.When || []).length) less += num(e.l, e.roll);
-    return Math.max(0, maxMana * pct / 100 * (1 - Math.min(100, less) / 100));
+    const held = (lines || collectLines(GD, ch)).filter(e => e.l.Stat === 'reservation' && !scaled(e.l) && !(e.l.When || []).length); let sum = 0;
+    for (const b of ch.blessings || []) {
+      const id = lc(b.id), pct = ((GD.blessings || {})[id] || {}).ReservePct || 0; if (!pct) continue;
+      const gem = (ch.skills || []).find(g => lc(g.id) === id), on = l => lc(l.Of) !== 'heralds' || id.startsWith('herald_'); let less = 0;
+      for (const e of held) if (on(e.l)) less += num(e.l, e.roll);
+      for (const sid of gem ? supportSet(GD, gem.supports) : []) for (const m of (GD.supports[sid] || {}).Mods || []) { const l = lineOf(m); if (l && l.Stat === 'reservation' && on(l) && !scaled(l)) less += num(l); }
+      sum += pct * (1 - Math.min(100, less) / 100);
+    }
+    return Math.max(0, maxMana * sum / 100);
   }
   function curseLines(GD, id, level) {
     const c = (GD.curses || {})[lc(id)]; if (!c) return [];
@@ -1166,9 +1186,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+    const ailing = { bleeding: 'enemy_bleeding', poisoned: 'enemy_poisoned', burning: 'enemy_burning', chilled: 'enemy_chilled' }, has = A => !A.only || ctx.when.has(ailing[lc(A.only).replace(/ enemies$/, '')]);
     let ruleHits = 0, helperHits = 0;
     for (const n of notCounted) {
-      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = +(A.v != null ? A.v : A.only ? 0 : l.V) || 0; if (!(v > 0)) continue;
+      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = +(A.v != null ? A.v : has(A) ? l.V : 0) || 0; if (!(v > 0)) continue;
       const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || t.split(' ').every(x => tags.has(x)));
       if (!fits) continue;
       if (l.Rule === 'burst_on' || l.Rule === 'dragonling_attack') ruleHits += hitsK * (ev === 'nth hit' ? 1 / Math.max(1, +A.n || 1) : ev === 'crit' ? critChance / 100 : 0) * v / 100;
@@ -1646,18 +1670,27 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
 
+
+
+
+
   function blessingsUp(GD, ch, o) {
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {}, out = [];
 
-    const sworn = Array.isArray(ch.swornVows) && ch.swornVows.length ? new Set(ch.swornVows.map(lc)) : null;
-    for (const h of ch.hotbar || []) { const b = (GD.blessings || {})[lc(h)]; if (b && b.Kind === 'Vow' && !off.has('vow:' + b.Id) && (!sworn || sworn.has(lc(b.Id)))) out.push({ id: b.Id, level: lv[h] || lv[lc(h)] || 1 }); }
+    const sworn = !o.vowTicks && Array.isArray(ch.swornVows) && ch.swornVows.length ? new Set(ch.swornVows.map(lc)) : null;
+    const bar = [...new Set(arr(ch.hotbar).map(lc))], of = h => arr(ch.hotbar).find(x => lc(x) === h);
+    for (const h of bar) { const b = (GD.blessings || {})[h]; if (b && b.Kind === 'Vow' && !off.has('vow:' + b.Id) && (!sworn || sworn.has(lc(b.Id)))) out.push({ id: b.Id, level: lv[of(h)] || lv[h] || 1 }); }
+    if (o.vowTicks) {
+      const B = (GD.blessings || {}).war_banner; if (B && bar.includes('war_banner_skill') && !off.has('vow:war_banner')) out.push({ id: 'war_banner', stacks: B.Max || 0 });
+      for (const [id, n] of Object.entries(o.tryHeralds || {})) if (+n > 0 && (GD.blessings || {})[lc(id)] && !out.some(b => lc(b.id) === lc(id)) && !bar.includes(lc(id))) out.push({ id, level: +n, tried: true });
+    }
     for (const k of ['fury', 'insight', 'resolve']) { const n = +((o.charges || {})[k]) || 0; if (n > 0 && !off.has('charge:' + k)) out.push({ id: k, stacks: n }); }
     return out;
   }
 
   function sourceRows(GD, ch, o) {
     const all = Object.assign({}, o, { off: new Set() }), out = [];
-    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && B.Kind === 'Vow') out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
+    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && !b.tried && (B.Kind === 'Vow' || lc(B.Id) === 'war_banner')) out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
     for (const p of (o || {}).potions || []) if (p && p.key) out.push({ key: p.key, label: p.label || p.name || p.src || p.key, group: 'Potions' });
     return out;
   }
@@ -1768,8 +1801,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   function manaUse(GD, c, hero, r) {
-    const max = hero.mana, held = Math.min(max, S5.vowHold(GD, c, max)), cost = r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
-    return { max, held, cost, spend, regen, lasts: spend > regen ? max / (spend - regen) : Infinity, sustained: regen >= spend };
+    const max = hero.mana, asked = S5.vowHold(GD, c, max), held = Math.min(max, asked), cost = r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
+    return { max, held, asked, cost, spend, regen, lasts: spend > regen ? max / (spend - regen) : Infinity, sustained: regen >= spend };
   }
 
   const typeName = t => { t = String(t); return t === 'chaos' ? 'Entropy' : t.charAt(0).toUpperCase() + t.slice(1); };

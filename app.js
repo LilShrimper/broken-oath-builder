@@ -16795,7 +16795,6 @@ window.BOAtlas = function (ctx) {
 
 
 
-
 window.BOVows = function (ctx) {
   'use strict';
   const { $, esc, num } = ctx;
@@ -16889,8 +16888,8 @@ window.BOVows = function (ctx) {
   function manaOf(e, w, wo) {
     if (e.group === 'vow') {
       if (!w.mana || !wo.mana) return null;
-      let r = Math.max(0, w.mana.held - wo.mana.held);
-      if (opt.amulet) r = 0; else if (opt.sup && e.sup === ECON) r = Math.round(r * 0.9);
+      let r = Math.max(0, w.mana.asked - wo.mana.asked);
+      if (opt.amulet) r = 0;
       return { reserve: r };
     }
 
@@ -16946,7 +16945,7 @@ window.BOVows = function (ctx) {
     h += barHtml(ch, list);
     h += '<div class="vw-opts">' +
       '<label class="check-row"><input type="checkbox" data-vw="amulet"' + (opt.amulet || worn ? ' checked' : '') + (worn ? ' disabled' : '') + '><span>' + esc(amu ? amu.Name : 'The Oath Unbroken') + ' (amulet): Vows reserve no mana' + (worn ? ' <span class="meta">· you wear it</span>' : ' <span class="meta">· takes the place of your amulet in every number here</span>') + '</span></label>' +
-      '<label class="check-row"><input type="checkbox" data-vw="sup"' + (opt.sup ? ' checked' : '') + '><span>Vow / Curse supports <span class="meta">· Economical Vow on each Vow and Herald (10% less reserved), Deepened Woe on each Woe (21% stronger). Off: no supports on the card\'s skill. A Woe you link to Woebringer keeps it either way</span></span></label></div>';
+      '<label class="check-row"><input type="checkbox" data-vw="sup"' + (opt.sup ? ' checked' : '') + '><span>Vow / Curse supports <span class="meta">· Economical Vow on each Vow and Herald (20% less reserved), Deepened Woe on each Woe (15% stronger). Off: no supports on the card\'s skill. A Woe you link to Woebringer keeps it either way</span></span></label></div>';
     h += '<div class="vw-mana" id="vwMana" aria-live="polite"><span class="meta">Working out your mana…</span></div>';
     for (const [g, title] of [['vow', 'Vows and Heralds'], ['woe', 'Woes'], ['sentence', 'Sentences']]) {
 
@@ -21519,6 +21518,7 @@ window.BOCharacter = function (ctx) {
     const small = Math.abs(x.delta) < Math.max(1, x.total * 0.0005);
     let h;
     if (!small) h = '<span title="' + tip + '"><b class="' + (x.delta < 0 ? 'bad' : 'good') + '">' + (x.delta < 0 ? '−' : '+') + pct(x.delta) + ' damage</b></span>';
+    else if (x.ticked && Math.abs(x.ticked) >= Math.max(1, x.total * 0.0005)) { const p = x.ticked / x.total * 100, a = Math.abs(p); h = '<span class="meta">' + (p < 0 ? '−' : '+') + (a < 10 ? a.toFixed(1) : Math.round(a)) + '% if ticked</span>'; }
     else if (x.own > 0) h = '';
     else h = '<span class="meta" title="' + tip + '">No damage change in the sim</span>';
     if (x.own > 0 && !x.test) h += (h ? ' <span class="meta">·</span> ' : '') + '<span class="meta" title="This skill on its own (' + ctx.num(x.own) + ' DPS), with its supports and gem level, as a share of the counted DPS. Tick Include in Sim to add it to the total">Own damage ' + pct(x.own) + ', not counted</span>';
@@ -24436,7 +24436,7 @@ window.BOCloud = function (ctx) {
 
 
   const MINION_TAGS = new Set(['minion', 'golem', 'zombie', 'skeleton_warrior', 'skeletal_mage', 'holy_elemental']);
-  const forMinions = l => l.foe || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
+  const forMinions = l => l.foe || l.minionsToo || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
 
 
 
@@ -24512,7 +24512,8 @@ window.BOCloud = function (ctx) {
 
 
 
-  const FX = { vow: ['vows'], herald: ['heralds'], woe: ['woe', 'curses'], sentence: ['sentence', 'curses'], mark: ['hunters_mark'], unravel: ['unravel'] };
+
+  const FX = { vow: ['vows'], herald: ['heralds'], banner: ['banner'], woe: ['woe', 'curses'], sentence: ['sentence', 'curses'], mark: ['hunters_mark'], unravel: ['unravel'] };
   function effectSum(GD, ch, lines, fx, by) {
     const ctx = { tags: new Set(), wield: wield(GD, ch), when: atRest() }; let v = 0;
     for (const { l, roll } of lines) {
@@ -24537,7 +24538,11 @@ window.BOCloud = function (ctx) {
 
 
 
-  const atRest = opts => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat((opts && opts.when) || [], d > 7 ? ['enemy_far'] : d > 0 && d <= 3 ? ['enemy_near'] : [])); };
+
+
+
+  const small = opts => ['white', 'magic'].includes(lc(opts && opts.rank));
+  const atRest = opts => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat(small(opts) ? [] : ['enemy_big'], (opts && opts.when) || [], d > 7 ? ['enemy_far'] : d > 0 && d <= 3 ? ['enemy_near'] : [])); };
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
     for (const w of arr(l.When)) {
@@ -24697,21 +24702,36 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
+
+
   function blessingLines(GD, id, level, stacks) {
     const b = (GD.blessings || {})[lc(id)]; if (!b) return [];
-    const out = [], n = +stacks || 0, lv = Math.max(1, +level || 1);
+    const out = [], n = +stacks || 0, lv = Math.max(1, +level || 1), both = arr(b.Reach).map(lc).includes('minions');
     for (const l of b.Mods || []) {
       const st = l.PerStack || l.Per != null; if (st && (!(n > 0) || (l.Per != null && lc(l.Per) !== lc(id)))) continue;
-      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, /^vow_/.test(lc(id)) ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : {}));
+      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, both ? { minionsToo: true } : {}, /^vow_/.test(lc(id)) ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : lc(id) === 'war_banner' ? { fx: 'banner', by: 'war_banner_skill' } : {}));
     }
     return out;
   }
 
 
+
+
+
   function vowHold(GD, ch, maxMana, lines) {
-    let pct = 0; for (const b of ch.blessings || []) pct += ((GD.blessings || {})[lc(b.id)] || {}).ReservePct || 0;
-    let less = 0; for (const e of lines || collectLines(GD, ch)) if (e.l.Stat === 'reservation' && !scaled(e.l) && !(e.l.When || []).length) less += num(e.l, e.roll);
-    return Math.max(0, maxMana * pct / 100 * (1 - Math.min(100, less) / 100));
+    const held = (lines || collectLines(GD, ch)).filter(e => e.l.Stat === 'reservation' && !scaled(e.l) && !(e.l.When || []).length); let sum = 0;
+    for (const b of ch.blessings || []) {
+      const id = lc(b.id), pct = ((GD.blessings || {})[id] || {}).ReservePct || 0; if (!pct) continue;
+      const gem = (ch.skills || []).find(g => lc(g.id) === id), on = l => lc(l.Of) !== 'heralds' || id.startsWith('herald_'); let less = 0;
+      for (const e of held) if (on(e.l)) less += num(e.l, e.roll);
+      for (const sid of gem ? supportSet(GD, gem.supports) : []) for (const m of (GD.supports[sid] || {}).Mods || []) { const l = lineOf(m); if (l && l.Stat === 'reservation' && on(l) && !scaled(l)) less += num(l); }
+      sum += pct * (1 - Math.min(100, less) / 100);
+    }
+    return Math.max(0, maxMana * sum / 100);
   }
   function curseLines(GD, id, level) {
     const c = (GD.curses || {})[lc(id)]; if (!c) return [];
@@ -25208,9 +25228,13 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+    const ailing = { bleeding: 'enemy_bleeding', poisoned: 'enemy_poisoned', burning: 'enemy_burning', chilled: 'enemy_chilled' }, has = A => !A.only || ctx.when.has(ailing[lc(A.only).replace(/ enemies$/, '')]);
     let ruleHits = 0, helperHits = 0;
     for (const n of notCounted) {
-      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = +(A.v != null ? A.v : A.only ? 0 : l.V) || 0; if (!(v > 0)) continue;
+      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = +(A.v != null ? A.v : has(A) ? l.V : 0) || 0; if (!(v > 0)) continue;
       const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || t.split(' ').every(x => tags.has(x)));
       if (!fits) continue;
       if (l.Rule === 'burst_on' || l.Rule === 'dragonling_attack') ruleHits += hitsK * (ev === 'nth hit' ? 1 / Math.max(1, +A.n || 1) : ev === 'crit' ? critChance / 100 : 0) * v / 100;
@@ -25911,18 +25935,27 @@ window.BOCloud = function (ctx) {
   }
 
 
+
+
+
+
   function blessingsUp(GD, ch, o) {
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {}, out = [];
 
-    const sworn = Array.isArray(ch.swornVows) && ch.swornVows.length ? new Set(ch.swornVows.map(lc)) : null;
-    for (const h of ch.hotbar || []) { const b = (GD.blessings || {})[lc(h)]; if (b && b.Kind === 'Vow' && !off.has('vow:' + b.Id) && (!sworn || sworn.has(lc(b.Id)))) out.push({ id: b.Id, level: lv[h] || lv[lc(h)] || 1 }); }
+    const sworn = !o.vowTicks && Array.isArray(ch.swornVows) && ch.swornVows.length ? new Set(ch.swornVows.map(lc)) : null;
+    const bar = [...new Set(arr(ch.hotbar).map(lc))], of = h => arr(ch.hotbar).find(x => lc(x) === h);
+    for (const h of bar) { const b = (GD.blessings || {})[h]; if (b && b.Kind === 'Vow' && !off.has('vow:' + b.Id) && (!sworn || sworn.has(lc(b.Id)))) out.push({ id: b.Id, level: lv[of(h)] || lv[h] || 1 }); }
+    if (o.vowTicks) {
+      const B = (GD.blessings || {}).war_banner; if (B && bar.includes('war_banner_skill') && !off.has('vow:war_banner')) out.push({ id: 'war_banner', stacks: B.Max || 0 });
+      for (const [id, n] of Object.entries(o.tryHeralds || {})) if (+n > 0 && (GD.blessings || {})[lc(id)] && !out.some(b => lc(b.id) === lc(id)) && !bar.includes(lc(id))) out.push({ id, level: +n, tried: true });
+    }
     for (const k of ['fury', 'insight', 'resolve']) { const n = +((o.charges || {})[k]) || 0; if (n > 0 && !off.has('charge:' + k)) out.push({ id: k, stacks: n }); }
     return out;
   }
 
   function sourceRows(GD, ch, o) {
     const all = Object.assign({}, o, { off: new Set() }), out = [];
-    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && B.Kind === 'Vow') out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
+    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && !b.tried && (B.Kind === 'Vow' || lc(B.Id) === 'war_banner')) out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
     for (const p of (o || {}).potions || []) if (p && p.key) out.push({ key: p.key, label: p.label || p.name || p.src || p.key, group: 'Potions' });
     return out;
   }
@@ -26033,8 +26066,8 @@ window.BOCloud = function (ctx) {
 
 
   function manaUse(GD, c, hero, r) {
-    const max = hero.mana, held = Math.min(max, S5.vowHold(GD, c, max)), cost = r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
-    return { max, held, cost, spend, regen, lasts: spend > regen ? max / (spend - regen) : Infinity, sustained: regen >= spend };
+    const max = hero.mana, asked = S5.vowHold(GD, c, max), held = Math.min(max, asked), cost = r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
+    return { max, held, asked, cost, spend, regen, lasts: spend > regen ? max / (spend - regen) : Infinity, sustained: regen >= spend };
   }
 
   const typeName = t => { t = String(t); return t === 'chaos' ? 'Entropy' : t.charAt(0).toUpperCase() + t.slice(1); };
@@ -26763,7 +26796,7 @@ window.BOStartApp = function () {
   const postNow = () => POSTS[st.post] || null;
   const rarityNow = () => (postNow() || {}).rarity || st.rarity;
   const FIGHT_OFF = /^(vow|potion|barshock|barfreeze|charge|companion):/; // st.off keys that are fight settings (not supports, items or granted gems)
-  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', hand: [], enemyDistance: null, poisonStacks: null });
+  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, unsworn: [], vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', hand: [], enemyDistance: null, poisonStacks: null });
 
 
   function defaultDread(ch, c) { return 0; }
@@ -26797,6 +26830,17 @@ window.BOStartApp = function () {
       if (m && !bar.has(m[2]) && !/golem/.test(m[2])) continue;
       st.off.add(k);
     }
+
+
+
+    const src = st.chOrig && st.chOrig.id === ch.id ? st.chOrig : ch, sworn = !src.plan && Array.isArray(src.swornVows) && src.swornVows.length ? src.swornVows.map(x => String(x).toLowerCase()) : null;
+    st.unsworn = (f.unsworn || []).slice();
+    if (sworn) {
+      const now = [...new Set((src.hotbar || []).filter(Boolean).map(h => String(h).toLowerCase()))].filter(h => (GD.blessings[h] || {}).Kind === 'Vow' && !sworn.includes(h));
+      for (const id of now) if (!st.unsworn.includes(id)) st.off.add('vow:' + GD.blessings[id].Id);
+      for (const id of st.unsworn) if (!now.includes(id) && GD.blessings[id]) st.off.delete('vow:' + GD.blessings[id].Id);
+      st.unsworn = now;
+    }
     st.vowbreak = new Set(f.vowbreak || []);
     st.tryHeralds = Object.assign({}, f.tryHeralds || {});
     st.charges = Object.assign(FIGHT_DEF().charges, f.charges || {});
@@ -26806,7 +26850,7 @@ window.BOStartApp = function () {
     fillEnemyInputs(ch);
   }
   function fightNow(ch) {
-    const f = { enemyLevel: st.enemyLevel || null, enemyRL: st.enemyRL || null, curses: {}, off: [...st.off].filter(k => FIGHT_OFF.test(k)).sort(), vowbreak: [...st.vowbreak].sort(), tryHeralds: st.tryHeralds, charges: st.charges };
+    const f = { enemyLevel: st.enemyLevel || null, enemyRL: st.enemyRL || null, curses: {}, off: [...st.off].filter(k => FIGHT_OFF.test(k)).sort(), vowbreak: [...st.vowbreak].sort(), tryHeralds: st.tryHeralds, charges: st.charges, unsworn: st.unsworn || [] };
     for (const c of Object.values(GD.curses)) {
       const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseOnBar(ch, c);
       if (!!cs.on !== onBar || (+cs.dread || 0) !== (onBar ? defaultDread(ch, c) : 0)) f.curses[c.Id] = { on: !!cs.on, dread: +cs.dread || 0, bar: onBar };
@@ -26913,7 +26957,7 @@ window.BOStartApp = function () {
     const res = {};
     for (const d of DT) if (st.res[d] !== '' && st.res[d] != null && isFinite(+st.res[d])) res[d] = +st.res[d];
     return Object.assign({
-      off: st.off, vowbreak: st.vowbreak, tryHeralds: st.tryHeralds, charges: st.charges, supportsOverride: st.supports, gemLevel: st.gemLevel || undefined,
+      off: st.off, vowTicks: true, vowbreak: st.vowbreak, tryHeralds: st.tryHeralds, charges: st.charges, supportsOverride: st.supports, gemLevel: st.gemLevel || undefined,
       enemyLevel: st.enemyLevel || undefined, enemyRarity: st.rarity, guardianElement: st.gElem || undefined, guardianStrong: st.gStrong || undefined, guardianWeak: st.gWeak || undefined, enemyRes: res, curses: st.curses, extraTakenPct: +st.extraTaken || 0, enemyHallowedGround: hallowOn(st.ch), hallowedCG: st.hallowCG, enemyLife: +st.enemyLife > 0 ? +st.enemyLife : undefined, graveCall: st.graveCall, flashfire: st.flashfire, enemyBleeding: st.otherBleed === 'yes' ? true : st.otherBleed === 'no' ? false : undefined, windburstMoves: +st.windburstMoves > 0 ? +st.windburstMoves : undefined, corpseKind: st.corpseKind || undefined, corpsesPerSec: +st.corpsesPerSec > 0 ? +st.corpsesPerSec : undefined, barShockPick: shockPick() || undefined, leechUptime: st.leechUptime !== null && st.leechUptime !== '' && !isNaN(+st.leechUptime) ? +st.leechUptime / 100 : undefined, mainSkill: st.skill,
       projOnTarget: +st.projOnTarget || undefined, totemCount: st.totemCount > 0 ? +st.totemCount : undefined, hitsPerSecOverride: st.hps > 0 ? +st.hps : undefined, castsPerSecOverride: st.cps > 0 ? +st.cps : undefined, penFloor: st.penFloor,
       coc: st.coc === false ? false : undefined, cocSource: typeof st.coc === 'string' ? st.coc : undefined,
@@ -27106,6 +27150,9 @@ window.BOStartApp = function () {
         let own = 0;
         if (!isCounted) { const o = comboOpts(); o.gemLevel = ch.gemLevels[id] || undefined; own = sheetDps(SIM.sheetOf(GD, ch, id, o)); }
         info = { delta, total: base, counted: isCounted, own, onBar: (ch.hotbar || []).some(h => lc(h) === lc(id)) };
+
+        const bl = Object.values(GD.blessings).find(b => lc(b.Skill || (b.Id === 'war_banner' ? 'war_banner_skill' : '')) === lc(id)), vk = bl && 'vow:' + bl.Id;
+        if (vk && st.off.has(vk)) { const on = { off: new Set([...st.off].filter(k => k !== vk)) }; info.ticked = counted.reduce((a, g) => a + sheetDps(SIM.sheetOf(GD, ch, g, g === st.skill ? opts(on) : Object.assign(comboOpts(), { off: new Set([...on.off].filter(k => !/^support:/.test(k))) }))), 0) - base; }
         if (id === test) Object.assign(info, asMain(ch, id), { test: true });
       } catch (e) { info = null; }
       map[id] = info;
@@ -27146,7 +27193,7 @@ window.BOStartApp = function () {
       let r = null; try { const o = comboOpts(ex); o.gemLevel = c.gemLevels[id] || undefined; r = SIM.sheetOf(GD, c, id, o); } catch (err) { r = null; }
       if (r && r.mana && r.mana.max) { mana = r.mana; break; }
     }
-    return { dps, attributes: main && main.hero ? main.hero.attributes : null, mana: mana ? { max: mana.max, held: mana.held || 0 } : null };
+    return { dps, attributes: main && main.hero ? main.hero.attributes : null, mana: mana ? { max: mana.max, held: mana.held || 0, asked: mana.asked || 0 } : null };
   }
 
 
@@ -27655,7 +27702,7 @@ window.BOStartApp = function () {
   }
 
   function defenceCore(ch, lines, hero) {
-    const H = hero || SIM.heroOf(GD, ch), life = Math.floor(H.life); // the game rounds down: 467.5 shows as 467
+    const H = hero || SIM.heroOf(GD, ch, { off: st.off, vowTicks: true, tryHeralds: st.tryHeralds }), life = Math.floor(H.life); // the game rounds down: 467.5 shows as 467
 
 
     const rsBy = {}, rs = { Fire: 0, Cold: 0, Lightning: 0, Poison: 0 };
@@ -27696,7 +27743,7 @@ window.BOStartApp = function () {
 
     const free = $('#bsManaFree'), freeOn = !!(m && m.max && m.held > 0 && !(overPct > 0));
     if (free) { free.hidden = !freeOn; free.textContent = freeOn ? '(' + num(m.max - m.held, 0) + ' unreserved)' : ''; }
-    let es = 0; try { es = SIM.heroOf(GD, st.ch).es; } catch (e) { es = 0; }
+    let es = 0; try { es = SIM.heroOf(GD, st.ch, { off: st.off, vowTicks: true, tryHeralds: st.tryHeralds }).es; } catch (e) { es = 0; }
     const E = esRecharge(es);
     if (E) set(ec, spTip('Energy shield', 'Lines on gear and tree, added up', [['Maximum', num(es, 0)], ['Recharge starts after', num(E.delay, 2) + ' s (base ' + num(E.delay, 1) + ' s)'],
       ['Recharge a second', num(E.perSec, 0) + ' (' + num(E.pct, 1) + '%)'], ['Empty to full', isFinite(E.full) ? num(E.full, 1) + ' s' : '–']], null, 'Recharge: our reading of the lines (faster ones add, sooner / later ones add), not yet checked against the game sheet.'));
@@ -29364,8 +29411,16 @@ window.BOStartApp = function () {
   enemyDialog.addEventListener('change', controlsChange);
   function openEnemyDialog() {
     if (!st.ch || enemyDialog.open) return;
-    enemyDialog.showModal();
+    enemyDialog.showModal(); enemyWas = settingsText();
   }
+
+  let enemyWas = '';
+  const settingsText = () => { try { return JSON.stringify(opts(), sheetRep); } catch (e) { return ''; } };
+  enemyDialog.addEventListener('close', () => {
+    if (settingsText() === enemyWas) return;
+    if (character && !$('#characterPane').hidden) character.render();
+    if (vowsTab && !$('#vowsPane').hidden) vowsTab.render();
+  });
   enemyDialog.addEventListener('click', e => { if (e.target === enemyDialog) enemyDialog.close(); }); // a click on the backdrop
   $('#enemyDialogClose').addEventListener('click', () => enemyDialog.close());
   $('#enemyReset').addEventListener('click', resetFight);
@@ -34076,7 +34131,7 @@ window.BOStartApp = function () {
         weapon = w.min.reduce((s, v, i) => s + (v + w.max[i]) / 2, 0); weaponName = wb.Name;
       }
       const list = x => Array.isArray(x) ? x : x == null ? [] : [x];
-      for (const e of SIM.linesOf(GD, st.ch, { off: st.off })) {
+      for (const e of SIM.linesOf(GD, st.ch, { off: st.off, vowTicks: true, tryHeralds: st.tryHeralds })) {
         const l = e.l; if (l.Stat !== 'added' || list(l.When).length || l.Per != null || l.PerStack != null || !LINES.hitTypes(l).length) continue;
         const avg = (LINES.value(e) + (+l.V2 || 0)) / 2, c = list(l.Tags).map(x => String(x).toLowerCase());
         if (c.every(x => x === 'attack')) attack += avg;
@@ -34761,4 +34816,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'f7fa9da32671';
+;window.BO_SIM_STAMP = '361a22b87999';

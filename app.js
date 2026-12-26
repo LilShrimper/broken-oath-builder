@@ -3826,9 +3826,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const sig = b => JSON.stringify([b.Class, (b.Tags || []).filter(t => !/^(Armour|Evasion|EnergyShield|Defences)$/.test(t)).sort(), b.Implicits, b.DamageMin, b.DamageMax, b.AttacksPerSecond, b.Crit, b.bTwoHanded, b.Block]);
     const distinct = list => { const m = new Map(); for (const b of list) { const k = sig(b); const o = m.get(k); if (!o || (b.Level || 0) > (o.Level || 0)) m.set(k, b); } return [...m.values()]; };
 
+
     const markGroups = (own, slot, okBase) => {
       const m = new Map();
-      for (const b of markTwins(own)) if (fitsSlot(b, slot) && okBase(b) && lvOk(b.Level)) { const k = sig(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }
+      for (const b of markTwins(own)) if (fitsSlot(b, slot) && okBase(b) && lvOk(b.Level)) { const k = JSON.stringify((b.Implicits || []).slice(-1)); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }
       return [...m.values()].map(g => g.sort((a, b) => (b.Level || 0) - (a.Level || 0)));
     };
 
@@ -6143,6 +6144,8 @@ window.BOPlanner = function (ctx) {
     const base = it && GD.bases[lc(it.base)]; if (!base) return [];
     slot = slot || it.slot;
     const out = [], r2 = x => Math.round(x * 100) / 100;
+
+    const own = SIM.itemBase(GD, { base: lc(it.base), unique: it.rarity === 'Unique' ? lc(it.unique) : '', itemLevel: it.level }) || base;
     if (base.DamageMin) {
       const w = SIM.weaponOf(GD, it), aps = w.time > 0 ? 1 / w.time : 0;
       let avg = 0;
@@ -6152,8 +6155,8 @@ window.BOPlanner = function (ctx) {
         { key: 'base|avg', text: 'Average hit: {0}', v: Math.round(avg) }, { key: 'base|dps', text: 'Weapon DPS: {0}', v: Math.round(avg * aps) });
     }
     if (it.quality > 0) out.push({ key: 'base|quality', text: 'Quality: +{0}%', v: it.quality });
-    for (const [s, name] of [['Armour', 'Armour'], ['Evasion', 'Evasion Rating'], ['EnergyShield', 'Energy Shield']]) if (base[s]) out.push({ key: 'base|' + s, text: name + ': {0}', v: Math.round(base[s]) });
-    if (base.Block) out.push({ key: 'base|block', text: 'Chance to Block: {0}%', v: base.Block });
+    for (const [s, name] of [['Armour', 'Armour'], ['Evasion', 'Evasion Rating'], ['EnergyShield', 'Energy Shield']]) if (own[s]) out.push({ key: 'base|' + s, text: name + ': {0}', v: Math.round(own[s]) });
+    if (own.Block) out.push({ key: 'base|block', text: 'Chance to Block: {0}%', v: own.Block });
     return out;
   }
 
@@ -6183,7 +6186,8 @@ window.BOPlanner = function (ctx) {
     const grade = it.grade > 0 && base && (base.Armour || base.Evasion || base.EnergyShield || base.DamageMin) ? li('Base Grade: ' + it.grade + ', 100% of the base', 'meta') : '';
     const hold = it.hold && PARTS.runeHoldOk(Object.assign({}, it, { slot: slot || it.slot })) ? li('Dwarven Rune Socket (Rivenhold)', 'meta') : '';
     if (bs.length || grade || hold) h += '<ul class="pl-tip-base">' + bs.map(x => li(baseLine(x))).join('') + grade + hold + '</ul>';
-    const imp = base && !u ? (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : []) : []; // FamilyLine: src/gamedata.js; a red has no line of its base (sim125.js collectLines)
+    const mark = u && SIM.markLine(GD, { base: lc(it.base), unique: lc(it.unique) }); // a red on a Core Touched base has that base's last line (sim125.js markLine)
+    const imp = base && !u ? (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : []) : mark ? [mark] : []; // FamilyLine: src/gamedata.js; a red has no line of its base (sim125.js collectLines)
     if (imp.length) h += '<ul class="pl-tip-imp">' + imp.map(m => li(modLine(m))).join('') + '</ul>';
 
     const span = (lo, hi) => lo + (lo < 0 || hi < 0 ? ' – ' : '-') + hi; // -25 – -15 reads better than -25--15
@@ -24247,6 +24251,51 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+  const DEF_TAGS = ['armour', 'evasion', 'energyshield'], baseCache = new WeakMap();
+  const ordinary = b => b.DropWeight == null || b.DropWeight > 0;
+  const isMarked = b => !!b && arr(b.Tags).some(t => lc(t) === 'coretouched');
+  function itemBase(GD, it) {
+    const b = it && GD.bases[it.base], u = b && it.unique && GD.uniques[it.unique]; if (!u) return b;
+    const level = +it.itemLevel || Math.max(+u.Level || 1, +b.Level || 1), key = b.Id + '|' + level;
+    let m = baseCache.get(GD.bases); if (!m) baseCache.set(GD.bases, m = new Map());
+    if (m.has(key)) return m.get(key);
+    const defs = x => { const t = arr(x.Tags).map(lc); return DEF_TAGS.map(d => t.includes(d)).join(); }, own = defs(b);
+    let best = null;
+    for (const x of Object.values(GD.bases)) if (x.Slot === b.Slot && x.Class === b.Class && lc(x.TypeName) === lc(b.TypeName) && !x.bTwoHanded === !b.bTwoHanded && ordinary(x) && (+x.Level || 0) <= level && defs(x) === own && (!best || (+best.Level || 0) < (+x.Level || 0))) best = x;
+    m.set(key, best || b); return best || b;
+  }
+
+
+
+
+
+
+  const inlayShares = GD => arr((((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).Shares);
+  const shareAt = (GD, n) => { const s = inlayShares(GD); return s.length ? +s[Math.min(n, s.length - 1)] : 1; };
+  const lessLevels = (v, k) => { if (k >= 0.9999 || !v) return v; if (Math.abs(v - Math.round(v)) > 1e-8) return Math.floor(v * k * 10 + 0.5) / 10; return Math.floor(v * k + 0.5) || Math.sign(v); };
+  const scaleLine = (l, k) => { if (k === 1) return l; const x = v => v == null ? v : l.Stat === 'gem_level' ? lessLevels(+v, k) : Array.isArray(v) ? v.map(n => n * k) : v * k; return Object.assign({}, l, { V: x(l.V) }, l.V2 != null ? { V2: x(l.V2) } : {}); };
+
+  function affixLines(GD, it) {
+    const red = it.unique && GD.uniques[it.unique], out = []; let n = 0;
+    for (const a of it.affixes || []) {
+      const A = GD.affixes[a.id]; if (!A || !A.Line) continue;
+      const l = Object.assign({}, A.Line, { V: a.v, V2: a.v2 }), inlay = red && !a.whole, k = inlay ? shareAt(GD, n++) : 1;
+      out.push(inlay && !l.Rule && !(A.Group === 'IdolAncestor' && +A.Weight <= 1) ? scaleLine(l, k) : l);
+    }
+    return out;
+  }
+
+
+  function markLine(GD, it) {
+    const u = it && it.unique && GD.uniques[it.unique], b = u && GD.bases[it.base], L = b && arr(b.Implicits);
+    return L && lc(b.Id) !== lc(u.BaseId) && isMarked(b) && L.length > 1 ? scaleLine(L[L.length - 1], shareAt(GD, 0)) : null;
+  }
+
+
+
+
   function collectLines(GD, ch) {
     const out = [], push = (l, src, roll) => { l = lineOf(l); if (l && (l.Stat || l.Rule)) out.push({ l, src, roll }); };
     const cls = lc(ch.classId);
@@ -24300,9 +24349,15 @@ window.BOCloud = function (ctx) {
 
 
       const red = it.unique && GD.uniques[it.unique];
-      if (b && !red) for (const l of b.Implicits || []) push(l, name);
+
+
+
+      const offWeapon = b && it.slot === 'OffHand' && b.Slot === 'MainHand' && !b.bTwoHanded && b.AttacksPerSecond > 0;
+      if (b && !red) for (const l of b.Implicits || []) if (!(offWeapon && l.Stat === 'gem_level')) push(l, name);
+      if (red && b && b.Slot === 'MainHand' && it.slot !== 'OffHand') for (const l of itemBase(GD, it).Implicits || []) if (l.Stat === 'gem_level') push(l, name);
+      { const l = red && markLine(GD, it); if (l) push(l, name); }
       if (red && red.Steel === 'weapon') { const n = stepRow((GD.redRules || {}).SteelAttackGemLevels, it.itemLevel || red.Level || 1); if (n > 0) push({ Stat: 'gem_level', V: n, Tags: ['attack'] }, name); }
-      for (const a of it.affixes || []) { const A = GD.affixes[a.id]; if (A && A.Line) push(Object.assign({}, A.Line, { V: a.v, V2: a.v2 }), name); }
+      for (const l of affixLines(GD, it)) push(l, name);
       if (it.unique && GD.uniques[it.unique]) {
 
         if (reds.has(it.unique) && (GD.redRules || {}).OneCopyCounts) continue;
@@ -24335,7 +24390,9 @@ window.BOCloud = function (ctx) {
     return effects(GD, ch, layMarks(GD, ch, out));
   }
 
-  const redShare = (GD, level) => { const R = GD.redRules || {}; return level && R.Grow ? Math.max(R.GrowFloor || 0, lineRow(R.Grow, level) || 0) : 1; };
+
+
+  const redShare = (GD, level) => { const R = GD.redRules || {}; return level && R.Grow ? lineRow(R.Grow, Math.max(level, R.Grow[0][0])) : 1; };
 
 
   const RED_RANGE = /\((-?[\d.]+) to (-?[\d.]+)\)/;
@@ -24587,11 +24644,12 @@ window.BOCloud = function (ctx) {
 
 
 
+
     for (const it of ch.items || []) {
-      const b = GD.bases[it.base]; if (!b) continue;
+      const b = itemBase(GD, it); if (!b) continue; // a red's by its item level
       const u = it.unique && GD.uniques[it.unique], RR = GD.redRules || {}; let inc = 0;
-      for (const a of it.affixes || []) { const l = (GD.affixes[a.id] || {}).Line; if (l && l.Stat === 'item_defences_inc') inc += +a.v || 0; }
-      if (u && (u.Steel === 'defences' || ['Helm', 'Chest', 'Gloves', 'Boots'].includes(b.Slot))) inc += lineRow(+b.Evasion && (+b.EnergyShield || +b.Armour) ? RR.SteelDefencesMixed : +b.Armour ? RR.SteelDefencesArmour : RR.SteelDefencesInc, it.itemLevel || u.Level || 1) || 0;
+      for (const l of affixLines(GD, it)) if (l.Stat === 'item_defences_inc') inc += +l.V || 0;
+      if (u && (u.Steel === 'defences' || ['Helm', 'Chest', 'Gloves', 'Boots'].includes(b.Slot))) inc += lineRow(+b.Evasion && (+b.EnergyShield || +b.Armour) ? RR.SteelDefencesMixed : +b.Armour && !+b.EnergyShield ? RR.SteelDefencesArmour : RR.SteelDefencesInc, it.itemLevel || u.Level || 1) || 0;
       for (const k of Object.keys(worn)) worn[k] += (+b[k] || 0) * (k === 'Block' ? 1 : 1 + inc / 100);
     }
     const armour = Math.round(((H.ArmourPerLevel || 0) * lv + worn.Armour + tot('armour')) * (1 + (tot('armour_inc') + at.str / 10 * (H.StrArmourPer10 || 0)) / 100));
@@ -24640,20 +24698,19 @@ window.BOCloud = function (ctx) {
     return Object.assign({}, a, { min: a.min.map((v, t) => (v + b.min[t]) / 2), max: a.max.map((v, t) => (v + b.max[t]) / 2), time: (a.time + b.time) / 2, notes: a.notes.concat(b.notes) });
   }
   function handOf(GD, ch, slot) {
-    const it = itemIn(ch, slot), b = it && GD.bases[it.base], min = zero(), max = zero(), notes = [];
+    const it = itemIn(ch, slot), b = it && itemBase(GD, it), min = zero(), max = zero(), notes = [];
     if (!b || b.DamageMin == null) {
       const row = (GD.hands.BareHands || []).filter(r => (ch.level || 1) >= r[0]).pop() || [1, 0, 0];
       min[0] = row[1]; max[0] = row[2];
       return { min, max, time: 1 / (GD.hands.BareHandsAttacksPerSecond || 1), spellPower: 0, bare: true, notes, kind: 'Fist', row: null };
     }
     min[0] = b.DamageMin; max[0] = b.DamageMax;
-    let inc = 0;
+    let inc = 0, steel = 0, steelSpell = 0;
 
 
-    for (const a of it.affixes || []) {
-      const A = GD.affixes[a.id], l = A && A.Line; if (!l) continue;
-      if (l.Stat === 'weapon_added') { const t = TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t >= 0) { min[t] += +a.v || 0; max[t] += +(a.v2 != null ? a.v2 : a.v) || 0; } }
-      if (l.Stat === 'weapon_damage_inc') inc += +a.v || 0;
+    for (const l of affixLines(GD, it)) {
+      if (l.Stat === 'weapon_added') { const t = TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t >= 0) { min[t] += +l.V || 0; max[t] += +(l.V2 != null ? l.V2 : l.V) || 0; } }
+      if (l.Stat === 'weapon_damage_inc') inc += +l.V || 0;
     }
     for (const l of frameLines(GD, it)) if (l.Stat === 'weapon_damage_inc') inc += l.V; // an Oathword's Frame, a line of the weapon itself like the affix (0x6fd8340)
     const u = it.unique && GD.uniques[it.unique];
@@ -24661,13 +24718,16 @@ window.BOCloud = function (ctx) {
 
 
 
-      const step = arr((GD.redRules || {}).SteelSteps).find(r => r[0] === (+it.redStep || 0)); inc += step ? step[1] : lineRow((GD.redRules || {}).SteelWeaponDamageInc, it.itemLevel || u.Level || 1);
+
+
+      const RR = GD.redRules || {}, L = it.itemLevel || u.Level || 1, step = L >= 84 && arr(RR.SteelSteps).find(r => r[0] === (+it.redStep || 0));
+      steel = step ? step[1] : lineRow(RR.SteelWeaponDamageInc, L); steelSpell = step ? step[2] : lineRow(RR.SteelSpellPowerInc || RR.SteelWeaponDamageInc, L);
     }
     if (it.quality) inc += it.quality * ((GD.hands || {}).QualityPerPoint || 0);
-    for (let t = 0; t < TYPES.length; t++) { min[t] *= 1 + inc / 100; max[t] *= 1 + inc / 100; }
+    for (let t = 0; t < TYPES.length; t++) { min[t] *= 1 + (inc + steel) / 100; max[t] *= 1 + (inc + steel) / 100; }
 
 
-    return { min, max, time: 1 / (b.AttacksPerSecond || 1), spellPower: (+b.SpellPower || 0) * (1 + inc / 100), bare: false, notes, kind: b.Class, row: GD.weapons[lc(b.Weapon)] || null };
+    return { min, max, time: 1 / (b.AttacksPerSecond || 1), spellPower: (+b.SpellPower || 0) * (1 + (inc + steelSpell) / 100), bare: false, notes, kind: b.Class, row: GD.weapons[lc(b.Weapon)] || null };
   }
 
 
@@ -24751,6 +24811,15 @@ window.BOCloud = function (ctx) {
     'block', 'max_block', 'resist', 'max_resist', 'life_regen', 'move_speed', 'damage_taken', 'enemy_deals_less', 'taken_as', 'taken_over_time', 'recoup', 'recover_on', 'leech', 'mana_before_life', 'armour_vs_elements',
     'item_rarity', 'gold_find', 'flask_charges', 'item_defences_inc', 'weapon_added', 'weapon_damage_inc', 'pool_from', 'reservation', 'hero_max_resist']);
   const NOT_DAMAGE_RULES = new Set(['pet_gathers', 'free_from', 'shared_pain', 'overleech', 'channel_move', 'pull', 'give_up', 'leave_corpse', 'strike_at_once', 'hallow', 'grants_support', 'counts_as']);
+
+
+
+
+  const NOT_ON_SHEET = new Set(['splash', 'spread', 'culling', 'loot_burst', 'seeking', 'never_expire', 'absorb', 'strike_back', 'no_forsworn', 'free_crown', 'duration_inc']);
+
+
+  const EVENT_RATE = { hit: 2.983, crit: 1.742, use: 2.983, 'nth hit': 2.983, 'nth use': 2.983, 'nth poison': 2.983, warcry: 0.25, move: 0.1, sheathe: 0.333, 'when hit': 0.135, 'life lost': 2.025, evade: 0.045, 'trap off': 1.492, pulse: 1, 'channel pulse': 1 };
+  const EVENT_N = { 'nth hit': 8, 'nth use': 8, 'life lost': 10, pulse: 4 }; // the program's own n where a rule names none (0x70646a0, build 126, read 26 Dec 2026, not measured)
 
 
 
@@ -24936,7 +25005,15 @@ window.BOCloud = function (ctx) {
     const critLays = new Set(), helpers = helperLays(GD, ch, hero);
     if (!noAil && !isMinion) for (const { l } of lines) if (l.Rule === 'crit_ailment' && reaches(l, ctx) && ruleTags(l).every(t => ctx.tags.has(t))) for (const a of Object.values(GD.ailments || {})) if (lc((l.Args || {}).lay).split(' ').some(w => w === lc(a.Id)) || /of their type/i.test((l.Args || {}).lay)) critLays.add(a.Id);
     {
-      const can = id => critLays.has(id) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
+      const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
+
+      if (laid('maim')) ctx.when.add('enemy_maimed');
+
+      if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
+
+
+      const phys = lc(S.DamageType || 'physical') === 'physical', extraBleed = lines.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
+      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) && (id !== 'bleed' || phys) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
       for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (can(id)) ctx.when.add(w);
 
       for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : h.of === 'chill' ? 'enemy_chilled' : ''; if (w && h.stands >= 0.999) { if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as ' + (h.of === 'ignite' ? 'Burning' : 'Chilled') + '. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
@@ -24960,7 +25037,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => gemIds(ch).concat(id).some(b => tagsOf(GD, b).has(t));
+    let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => tags.has(t) || gemIds(ch).concat(id).some(b => tagsOf(GD, b, ((ch.skills || []).find(g => g.id === b) || {}).supports).has(t));
     const words = x => lc(x).replace(/^(an?|the) /, '').replace(/ (hit|hits|skill|skills)$/, '').replace(/ballistas/, 'totem').split(/ and | /).map(t => t.replace(/s$/, '')).filter(Boolean);
     const eventShare = (ev, n, s) => {
       ev = lc(ev);
@@ -24971,6 +25048,8 @@ window.BOCloud = function (ctx) {
       if (/of one element/.test(ev)) return 0.45;
       return /^an? /.test(ev) && words(ev).every(t => mainTags().has(t)) ? 1 : 0;
     };
+
+    const eventRate = ev => (ev === 'warcry' && !onBar('cry')) || (ev === 'sheathe' && !onBar('sheathe')) || (ev === 'trap off' && !onBar('trap')) || (ev === 'channel pulse' && !tags.has('channelling')) || ev === 'move' ? 0 : EVENT_RATE[ev] || 0;
     const manaShare = () => { const m = mainId === id ? S : GD.skills[mainId] || {}, g = (ch.skills || []).find(x => x.id === mainId) || gem; return hero.mana > 0 ? manaOf(GD, m, mainId === id ? level : g.level || 1, W) / hero.mana : 0; };
     const comboLine = l => {
       const A = l.Args || {}, of = words(A.b), el = /of another/i.test(A.b), who = el ? ['spell'] : of;
@@ -24995,7 +25074,8 @@ window.BOCloud = function (ctx) {
     const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem' };
     const as = isMinion ? [] : hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, ctx)).map(e => ({ src: e.src, a: AS[lc(e.l.Args.a)], b: AS[lc(e.l.Args.b)], v: +e.l.Args.v || 0 })).filter(x => x.a && x.b && tags.has(x.b));
     const all = as.length ? lines.concat(...as.map(x => hero.lines.filter(({ l }) => (l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc') && arr(l.Tags).map(lc).includes(x.a) && !tags.has(x.a)).map(e => ({ l: Object.assign({}, e.l, { V: num(e.l, e.roll) * x.v / 100, Tags: arr(e.l.Tags).filter(t => lc(t) !== x.a).concat(x.b) }), src: e.src + ' (' + x.src + ')' })))) : lines;
-    let neverCrit = 0; const hitMore = [];
+    let neverCrit = 0, onShock = false, comeBack = 0; const hitMore = [], nexts = [];
+    if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
     for (let e of all) {
       let l = e.l;
       if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
@@ -25005,6 +25085,18 @@ window.BOCloud = function (ctx) {
       if (l.Stat && NOT_DAMAGE.has(l.Stat)) continue;
       if (noAilments(l)) { if (noAil) fit.push(e); continue; }
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
+      if (l.Rule && (NOT_ON_SHEET.has(l.Rule) || (l.Rule === 'returning' && (l.Args || {}).only))) continue; // "what they missed on the way out": nothing on one enemy
+      if (l.Rule === 'edge_of_death') { fit.push(e); continue; } // you_low_life, above
+
+
+      if (l.Stat && arr(l.When).includes('you_low_life') && !ctx.when.has('you_low_life')) { l = Object.assign({}, l, { V: num(l, e.roll) / 2, When: arr(l.When).filter(w => w !== 'you_low_life') }); e = { l, src: e.src, own: e.own, sup: e.sup }; }
+
+      if (l.Stat && arr(l.When).includes('enemy_shocked') && !ctx.when.has('enemy_shocked')) {
+        const l2 = Object.assign({}, l, { When: arr(l.When).filter(w => w !== 'enemy_shocked') });
+        if (NOT_DAMAGE.has(l.Stat) || !reaches(l2, ctx) || (isMinion && !forMinions(l) && !e.own && !e.sup)) continue;
+        onShock = true; if (!(opts.shockShare > 0)) continue;
+        l = Object.assign(l2, { V: num(l, e.roll) * opts.shockShare }); e = { l, src: e.src, own: e.own, sup: e.sup };
+      }
       if (!reaches(l, ctx)) continue;
 
 
@@ -25022,13 +25114,23 @@ window.BOCloud = function (ctx) {
 
       if (l.Rule === 'aftershock') { if (ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); again += (+(l.Args || {}).v || 0) / 100; } continue; }
 
+
+
+      if (l.Rule === 'returning') { const A = l.Args || {}; if (!isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); if (+A.v && +A.v !== 35) again += A.v / 100; else comeBack++; } continue; }
+
+      if (l.Rule === 'empower_next' || (l.Rule === 'sure_crit' && (l.Args || {}).event)) { if (!isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) nexts.push(e); continue; }
+
+
+      if (l.Rule === 'lay_on_hit' && ['bleed', 'poison', 'ignite'].includes(lc((l.Args || {}).of)) && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; }
+      if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'maim' && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; } // ctx.when, above
+
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
       if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { fit.push(e); jumpHits += +(l.Args || {}).max || 1; } continue; } // the parts step below
       if ((lc(l.Of) === 'shock' || lc(l.Of) === 'chill') && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below, chillK
       if (l.Stat === 'effect_inc' && !scaled(l) && Object.values(FX).some(k => k.includes(lc(l.Of)))) { if (hero.lines.some(({ l: x }) => x.fx && FX[x.fx].includes(lc(l.Of)))) fit.push(e); continue; } // in the lines already (effects)
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
-      if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l }); continue; }
+      if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l, roll: e.roll }); continue; }
       fit.push(e);
     }
 
@@ -25036,6 +25138,34 @@ window.BOCloud = function (ctx) {
     { const k = fit.reduce((v, { l, roll }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill' ? v + num(l, roll) : v, 0); if (k) fit.forEach((e, i) => { if (e.l.ail === 'chill') fit[i] = Object.assign({}, e, { l: Object.assign({}, e.l, { V: e.l.V * Math.max(0, 1 + k / 100) }) }); }); }
     const tot = (stat, test) => { let v = 0; for (const { l, roll } of fit) if (l.Stat === stat && (!test || test(l))) v += num(l, roll); return v; };
     const typed = (l, t) => { const ts = arr(l.Types).map(lc); return !ts.length || ts.includes(TYPES[t]); };
+
+    const H = GD.scaling.Hero || {};
+
+
+    const useBase = isAttack ? W.time * (S.WeaponTimePct != null ? S.WeaponTimePct : 100) / 100 : +S.UseTime || 0;
+    const speed = 1 + tot('speed') / 100, useS = useBase > 0 ? useBase / speed : 0;
+
+
+
+    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = cooldownAt(S, level);
+    const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
+    const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
+    const usesK = cycle > 0 && isFinite(cycle) ? 1 / cycle : 0;
+
+
+
+
+    let sureShare = 0;
+    if (nexts.length) {
+      const mainUses = () => { if (mainId === id) return usesK; const p = GD.skills[mainId] && calcSkill(GD, ch, mainId, Object.assign({}, opts, { hand: true, fired: null })); return p && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0; };
+      for (const e of nexts) {
+        const A = e.l.Args || {}, ev = lc(A.event), n = Math.max(1, +A.n || 1), uses = mainUses();
+        const rate = ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : ev === 'crit' || ev === 'block' ? 0 : eventRate(ev) / (ev === 'life lost' ? n : 1), share = uses > 0 ? Math.min(1, rate * n / uses) : 0;
+        if (!(share > 0)) { notCounted.push({ src: e.src, line: e.l }); continue; }
+        if (e.l.Rule === 'sure_crit') { sureShare = Math.max(sureShare, share); fit.push(e); }
+        else fit.push({ l: { Stat: 'damage_more', V: Math.round(num(Object.assign({ V: 0 }, e.l, A.v != null ? { V: A.v } : {}), A.v != null ? undefined : e.roll) * share * 1e6) / 1e6, combo: true }, src: e.src });
+      }
+    }
 
 
 
@@ -25102,7 +25232,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    const H = GD.scaling.Hero || {}, attr = { Str: 'str', Dex: 'dex', Int: 'int' }[S.Attribute];
+    const attr = { Str: 'str', Dex: 'dex', Int: 'int' }[S.Attribute];
 
     const attrInc = attr ? hero.attributes[attr] / 10 * (H.AttrDamagePer10 || 0) : 0;
 
@@ -25126,7 +25256,7 @@ window.BOCloud = function (ctx) {
 
 
     const R = GD.ailmentRules || {};
-    const critChance = neverCrit ? 0 : Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base')) * (1 + tot('crit_chance_inc') / 100));
+    const crit0 = neverCrit ? 0 : Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base')) * (1 + tot('crit_chance_inc') / 100)), critChance = neverCrit ? 0 : crit0 + (100 - crit0) * sureShare;
     const critMulti = (H.CritMultiBase || 150) + tot('crit_multi'), critK = 1 + critChance / 100 * (critMulti / 100 - 1);
     steps.crit = avgHit * critK;
 
@@ -25151,16 +25281,6 @@ window.BOCloud = function (ctx) {
 
 
 
-    const useBase = isAttack ? W.time * (S.WeaponTimePct != null ? S.WeaponTimePct : 100) / 100 : +S.UseTime || 0;
-    const speed = 1 + tot('speed') / 100, useS = useBase > 0 ? useBase / speed : 0;
-
-
-
-    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = cooldownAt(S, level);
-    const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
-    const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
-    const usesK = cycle > 0 && isFinite(cycle) ? 1 / cycle : 0;
-
 
 
     const charge = { base: useBase, need: Math.max(useBase, CORE_COOLDOWN.has(id) ? Math.min(cdS, 1) : CORE_INTERVAL.has(id) ? cdS : 0), faster };
@@ -25180,7 +25300,7 @@ window.BOCloud = function (ctx) {
     const arrowsOf = n => parts.length ? sum(parts.filter(p => p.Copy === 'Arrow').map(p => n * (+p.PerShot || 0) * share(p))) : (tags.has('projectile') ? n : 0);
     const shotsAdd = arrowsOf(extraShots) > 0, onTarget = shotsAdd && opts.projOnTarget > 0 ? Math.min(extraShots, Math.max(0, Math.floor(opts.projOnTarget) - 1)) : extraShots;
     hitsOnOne += again;
-    let arrowHits = arrowsOf(onTarget) + jumpHits;
+    let arrowHits = arrowsOf(onTarget) + jumpHits + comeBack;
     const hitsFree = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
@@ -25231,19 +25351,55 @@ window.BOCloud = function (ctx) {
 
 
 
-    const ailing = { bleeding: 'enemy_bleeding', poisoned: 'enemy_poisoned', burning: 'enemy_burning', chilled: 'enemy_chilled' }, has = A => !A.only || ctx.when.has(ailing[lc(A.only).replace(/ enemies$/, '')]);
-    let ruleHits = 0, helperHits = 0;
+
+
+
+
+
+
+
+
+
+
+    const ailing = { bleeding: 'bleed', poisoned: 'poison', burning: 'ignite', chilled: 'chill', 'chilled or frozen': 'chill' }, sureLay = of => fit.reduce((v, { l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of ? v + (l.Args.chance != null ? +l.Args.chance : 100) : v, 0);
+    const layChance = of => 1 - (1 - Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === of) + sureLay(of)) / 100) * (1 - (critLays.has(of) ? critChance / 100 : 0));
+
+    const onlyShare = A => {
+      const w = lc(A.only).replace(/^against /, '').replace(/ enemies$/, ''); if (!w) return 1; if (/around/.test(w)) return 0;
+      const a = Object.values(GD.ailments || {}).find(x => lc(x.Id) === ailing[w]), st = { bleed: 'enemy_bleeding', poison: 'enemy_poisoned', ignite: 'enemy_burning', chill: 'enemy_chilled' }[ailing[w]] || 'enemy_' + w;
+      if (!ctx.when.has(st)) return 0; const c = a ? layChance(lc(a.Id)) : 0; return c > 0 && a.Seconds > 0 ? standsOf(c, hitsK * a.Seconds) : 1;
+    };
+    let struck = 0, helperHits = 0, extraLays = 0;
     for (const n of notCounted) {
-      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = +(A.v != null ? A.v : has(A) ? l.V : 0) || 0; if (!(v > 0)) continue;
-      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || t.split(' ').every(x => tags.has(x)));
-      if (!fits) continue;
-      if (l.Rule === 'burst_on' || l.Rule === 'dragonling_attack') ruleHits += hitsK * (ev === 'nth hit' ? 1 / Math.max(1, +A.n || 1) : ev === 'crit' ? critChance / 100 : 0) * v / 100;
-      else if (l.Rule === 'heavy_blow') ruleHits += hitsK / Math.max(1, +A.n || 1) * v / 100;
-      else if (l.Rule === 'call_on' && !isMinion && !handless && ['orbiting blade', 'spectral copy'].includes(lc(A.helper)) && (ev === 'nth hit' || (ev === 'crit' && critChance > 0))) helperHits += hitsK * v / 100;
+      const l = n.line, A = l.Args || {}, ev = lc(A.event), v = (A.v === 'rolled' ? +n.roll || num(l) : A.v != null ? +A.v : num(l, n.roll)) || 0, every = Math.max(1, +A.n || EVENT_N[ev] || 1);
+      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || t.split(' and ').some(p => p.split(' ').every(x => tags.has(x))));
+      if (!fits || (ev === 'nth poison' && !ctx.when.has('enemy_poisoned'))) continue; // Poisons: only for a Skill that lays them, our reading
+      const own = !isMinion && !handless, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeOne; n.used = true; } };
+      if (l.Rule === 'stack_on' && lc(A.stack) === 'extra bleeds') {
+
+
+        if (ev === 'nth hit' && !noAil) { extraLays += hitsK / every * (v || 1); n.used = true; }
+        continue;
+      }
+      if (!(v > 0)) continue;
+      if (l.Rule === 'burst_on' || l.Rule === 'dragonling_attack') {
+        if (['ailing death', 'kill', 'nth kill'].includes(ev) || /around/.test(lc(A.only))) { n.used = true; continue; } // nothing on one enemy that lives
+        const k = onlyShare(A);
+        if (ev === 'nth hit') strike(hitsK / every * k);
+        else if (ev === 'crit') strike(usesK * critChance / 100 * (critMulti / 100 / critK) * k);
+        else if (ev === 'use' || ev === 'nth use' || ev === 'nth poison') strike(usesK * (1 + repeats * price) / (ev === 'use' && !A.n ? 1 : every) * k);
+        else if (own && !opts.fired && eventRate(ev) > 0) { helperHits += eventRate(ev) / every * v / 100 * hitsK; n.used = true; }
+      }
+      else if (l.Rule === 'heavy_blow') strike(hitsK / every);
+      else if (l.Rule === 'call_on' && own) {
+        if (ev === 'kill') { n.used = true; continue; }
+        const per = ['nth hit', 'nth use', 'nth poison', 'life lost', 'pulse'].includes(ev) ? every : Math.max(1, +A.n || 1), out = ev === 'crit' && !(critChance > 0) ? 0 : Math.min(Math.max(1, +A.max || 1), eventRate(ev) / per * (+A.s || per));
+        if (out > 0) { helperHits += hitsK * out * v / 100; n.used = true; }
+      }
     }
 
-    steps.uses = afterEnemy * usesK * hitsOnOne + strikeOne * ruleHits;
-    steps.copies = afterEnemy * hitsK + strikeOne * ruleHits + helperOne * helperHits;
+    steps.uses = afterEnemy * usesK * hitsOnOne + struck;
+    steps.copies = afterEnemy * hitsK + struck + helperOne * helperHits;
 
 
 
@@ -25263,21 +25419,22 @@ window.BOCloud = function (ctx) {
     const ailInc = (t, of) => incOf(t) + tot('ailment_damage_inc', l => of.includes(lc(l.Of)));
     for (const a of Object.values(GD.ailments || {})) {
       if (!a.PctOfHit || noAil) continue;
-      const t = TYPES.indexOf(lc(a.Type)), chance = 1 - (1 - Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === a.Id)) / 100) * (1 - (critLays.has(a.Id) ? critChance / 100 : 0));
-      const part = mid[t] * part0; if (!(chance > 0) || !(part > 0)) continue;
+      const t = TYPES.indexOf(lc(a.Type)), chance0 = layChance(a.Id), chance = chance0, sureBleeds = a.Id === 'bleed' && extraLays > 0;
+      const part = mid[t] * part0; if (!(chance > 0 || sureBleeds) || !(part > 0)) continue;
+      const more = extraLays > 0 ? extraLays / part0 : 0; // the extra Bleeds' blow is a whole hit, whatever the Skill's own share
       const k = (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * ailMoreK[t] * (1 + tot('ailment_multi', l => !l.Of || [a.Id, 'all_dot'].includes(lc(l.Of))) / 100) * enemyK[t];
-      const one = part * a.PctOfHit / 100 * k, laid = lays * chance;
+      const one = part * a.PctOfHit / 100 * k, laid = lays * chance + more * (a.Id === 'bleed' ? 1 : chance);
       const secs = Math.max(0.5, Math.min(7.5, a.Seconds / Math.max(0.01, 1 + tot('ailment_faster', l => !l.Of || lc(l.Of) === a.Id) / 100)));
       let dps;
       if (a.Id === 'ignite') {
 
 
-        const n = lays * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
+        const n = (lays + more) * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
         dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100);
       }
       else dps = one * laid;
 
-      const inLen = laid * secs; ail += dps; ailRows.push({ id: a.Id, chance: chance * 100, one, dps, seconds: secs, rate: laid, inc: ailInc(t, [a.Id, 'all_dot']), stands: 1 - Math.pow(1 - chance, Math.floor(lays * secs)) * (1 - (lays * secs - Math.floor(lays * secs)) * chance), held: inLen });
+      const inLen = laid * secs; ail += dps; ailRows.push({ id: a.Id, chance: chance0 * 100, one, dps, seconds: secs, rate: laid, inc: ailInc(t, [a.Id, 'all_dot']), stands: 1 - Math.pow(1 - chance, Math.floor(lays * secs)) * (1 - (lays * secs - Math.floor(lays * secs)) * chance) * (sureBleeds ? Math.max(0, 1 - more * secs) : 1), held: inLen });
     }
 
 
@@ -25317,10 +25474,14 @@ window.BOCloud = function (ctx) {
         const p = usesK * (ev === 'crit' ? critChance / 100 : 1) * (ev === 'ignite' ? chanceOf('ignite') : ev === 'nth poison' ? chanceOf('poison') : 1) / Math.max(1, +A.n || 1);
         if (!(p > 0)) continue;
         const T = 1 / p, D = row.seconds, cover = D < T ? D / (2 * T) : 1 - T / (2 * D);
-        gain[of] = Math.max(gain[of] || 0, (A.v - 100) / 100 * cover);
+        gain[of] = Math.max(gain[of] || 0, (A.v - 100) / 100 * cover); n.used = true;
       }
       for (const r of ailRows) if (gain[r.id] > 0) { ail += r.dps * gain[r.id]; r.dps *= 1 + gain[r.id]; r.payOut = gain[r.id]; }
     }
+
+
+
+    if (onShock && shock && shock.stands > 0 && opts.shockShare === undefined) return calcSkill(GD, ch, id, Object.assign({}, opts, { shockShare: shock.stands }));
     if (ailRows.length) notes.push('Ailment damage follows the published rules but is not yet checked against the game.');
     steps.ailments = steps.copies + ail;
 
@@ -25364,7 +25525,7 @@ window.BOCloud = function (ctx) {
       parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
         critBase: neverCrit ? 0 : (H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base'), critInc: tot('crit_chance_inc'), ailmentMulti: tot('ailment_multi', l => !l.Of || lc(l.Of) === 'all_dot'), ailmentFaster: tot('ailment_faster', l => !l.Of),
         extraShots: shotsAdd ? extraShots : 0, onTarget: shotsAdd ? onTarget : 0, hitsPerSec: hitsK, hitsFree, repeats, cooldown: cdEff, bodyK: steps.ailments > 0 ? steps.placed / steps.ailments : 1 },
-      copyPrice: price, charge, fired: opts.fired || null, notCounted, notes, counted: fit };
+      copyPrice: price, charge, fired: opts.fired || null, notCounted: notCounted.filter(n => !n.used), notes, counted: fit.concat(notCounted.filter(n => n.used).map(n => ({ l: n.line, src: n.src }))) };
   }
 
 
@@ -25421,7 +25582,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { redShare, redLine, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { redShare, redLine, itemBase, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -25905,8 +26066,9 @@ window.BOCloud = function (ctx) {
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: lv[h] || 1, supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: ch.dragonNodes || [], cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
+
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
-        unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), v: a.v, v2: a.v2 })),
+        unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), v: a.v, v2: a.v2, ...(a.crafted || a.oath ? { whole: true } : {}) })),
         rolls: redRolls(GD, i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0 })) };
     c.extra = whatIf(o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o));
     return c;
@@ -26223,7 +26385,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { redShare: S5.redShare, redLine: S5.redLine, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -34816,4 +34978,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '361a22b87999';
+;window.BO_SIM_STAMP = '557a9a0c88c8';

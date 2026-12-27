@@ -53,7 +53,7 @@
   var b = new URL("../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pl.json'), langCode: 'pl' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../style.css?v=994">
+<link rel="stylesheet" href="../../style.css?v=995">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -208,8 +208,11 @@
     <div class="build-summary" id="buildSummary" hidden aria-label="Build summary">
       <div class="bs-cell bs-wide"><span class="bs-label">Character name</span><b id="bsClass">–</b><small id="bsSpell"></small></div>
       <div class="bs-cell bs-dps">
-        <div class="bs-dps-row" title="The number the game's skill panel shows for the selected skill: no enemy resistances or curses"><span class="bs-label">Tooltip DPS</span><b id="bsPanelDps">–</b></div>
-        <div class="bs-dps-row" id="bsDpsRow" title="Total DPS of the selected skill against the enemy set on the Damage tab"><span class="bs-label">Boss DPS (est)</span><b id="bsDps">–</b><a class="bs-dummy" id="bsDummy" href="#">DPS doesn't look like your training dummy?</a></div>
+        <div class="bs-dps-row" title="The number the game's skill panel shows for the selected skill, against the target picked below"><span class="bs-label">Tooltip DPS</span><b id="bsPanelDps">–</b></div>
+        <div class="bs-dps-row" id="bsDpsRow" title="Total DPS of the selected skill against the target picked below"><span class="bs-label">Boss DPS (est)</span><b id="bsDps">–</b>
+          <div class="bs-targets" id="bsTargets" role="group" aria-label="Target">
+            <button class="bs-tgt" type="button" data-tgt="guardian" aria-pressed="false">Guardian</button><button class="bs-tgt" type="button" data-tgt="gate" aria-pressed="false">Next Gate</button><button class="bs-tgt" type="button" data-tgt="bare" aria-pressed="false">Bare Post</button><span class="bs-tgt bs-tgt-lvl"><button type="button" data-tgt="level" aria-pressed="false" id="bsTgtWord">Level</button><input type="number" id="bsTgtLevel" min="1" max="200" inputmode="numeric" aria-label="Level of the Guardian"></span><button class="bs-tgt on" type="button" id="bsTgtCustom" data-enemy-cfg title="The enemy set by hand in Configure Enemy" hidden>Custom enemy</button>
+          </div><a class="bs-dummy" id="bsDummy" href="#">DPS doesn't look like your training dummy?</a></div>
       </div>
       <div class="bs-cell bs-pools">
         <div class="bs-pool" title="Maximum life from level, Strength and life lines on gear and tree"><span class="bs-label">Life</span><b id="bsLife">–</b></div>
@@ -567,10 +570,12 @@
     <div id="enemyDialogBody">
     <section class="card">
       <h2><span class="h-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3zM9.5 11.5h.01M14.5 11.5h.01M10 19v2M14 19v2"/></svg></span>Enemy</h2>
-      <label class="field"><span>Target <span class="meta">a Post in the Capital yard, as you find it (not set at the Proving Stone): log in, hit it, and the page's DPS is what it shows</span></span>
+      <label class="field"><span>Target <span class="meta">the same picks as on the game's Character panel, and as the buttons under Boss DPS</span></span>
         <select id="enemyPost">
-          <option value="gpost">Guardian Post, as you find it · 25% resistances, poison 12%</option>
-          <option value="post">Training Post, as you find it (plain, 0% resistances)</option>
+          <option value="guardian">Guardian</option>
+          <option value="gate">Next Gate</option>
+          <option value="bare">Bare Post</option>
+          <option value="level">Level (a Guardian at the level you pick)</option>
           <option value="">Custom enemy (set below)</option>
         </select></label>
       <p class="hint" id="enemyPostHint" hidden></p>
@@ -584,7 +589,7 @@
             <option value="rare">Rare</option><option value="boss" selected>Guardian / Boss</option>
           </select></label>
       </div>
-      <label class="field" id="enemyRLRow" hidden><span>Rupture Level <span class="meta">the Guardian's: sets its life (how big your shocks and chills are) and its resistance past Rupture 100. Blank = your character's own Rupture Level</span></span><input type="number" id="enemyRL" min="1" max="999" placeholder="auto"></label>
+      <div class="field" id="enemyRLRow" hidden><span>Level <span class="meta">the Guardian's: sets its Life, resistance and armour. Blank = your character's own</span></span><span class="enemy-lvl"><select id="enemyTier" aria-label="Rupture Level or Riven Tier"><option value="rupture">Rupture Level</option><option value="riven">Riven Tier</option></select><input type="number" id="enemyRL" min="1" max="200" placeholder="auto" aria-label="Level"></span></div>
       <label class="field" id="guardianRow" hidden><span>Guardian's element <span class="meta">its colour: resists that element 30-50% more, plus Ward +25% from Rupture 60, +35% from 80</span></span>
         <select id="guardianElement">
           <option value="">Not set</option><option value="Fire">Fire</option><option value="Cold">Cold</option>
@@ -753,7 +758,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":994,"at":"2026-12-27T05:31:53.794Z"};
+window.SITE_VERSION = {"v":995,"at":"2026-12-27T05:56:48.323Z"};
 window.SITE_LANG = 'pl';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -773,6 +778,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../app.js?v=994"></script>
+<script src="../../app.js?v=995"></script>
 </body>
 </html>

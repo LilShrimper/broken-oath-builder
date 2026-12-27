@@ -2635,6 +2635,23 @@ input.io-add::placeholder { color: var(--faint); }
 .bs-dps-row + .bs-dps-row { border-top: 1px solid var(--line); }
 .bs-cell .bs-dps-row b { font-variant-numeric: lining-nums tabular-nums; }
 .bs-cell b#bsPanelDps { color: var(--text); font-size: 16px; }
+/* The target of the Boss DPS as buttons (owner, 27 Dec 2026: like the game's Character panel); the picked one filled gold. */
+.bs-targets { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 3px; }
+.bs-tgt { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 24px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-2); color: var(--muted); font: 600 11.5px/1.2 Inter, "Segoe UI", sans-serif; white-space: nowrap; cursor: pointer; }
+.bs-tgt[hidden] { display: none; }
+.bs-tgt:hover { color: var(--text); border-color: color-mix(in srgb, var(--dashboard-gold) 55%, var(--line)); }
+.bs-tgt.on { color: var(--dashboard-gold); border-color: var(--dashboard-gold); background: color-mix(in srgb, var(--dashboard-gold) 18%, var(--panel)); }
+.bs-tgt:focus-visible, .bs-tgt-lvl:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bs-tgt-lvl { padding: 0 3px 0 0; }
+.bs-tgt-lvl button { align-self: stretch; padding: 2px 3px 2px 7px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bs-tgt-lvl button::after { content: ":"; }
+.bs-tgt-lvl :is(button, input):focus-visible { outline: none; }
+.bs-targets .bs-tgt.bs-tgt-lvl input { width: 30px; height: 20px; padding: 0 2px; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.bs-tgt-lvl input::-webkit-inner-spin-button, .bs-tgt-lvl input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.bs-tgt-lvl input::placeholder { color: inherit; opacity: 1; }
+.bs-targets .bs-tgt.bs-tgt-lvl input:focus { background: var(--panel); color: var(--text); }
+.enemy-lvl { display: flex; gap: 8px; } .enemy-lvl select { flex: 1 1 auto; min-width: 0; } .enemy-lvl input { flex: 0 1 110px; min-width: 0; }
+@media (max-width: 900px) { .bs-tgt { min-height: 32px; padding: 4px 10px; font-size: 12.5px; } .bs-tgt-lvl { padding: 0 4px 0 0; } .bs-tgt-lvl button { padding: 4px 3px 4px 10px; } .bs-targets .bs-tgt.bs-tgt-lvl input { width: 38px; height: 26px; font-size: 16px; } .build-summary .bs-dps { grid-column: 1 / -1; } }
 
 /* Item Search tab (itemsearch.js) */
 .is-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }

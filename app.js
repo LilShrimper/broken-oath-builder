@@ -18312,7 +18312,7 @@ window.BOFaq = function (ctx) {
       'Your skill while it is hitting: no moving, no downtime.',
     ]));
     h += card('Common reasons for a gap', list([
-      '<b>The enemy is set differently.</b> Another rarity or Rupture Level than the one you fought: Life and Resistance follow both.',
+      '<b>The target is set differently.</b> The game measures its Training Post against the target picked on your Character panel (Guardian, Next Gate, Bare Post or Level): pick the same one under Boss DPS here.',
       '<b>Something ticked that you did not use in the test:</b> a curse you did not cast, or a Herald ticked under <b>Try a Herald not on your bar</b>.',
       '<b>Potions</b> count as always up. In the game each drink lasts only a few seconds.',
       '<b>Charges</b> such as Fury count as held. In the game you may hold fewer, or none.',
@@ -26325,6 +26325,9 @@ window.BOCloud = function (ctx) {
 
 
       rivenTier: +((R.RiftMap || {}).RTOpen102) || 0,
+
+
+      rivenReach: Math.max(+((R.RiftMap || {}).InfOpen124) || 0, +((R.RiftMap || {}).RTOpen102) || 0),
       mapLevel: +((R.RiftMap || {}).BestML) || 0, // best map level: a potion's own flat Evasion scales with it (game tooltip, 16 Nov 2026: 1150 x 0.84 = 966 at BestML 84)
 
 
@@ -26887,7 +26890,9 @@ window.BOCloud = function (ctx) {
     const out = {};
     if (ch && ch.nm && ch.nm.copy) Object.assign(out, S5.targetOpts(S5.parseCopy(ch.nm.copy).target));
     const rl = +o.ruptureLevel || +(ch && ch.nm && ch.nm.rl) || +(ch && ch.enemyRL) || 0;
-    if (rl > 0) { out.ruptureLevel = rl; delete out.rivenTier; }
+
+
+    if (rl > 200) { out.rivenTier = rl - 200; delete out.ruptureLevel; } else if (rl > 0) { out.ruptureLevel = rl; delete out.rivenTier; }
     const rank = o.rank || ({ normal: 'white', white: 'white', magic: 'magic', rare: 'rare', boss: 'guardian', guardian: 'guardian', pinnacle: 'pinnacle' })[lc(o.enemyRarity)];
     if (rank) out.rank = rank;
 
@@ -27664,9 +27669,9 @@ window.BOStartApp = function () {
 
 
 
-  let fightSaved = '', enemySaved = '';
+  let fightSaved = '', enemySaved = '', oldPost = false; // oldPost: the kept enemy was the Guardian Post of before 27 Dec 2026
   const ENEMY_KEYS = ['post', 'rarity', 'gElem', 'gWho', 'gStrong', 'gWeak', 'res', 'extraTaken', 'enemyLife', 'leechUptime', 'projOnTarget'];
-  const ENEMY_DEF = { post: 'gpost', rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
+  const ENEMY_DEF = { post: 'guardian', rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, extraTaken: 0, enemyLife: null, leechUptime: null, projOnTarget: null };
 
 
 
@@ -27677,21 +27682,18 @@ window.BOStartApp = function () {
 
 
 
+  const TARGETS = { guardian: 'Guardian', gate: 'Next Gate', bare: 'Bare Post', level: 'Level' }, OLD_POSTS = { gpost: 'guardian', post: 'bare' };
+  const RL_TOP = 200, levelText = L => L > RL_TOP ? 'Riven Tier ' + (L - RL_TOP) : 'Rupture Level ' + L;
 
+  const reachOf = ch => { const t = Math.max(+ch.rivenReach || 0, +ch.rivenTier || 0); return t > 0 ? RL_TOP + t : +ch.rupture > 0 ? Math.min(RL_TOP, +ch.rupture) : 0; };
+  const heroLevel = ch => reachOf(ch) || Math.max(1, Math.min(RL_TOP, +ch.level || 1));
+  const targetLevel = (id, ch) => id === 'gate' ? (Math.floor(heroLevel(ch) / 10) + 1) * 10 : id === 'level' ? +st.enemyRL || +ch.enemyRL || heroLevel(ch) : heroLevel(ch);
+  const targetName = (id, ch) => id === 'bare' ? 'Bare Post' : (id === 'gate' ? 'Gate' : 'Guardian') + (ch ? ' of ' + levelText(targetLevel(id, ch)) : '');
+  const postNow = () => TARGETS[st.post] ? { id: st.post, name: targetName(st.post, st.ch), rarity: 'boss' } : null;
+  const rarityNow = () => TARGETS[st.post] ? 'boss' : st.rarity;
+  const typedLevel = () => TARGETS[st.post] ? 0 : +st.enemyLevel || 0; // the Monster level box belongs to a Custom enemy
 
-
-
-
-
-
-
-
-  const POSTS = {
-    post: { name: 'Training Post', rarity: 'rare', res: { Physical: 0, Fire: 0, Cold: 0, Lightning: 0, Poison: 0 }, armour: 0, life: 1e12 },
-    gpost: { name: 'Guardian Post', rarity: 'boss', res: { Physical: 0, Fire: 25, Cold: 25, Lightning: 25, Poison: 12.5 }, life: undefined }, // a Guardian's life at the page's Rupture Level (see above)
-  };
-  const postNow = () => POSTS[st.post] || null;
-  const rarityNow = () => (postNow() || {}).rarity || st.rarity;
+  const levelOf = (n, riven) => { n = Math.round(+n); return !(n > 0) ? null : riven || n > RL_TOP ? RL_TOP + Math.min(999, n) : n; };
   const FIGHT_OFF = /^(vow|potion|barshock|barfreeze|charge|companion):/; // st.off keys that are fight settings (not supports, items or granted gems)
   const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, unsworn: [], vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, hallowCG: false, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', hand: [], enemyDistance: null, poisonStacks: null });
 
@@ -27701,9 +27703,10 @@ window.BOStartApp = function () {
     const e = store.get('enemy', null) || {};
     for (const k of ENEMY_KEYS) st[k] = JSON.parse(JSON.stringify(e[k] !== undefined ? e[k] : ENEMY_DEF[k]));
     if (!['normal', 'magic', 'rare', 'boss'].includes(st.rarity)) st.rarity = 'boss';
-    if (!POSTS[st.post]) st.post = '';
 
-
+    oldPost = st.post === 'gpost';
+    if (OLD_POSTS[st.post]) st.post = OLD_POSTS[st.post];
+    if (!TARGETS[st.post]) st.post = '';
     if (!st.res || typeof st.res !== 'object') st.res = {};
     const now = {}; for (const k of ENEMY_KEYS) now[k] = st[k]; enemySaved = JSON.stringify(now);
   }
@@ -27712,6 +27715,10 @@ window.BOStartApp = function () {
     const bar = new Set((ch.hotbar || []).filter(Boolean).map(h => String(h).toLowerCase()));
     st.enemyLevel = +f.enemyLevel > 0 ? +f.enemyLevel : null;
     st.enemyRL = +f.enemyRL > 0 ? +f.enemyRL : null;
+
+
+    if (st.post && ((oldPost && st.enemyRL) || (+ch.enemyRL > 0 && !store.get('fight:' + ch.id, null)))) st.post = 'level';
+    oldPost = false;
     st.curses = {};
     for (const c of Object.values(GD.curses)) {
       const onBar = curseOnBar(ch, c), kept = (f.curses || {})[c.Id];
@@ -27777,7 +27784,7 @@ window.BOStartApp = function () {
   }
 
   function fillEnemyInputs(ch) {
-    $('#enemyLevel').value = st.enemyLevel || ''; $('#enemyRL').value = st.enemyRL || ''; if (ch) enemyHints();
+    $('#enemyLevel').value = st.enemyLevel || ''; fillLevelInputs(); if (ch) enemyHints();
     $('#enemyRarity').value = st.rarity;
     $('#enemyPost').value = st.post || '';
     $('#extraTaken').value = st.extraTaken == null ? 0 : st.extraTaken;
@@ -27798,19 +27805,60 @@ window.BOStartApp = function () {
 
   function enemyHints() {
     const ch = st.ch; if (!ch) return;
-    const own = rarityNow() === 'boss' && !st.enemyLevel ? ownRL(ch) : 0;
-    $('#enemyRL').placeholder = own ? own : 'auto';
-    $('#enemyLevel').placeholder = enemyLevelNow();
     const P = postNow();
-    $('#enemyRLRow').hidden = rarityNow() !== 'boss';
+    fillLevelInputs();
+    $('#enemyLevel').placeholder = enemyLevelNow();
+    $('#enemyRLRow').hidden = P ? P.id !== 'level' : rarityNow() !== 'boss';
 
-    $('#enemyRarity').closest('label').hidden = !!P;
-    for (const id of ['#resGrid', '#resHint', '#rowEnemyLife']) $(id).hidden = !!P;
+    for (const id of ['#enemyLevelRow', '#resGrid', '#resHint', '#rowEnemyLife']) $(id).hidden = !!P;
     $('#enemyPostHint').hidden = !P;
-    if (P) $('#enemyPostHint').textContent = (st.post === 'gpost'
-      ? 'Guardian Post as you find it: a Guardian, resists Fire, Cold and Lightning 25% and Poison 12.5%.'
-      : 'Training Post as you find it: no resistances, no armour; counts as a Rare (not a Guardian).') +
-      ' Its plate counts your minions and totems too: tick them under Include in Sim to match. ' + (st.post === 'gpost' ? 'It never dies; its life, shocks, chills and freeze bar are counted as those of a Guardian at the Rupture Level above.' : 'It never dies (its life grows past your hits), so your shocks and chills stay at their smallest and it does not freeze.') + ' Its plate is the average over the whole time you stand there: hit it without stopping for 20 s or more, and buffs that build up (Woe Dread, Convergence) need that time too. Set at the Proving Stone, pick "Custom enemy" and enter that Guardian and Rupture Level instead.';
+    if (P) { const E = targetEnemy(P.id, ch); $('#enemyPostHint').textContent = levelText(targetLevel(P.id, ch)) + ' · Life ' + num(E.life, 0) + ' · Resistance ' + num(E.resistBy[1], 0) + '% · Armour ' + num(E.resistBy[0], 0) + '%'; }
+  }
+
+  function fillLevelInputs() {
+    const L = +st.enemyRL || 0, blank = st.ch ? targetLevel('level', st.ch) : 0, riven = (L || blank) > RL_TOP, shown = x => x > RL_TOP ? x - RL_TOP : x;
+    for (const id of ['#enemyRL', '#bsTgtLevel']) { const el = $(id); if (!el) continue; if (document.activeElement !== el) el.value = L ? shown(L) : ''; el.placeholder = blank ? shown(blank) : 'auto'; el.max = riven ? 999 : RL_TOP; }
+    $('#enemyTier').value = riven ? 'riven' : 'rupture';
+    const w = $('#bsTgtWord'); if (w) w.textContent = riven ? 'Riven Tier' : 'Level';
+    return riven;
+  }
+
+  const targetEnemy = (id, ch) => S5.enemyOf(GD, SIM.options(GD, null, Object.assign({ ruptureLevel: targetLevel(id, ch) }, targetOpts(id))));
+  const targetOpts = id => Object.assign({ enemyRarity: 'boss', enemyRes: id === 'bare' ? Object.fromEntries(S5.TYPES.map(t => [t, 0])) : {} }, id === 'gate' ? { rank: 'gate' } : {});
+  function pickTarget(id) { if (st.post === id) return; st.post = id; $('#enemyPost').value = id; enemyHints(); render(); }
+
+  const TARGET_NOTE = {
+    guardian: 'The Guardian of the highest level this character has opened.',
+    gate: 'The next Gate above the level this character has opened.',
+    bare: 'The same Life as Guardian, without resistances or armour.',
+    level: 'A Guardian at the level you pick. Type it, or use the arrow keys or the mouse wheel in the box (with Shift: ten). Click the word again to switch between Rupture Level and Riven Tier.',
+  };
+  function drawTargets() {
+    const box = $('#bsTargets'); if (!box || !st.ch) return;
+    fillLevelInputs();
+    for (const b of box.querySelectorAll('[data-tgt]')) {
+      const id = b.dataset.tgt, E = targetEnemy(id, st.ch), on = st.post === id, own = id === 'guardian' && !reachOf(st.ch);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const chip = b.closest('.bs-tgt'); chip.classList.toggle('on', on);
+      chip.dataset.tiphtml = spTip(targetName(id, st.ch), id === 'bare' ? 'Life of ' + levelText(targetLevel(id, st.ch)) : '', [['Life', num(E.life, 0)], ['Resistance', num(E.resistBy[1], 0) + '%'], ['Armour', num(E.resistBy[0], 0) + '%']], null,
+        own ? 'This build has no Rupture Level of its own: its character level stands in for it.' : TARGET_NOTE[id]);
+    }
+    $('#bsTgtCustom').hidden = !!postNow();
+  }
+  { const box = $('#bsTargets'), inp = $('#bsTgtLevel');
+    const setLevel = L => { st.enemyRL = L; st.post = 'level'; $('#enemyPost').value = 'level'; enemyHints(); renderSoon(); };
+    const step = (by, ten) => { const at = targetLevel('level', st.ch); inp.blur(); setLevel(Math.max(1, Math.min(RL_TOP + 999, at + by * (ten ? 10 : 1)))); inp.focus({ preventScroll: true }); inp.select(); };
+    box.addEventListener('click', e => {
+      if (!st.ch) return; if (e.target === inp) return pickTarget('level'); // the whole chip picks it
+      const b = e.target.closest('[data-tgt]'); if (!b) return;
+      const id = b.dataset.tgt;
+      if (id === 'level' && st.post === 'level') { const at = targetLevel('level', st.ch); setLevel(at > RL_TOP ? Math.min(RL_TOP, at - RL_TOP) : RL_TOP + at); return; }
+      pickTarget(id);
+    });
+    inp.addEventListener('input', () => { if (st.ch) { setLevel(levelOf(inp.value, targetLevel('level', st.ch) > RL_TOP && !!inp.value)); } });
+    inp.addEventListener('blur', () => fillLevelInputs());
+    inp.addEventListener('keydown', e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); if (st.ch) step(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); });
+    inp.addEventListener('wheel', e => { if (document.activeElement !== inp || !st.ch) return; e.preventDefault(); const d = e.deltaY || e.deltaX; if (d) step(d < 0 ? 1 : -1, e.shiftKey); }, { passive: false });
   }
 
   function resetFight() {
@@ -27839,16 +27887,18 @@ window.BOStartApp = function () {
 
 
 
-  const ownRL = ch => +ch.enemyRL > 0 ? +ch.enemyRL : +ch.rupture > 0 ? +ch.rupture : 0;
+
+  const ownRL = ch => +ch.enemyRL > 0 ? +ch.enemyRL : reachOf(ch);
   function enemyRL() {
     if (rarityNow() !== 'boss') return null;
+    if (postNow()) return st.ch ? targetLevel(st.post, st.ch) : null;
     if (+st.enemyRL > 0) return +st.enemyRL;
     return !st.enemyLevel && st.ch ? ownRL(st.ch) || null : null;
   }
-  const enemyLevelNow = () => { const rl = enemyRL(); return +st.enemyLevel || (rl ? rlMonsterLevel(rl) : (st.ch ? st.ch.level : 1)); };
+  const enemyLevelNow = () => { const rl = enemyRL(); return typedLevel() || (rl ? rlMonsterLevel(rl) : (st.ch ? st.ch.level : 1)); };
 
   const enemyOwn = extra => !!extra && ('enemyLevel' in extra || 'ruptureLevel' in extra || 'enemyRarity' in extra);
-  function enemyAuto() { const rl = enemyRL(); return rl ? { ruptureLevel: rl, enemyLevel: st.enemyLevel || rlMonsterLevel(rl) } : {}; }
+  function enemyAuto() { const rl = enemyRL(); return rl ? { ruptureLevel: rl, enemyLevel: typedLevel() || rlMonsterLevel(rl) } : {}; }
   function opts(extra) {
     syncCurseBar();
     const res = {};
@@ -27869,8 +27919,7 @@ window.BOStartApp = function () {
 
   function postOpts() {
     const P = postNow(); if (!P) return {};
-    return Object.assign({ enemyRarity: P.rarity, enemyRes: Object.assign({}, P.res), enemyLife: P.life, guardianElement: undefined, guardianStrong: undefined, guardianWeak: undefined },
-      P.armour != null ? { enemyArmour: P.armour } : {});
+    return Object.assign({ enemyLife: undefined, guardianElement: undefined, guardianStrong: undefined, guardianWeak: undefined }, targetOpts(P.id));
   }
 
 
@@ -28672,7 +28721,8 @@ window.BOStartApp = function () {
       $('#bsDps').textContent = ok ? num(tot) : '–';
 
       const pd = $('#bsPanelDps'); if (pd) pd.textContent = ok && isFinite(r.dps) ? num(r.dps) : '–';
-      $('#bsDpsRow').title = runs.length ? 'Combined DPS of the selected skill and ' + runs.length + ' included skill' + (runs.length > 1 ? 's' : '') + ' (' + [r.name].concat(runs.map(x => x.r.name)).join(' + ') + ') against the enemy set on the Damage tab' : 'Total DPS of the selected skill against the enemy set on the Damage tab'; }
+      $('#bsDpsRow').title = runs.length ? 'Combined DPS of the selected skill and ' + runs.length + ' included skill' + (runs.length > 1 ? 's' : '') + ' (' + [r.name].concat(runs.map(x => x.r.name)).join(' + ') + ') against the target picked below' : 'Total DPS of the selected skill against the target picked below'; }
+    drawTargets();
     const { life, mana, es, res, resTip, resParts, attributes } = defenceStats(ok ? r : null);
     $('#bsLife').textContent = life; $('#bsMana').textContent = mana; $('#bsEs').textContent = es; $('#bsRes').innerHTML = resParts ? resParts.map(x => '<span style="color:' + typeColor(x[0]) + '">' + x[1] + '</span>').join(' / ') : esc(res);
     $('#bsAttr').textContent = attributes ? attributes.str + ' / ' + attributes.dex + ' / ' + attributes.int : '–';
@@ -29055,7 +29105,7 @@ window.BOStartApp = function () {
 
   function snapshotCard(r, dpsLabel, dps) {
     const vows = (r.sources || []).filter(source => source.group === 'Vows & Heralds' && !st.off.has(source.key)).map(source => source.label);
-    const enemy = (r.enemy && r.enemy.level || st.enemyLevel || st.ch.level) + ' · ' + ({ normal: 'Normal', magic: 'Magic', rare: 'Rare', boss: 'Guardian' }[rarityNow()] || 'Enemy');
+    const enemy = postNow() ? postNow().name : (r.enemy && r.enemy.level || st.enemyLevel || st.ch.level) + ' · ' + ({ normal: 'Normal', magic: 'Magic', rare: 'Rare', boss: 'Guardian' }[rarityNow()] || 'Enemy');
     const fields = [
       ['Active skill', esc(r.name)],
       ['Character', esc(st.ch.classId + ' · level ' + st.ch.level)],
@@ -29072,12 +29122,12 @@ window.BOStartApp = function () {
   }
 
 
-  const enemyLabel = () => postNow() ? postNow().name : (enemyRL() ? 'Rupture ' + enemyRL() + ' ' : 'level ' + enemyLevelNow() + ' ') + ({ normal: 'Normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' + (st.gElem ? ' (' + st.gElem + ')' : '') }[rarityNow()] || 'enemy');
+  const enemyLabel = () => postNow() ? postNow().name : (enemyRL() ? levelText(enemyRL()).replace(' Level', '') + ' ' : 'level ' + enemyLevelNow() + ' ') + ({ normal: 'Normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' + (st.gElem ? ' (' + st.gElem + ')' : '') }[rarityNow()] || 'enemy');
   const enemyRow = () => '<div class="enemy-cfg-row"><span class="hint">Against a ' + esc(enemyLabel()) + '</span>' + enemyBtn() + '</div>';
   const enemyBtn = cls => '<button class="btn small enemy-cfg' + (cls ? ' ' + cls : '') + '" type="button" data-enemy-cfg title="Now: ' + esc(enemyLabel()) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3zM9.5 11.5h.01M14.5 11.5h.01M10 19v2M14 19v2"/></svg>Configure Enemy</button>';
   function resultsHeading(r) {
     return '<div class="results-heading"><div><div class="eyebrow">BUILD RESULTS</div><h2>Damage Analysis</h2>' +
-      '<p>' + esc(st.ch.name) + ' · ' + esc(r.name) + ' · performance against ' + (postNow() ? 'the ' + postNow().name : 'a level ' + ((r.enemy && r.enemy.level) || st.enemyLevel || st.ch.level) + ' ' + ({ normal: 'normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' }[rarityNow()] || 'enemy')) + '</p></div>' + enemyBtn() + '</div>';
+      '<p>' + esc(st.ch.name) + ' · ' + esc(r.name) + ' · performance against ' + (postNow() ? 'a ' + postNow().name : 'a level ' + ((r.enemy && r.enemy.level) || st.enemyLevel || st.ch.level) + ' ' + ({ normal: 'normal monster', magic: 'Magic monster', rare: 'Rare', boss: 'Guardian' }[rarityNow()] || 'enemy')) + '</p></div>' + enemyBtn() + '</div>';
   }
 
   function damageMixCard(r) {
@@ -29782,7 +29832,7 @@ window.BOStartApp = function () {
   const supName = id => (GD.supports[String(id).toLowerCase()] || { Name: id }).Name;
   function optSig() {
     const o = opts();
-    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.hallowedCG, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll, o.enemyDistance, [...(o.barHand || [])].sort()],
+    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.rank, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.hallowedCG, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll, o.enemyDistance, [...(o.barHand || [])].sort()],
       off: [...st.off].filter(k => !k.startsWith('support:')).sort(), vb: [...st.vowbreak].sort(), th: o.tryHeralds, ch: o.charges, po: o.potions });
   }
   function runSearch() {
@@ -30227,9 +30277,11 @@ window.BOStartApp = function () {
   const gemSync = () => { if (st.gemLevel) planSync(); };
   $('#gemLevel').addEventListener('input', e => { st.gemLevel = +e.target.value || null; renderSoon(gemSync); });
   $('#enemyLevel').addEventListener('input', e => { st.enemyLevel = +e.target.value || null; enemyHints(); renderSoon(); });
-  $('#enemyRL').addEventListener('input', e => { st.enemyRL = +e.target.value > 0 ? Math.round(+e.target.value) : null; enemyHints(); renderSoon(); });
+  $('#enemyRL').addEventListener('input', e => { st.enemyRL = levelOf(e.target.value, !!e.target.value && $('#enemyTier').value === 'riven'); enemyHints(); renderSoon(); });
+  $('#enemyRL').addEventListener('blur', () => fillLevelInputs());
+  $('#enemyTier').addEventListener('change', e => { const n = +$('#enemyRL').value || +$('#enemyRL').placeholder || 1; st.enemyRL = e.target.value === 'riven' ? RL_TOP + n : Math.min(RL_TOP, n); enemyHints(); renderSoon(); });
   $('#enemyRarity').addEventListener('change', e => { st.rarity = e.target.value; render(); });
-  $('#enemyPost').addEventListener('change', e => { st.post = POSTS[e.target.value] ? e.target.value : ''; render(); });
+  $('#enemyPost').addEventListener('change', e => { st.post = TARGETS[e.target.value] ? e.target.value : ''; enemyHints(); render(); });
   $('#guardianElement').addEventListener('change', e => { st.gElem = e.target.value; render(); });
   $('#guardianWho').addEventListener('change', e => {
     const g = (GD.guardians || {})[e.target.value], idn = (g && g.identity) || {};
@@ -30580,7 +30632,7 @@ window.BOStartApp = function () {
     const main = String(st.skill || '').toLowerCase();
     if (f.kind === 'proving') {
       const g = (GD.guardians || {})[f.who], idn = (g && g.identity) || {};
-      st.post = ''; st.rarity = 'boss'; st.enemyLevel = null; st.enemyRL = f.rl; st.res = {}; st.gElem = '';
+      st.post = ''; st.rarity = 'boss'; st.enemyLevel = null; st.enemyRL = f.rivenTier ? RL_TOP + f.rivenTier : f.rl; st.res = {}; st.gElem = '';
       st.gWho = g ? f.who : ''; st.gStrong = Object.keys(idn).find(k => idn[k] > 0) || ''; st.gWeak = Object.keys(idn).find(k => idn[k] < 0) || '';
       st.enemyLife = pf.unit ? Math.round(f.life) : null;
       did.push((g ? g.name : f.who.replace(/_/g, ' ')) + ' at Rupture ' + f.rl + (f.rivenTier ? ', Riven Tier ' + f.rivenTier : '') + (pf.unit ? ', life ' + shortDps(f.life) : ''));
@@ -30728,7 +30780,8 @@ window.BOStartApp = function () {
 
   function liveCopy() {
     const ch = JSON.parse(JSON.stringify(st.ch));
-    if (+st.enemyRL > 0) ch.enemyRL = +st.enemyRL; // the Rupture Level typed in Configure Enemy rides in the share link (ownRL)
+
+    if (st.post && st.post !== 'level') delete ch.enemyRL; else if (+st.enemyRL > 0) ch.enemyRL = +st.enemyRL;
     if (st.skill) {
       ch.mainSkill = st.skill;
       if (st.gemLevel) ch.gemLevels[st.skill] = st.gemLevel;
@@ -32355,7 +32408,7 @@ window.BOStartApp = function () {
     let i = 0;
     const stale = () => job !== T.job || T.scores !== T.scoreMap; // an edit made a new scores map: scoreTree starts again
     const progress = (at, paint) => { $('#treeStatus').textContent = 'Scoring nodes for ' + skillName + '… ' + Math.round(at / ids.length * 100) + '%'; if (paint) paintTree(); };
-    const finish = () => { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (postNow() ? postNow().name : rarityNow() || 'rare') + ' (level ' + enemyLevelNow() + '), with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; paintTree(); bestList(); };
+    const finish = () => { $('#treeStatus').textContent = 'Node values: ' + skillName + ' vs a ' + (postNow() ? postNow().name : (rarityNow() || 'rare') + ' (level ' + enemyLevelNow() + ')') + ', with the supports and settings on the left. Base ' + num(b) + ' DPS' + (more.length ? ' (' + sName(st.skill) + '); values are the weighted mean % of ' + (more.length + 1) + ' skills' : '') + '.' + (dw > 0 ? ' Defence is weighed in (' + gsPrioText(GS.set.prio) + ', the Prioritize slider).' : '') + cocNote; paintTree(); bestList(); };
 
     const step = () => {
       if (stale()) return;
@@ -33217,7 +33270,7 @@ window.BOStartApp = function () {
 
 
 
-    const ch0 = Array.isArray(items) ? st.ch : items, lvl = +st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 0) || ch0.level || 1;
+    const ch0 = Array.isArray(items) ? st.ch : items, lvl = typedLevel() || (enemyRL() ? rlMonsterLevel(enemyRL()) : 0) || ch0.level || 1;
     const Y = S5.hitOnYou(GD, lvl), less = {}; for (const k of DT) less[k] = (d.less || {})[k] != null ? d.less[k] : 1;
     const capOf = k => Y.resistCap + ((d.maxRes || {})[k] || 0), resThru = k => 1 - Math.min(capOf(k), (res[k] || 0) - pen) / 100;
     const armDR = Y.armourCut(d.armour), eleA = d.armour * (d.armourVsEle || 0) / 100, eleDR = L.armour ? Y.armourCut(eleA) : 0;
@@ -35627,7 +35680,7 @@ window.BOStartApp = function () {
   chatbox = window.BOChat({ $, esc, gd: () => GD, current: () => st.ch, tip: saveTip,
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => cloud.signedIn(), api: () => cloud.api,
     commentsBlanked: [...document.scripts].some(s => /\/app\.js(\?|$)/.test(s.src || '')),
-    settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: st.enemyLevel || (enemyRL() ? rlMonsterLevel(enemyRL()) : 'same as the character'), enemy_rupture_level: enemyRL() || undefined, enemy_rarity: rarityNow(), enemy_target: postNow() ? postNow().name + ' (as found in the Capital yard)' : undefined,
+    settings: () => ({ main_skill: st.skill, main_supports: st.supports, gem_level: st.gemLevel || undefined, enemy_level: typedLevel() || (enemyRL() ? rlMonsterLevel(enemyRL()) : 'same as the character'), enemy_rupture_level: enemyRL() && enemyRL() <= RL_TOP ? enemyRL() : undefined, enemy_riven_tier: enemyRL() > RL_TOP ? enemyRL() - RL_TOP : undefined, enemy_rarity: rarityNow(), enemy_target: postNow() ? postNow().name : undefined,
       guardian_element: st.gElem || undefined, curses: st.curses, charges: st.charges, switched_off: [...(st.off || [])], potions_on: st.potions !== 'off', potion_mode: st.potions, hand_cast: [...(st.hand || [])] }),
     sim: (id, o) => {
       if (!st.ch) return null;
@@ -35858,4 +35911,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd628c585ad40';
+;window.BO_SIM_STAMP = '2a8999702f65';

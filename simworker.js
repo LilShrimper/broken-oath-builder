@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd628c585ad40';
+self.BO_SIM_STAMP = '2a8999702f65';
 
 
 
@@ -1882,6 +1882,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       rivenTier: +((R.RiftMap || {}).RTOpen102) || 0,
+
+
+      rivenReach: Math.max(+((R.RiftMap || {}).InfOpen124) || 0, +((R.RiftMap || {}).RTOpen102) || 0),
       mapLevel: +((R.RiftMap || {}).BestML) || 0, // best map level: a potion's own flat Evasion scales with it (game tooltip, 16 Nov 2026: 1150 x 0.84 = 966 at BestML 84)
 
 
@@ -2221,7 +2224,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const out = {};
     if (ch && ch.nm && ch.nm.copy) Object.assign(out, S5.targetOpts(S5.parseCopy(ch.nm.copy).target));
     const rl = +o.ruptureLevel || +(ch && ch.nm && ch.nm.rl) || +(ch && ch.enemyRL) || 0;
-    if (rl > 0) { out.ruptureLevel = rl; delete out.rivenTier; }
+
+
+    if (rl > 200) { out.rivenTier = rl - 200; delete out.ruptureLevel; } else if (rl > 0) { out.ruptureLevel = rl; delete out.rivenTier; }
     const rank = o.rank || ({ normal: 'white', white: 'white', magic: 'magic', rare: 'rare', boss: 'guardian', guardian: 'guardian', pinnacle: 'pinnacle' })[lc(o.enemyRarity)];
     if (rank) out.rank = rank;
 

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'c2a509381a6c';
+self.BO_SIM_STAMP = 'daf3b9c4c67d';
 
 
 
@@ -2176,7 +2176,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function supportSearch(GD, ch, skillId, o, opt) {
     o = o || {}; opt = opt || {};
-    const lvl = o.gemLevel || (ch.gemLevels || {})[skillId] || 1, slots = supportSockets(GD, ch, skillId, lvl);
+    const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = supportSockets(GD, ch, skillId, lvl);
     const blocked = new Set((opt.blocked || []).map(lc)), owned = PARTS.ownedSupports(ch);
     const fits = supportChoices(GD, ch, skillId).map(c => c.id);
 
@@ -2206,8 +2206,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     function* climb() {
       let cur = [];
       while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p) && goes(cur.concat(p))) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) { k = cur.length; seen.clear(); break; } cur = cur.concat(best); }
+
+
       let cv = evalSet(cur), better = true;
-      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; if (!goes(n)) continue; const nv = evalSet(n); yield; if (nv > cv * (1 + 1e-9)) { cur = n; cv = nv; better = true; } } }
+      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; if (!goes(n)) continue; const nv = evalSet(n); yield; if (nv > cv + Math.abs(cv) * 1e-9) { cur = n; cv = nv; better = true; } } }
     }
     const gen = climb(), guess = k * pool.length * 2;
     let more = k > 0 || pinned.length > 0;

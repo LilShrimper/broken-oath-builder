@@ -22831,7 +22831,7 @@ window.BOCharacter = function (ctx) {
     const s = sockOf(ch, SP.skill), inUse = (s ? s.supports : []).map(lc);
     const same = sup => sup.length === inUse.length && sup.every(id => inUse.includes(lc(id)));
     let h = '<div class="io-win sp-win"><div class="io-head"><span class="sp-title">' + ctx.skillDot(SP.skill) + '<b>Sim Supports</b> · ' + esc(name) + '</span>' +
-      '<span class="io-slotname">level ' + SIM.gemLevelOf(gd, ch, SP.skill) + '</span><button class="io-x" type="button" data-sp="close" aria-label="Close">×</button></div><div class="io-body">';
+      '<span class="io-slotname">level ' + SIM.gemLevelOf(ctx.gd(), ch, SP.skill) + '</span><button class="io-x" type="button" data-sp="close" aria-label="Close">×</button></div><div class="io-body">';
     h += '<div class="sp-opts"><div class="cmp-modes" role="group" aria-label="Supports to try">' +
       ['all', 'owned'].map(v => '<button type="button" class="cmp-mode' + (SP.pool === v ? ' on' : '') + '" data-sp="pool" data-v="' + v + '" aria-pressed="' + (SP.pool === v) + '">' + (v === 'all' ? 'Every support' : 'Supports you own') + '</button>').join('') + '</div>' +
       '<label class="sp-mana"><input type="checkbox" data-sp="mana"' + (SP.manaOk ? ' checked' : '') + '> Mana sustained</label>' +
@@ -26612,7 +26612,7 @@ window.BOCloud = function (ctx) {
 
   function supportSearch(GD, ch, skillId, o, opt) {
     o = o || {}; opt = opt || {};
-    const lvl = o.gemLevel || (ch.gemLevels || {})[skillId] || 1, slots = supportSockets(GD, ch, skillId, lvl);
+    const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = supportSockets(GD, ch, skillId, lvl);
     const blocked = new Set((opt.blocked || []).map(lc)), owned = PARTS.ownedSupports(ch);
     const fits = supportChoices(GD, ch, skillId).map(c => c.id);
 
@@ -26642,8 +26642,10 @@ window.BOCloud = function (ctx) {
     function* climb() {
       let cur = [];
       while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p) && goes(cur.concat(p))) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) { k = cur.length; seen.clear(); break; } cur = cur.concat(best); }
+
+
       let cv = evalSet(cur), better = true;
-      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; if (!goes(n)) continue; const nv = evalSet(n); yield; if (nv > cv * (1 + 1e-9)) { cur = n; cv = nv; better = true; } } }
+      while (better) { better = false; for (let i = 0; i < cur.length; i++) for (const p of pool) if (!cur.includes(p)) { const n = cur.slice(); n[i] = p; if (!goes(n)) continue; const nv = evalSet(n); yield; if (nv > cv + Math.abs(cv) * 1e-9) { cur = n; cv = nv; better = true; } } }
     }
     const gen = climb(), guess = k * pool.length * 2;
     let more = k > 0 || pinned.length > 0;
@@ -35473,4 +35475,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c2a509381a6c';
+;window.BO_SIM_STAMP = 'daf3b9c4c67d';

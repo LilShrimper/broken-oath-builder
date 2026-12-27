@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3e0b8119b2d2';
+self.BO_SIM_STAMP = 'd628c585ad40';
 
 
 
@@ -1306,9 +1306,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = cooldownAt(S, level);
+
+
+    const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (tags.has('movement') ? hero.attributes.dex / 10 * (H.DexRechargePer10 || 0) : 0)) / 100), cdS = cooldownAt(S, level);
     const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
-    const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
+    const sups = (gem.supports || []).map(sid => ownerOf(GD, sid)).filter(o => o && o.LinkedSkill),
+      sup = sups.find(o => lc(o.Id) === 'totem_support') || sups[0]; // "With a Trap on the same Skill the Totem counts" (Spell Totem's card, supports.json, build 125.2)
+    const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
+
+
+    const armS = useS * Math.max(1, +(owner || {}).ArmTimes || 1);
+    const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(armS, cdEff);
 
 
     const handK = lasting(GD, id) || placedBy(gem) ? 1 : handShare(GD, ch, id, Object.assign({}, opts, { hero })), usesK = cycle > 0 && isFinite(cycle) ? handK / cycle : 0;
@@ -1463,6 +1471,33 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     let hitsOnOne = firsts.length ? sum(firsts.map(p => (+p.OnOne || 0) * share(p))) : (S.HitsOnOne != null ? S.HitsOnOne : 1);
     const price0 = (GD.gemGrowth || {}).CopyPrice != null ? GD.gemGrowth.CopyPrice : 0.35;
     const priceOf = kind => Math.max(0, price0 + tot('copy_share', l => !l.Of || lc(l.Of) === 'all' || lc(l.Of) === kind) / 100), price = priceOf('arrow');
+
+
+    let bodies = 1, bodyK = 1, laying = 1, totems = null, castsPerS = 0; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
+    if (owner) {
+
+
+      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || (sup ? lc(owner.Id).startsWith(lc(l.Of)) : tags.has(lc(l.Of))))));
+      const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
+      const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
+      bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
+
+      { const per = Object.entries(owner.PerCast || {}).reduce((v, [l, n]) => level >= +l ? Math.max(v, +n) : v, 1); const longer = notCounted.reduce((v, { line: l }) => l.Stat === 'duration_inc' && (!l.Of || tags.has(lc(l.Of))) ? v + num(l) : v, 0); castsPerS = +owner.Lasts > 0 ? bodies / (owner.Lasts * (1 + longer / 100) * per) : 0; }
+
+
+      if (owner.Group === 'Placed' && (sup ? lc(sup.Id) === 'totem_support' : tags.has('totem'))) {
+        totems = { most: bodies, count: opts.totemCount > 0 ? Math.max(1, Math.floor(opts.totemCount)) : bodies };
+        bodies = totems.count;
+      }
+
+
+
+      bodyK = (owner.BodyShare != null ? owner.BodyShare / 100 : 1) * (1 + grow / 100 * extra) * (owner.Group === 'Army' ? bodies : 1 + (bodies - 1) * Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100));
+
+
+
+      laying = Math.min(bodies, +owner.MaxShown || bodies);
+    }
     const extraShots = Math.max(0, Math.floor(tot('extra_projectiles') + 1e-9)), repeats = Math.max(0, tot('repeats'));
 
 
@@ -1490,7 +1525,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * (sh ? sh.Seconds : 0);
+      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * laying * (sh ? sh.Seconds : 0);
 
 
       const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && c > 0 && n > 0 ? standsOf(c, n) : 0;
@@ -1536,7 +1571,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const onlyShare = A => {
       const w = lc(A.only).replace(/^against /, '').replace(/ enemies$/, ''); if (!w) return 1; if (/around/.test(w)) return 0;
       const a = Object.values(GD.ailments || {}).find(x => lc(x.Id) === ailing[w]), st = { bleed: 'enemy_bleeding', poison: 'enemy_poisoned', ignite: 'enemy_burning', chill: 'enemy_chilled' }[ailing[w]] || 'enemy_' + w;
-      if (!ctx.when.has(st)) return 0; const c = a ? layChance(lc(a.Id)) : 0; return c > 0 && a.Seconds > 0 ? standsOf(c, hitsK * a.Seconds) : 1;
+      if (!ctx.when.has(st)) return 0; const c = a ? layChance(lc(a.Id)) : 0; return c > 0 && a.Seconds > 0 ? standsOf(c, hitsK * laying * a.Seconds) : 1;
     };
     let struck = 0, helperHits = 0, extraLays = 0;
     for (const n of notCounted) {
@@ -1692,32 +1727,6 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     steps.ailments = steps.copies + ail;
 
 
-
-
-    const sups = (gem.supports || []).map(sid => ownerOf(GD, sid)).filter(o => o && o.LinkedSkill),
-      sup = sups.find(o => lc(o.Id) === 'totem_support') || sups[0]; // "With a Trap on the same Skill the Totem counts" (Spell Totem's card, supports.json, build 125.2)
-    const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
-    let bodies = 1, bodyK = 1, totems = null, castsPerS = 0; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
-    if (owner) {
-
-
-      const extraOf = own => Math.max(0, tot(isMinion && !sup ? 'extra_minions' : 'extra_bodies', l => (own ? !!l.Of && lc(l.Of) !== 'minion' : true) && (!l.Of || (sup ? lc(owner.Id).startsWith(lc(l.Of)) : tags.has(lc(l.Of))))));
-      const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
-      const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
-      bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
-
-      { const per = Object.entries(owner.PerCast || {}).reduce((v, [l, n]) => level >= +l ? Math.max(v, +n) : v, 1); const longer = notCounted.reduce((v, { line: l }) => l.Stat === 'duration_inc' && (!l.Of || tags.has(lc(l.Of))) ? v + num(l) : v, 0); castsPerS = +owner.Lasts > 0 ? bodies / (owner.Lasts * (1 + longer / 100) * per) : 0; }
-
-
-      if (owner.Group === 'Placed' && (sup ? lc(sup.Id) === 'totem_support' : tags.has('totem'))) {
-        totems = { most: bodies, count: opts.totemCount > 0 ? Math.max(1, Math.floor(opts.totemCount)) : bodies };
-        bodies = totems.count;
-      }
-
-
-
-      bodyK = (owner.BodyShare != null ? owner.BodyShare / 100 : 1) * (1 + grow / 100 * extra) * (owner.Group === 'Army' ? bodies : 1 + (bodies - 1) * Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100));
-    }
     const army = !!owner && owner.Group === 'Army';
     steps.summons = steps.ailments * (army ? bodyK : 1); steps.placed = steps.summons * (owner && !army ? bodyK : 1);
     if (isMinion) notes.push('Minion damage follows the game\'s own rules but is not yet checked against the game.');

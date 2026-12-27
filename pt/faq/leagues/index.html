@@ -53,7 +53,7 @@
   var b = new URL("../../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pt.json'), langCode: 'pt' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../../style.css?v=995">
+<link rel="stylesheet" href="../../../style.css?v=996">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -589,7 +589,7 @@
             <option value="rare">Rare</option><option value="boss" selected>Guardian / Boss</option>
           </select></label>
       </div>
-      <div class="field" id="enemyRLRow" hidden><span>Level <span class="meta">the Guardian's: sets its Life, resistance and armour. Blank = your character's own</span></span><span class="enemy-lvl"><select id="enemyTier" aria-label="Rupture Level or Riven Tier"><option value="rupture">Rupture Level</option><option value="riven">Riven Tier</option></select><input type="number" id="enemyRL" min="1" max="200" placeholder="auto" aria-label="Level"></span></div>
+      <div class="field" id="enemyRLRow" hidden><span>Level <span class="meta">the enemy's: sets its Life, resistance and armour. Blank = your character's own</span></span><span class="enemy-lvl"><select id="enemyTier" aria-label="Rupture Level or Riven Tier"><option value="rupture">Rupture Level</option><option value="riven">Riven Tier</option></select><input type="number" id="enemyRL" min="1" max="200" placeholder="auto" aria-label="Level"></span></div>
       <label class="field" id="guardianRow" hidden><span>Guardian's element <span class="meta">its colour: resists that element 30-50% more, plus Ward +25% from Rupture 60, +35% from 80</span></span>
         <select id="guardianElement">
           <option value="">Not set</option><option value="Fire">Fire</option><option value="Cold">Cold</option>
@@ -606,7 +606,7 @@
         </div>
       </div>
       <div class="res-grid" id="resGrid"></div>
-      <p class="hint" id="resHint">Blank = the game's own curve (level × 0.36, at most 25%).</p>
+      <p class="hint" id="resHint">Blank = the game's own for this level and rarity.</p>
       <label class="field"><span>Potions <span class="meta">which potions on your Brewery belt, or your save's, count in every damage number and optimizer</span></span>
         <select id="potionMode">
           <option value="auto">Only potions that pour themselves (a fight where you just hit)</option>
@@ -758,7 +758,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":995,"at":"2026-12-27T05:56:48.323Z"};
+window.SITE_VERSION = {"v":996,"at":"2026-12-27T06:20:46.454Z"};
 window.SITE_LANG = 'pt';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -778,6 +778,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../../app.js?v=995"></script>
+<script src="../../../app.js?v=996"></script>
 </body>
 </html>

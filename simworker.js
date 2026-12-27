@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '2a8999702f65';
+self.BO_SIM_STAMP = 'edfb791cb92b';
 
 
 
@@ -1828,7 +1828,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2081,7 +2081,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const dropLink = (v, id) => linkIds(v).filter(x => !same(x, id)).join(',');
   const swapLink = (v, from, to) => linkIds(linkIds(v).map(x => same(x, from) ? to : x).join(',')).join(',');
 
-  const api = { linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+
+
+
+  function liftRolls(GD, ch) {
+    for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
+      const A = GD.affixes[a.id], t = A && A.Tiers && !a.grow && A.Tiers[a.tier || 0]; if (!t) continue;
+      if (t.Min > 0 && a.v > 0 && a.v < t.Min) a.v = t.Min;
+      if (t.Min2 > 0 && a.v2 > 0 && a.v2 < t.Min2) a.v2 = t.Min2;
+    }
+    return ch;
+  }
+
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2223,7 +2235,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     o = o || {};
     const out = {};
     if (ch && ch.nm && ch.nm.copy) Object.assign(out, S5.targetOpts(S5.parseCopy(ch.nm.copy).target));
-    const rl = +o.ruptureLevel || +(ch && ch.nm && ch.nm.rl) || +(ch && ch.enemyRL) || 0;
+    let rl = +o.ruptureLevel || 0;
+
+
+    if (!rl && +o.enemyLevel > 0) rl = Math.max(1, Math.min(200, Math.round(+o.enemyLevel)));
+    if (!rl) rl = +(ch && ch.nm && ch.nm.rl) || +(ch && ch.enemyRL) || 0;
 
 
     if (rl > 200) { out.rivenTier = rl - 200; delete out.ruptureLevel; } else if (rl > 0) { out.ruptureLevel = rl; delete out.rivenTier; }

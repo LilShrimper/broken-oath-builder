@@ -26271,7 +26271,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -26524,7 +26524,19 @@ window.BOCloud = function (ctx) {
   const dropLink = (v, id) => linkIds(v).filter(x => !same(x, id)).join(',');
   const swapLink = (v, from, to) => linkIds(linkIds(v).map(x => same(x, from) ? to : x).join(',')).join(',');
 
-  const api = { linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+
+
+
+  function liftRolls(GD, ch) {
+    for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
+      const A = GD.affixes[a.id], t = A && A.Tiers && !a.grow && A.Tiers[a.tier || 0]; if (!t) continue;
+      if (t.Min > 0 && a.v > 0 && a.v < t.Min) a.v = t.Min;
+      if (t.Min2 > 0 && a.v2 > 0 && a.v2 < t.Min2) a.v2 = t.Min2;
+    }
+    return ch;
+  }
+
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -26889,7 +26901,11 @@ window.BOCloud = function (ctx) {
     o = o || {};
     const out = {};
     if (ch && ch.nm && ch.nm.copy) Object.assign(out, S5.targetOpts(S5.parseCopy(ch.nm.copy).target));
-    const rl = +o.ruptureLevel || +(ch && ch.nm && ch.nm.rl) || +(ch && ch.enemyRL) || 0;
+    let rl = +o.ruptureLevel || 0;
+
+
+    if (!rl && +o.enemyLevel > 0) rl = Math.max(1, Math.min(200, Math.round(+o.enemyLevel)));
+    if (!rl) rl = +(ch && ch.nm && ch.nm.rl) || +(ch && ch.enemyRL) || 0;
 
 
     if (rl > 200) { out.rivenTier = rl - 200; delete out.ruptureLevel; } else if (rl > 0) { out.ruptureLevel = rl; delete out.rivenTier; }
@@ -27142,7 +27158,7 @@ window.BOStartApp = function () {
   const GD = window.GD, SIM = window.BOBuild125, PARTS = window.BOBuildParts, LINES = window.BOLines125, S5 = window.BOSim125;
   SIM.ready(GD);
   document.body.classList.add('era125');
-  let CHARS = (window.CHARS || []).slice();
+  let CHARS = (window.CHARS || []).map(ch => PARTS.liftRolls(GD, ch));
   const DT = SIM.TYPE_NAMES.slice(0, 5); // the types with a Resistance; Entropy has none
 
 
@@ -27808,7 +27824,7 @@ window.BOStartApp = function () {
     const P = postNow();
     fillLevelInputs();
     $('#enemyLevel').placeholder = enemyLevelNow();
-    $('#enemyRLRow').hidden = P ? P.id !== 'level' : rarityNow() !== 'boss';
+    $('#enemyRLRow').hidden = !!P && P.id !== 'level';
 
     for (const id of ['#enemyLevelRow', '#resGrid', '#resHint', '#rowEnemyLife']) $(id).hidden = !!P;
     $('#enemyPostHint').hidden = !P;
@@ -27816,7 +27832,7 @@ window.BOStartApp = function () {
   }
 
   function fillLevelInputs() {
-    const L = +st.enemyRL || 0, blank = st.ch ? targetLevel('level', st.ch) : 0, riven = (L || blank) > RL_TOP, shown = x => x > RL_TOP ? x - RL_TOP : x;
+    const L = +st.enemyRL || 0, blank = st.ch ? typedLevel() || targetLevel('level', st.ch) : 0, riven = (L || blank) > RL_TOP, shown = x => x > RL_TOP ? x - RL_TOP : x;
     for (const id of ['#enemyRL', '#bsTgtLevel']) { const el = $(id); if (!el) continue; if (document.activeElement !== el) el.value = L ? shown(L) : ''; el.placeholder = blank ? shown(blank) : 'auto'; el.max = riven ? 999 : RL_TOP; }
     $('#enemyTier').value = riven ? 'riven' : 'rupture';
     const w = $('#bsTgtWord'); if (w) w.textContent = riven ? 'Riven Tier' : 'Level';
@@ -27882,7 +27898,9 @@ window.BOStartApp = function () {
 
 
 
-  const rlMonsterLevel = rl => { const D = GD.deep || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || []; return rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]; };
+
+
+  const rlMonsterLevel = rl => { const D = GD.deep || (GD.scaling || {}).Rift || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || []; return rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]; };
 
 
 
@@ -27890,10 +27908,9 @@ window.BOStartApp = function () {
 
   const ownRL = ch => +ch.enemyRL > 0 ? +ch.enemyRL : reachOf(ch);
   function enemyRL() {
-    if (rarityNow() !== 'boss') return null;
     if (postNow()) return st.ch ? targetLevel(st.post, st.ch) : null;
     if (+st.enemyRL > 0) return +st.enemyRL;
-    return !st.enemyLevel && st.ch ? ownRL(st.ch) || null : null;
+    return !st.enemyLevel && st.ch ? ownRL(st.ch) || heroLevel(st.ch) : null;
   }
   const enemyLevelNow = () => { const rl = enemyRL(); return typedLevel() || (rl ? rlMonsterLevel(rl) : (st.ch ? st.ch.level : 1)); };
 
@@ -28612,7 +28629,19 @@ window.BOStartApp = function () {
   }
 
 
-  const defenceLines = (ch, o) => SIM.linesOf(GD, ch, o || {}).filter(e => LINES.standing(e.l));
+
+
+
+  const STILL = new Set(['you_still']), NO_TAGS = new Set();
+  const defenceLines = (ch, o) => {
+    const ctx = { tags: NO_TAGS, wield: S5.wield(GD, ch), when: STILL };
+    return SIM.linesOf(GD, ch, o || {}).filter(e => LINES.standing(e.l) || ([].concat(e.l.When || []).length > 0 && e.l.Per == null && e.l.PerStack == null && S5.reaches(e.l, ctx)));
+  };
+
+
+
+  const minionGuard = ch => [...new Set((ch.hotbar || []).filter(Boolean))].map(id => GD.skills[String(id).toLowerCase()]).filter(S => S && S.Minion)
+    .reduce((m, S) => (S.Lines || []).reduce((x, l) => l.Stat === 'enemy_deals_less' && !(l.When || []).length ? x * (1 - l.V / 100) : x, m), 1);
   const lineSum = list => list.reduce((a, e) => a + LINES.value(e), 0);
 
   function heroAttributes(ch, lines) {
@@ -28630,7 +28659,8 @@ window.BOStartApp = function () {
 
 
     const manaFirst = Math.min(100, sum('mana_before_life'));
-    return Object.assign(defenceCore(ch, lines, hero), { attributes: heroAttributes(ch, lines), armour: hero.armour || 0, evasion: hero.evasion || 0, block: hero.block || 0, manaFirst, mana: manaFirst > 0 ? hero.mana : 0, armourVsEle: sum('armour_vs_elements') }, defenceLess(lines));
+    const cut = defenceLess(lines), guard = minionGuard(ch); for (const t of DT) cut.less[t] *= guard;
+    return Object.assign(defenceCore(ch, lines, hero), { attributes: heroAttributes(ch, lines), armour: hero.armour || 0, evasion: hero.evasion || 0, block: hero.block || 0, manaFirst, mana: manaFirst > 0 ? hero.mana : 0, armourVsEle: sum('armour_vs_elements') }, cut);
   }
 
 
@@ -28654,13 +28684,14 @@ window.BOStartApp = function () {
     const H = hero || SIM.heroOf(GD, ch, { off: st.off, vowTicks: true, tryHeralds: st.tryHeralds }), life = Math.floor(H.life); // the game rounds down: 467.5 shows as 467
 
 
-    const rsBy = {}, rs = { Fire: 0, Cold: 0, Lightning: 0, Poison: 0 };
+
+    const rsBy = {}, rs = { Fire: 0, Cold: 0, Lightning: 0, Poison: 0 }, resExact = { Fire: 0, Cold: 0, Lightning: 0, Poison: 0 };
     for (const e of linesOn(lines, ['resist'])) {
       const t = LINES.hitTypes(e.l), v = LINES.value(e), o = rsBy[e.key || e.src] || (rsBy[e.key || e.src] = { Fire: 0, Cold: 0, Lightning: 0, Poison: 0 });
-      for (const k in rs) if (!t.length || t.includes(k)) o[k] += v;
+      for (const k in rs) if (!t.length || t.includes(k)) { o[k] += v; resExact[k] += v; }
     }
     for (const o of Object.values(rsBy)) for (const k in rs) rs[k] += Math.round(o[k]);
-    return { life, es: H.es, resParts: Object.entries(rs) };
+    return { life, es: H.es, resParts: Object.entries(rs), resExact };
   }
 
 
@@ -29660,7 +29691,7 @@ window.BOStartApp = function () {
     const fights = mine.map(g => {
       const blessingLevels = window.BOLog.blessingLevels(g, GD);
       const key = (g.level || g.rupture || 0) + '|' + g.name + '|' + (g.element || '') + '|' + (g.ward || 0) + '|' + g.life + '|' + JSON.stringify(blessingLevels);
-      const fo = { enemyLevel: g.level || g.rupture || undefined, enemyLife: g.life, blessingLevels, enemyRarity: 'boss', guardianElement: g.element || undefined };
+      const fo = { enemyLevel: g.level || g.rupture || undefined, ruptureLevel: g.rupture || undefined, enemyLife: g.life, blessingLevels, enemyRarity: 'boss', guardianElement: g.element || undefined };
       if (!sim[key]) { sim[key] = SIM.sheetOf(GD, st.ch, skill, opts(fo)); combo[key] = comboRuns(fo).reduce((a, x) => a + x.r.dps, 0); }
       const s = sim[key], casts = g.casts[skill] || 0;
       const cm = window.BOLog.castMetrics(paceOf(s), casts, fightTime(g), host, playerReleases);
@@ -30440,7 +30471,7 @@ window.BOStartApp = function () {
   }
   $('#saveTipOk').addEventListener('click', () => saveTip(''));
   async function readSave(file) {
-    const ch = PARTS.extractCharacter(window.parseGvas(new Uint8Array(await file.arrayBuffer())));
+    const ch = PARTS.liftRolls(GD, PARTS.extractCharacter(window.parseGvas(new Uint8Array(await file.arrayBuffer()))));
     ch.savedAt = new Date(file.lastModified).toISOString();
     return ch;
   }
@@ -33272,7 +33303,7 @@ window.BOStartApp = function () {
 
     const ch0 = Array.isArray(items) ? st.ch : items, lvl = typedLevel() || (enemyRL() ? rlMonsterLevel(enemyRL()) : 0) || ch0.level || 1;
     const Y = S5.hitOnYou(GD, lvl), less = {}; for (const k of DT) less[k] = (d.less || {})[k] != null ? d.less[k] : 1;
-    const capOf = k => Y.resistCap + ((d.maxRes || {})[k] || 0), resThru = k => 1 - Math.min(capOf(k), (res[k] || 0) - pen) / 100;
+    const capOf = k => Y.resistCap + ((d.maxRes || {})[k] || 0), resThru = k => 1 - Math.min(capOf(k), (d.resExact[k] || 0) - pen) / 100;
     const armDR = Y.armourCut(d.armour), eleA = d.armour * (d.armourVsEle || 0) / 100, eleDR = L.armour ? Y.armourCut(eleA) : 0;
     const evade = Y.evade(d.evasion), block = Math.min(Y.blockMax, d.block) / 100, ev = L.evasion ? evade : 0;
 
@@ -33289,7 +33320,8 @@ window.BOStartApp = function () {
 
     const s = (d.manaFirst || 0) / 100, lifeUse = Math.max(1, d.life), lifePool = s > 0 ? Math.min(s < 1 ? lifeUse / (1 - s) : Infinity, lifeUse + (d.mana || 0)) : lifeUse;
     const resCapped = {}; for (const [k, v] of d.resParts) resCapped[k] = Math.min(capOf(k), v - pen);
-    return { rest, life: d.life, lifeUse, es: d.es, res, resCapped, pen, pool: lifePool + d.es, armour: d.armour, armDR, eleDR, armourVsEle: d.armourVsEle || 0, thru, evasion: d.evasion, evade, glance: ev, block, manaFirst: d.manaFirst || 0,
+    const resThruAll = {}; for (const k of ['Fire', 'Cold', 'Lightning', 'Poison']) resThruAll[k] = resThru(k);
+    return { rest, life: d.life, lifeUse, es: d.es, res, resCapped, resThru: resThruAll, pen, pool: lifePool + d.es, armour: d.armour, armDR, eleDR, armourVsEle: d.armourVsEle || 0, thru, evasion: d.evasion, evade, glance: ev, block, manaFirst: d.manaFirst || 0,
       less, physAsEle: pe * 100, caps: Object.fromEntries(d.resParts.map(x => [x[0], capOf(x[0])])), fight: fightEl ? { el: fightEl, share: fightShare } : null,
       ehp: Math.max(1, (L.life ? lifePool : 0) + (L.es ? d.es : 0)) / Math.max(0.02, taken), miss };
   }
@@ -33314,7 +33346,7 @@ window.BOStartApp = function () {
     const lessOf = type => D.less && D.less[type] != null ? D.less[type] : 1;
     const one = (type, hit) => hit * D.thru[type] * lessOf(type);
 
-    const pe = (D.physAsEle || 0) / 100, resOnly = (k, hit) => hit * (1 - (D.resCapped[k] || 0) / 100) * lessOf(k);
+    const pe = (D.physAsEle || 0) / 100, resOnly = (k, hit) => hit * D.resThru[k] * lessOf(k);
     const taken = (type, hit) => type === 'Physical' && pe > 0 ? one('Physical', hit * (1 - pe)) + ['Fire', 'Cold', 'Lightning'].reduce((a, k) => a + resOnly(k, hit * pe / 3), 0) : one(type, hit);
     const max = (type, f) => {
       if (!(D.pool > 0)) return 0;
@@ -33342,7 +33374,7 @@ window.BOStartApp = function () {
     const own = k => (D.less[k] - 1) * 100;
     const ks = Object.keys(D.less || {}), all = ks.length && ks.every(k => Math.abs(own(k) - own(ks[0])) < 0.05);
     const word = v => p(Math.abs(v)) + (v < 0 ? ' less' : ' more');
-    if (all) { if (Math.abs(own(ks[0])) >= 0.05) out.push('Damage taken lines (charges, potions, tree): ' + word(own(ks[0]))); }
+    if (all) { if (Math.abs(own(ks[0])) >= 0.05) out.push('Damage taken lines (tree, gear, Ice Golem, charges, potions): ' + word(own(ks[0]))); }
     else for (const k of ks) if (Math.abs(own(k)) >= 0.05) out.push(k + ' taken: ' + word(own(k)));
     return out;
   }
@@ -35701,7 +35733,7 @@ window.BOStartApp = function () {
     for (const ch of JSON.parse(localStorage.getItem('bods:chars') || '[]')) {
       const old = CHARS.find(c => c.id === ch.id);
       if (old && (old.savedAt || '') >= (ch.savedAt || '')) continue;
-      CHARS = CHARS.filter(c => c.id !== ch.id); CHARS.push(ch);
+      CHARS = CHARS.filter(c => c.id !== ch.id); CHARS.push(ch.plan ? ch : PARTS.liftRolls(GD, ch));
       if (ch.plan && !ch.auto) CLEAN.set(ch.id, JSON.stringify(ch)); // storage holds saved builds as last saved
     }
     CHARS.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
@@ -35911,4 +35943,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '2a8999702f65';
+;window.BO_SIM_STAMP = 'edfb791cb92b';

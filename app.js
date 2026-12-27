@@ -7006,6 +7006,7 @@ window.BOPlanner = function (ctx) {
       .concat(it.slot === 'Idol' && Number.isInteger(it.gx) && Number.isInteger(it.gy) ? [it.gx + ',' + it.gy] : []) // an idol's cell in the Fossil (character.js)
       .concat(it.grade > 0 ? ['g' + it.grade] : []) // Base Grade (18 Nov 2026), after the idol cell when there is one
       .concat(it.quality > 0 ? ['q' + it.quality] : []) // quality, the same way
+      .concat(it.redStep > 0 ? ['r' + it.redStep] : []) // the Forge's steps on a red weapon (26 Dec 2026: a link without them showed 4.38M for a 4.83M build)
       .concat(it.hold ? ['h'] : []); // a Rivenhold Dwarven Rune Socket (30 Nov 2026)
     p.items = p.items.map(row);
     if (Array.isArray(p.idolShelf) && p.idolShelf.length) p.idolShelf = p.idolShelf.map(row); else delete p.idolShelf; // spare idols (character.js), not worn
@@ -7022,6 +7023,7 @@ window.BOPlanner = function (ctx) {
         if (/^\d,\d$/.test(x)) { it.gx = +x[0]; it.gy = +x[2]; }
         else if (/^g\d+$/.test(x)) it.grade = +x.slice(1);
         else if (/^q\d+$/.test(x)) it.quality = +x.slice(1);
+        else if (/^r\d+$/.test(x)) it.redStep = +x.slice(1);
         else if (x === 'h') it.hold = true;
       }
       return it;

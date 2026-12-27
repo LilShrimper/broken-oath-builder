@@ -405,7 +405,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 (function (root) {
   'use strict';
 
-  const SCHEMA = 103; // 103: redHomes (FAQ, Reds); 102: guardians[].colours; 101: guardians, sigRuneRule (Bosses view, Grail); 100: first Patch 125 data (past every schema of the build 124 reader, so an old copy is never taken for a new one)
+  const SCHEMA = 104; // 104: dropSources.drops (red cards: shards, odds); 103: redHomes (FAQ, Reds); 102: guardians[].colours; 101: guardians, sigRuneRule (Bosses view, Grail); 100: first Patch 125 data (past every schema of the build 124 reader, so an old copy is never taken for a new one)
   const LINES = typeof module !== 'undefined' && typeof require === 'function' ? require('./lines125.js') : root.BOLines125;
   const lc = s => String(s || '').toLowerCase();
   const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
@@ -518,6 +518,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       for (const id of Object.keys(RC.reds)) { const u = uniques[lc(id)]; if (u && u.Name && !/^(hidden|undiscovered)/i.test(u.Name)) reds[id] = RC.reds[id]; }
       GD.dropSources = { reclaim: { rules: RC.rules, reds } };
     }
+
+    const RD = opt('Items/red_doors127.json', null);
+    if (RD && RD.chase) GD.dropSources = Object.assign(GD.dropSources || {}, { chase: Object.fromEntries(Object.entries(RD.chase).filter(([id]) => open(id))), pinnacle: RD.pinnacle || [] });
+
+    const DP = opt('Items/red_drops127.json', null);
+    if (DP && DP.shards) GD.dropSources = Object.assign(GD.dropSources || {}, { shards: Object.fromEntries(Object.entries(DP.shards).filter(([id]) => open(id))), redForge: DP.redForge,
+      drops: { guardianShare: DP.guardianShare, offer: DP.offer, rates: DP.rates, lists: Object.fromEntries(Object.entries(DP.lists).map(([b, l]) => [b, l.filter(open)])) } });
     return GD;
   }
 
@@ -11488,7 +11495,9 @@ window.BOItemSearch = function (ctx) {
 
 
 
-  const weightOf = e => { const w = e.cat === 'unique' ? e.u.DropWeight : e.cat === 'base' ? e.b.DropWeight : e.cat === 'mod' && !e.a.Kind ? e.a.Weight : null; return w > 0 ? w : null; };
+
+  const shareOf = e => e.cat === 'unique' && window.BOGrail && window.BOGrail.dropShare ? window.BOGrail.dropShare(ctx.gd(), e.u) : null;
+  const weightOf = e => { const s = shareOf(e); if (s) return s.often; const w = e.cat === 'unique' ? e.u.DropWeight : e.cat === 'base' ? e.b.DropWeight : e.cat === 'mod' && !e.a.Kind ? e.a.Weight : null; return w > 0 ? w : null; };
   const byWeight = dir => (a, b) => { const x = weightOf(a), y = weightOf(b); return (x == null) - (y == null) || (x != null && y != null ? dir * (x - y) : 0); };
 
 
@@ -11538,6 +11547,11 @@ window.BOItemSearch = function (ctx) {
         'You can still plan with it here: the gear window says it might not be obtainable.']],
     }[t];
     if (!text) return '';
+
+    const now = +GD.era >= 125 && { Chase: ['The rarest kind of red', ['Each drops from one or two places: a Pinnacle boss, the Core, the Catacombs or Riven Tier maps. You see up to 3 and keep one. The card says where.']],
+      Primal: ['Marked "primal" in the game data', ['It drops like other key reds. The card says where.']],
+      Limited: ['Marked "limited" in the game data', ['We don\'t know what this means. These reds drop like the others.']] }[t];
+    if (now) { text[0] = now[0]; text[1] = now[1]; }
     return '<b>' + esc(t) + '</b><span class="pl-tip-sub">' + esc(text[0]) + '</span>' + text[1].map(d).join('') + '<span class="pl-tip-desc pl-tip-flavour">The game doesn\'t explain this tag. This is our reading of its data.</span>';
   }
   const tagBadge = (GD, t, cls) => { const h = tagTip(GD, t); return h ? '<span class="is-badge has-tip ' + (cls || '') + '" tabindex="0" data-tiphtml="' + esc(h) + '">' + esc(t) + '</span>' : badge(t, cls); };
@@ -11590,7 +11604,7 @@ window.BOItemSearch = function (ctx) {
     if (P.ready()) fill(); else { body.innerHTML = '<p class="hint">Loading the patch history…</p>'; P.load().then(fill); }
   }
 
-  const weightBadge = e => (F.sort === 'rare' || F.sort === 'common') && weightOf(e) ? '<span class="is-badge muted" title="Drop weight from the public API: higher drops more often">Weight ' + num(weightOf(e)) + '</span>' : '';
+  const weightBadge = e => (F.sort === 'rare' || F.sort === 'common') && shareOf(e) ? '<span class="is-badge muted">1 in ' + num(shareOf(e).else) + ' ' + shareOf(e).kind + ' reds</span>' : (F.sort === 'rare' || F.sort === 'common') && weightOf(e) ? '<span class="is-badge muted" title="Drop weight from the public API: higher drops more often">Weight ' + num(weightOf(e)) + '</span>' : '';
   function card(e) {
     const GD = ctx.gd();
     let ico, sub = '', body = '', badges = [], nameTag = '';
@@ -11935,7 +11949,8 @@ window.BOItemSearch.redTier = (GD, u) => {
   return t || 1;
 };
 window.BOItemSearch.redTierName = t => t ? 'Red Tier ' + (window.BOItemSearch.RED_ROMAN[t] || t) : '';
-window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Primal' : u.Core ? 'Core' : u.Signature ? 'Signature' : 'Standard';
+
+window.BOItemSearch.tierOf = u => !u ? '' : u.Tier ? (u.Tier === 'chase' ? 'Chase' : u.Primal ? 'Primal' : 'Standard') : u.Chase ? 'Chase' : u.Primal ? 'Primal' : u.Core ? 'Core' : u.Signature ? 'Signature' : 'Standard';
 
 ;
 
@@ -12017,6 +12032,60 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
 
+  const isGift = u => /^nm_gift_/i.test((u || {}).Id || '');
+  const KIND = ['', 'small', 'key', 'chase'];
+  let nowMemo = null;
+  function redPool(g) {
+    if (nowMemo && nowMemo.g === g) return nowMemo;
+    const D = g.dropSources, R = D.reclaim.reds, tier = {}, minRL = {}, home = {}, H = g.redHomes || { lands: [], mult: 1 }, size = [0, 0, 0, 0];
+    for (const id of Object.keys(R)) { tier[lc(id)] = R[id].tier; minRL[lc(id)] = R[id].minRL; if (!isGift({ Id: id })) size[R[id].tier]++; }
+    const lands = H.lands.map(l => { const n = [0, 0, 0, 0]; for (const r of l.reds) { home[lc(r)] = l; n[tier[lc(r)]]++; } return { l, sum: size.map((s, t) => s + n[t] * (H.mult - 1)) }; });
+    return nowMemo = { g, tier, minRL, home, lands, mult: H.mult };
+  }
+  const hasDrops = g => !!(g && g.dropSources && g.dropSources.drops && g.dropSources.reclaim);
+  const rateAt = (g, kind, src, level) => { let v = 0; for (const [from, each] of (g.dropSources.drops.rates[kind] || {})[src] || []) if (from <= level) v = each; return v; };
+
+  function dropShare(g, u) {
+    if (!hasDrops(g) || !u || isGift(u)) return null;
+    const P = redPool(g), id = lc(u.Id), t = P.tier[id], home = P.home[id]; if (!(t === 1 || t === 2) || !home) return null;
+    const at = P.lands.find(x => x.l === home), rest = P.lands.filter(x => x.l !== home), avg = rest.reduce((a, x) => a + 1 / x.sum[t], 0) / rest.length;
+    return { kind: KIND[t], home, mult: P.mult, there: Math.round(at.sum[t] / P.mult), else: Math.round(1 / avg), often: avg * rateAt(g, KIND[t], 'Guardian', 200) };
+  }
+  const n0 = n => Number(n).toLocaleString('en-US'), inKills = p => 'about 1 in ' + n0(Math.round(1 / p)) + ' kills';
+
+  const fromLevel = l => l > 200 ? 'from Riven Tier ' + (l - 200) : 'from Rupture Level ' + l;
+
+  function chaseLine(g, id, who, src, member, floor) {
+    const D = g.dropSources, P = redPool(g), first = ((D.drops.rates.chase[src] || [])[0] || [0])[0], lv = Math.max(P.minRL[id] || 0, floor, first);
+    const n = Object.keys(P.tier).filter(x => P.tier[x] === 3 && P.minRL[x] <= lv && member(x)).length, k = D.drops.offer, p = rateAt(g, 'chase', src, lv);
+    return who + ' (chase, ' + fromLevel(lv) + ') · ' + inKills(p) + ' offers ' + (n > k ? k + ' of its ' + n + ' chase reds' : n > 1 ? 'its ' + n + ' chase reds' : 'it') + (n > 1 ? ', you keep one' : '');
+  }
+  function sourceLines125(g, u) {
+    const out = [], D = g.dropSources, P = redPool(g), id = lc(u.Id), t = P.tier[id], C = {}, inList = (b, x) => (D.drops.lists[b] || []).some(y => lc(y) === x);
+    for (const k of Object.keys(D.chase || {})) C[lc(k)] = D.chase[k];
+    const title = b => ((D.pinnacle || []).find(p => p.id === b) || {}).title || nice(b), c = C[id], s = dropShare(g, u);
+    const boss = b => chaseLine(g, id, 'Pinnacle: ' + title(b), 'Pinnacle', x => inList(b, x) || !!(C[x] && C[x].src === 'Pinnacle' && (!C[x].boss || C[x].boss === b)), 0);
+    if (isGift(u)) out.push('A sure gift from the Guardian of Rupture Level 4, one of your class');
+    if (s) out.push('Random drop from Rupture Level ' + P.minRL[id] + ' · ' + s.mult + ' times as often in ' + s.home.name + ' · about 1 in ' + s.there + ' ' + s.kind + ' reds there, 1 in ' + s.else + ' elsewhere');
+    if (c && c.src === 'Pinnacle') out.push(boss(c.boss));
+    else if (c) {
+      const land = c.land ? ' in the ' + nice(c.land) : '', src = c.src === 'Core' ? 'Core Guardian' : c.src === 'Catacombs' ? 'Catacombs' : 'Guardian';
+      out.push(chaseLine(g, id, c.src === 'Core' ? "The Core's Guardian" : c.src === 'Catacombs' ? 'The Catacombs' : 'Guardians of Riven Tier maps' + land, src,
+        x => !!C[x] && C[x].src === c.src && (!C[x].land || C[x].land === c.land) && (C[x].minTier || 0) <= Math.max(c.minTier || 0, 0), c.minTier ? 200 + c.minTier : c.minRL || 0));
+    }
+    for (const b of Object.keys(D.drops.lists)) if (inList(b, id) && !(c && c.boss === b)) {
+      if (t === 3) out.push(boss(b));
+      else { const lv = ((D.drops.rates[KIND[t]].Pinnacle || [])[0] || [0])[0], n = D.drops.lists[b].filter(x => P.tier[lc(x)] === t && P.minRL[lc(x)] <= lv).length;
+        out.push('Pinnacle: ' + title(b) + ' (' + fromLevel(lv) + ') · ' + inKills(rateAt(g, KIND[t], 'Pinnacle', lv) / n)); }
+    }
+    return out.concat(shardLines(g, u));
+  }
+
+
+
+
+
+
 
 
   const oneIn = n => '1 in ' + Number(n).toLocaleString('en-US') + ' a kill';
@@ -12031,7 +12100,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       const who = c.src === 'Pinnacle' ? (c.boss ? 'Pinnacle: ' + pin(c.boss) : 'Any Pinnacle boss')
         : c.src === 'Core' ? "The Core's Guardian" + (c.siege ? ' (The Siege)' : '')
         : c.src === 'RivenLord' ? (c.land ? 'The Riven Lord of ' + land(c.land) : 'Riven Lords')
-        : c.src === 'RivenGuardian' ? 'Guardians of Riven Tier maps' + (c.land ? ' in ' + land(c.land) : '') : nice(c.src);
+        : c.src === 'RivenGuardian' ? 'Guardians of Riven Tier maps' + (c.land ? ' in ' + land(c.land) : '') : c.src === 'Catacombs' ? 'The Catacombs' : nice(c.src);
 
 
       if (c.oneIn === 0) out.push(who + ' until patch 119 (odds now 0)');
@@ -12041,11 +12110,18 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
       if (lc(p.own) === id) out.push('Pinnacle: ' + p.title + ' (its own red' + (D.pinnacleOwnChance ? ', ' + Math.round(D.pinnacleOwnChance * 100) + '% of kills' : '') + ')');
       else if ((p.uniques || []).map(lc).includes(id)) out.push('Pinnacle: ' + p.title + ' (one of its sure reds)');
     }
-    const s = find(D.shards);
+    return out.concat(shardLines(g, u));
+  }
+
+  function shardLines(g, u) {
+    const D = (g || {}).dropSources, out = []; if (!D) return out;
+    const id = lc(u.Id), pin = b => ((D.pinnacle || []).find(p => p.id === b) || {}).title || nice(b), land = l => 'the ' + nice(l === 'firelands' ? 'Firelands' : l);
+    const key = Object.keys(D.shards || {}).find(k => lc(k) === id), s = key && D.shards[key];
     if (s) {
       const from = s.kind === 'Land' ? 'Guardians in ' + land(s.source) : s.kind === 'Guardian' ? (((g.guardians || {})[s.source] || {}).name || nice(s.source))
         : s.kind === 'RivenLord' ? 'the Riven Lord of ' + land(s.source) : s.kind === 'Pinnacle' ? pin(s.source) : s.kind === 'SiegeCore' ? "the Core's Guardian (The Siege)" : nice(s.source);
-      out.push('Red Shards: ' + s.n + ' bind it, from ' + from + (s.minRL ? ' at Rupture Level ' + s.minRL + '+' : ''));
+      out.push('Red Shards: ' + s.n + ' bind it, from ' + from + (s.minTier ? ' at Riven Tier ' + s.minTier + '+' : s.minRL ? ' at Rupture Level ' + s.minRL + '+' : '') +
+        (s.chance ? ' · ' + inKills(s.chance * (s.kind === 'Guardian' ? 1 : (D.drops || {}).guardianShare || 1)) : ''));
     }
 
 
@@ -12054,12 +12130,19 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
     const F = D.redForge;
     if (s && F) {
-      const base = ((g.bases || {})[lc(u.BaseId)] || {}).Name;
-      out.push('Red Forge: a white ' + (base || nice(u.BaseId)) + (u.Level ? ', item level ' + u.Level + '+' : '') + ', ' + F.heart + ' Forgeheart, ' + F.gloom + ' Gloomsilver, ' +
-        F.steel + ' Oathsteel and ' + Number(F.gold).toLocaleString('en-US') + ' gold (each Red Forge in a league costs ' + F.grow + 'x more)');
+
+      const base = ((g.bases || {})[lc(u.BaseId)] || {}).Name, k = u.Chase && F.chaseMult || 1;
+      out.push('Red Forge: a white ' + (base || nice(u.BaseId)) + (u.Level ? ', item level ' + u.Level + '+' : '') + ', ' + F.heart * k + ' Forgeheart, ' + (F.gloom ? F.gloom * k + ' Gloomsilver, ' : '') +
+        F.steel * k + ' Oathsteel and ' + Number(F.gold * k).toLocaleString('en-US') + ' gold (each Red Forge in a league costs ' + F.grow + 'x more)');
     }
     return out;
   }
+
+
+  const coreElsewhere = (g, u) => {
+    const C = ((g || {}).dropSources || {}).chase || {}, k = Object.keys(C).find(x => lc(x) === lc(u.Id));
+    return !!k && !(C[k].src === 'Core' && !['oathborn', 'pinnacle91', 'ancient_catacombs', 'gnome_realms', 'tundra95'].includes(u.Core));
+  };
 
 
 
@@ -12090,6 +12173,8 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
   function reclaimLine(g, u) {
     const r = reclaimOf(g, u); if (!r) return '';
+
+    if (r.minRL > 200) return 'Reclaim Tier ' + r.tier + ' · clears don\'t fill its bar (spare reds, gold, materials and Seals do)' + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
     return 'Reclaim Tier ' + r.tier + ' · start reclaiming at Rupture Level ' + r.minRL + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
   }
 
@@ -12104,7 +12189,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
 
 
 
-  const DROP_GROUPS = [['anywhere', 'Anywhere (random drop)'], ['sig', 'Guardian Signature drops'], ['gchase', 'Guardian chase'],
+  const DROP_GROUPS = [['anywhere', 'Anywhere (random drop)'], ['gift', 'Class gift'], ['sig', 'Guardian Signature drops'], ['gchase', 'Guardian chase'],
     ['core:gnome_realms', 'Gnome Realms'], ['core:ancient_catacombs', 'The Catacombs'], ['core:tundra95', 'The Tundra Desert'],
     ['core:sundered_sky', 'The Core (Sundered Sky)'], ['core:oathborn', 'Oathborn chase'], ['rguard', 'Riven Tier Guardians'],
     ['rlord', 'Riven Lords'], ['coreg', "The Core's Guardian"], ['pinnacle', 'The Pinnacle'], ['shards', 'Red Shards'],
@@ -12114,16 +12199,25 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     if (!g || !u) return [];
     const id = lc(u.Id), D = g.dropSources || {}, G = g.guardians || {}, out = new Set();
     const find = o => { for (const k of Object.keys(o || {})) if (lc(k) === id) return o[k]; };
+    if (hasDrops(g)) { // Patch 125 on: as sourceLines125
+      const c = Object.entries(D.chase || {}).find(([k]) => lc(k) === id), s = c && c[1].src;
+      if (isGift(u)) out.add('gift'); else if (dropShare(g, u)) out.add('anywhere');
+      if (s) out.add(s === 'Pinnacle' ? 'pinnacle' : s === 'Core' ? 'coreg' : s === 'Catacombs' ? 'core:ancient_catacombs' : 'rguard');
+      if (Object.values(D.drops.lists).some(l => l.some(x => lc(x) === id))) out.add('pinnacle');
+      if (shardOf(g, u)) out.add('shards');
+      return (out.size ? [...out] : ['other']).sort((a, b) => groupRank(a) - groupRank(b));
+    }
     if (u.DropWeight > 0) out.add('anywhere');
     for (const gid of Object.keys(G)) {
       const x = guardianDrops(g, gid);
       if ((x.sig || []).map(lc).includes(id)) out.add('sig');
       if (lc(x.chase) === id) out.add('gchase');
     }
-    if (u.Core === 'pinnacle91') out.add('pinnacle');
+    if (coreElsewhere(g, u)) { /* its door below */ }
+    else if (u.Core === 'pinnacle91') out.add('pinnacle');
     else if (typeof u.Core === 'string') out.add('core:' + u.Core);
     const c = find(D.chase);
-    if (c && c.oneIn !== 0) out.add(c.src === 'Pinnacle' ? 'pinnacle' : c.src === 'Core' ? 'coreg' : c.src === 'RivenLord' ? 'rlord' : c.src === 'RivenGuardian' ? 'rguard' : 'other');
+    if (c && c.oneIn !== 0) out.add(c.src === 'Pinnacle' ? 'pinnacle' : c.src === 'Core' ? 'coreg' : c.src === 'RivenLord' ? 'rlord' : c.src === 'RivenGuardian' ? 'rguard' : c.src === 'Catacombs' ? 'core:ancient_catacombs' : 'other');
     for (const p of D.pinnacle || []) if (lc(p.own) === id || (p.uniques || []).map(lc).includes(id)) out.add('pinnacle');
     if (find(D.shards)) out.add('shards');
     if (u.Primal) out.add('primal');
@@ -12151,6 +12245,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   }
 
   function sourceLines(g, u) {
+    if (u && hasDrops(g)) { const l = sourceLines125(g, u); if (l.length) return l; }
     const out = [], G = (g || {}).guardians || {}, gs = Object.keys(G).map(id => Object.assign({ name: G[id].name }, guardianDrops(g, id)));
 
 
@@ -12171,7 +12266,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
     }
     else if (u.DwarvenSockets) out.push("The Core's jackpot (Deep-forged)");
     else if (u.Core === 'pinnacle91' && game.length) { /* the game's own line names the boss */ }
-    else if (u.Core) out.push(CORE_SOURCE[u.Core] || 'The Core' + (typeof u.Core === 'string' ? ' (' + nice(u.Core) + ')' : ''));
+    else if (u.Core && !coreElsewhere(g, u)) out.push(CORE_SOURCE[u.Core] || 'The Core' + (typeof u.Core === 'string' ? ' (' + nice(u.Core) + ')' : ''));
     const slot = ((g.bases || {})[lc(u.BaseId)] || {}).Slot;
     if (!out.length && slot === 'DwarvenRune' && u.DropWeight === 0) out.push("The Core's jackpot (red Dwarven Rune)");
     if (!out.length && /^community_/.test(u.Id)) out.push("The Core's jackpot (community red)");
@@ -12479,6 +12574,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.noKnownSource = noKnownSource;
   BOGrail.turnNote = turnNote;
   BOGrail.dropsKnown = dropsKnown;
+  BOGrail.dropShare = dropShare;
   BOGrail.shardOf = shardOf;
   BOGrail.reclaimOf = reclaimOf;
   BOGrail.reclaimLine = reclaimLine;
@@ -12491,7 +12587,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Chase ? 'Chase' : u.Primal ? 'Prim
   BOGrail.isGrailFile = isGrailFile;
   BOGrail.leagueLabel = leagueLabel;
   root.BOGrail = BOGrail;
-  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, turnNote, dropsKnown, shardOf, reclaimOf, reclaimLine, shardSources, dropGroups, dropGroupList, NO_SOURCE };
+  if (typeof module !== 'undefined') module.exports = { compact, isGrailFile, sourceLines, guardianDrops, gameLines, noKnownSource, dropShare, turnNote, dropsKnown, shardOf, reclaimOf, reclaimLine, shardSources, dropGroups, dropGroupList, NO_SOURCE };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -17936,7 +18032,7 @@ window.BOFaq = function (ctx) {
     if (Q) h += card('Cogs', list(['Chance of a Cog: ' + ['Normal', 'Magic', 'Rare'].filter(k => Q[k] != null).map(k => k + ' ' + pc(Q[k])).join(', ') + (Q.Guardian != null ? '; a Guardian drops ' + Q.Guardian : '') + '.']));
     if (D) h += card('Danger', list(['Each point of Danger adds ' + D.loot + '% loot and ' + D.reds + '% reds.']));
     h += card('Reds', list(['Where each red comes from is on its card in Item Search, in the game\'s own words.']) +
-      hint('The chance of a red, a Primal item or a jewel is not in the Patch 125 data. Numbers from before the patch no longer apply.'));
+      hint('The odds on a red\'s card are for one kill, without Danger or anything else that raises them. The chance of a jewel is not in the Patch 125 data.'));
     return h;
   }
 

@@ -1,4 +1,4 @@
-window.BO_APP_V = 1006;
+window.BO_APP_V = 1007;
 
 
 
@@ -319,7 +319,7 @@ window.PAGE_LANGS = {
       case 'damage_more': return fmt(v) + '% more ' + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'max_resist': return '+' + fmt(v) + '% to maximum ' + types + ' Resistance';
       case 'resist': return '+' + fmt(v) + '% to ' + types + ' Resistance' + when;
-      case 'gem_level': return '+' + fmt(v) + ' to Level of all ' + tags + ' Skill Gems';
+      case 'gem_level': return '+' + fmt(v) + ' to Level of all ' + (tags ? tags + ' ' : '') + 'Skill Gems';
       case 'crit_multi': return '+' + fmt(v) + '% to Critical Strike Multiplier' + who + when;
       case 'crit_chance_inc': return fmt(v) + '% increased Critical Strike Chance' + who + when;
       case 'gain_as_extra': return (tags ? tags + 's gain ' : 'Gain ') + fmt(v) + '% of Base ' + arr(l.From).map(cap).join(', ') + ' Damage as extra ' + cap(l.To) + ' Damage';
@@ -18257,6 +18257,7 @@ window.BOFaq = function (ctx) {
 
 
 
+
   const FORGE_MATS125 = [
     ['Ember', 'Pays at the Forge for new lines on your gear, such as Life or Resistances.'],
     ['Glyph Shard', 'Pays at the Forge for Damage lines, for sockets, and to make a magic item rare.'],
@@ -18287,7 +18288,7 @@ window.BOFaq = function (ctx) {
     ['Wayfarer\'s Stride', 'Add', 'Adds crafted Movement Speed to boots (a suffix)', 'Forge Tablet, found in the Desolated Plains'],
     ['Rimeward', 'Add', 'Adds a crafted Cold Resistance suffix', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Frostplate', 'Add', 'Adds increased Armour, Evasion and Energy Shield to armour and shields', 'Forge Tablet, found in the Harmoniyan Lands'],
-    ['Rimeweave', 'Add', 'Adds maximum Energy Shield, Armour or Evasion Rating to armour and shields, or maximum Energy Shield to tomes, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Rimeweave', 'Add', 'Adds maximum Energy Shield, Armour or Evasion Rating to armour, shields and belts, or maximum Energy Shield to tomes, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Rimebite', 'Add', 'Adds Cold Damage to melee weapons and bows, or increased Cold Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Second Strike', 'Reforge', 'All lines roll again inside their tiers', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Graveward', 'Add', 'Adds a crafted Poison Resistance suffix', 'Forge Tablet, found in the Massadian Fire Lands'],
@@ -18365,7 +18366,7 @@ window.BOFaq = function (ctx) {
       '<b>Cut a Dwarven Rune Socket</b> into a ring or amulet (4 Rivenstone, 2 Forgeheart, 10 Gloomsilver, 1,500,000 gold; each cut this league costs more). <b>Move the Socket</b> and its rune to another ring or amulet (1 Rivenstone, 500,000 gold).',
       'Drops bring Dwarven Runes of tiers 3, 4 and 5. A rune has one Damage line and up to three for defence.',
     ]));
-    return h + hint('From the Patch 128 game files and the in-game Guide (27 Dec 2026): the public game data does not hold the Forge. Numbers change with every patch.');
+    return h + hint('From the Patch 129 game files and the in-game Guide (27 Dec 2026): the public game data does not hold the Forge. Numbers change with every patch.');
   }
   const TUNDRA_OATHS125 = [ // [name, Danger, the game's own text, extra]
     ['Oath of Thick Blood', 2, 'Packs have 10% more Life. 10% more Rare monsters', ''],
@@ -25815,9 +25816,10 @@ window.BOCloud = function (ctx) {
       }
       return 1 - off;
     };
-    const calls = [], standing = placedBy(gem) || !!(ownerOf(GD, id) || {}).BodyAt;
+    const calls = [], lasts = [], standing = placedBy(gem) || !!(ownerOf(GD, id) || {}).BodyAt;
     for (const e0 of all) {
       let e = e0, l = e.l;
+      if (l.Rule === 'use_last_skill') { lasts.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
       if (l.Rule === 'strike_at_once') { if (standing && calledTags(l).some(t => tags.has(t))) calls.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
       if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
       if (l.Rule === 'focus') { const A = l.Args || {}; focus.v += +A.v || 0; focus.v2 += +A.v2 || 0; focus.src = focus.src || e.src; fit.push(e); continue; }
@@ -26227,6 +26229,28 @@ window.BOCloud = function (ctx) {
       }
     }
 
+
+
+
+
+
+
+
+    if (lasts.length) {
+      const one = calledOne / (critK || 1) * (1 + repeats * price);
+      for (const c of lasts) {
+        const A = c.line.Args || {}, who = lc(A.bodies), need = lc(A.tags).split(/\s+/).filter(Boolean), trap = /trap/.test(who); let rate = 0;
+        if (!opts.noCalls && !standing && usesK > 0 && !/^you\b/.test(who) && need.every(t => tags.has(t))) for (const x of bodySkills(GD, ch, opts)) {
+          if (x === id) continue; const g = (ch.skills || []).find(q => q.id === x) || {}, T = tagsOf(GD, x, g.supports); if (!T.has(trap ? 'trap' : 'totem')) continue;
+          const r = calcSkill(GD, ch, x, Object.assign(plainOf(opts), { noCalls: true })); if (!(r && r.cycleS > 0 && isFinite(r.cycleS))) continue;
+          rate = trap ? rate + r.bodies / r.cycleS : Math.max(rate, 1 / r.cycleS);
+        }
+        if (/movement skill/.test(who) && !opts.noCalls && !standing && lc(opts.main || ch.main) === id && tags.has('movement') && need.every(t => tags.has(t))) rate = EVENT_RATE.move * handK;
+        if (rate > 0) { struck += rate * (A.v != null ? +A.v : 100) / 100 * one; c.used = true; }
+        notCounted.push(c);
+      }
+    }
+
     steps.uses = afterEnemy * usesK * hitsOnOne + struck;
     steps.copies = afterEnemy * hitsK + struck + helperOne * helperHits;
 
@@ -26387,7 +26411,9 @@ window.BOCloud = function (ctx) {
 
 
 
-    const bar = new Set((ch.bar || []).map(lc)), stays = id => { const o = ownerOf(GD, id); return !!o && !o.LinkedSkill; };
+
+
+    const bar = new Set((ch.bar || []).map(lc)), stays = id => { const o = ownerOf(GD, id); return (!!o && !o.LinkedSkill) || placedBy((ch.skills || []).find(g => g.id === id)); };
     const inSum = main ? [main].concat(skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && stays(s.skill))))) : [];
 
     return { hero, skills, main, total: inSum.reduce((a, s) => a + s.dps, 0), shares: Object.fromEntries(inSum.map(s => [s.skill, s.besideK])) };
@@ -36118,4 +36144,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c3e8e28e5755';
+;window.BO_SIM_STAMP = '0768685c987c';

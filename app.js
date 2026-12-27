@@ -5875,7 +5875,7 @@ window.BOPlanner = function (ctx) {
     const own = SKILL_PRESETS[lc(sk.Id || skill)];
     const p = own ? [null, own] : PRESETS.find(x => (sk.Tags || []).includes(x[0])); if (!p) return [];
     let fit; try { fit = new Set(SIM.supportChoices(GD, ch, skill).map(c => c.id)); } catch (e) { return []; }
-    return p[1].filter(id => fit.has(id)).slice(0, SIM.supportSockets(GD, ch, skill, ch.gemLevels[skill] || 1));
+    return p[1].filter(id => fit.has(id)).slice(0, SIM.supportSockets(GD, ch, skill, SIM.gemLevelOf(GD, ch, skill)));
   }
 
 
@@ -6050,7 +6050,7 @@ window.BOPlanner = function (ctx) {
 
   function skillRow(ch, r, edit, dis, rs, bar) {
       let h = '';
-      const sk = GD.skills[lc(r.skill)], lvl = ch.gemLevels[r.skill] || 1;
+      const sk = GD.skills[lc(r.skill)], lvl = SIM.gemLevelOf(GD, ch, r.skill);
       const sups = r.sock ? r.sock.supports : [], slots = SIM.supportSockets(GD, ch, r.skill, lvl);
       h += '<div class="pl-skill" data-skill="' + esc(r.skill) + '"><div class="pl-row">' +
         ctx.skillDot(r.skill) + '<select data-f="skill"' + dis + '>' + skillOpts(r.skill) + '</select>' +
@@ -6439,7 +6439,7 @@ window.BOPlanner = function (ctx) {
 
   function skillTip(ch, id, own = true) {
     const sk = GD.skills[lc(id)]; if (!sk) return '';
-    return '<b>' + esc(sk.Name) + '</b><span class="pl-tip-sub">' + esc((sk.Kind === 'Gem' ? 'Skill gem' : sk.Kind === 'Weapon' ? 'Weapon skill' : sk.Kind === 'Basic' ? 'Basic attack' : 'Skill') + (own ? ' · level ' + ((ch && ch.gemLevels[id]) || 1) : '') + (sk.Attribute ? ' · ' + (ATTR_NAME[sk.Attribute] || sk.Attribute) : '')) + '</span>' +
+    return '<b>' + esc(sk.Name) + '</b><span class="pl-tip-sub">' + esc((sk.Kind === 'Gem' ? 'Skill gem' : sk.Kind === 'Weapon' ? 'Weapon skill' : sk.Kind === 'Basic' ? 'Basic attack' : 'Skill') + (own ? ' · level ' + SIM.gemLevelOf(GD, ch, id) : '') + (sk.Attribute ? ' · ' + (ATTR_NAME[sk.Attribute] || sk.Attribute) : '')) + '</span>' +
       ((sk.Tags || []).length ? '<span class="pl-tip-sub">' + esc(sk.Tags.join(' · ')) + '</span>' : '') + (sk.Description ? '<span class="pl-tip-desc">' + esc(sk.Description) + '</span>' : '');
   }
 
@@ -6786,7 +6786,7 @@ window.BOPlanner = function (ctx) {
     if (act === 'suppreset' && skill) {
 
       const s = ensureSocket(ch, skill), pre = presetFor(ch, skill);
-      const slots = SIM.supportSockets(GD, ch, skill, ch.gemLevels[skill] || 1);
+      const slots = SIM.supportSockets(GD, ch, skill, SIM.gemLevelOf(GD, ch, skill));
       const next = pre.map(id => (GD.supports[id] || {}).Id || id).concat(s.supports.filter(x => !pre.includes(lc(x)))).slice(0, slots);
       const out = s.supports.filter(x => !next.includes(x));
       s.supports = next;
@@ -6813,7 +6813,7 @@ window.BOPlanner = function (ctx) {
       if (s.supports.some(x => lc(x) === id)) { s.supports = s.supports.filter(x => lc(x) !== id); if (m) m.pin.delete(id); status = ''; return done({ skills: true }); }
       if (m) m.block.delete(id); // socketing a blocked support by hand allows it again
       const swap = s.supports.find(x => SIM.shapesClash(GD, id, x)) || null; // two shapes clash (Trap may sit next to a totem, with any shape: sim125.js SHAPES)
-      const slots = SIM.supportSockets(GD, ch, skill, ch.gemLevels[skill] || 1);
+      const slots = SIM.supportSockets(GD, ch, skill, SIM.gemLevelOf(GD, ch, skill));
       if (GD.skills[lc(skill)] && !SIM.supportChoices(GD, ch, skill).some(c => c.id === id)) { status = supWhy(skill, id); return render(); }
       if (swap) { s.supports = s.supports.filter(x => x !== swap); status = (sd.Name || id) + ' replaces ' + (GD.supports[lc(swap)] || { Name: swap }).Name + ': only one shape support counts.'; }
       else if (s.supports.length >= slots) { status = 'All ' + slots + ' sockets are used: take a support out first (a higher gem level opens more).'; return render(); }
@@ -21387,7 +21387,7 @@ window.BOCharacter = function (ctx) {
       const sk = gd.skills[lc(r.skill)], sups = r.sock ? r.sock.supports : [];
       const canSim = sk && SIM.dealsDamage(gd, sk.Id) && ctx.supportSearch;
       h += '<div class="ch-skill' + (lc(r.skill) === main ? ' main' : '') + '" data-skwin="' + esc(r.skill) + '" tabindex="0" role="button" aria-label="Edit ' + esc(sk ? sk.Name : r.skill) + '" title="Click to edit this skill: gem level, supports, skill bar"><div class="ch-skill-name" data-tip="skill" data-id="' + esc(r.skill) + '">' + ctx.skillDot(r.skill) + '<b>' + esc(sk ? sk.Name : r.skill) + '</b>' +
-        '<span class="meta">level ' + (ch.gemLevels[r.skill] || 1) + (r.skill === test ? ' · comparing, not on the game bar' : bar.has(r.skill) ? '' : ' · off the bar') + (lc(r.skill) === main ? ' · main skill' : '') + '</span>' +
+        '<span class="meta">level ' + SIM.gemLevelOf(gd, ch, r.skill) + (r.skill === test ? ' · comparing, not on the game bar' : bar.has(r.skill) ? '' : ' · off the bar') + (lc(r.skill) === main ? ' · main skill' : '') + '</span>' +
         '<span class="ch-skill-acts">' + (canSim ? '<button class="btn small ghost ch-simsup" type="button" data-simsup="' + esc(r.skill) + '" title="Opens this skill: pin or block supports, then run Sim Supports there">Sim Supports</button>' : '') +
         (r.skill === test ? '<button class="x ch-skill-x" type="button" data-testclear="1" aria-label="Stop comparing ' + esc(sk ? sk.Name : r.skill) + '">×</button>' : '<button class="x ch-skill-x" type="button" data-rmskill="' + esc(r.skill) + '" aria-label="Remove ' + esc(sk ? sk.Name : r.skill) + '">×</button>') + '</span></div>' +
         cardLink(ch, r, rs) +
@@ -21564,7 +21564,7 @@ window.BOCharacter = function (ctx) {
     const ed = planner.skillEditor(ch, SW.skill); if (!ed) return closeSkill();
     const slots = (ch.hotbar || []).map((x, i) => x === SW.skill && i < BAR_SLOTS.length ? BAR_SLOTS[i] : '').filter(Boolean);
     let h = '<div class="io-win sw-win"><div class="io-head"><span class="sp-title">' + ctx.skillDot(SW.skill) + '<b>' + esc(name) + '</b></span>' +
-      '<span class="io-slotname">level ' + (ch.gemLevels[SW.skill] || 1) + (slots.length ? ' · ' + esc(slots.join(', ')) : '') + '</span><button class="io-x" type="button" data-sw="close" aria-label="Close">×</button></div><div class="io-body">';
+      '<span class="io-slotname">level ' + SIM.gemLevelOf(gd, ch, SW.skill) + (slots.length ? ' · ' + esc(slots.join(', ')) : '') + '</span><button class="io-x" type="button" data-sw="close" aria-label="Close">×</button></div><div class="io-body">';
 
     let r = null; try { r = ctx.skillSheet ? ctx.skillSheet(SW.skill) : null; } catch (err) { r = null; }
     if (r && !r.error && !r.unsupported) {
@@ -22831,7 +22831,7 @@ window.BOCharacter = function (ctx) {
     const s = sockOf(ch, SP.skill), inUse = (s ? s.supports : []).map(lc);
     const same = sup => sup.length === inUse.length && sup.every(id => inUse.includes(lc(id)));
     let h = '<div class="io-win sp-win"><div class="io-head"><span class="sp-title">' + ctx.skillDot(SP.skill) + '<b>Sim Supports</b> · ' + esc(name) + '</span>' +
-      '<span class="io-slotname">level ' + (ch.gemLevels[SP.skill] || 1) + '</span><button class="io-x" type="button" data-sp="close" aria-label="Close">×</button></div><div class="io-body">';
+      '<span class="io-slotname">level ' + SIM.gemLevelOf(gd, ch, SP.skill) + '</span><button class="io-x" type="button" data-sp="close" aria-label="Close">×</button></div><div class="io-body">';
     h += '<div class="sp-opts"><div class="cmp-modes" role="group" aria-label="Supports to try">' +
       ['all', 'owned'].map(v => '<button type="button" class="cmp-mode' + (SP.pool === v ? ' on' : '') + '" data-sp="pool" data-v="' + v + '" aria-pressed="' + (SP.pool === v) + '">' + (v === 'all' ? 'Every support' : 'Supports you own') + '</button>').join('') + '</div>' +
       '<label class="sp-mana"><input type="checkbox" data-sp="mana"' + (SP.manaOk ? ' checked' : '') + '> Mana sustained</label>' +
@@ -24777,14 +24777,6 @@ window.BOCloud = function (ctx) {
 
 
 
-  function armyLays(GD, ch, hero, of) {
-    return (ch.bar || []).map(lc).some(id => {
-      const S = GD.skills[id], o = S && ownerOf(GD, id); if (!o || o.Group !== 'Army' || S.Role === 'helper') return false;
-      const t = tagsOf(GD, id, ((ch.skills || []).find(g => g.id === id) || {}).supports);
-      return (S.Lines || []).map(lineOf).concat(hero.lines.map(e => e.l)).some(l => l && l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && !((l.Args || {}).chance < 100) && ruleTags(l).length && ruleTags(l).every(x => t.has(x)));
-    });
-  }
-
 
 
 
@@ -25264,7 +25256,7 @@ window.BOCloud = function (ctx) {
     {
       const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
 
-      if (laid('maim') || armyLays(GD, ch, hero, 'maim')) ctx.when.add('enemy_maimed');
+      if (laid('maim')) ctx.when.add('enemy_maimed');
 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
@@ -25282,7 +25274,6 @@ window.BOCloud = function (ctx) {
       const exTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
       const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
-      else if (ex && ex.V > 0 && isMinion && armyLays(GD, ch, hero, 'exposed')) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: ['minion'] }, ex.Name);
     }
 
 
@@ -25446,14 +25437,16 @@ window.BOCloud = function (ctx) {
     const recovery = Math.max(0, 1 + (tot('cooldown_recovery') + (isMinion ? 0 : hero.attributes.dex / 10 * (H.DexRechargePer10 || 0))) / 100), cdS = cooldownAt(S, level);
     const cdEff = !cdS || isMinion ? 0 : CORE_COOLDOWN.has(id) ? (recovery > 0 ? cdS / recovery : Infinity) : cdS;
     const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(useS, cdEff);
-    const usesK = cycle > 0 && isFinite(cycle) ? 1 / cycle : 0;
+
+
+    const handK = lasting(GD, id) || placedBy(gem) ? 1 : handShare(GD, ch, id, Object.assign({}, opts, { hero })), usesK = cycle > 0 && isFinite(cycle) ? handK / cycle : 0;
 
 
 
 
     let sureShare = 0;
     if (nexts.length) {
-      const mainUses = () => { if (mainId === id) return usesK; const p = GD.skills[mainId] && calcSkill(GD, ch, mainId, Object.assign({}, opts, { hand: true, fired: null })); return p && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0; };
+      const mainUses = () => { if (mainId === id) return cycle > 0 && isFinite(cycle) ? 1 / cycle : 0; const p = GD.skills[mainId] && calcSkill(GD, ch, mainId, Object.assign({}, opts, { hand: true, fired: null })); return p && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0; };
       for (const e of nexts) {
         const A = e.l.Args || {}, ev = lc(A.event), n = Math.max(1, +A.n || 1), uses = mainUses();
         const rate = ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : ev === 'crit' || ev === 'block' ? 0 : eventRate(ev) / (ev === 'life lost' ? n : 1), share = uses > 0 ? Math.min(1, rate * n / uses) : 0;
@@ -25553,6 +25546,8 @@ window.BOCloud = function (ctx) {
     const ailMoreK = moreK.slice(), hitK = hitMore.reduce((k, v) => k * Math.max(0, 1 + v / 100), 1); // hits and Entropy only
     for (let t = 0; t < TYPES.length; t++) { moreK[t] *= hitK; min[t] *= hitK; max[t] *= hitK; if (handsOff) ailMoreK[t] = 0; }
     steps.more = avg();
+
+    if (opts.besideK) for (let t = 0; t < TYPES.length; t++) { min[t] *= opts.besideK; max[t] *= opts.besideK; mid[t] *= opts.besideK; }
     const hitMin = min.slice(), hitMax = max.slice(), avgHit = avg();
 
 
@@ -25793,7 +25788,7 @@ window.BOCloud = function (ctx) {
     const sups = (gem.supports || []).map(sid => ownerOf(GD, sid)).filter(o => o && o.LinkedSkill),
       sup = sups.find(o => lc(o.Id) === 'totem_support') || sups[0]; // "With a Trap on the same Skill the Totem counts" (Spell Totem's card, supports.json, build 125.2)
     const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
-    let bodies = 1, bodyK = 1, totems = null; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
+    let bodies = 1, bodyK = 1, totems = null, castsPerS = 0; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
     if (owner) {
 
 
@@ -25801,6 +25796,8 @@ window.BOCloud = function (ctx) {
       const whole = +owner.GrowInstead && golemBodies(GD, id) ? extraOf(true) : 0, extra = extraOf(false) - whole;
       const grow = +owner.GrowInstead || 0, at = arr(owner.BodyAt).filter(l => level >= l).length || 1;
       bodies = at + (grow ? Math.floor(whole + 1e-9) : Math.floor(extra + 1e-9));
+
+      { const per = Object.entries(owner.PerCast || {}).reduce((v, [l, n]) => level >= +l ? Math.max(v, +n) : v, 1); const longer = notCounted.reduce((v, { line: l }) => l.Stat === 'duration_inc' && (!l.Of || tags.has(lc(l.Of))) ? v + num(l) : v, 0); castsPerS = +owner.Lasts > 0 ? bodies / (owner.Lasts * (1 + longer / 100) * per) : 0; }
 
 
       if (owner.Group === 'Placed' && (sup ? lc(sup.Id) === 'totem_support' : tags.has('totem'))) {
@@ -25822,7 +25819,8 @@ window.BOCloud = function (ctx) {
 
     const mana = manaOf(GD, S, level, W) * manaMult * (1 - tot('skill_cost') / 100);
 
-    return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
+    if (owner && !opts.whole) { const k = besideStronger(GD, ch, id, Object.assign({}, opts, { hero }), owner, steps.placed, Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100)); if (k !== null) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, whole: true, besideK: k })); }
+    return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
       pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, totems, hitsOnOne,
 
@@ -25830,6 +25828,31 @@ window.BOCloud = function (ctx) {
         critBase: neverCrit ? 0 : (H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base'), critInc: tot('crit_chance_inc'), ailmentMulti: tot('ailment_multi', l => !l.Of || lc(l.Of) === 'all_dot'), ailmentFaster: tot('ailment_faster', l => !l.Of),
         extraShots: shotsAdd ? extraShots : 0, onTarget: shotsAdd ? onTarget : 0, hitsPerSec: hitsK, hitsFree, repeats, cooldown: cdEff, bodyK: steps.ailments > 0 ? steps.placed / steps.ailments : 1 },
       copyPrice: price, charge, fired: opts.fired || null, notCounted: notCounted.filter(n => !n.used), notes, counted: fit.concat(notCounted.filter(n => n.used).map(n => ({ l: n.line, src: n.src }))) };
+  }
+
+
+  const bodySkills = (GD, ch, opts) => [...new Set([lc(opts.main || ch.main)].concat((ch.bar || []).map(lc)))].filter(x => x && GD.skills[x] && dealsDamage(GD, x) && (lasting(GD, x) || placedBy((ch.skills || []).find(g => g.id === x))));
+  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined });
+
+
+
+
+
+
+  function besideStronger(GD, ch, id, opts, owner, dps, share) {
+    const all = bodySkills(GD, ch, opts), at = all.indexOf(id); if (at < 0 || !(dps > 0)) return null;
+    const groupOf = x => placedBy((ch.skills || []).find(g => g.id === x)) ? 'Placed' : (ownerOf(GD, x) || {}).Group;
+    return all.some((x, i) => { if (x === id || groupOf(x) !== owner.Group) return false; const r = calcSkill(GD, ch, x, plainOf(opts)); return !!r && (r.dps > dps || r.dps === dps && i < at); }) ? share : null;
+  }
+
+
+
+
+
+  const PLACE_SECONDS = 0.8;
+  function handShare(GD, ch, id, opts) {
+    let s = 0; for (const x of bodySkills(GD, ch, opts)) if (x !== id && (placedBy((ch.skills || []).find(g => g.id === x)) || +(ownerOf(GD, x) || {}).Lasts > 0)) { const r = calcSkill(GD, ch, x, plainOf(opts)); if (r) s += PLACE_SECONDS * r.castsPerS; }
+    return Math.max(0.05, Math.min(1, 1 - s));
   }
 
 
@@ -25846,7 +25869,7 @@ window.BOCloud = function (ctx) {
   function sheet(GD, ch, opts) {
     const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero }, pin ? { main: pin } : {})));
     const pin = lc((opts || {}).main || ch.main);
-    let skills = run(pin), main = skills.find(s => s.skill === pin) || skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps)[0] || skills[0] || null;
+    let skills = run(pin), byDps = skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps), main = skills.find(s => s.skill === pin) || byDps.find(s => !lasting(GD, s.skill)) || byDps[0] || skills[0] || null;
 
     if (main && main.skill !== pin && hero.lines.some(({ l }) => l.Rule === 'focus' || l.Rule === 'combo')) { const id = main.skill; skills = run(id); main = skills.find(s => s.skill === id); }
 
@@ -25858,13 +25881,7 @@ window.BOCloud = function (ctx) {
     const bar = new Set((ch.bar || []).map(lc)), stays = id => { const o = ownerOf(GD, id); return !!o && !o.LinkedSkill; };
     const inSum = main ? [main].concat(skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && stays(s.skill))))) : [];
 
-
-
-
-
-    const shares = new Map(inSum.map(s => [s.skill, 1]));
-    for (const g of ['Army', 'Placed']) { const of = inSum.filter(s => s.group === g && s.dps > 0).sort((a, b) => b.dps - a.dps); for (const s of of.slice(1)) shares.set(s.skill, s.beside); }
-    return { hero, skills, main, total: inSum.reduce((a, s) => a + s.dps * shares.get(s.skill), 0), shares: Object.fromEntries(shares) };
+    return { hero, skills, main, total: inSum.reduce((a, s) => a + s.dps, 0), shares: Object.fromEntries(inSum.map(s => [s.skill, s.besideK])) };
   }
 
 
@@ -26380,6 +26397,15 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+  function gemLevelOf(GD, ch, id) {
+    const lv = (ch && ch.gemLevels) || {}, own = lv[id] || lv[lc(id)]; if (own) return own;
+    const S = GD.skills[lc(id)] || {}, at = ((GD.scaling || {}).Gem || {}).XpCharLevelForGemLevel;
+    return (S.Kind === 'Weapon' || S.Kind === 'Basic') && Array.isArray(at) ? Math.max(1, at.filter(n => n <= ((ch && ch.level) || 1)).length) : 1;
+  }
+
   function character(GD, ch, o) {
     if (!ch) return null;
     o = o || {};
@@ -26387,8 +26413,8 @@ window.BOCloud = function (ctx) {
 
     ch = PARTS.socketedRunes(GD, ch);
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {};
-    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: lv[s.skill] || lv[lc(s.skill)] || 1, supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) }));
-    for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: lv[h] || 1, supports: [] });
+    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) }));
+    for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: ch.dragonNodes || [], cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
 
@@ -26540,7 +26566,7 @@ window.BOCloud = function (ctx) {
     if (!sk) return { error: 'Unknown skill ' + skillId };
     if (!S5.dealsDamage(GD, id)) return { unsupported: true, skill: id, notes: [sk.Name + ' deals no damage of its own.'], reason: 'no damage of its own' };
     const c = character(GD, ch, o);
-    let g = c.skills.find(s => s.id === id); if (!g) { g = { id, level: 1, supports: [] }; c.skills.push(g); }
+    let g = c.skills.find(s => s.id === id); if (!g) { g = { id, level: gemLevelOf(GD, ch, id), supports: [] }; c.skills.push(g); }
     if (o.gemLevel) g.level = +o.gemLevel;
     const sup = o.supportsOverride || o.supports; if (Array.isArray(sup)) g.supports = sup.map(x => lc(x).replace('@granted', ''));
     const opts = options(GD, ch, o); if (opts.main) c.main = opts.main;
@@ -26716,7 +26742,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, TYPE_NAMES, typeName, hitTypes, ready, character, options, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -27204,7 +27230,7 @@ window.BOStartApp = function () {
     $('#skillSelect').value = id; $('#optSkill').value = id; renderOptMulti(); $('#skillGem').innerHTML = skillDot(id); $('#gemLevel').value = ''; $('#hpsOverride').value = ''; st.ingame = null;
     if (st.ch) store.set('skill:' + st.ch.id, id);
     const sk = GD.skills[String(id).toLowerCase()];
-    $('#skillDesc').textContent = sk ? planner.skillDesc(sk, (st.ch && st.ch.gemLevels[st.skill]) || 1) : '';
+    $('#skillDesc').textContent = sk ? planner.skillDesc(sk, st.ch ? SIM.gemLevelOf(GD, st.ch, st.skill) : 1) : '';
     st.coc = undefined; // auto: Cast on Crit as socketed in the save
     resetSupports();
     render();
@@ -35447,4 +35473,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '08cc24ff9424';
+;window.BO_SIM_STAMP = 'c2a509381a6c';

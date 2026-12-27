@@ -1,3 +1,4 @@
+window.BO_APP_V = 1003;
 
 
 
@@ -25705,8 +25706,7 @@ window.BOCloud = function (ctx) {
 
 
 
-      const mm = arr(GD.ailmentStates).find(s => lc(s.Id) === 'maim');
-      if (mm && mm.V > 0 && laid('maim')) add({ Stat: 'enemy_takes_more', V: mm.V, Types: ['physical'] }, mm.Name);
+
     }
 
 
@@ -26674,8 +26674,17 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
   function liftRolls(GD, ch) {
     for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
+      const red = it.rarity === 'Unique' && /^unique:(\d+)$/.exec(a.id), um = red && ((GD.uniques[String(it.unique || '').toLowerCase()] || {}).Mods || [])[+red[1]];
+      if (um && um.Line && a.v && um.Min <= um.Max) {
+        const v = Math.max(um.Min, Math.min(um.Max, a.v)); if (Math.abs(v - a.v) <= 0.011) continue;
+        a.v = v; if (a.v2 && (um.Min2 || um.Max2)) a.v2 = um.Max > um.Min ? um.Min2 + (um.Max2 - um.Min2) * (v - um.Min) / (um.Max - um.Min) : um.Min2;
+      }
       const A = GD.affixes[a.id], t = A && A.Tiers && !a.grow && A.Tiers[a.tier || 0]; if (!t) continue;
       if (t.Min > 0 && a.v > 0 && a.v < t.Min) a.v = t.Min;
       if (t.Min2 > 0 && a.v2 > 0 && a.v2 < t.Min2) a.v2 = t.Min2;
@@ -27551,16 +27560,29 @@ window.BOStartApp = function () {
   const gdDay = new Date(GD.filesAt || GD.builtAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   $('#builtInfo').textContent = 'Game data: ' + (GD_BUILD ? GD_BUILD + ' (' + gdDay + ')' : 'game files from ' + gdDay) + (GD.source === 'picked' ? ', your own files' : '') + ' · ' + Object.keys(GD.skills).length + ' skills';
 
-  const SV = window.SITE_VERSION || {};
+
+
+  const SV0 = window.SITE_VERSION || {}, oldScript = !!SV0.v && window.BO_APP_V < SV0.v;
+  const SV = oldScript ? Object.assign({}, SV0, { v: window.BO_APP_V }) : SV0;
   const svWhen = SV.at ? new Date(SV.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   $('#siteVersion').textContent = SV.local ? 'Local build · ' + svWhen : SV.v ? 'Version ' + SV.v + ' · ' + svWhen : '';
 
 
   if (SV.v && /^https?:$/.test(location.protocol)) {
+
+
+    let readyV = 0, tries = 0, busy = null;
+    const scriptReady = v => {
+      if (readyV === v) return Promise.resolve(true);
+      const base = window.SITE_BASE || '', get = f => fetch(base + f + '?v=' + v, { cache: 'reload' }).then(r => r.ok ? r.text() : '');
+      return busy || (busy = get('app.js').then(t => t.startsWith('window.BO_APP_V = ' + v + ';') && get('style.css').then(() => { readyV = v; return true; }))
+        .catch(() => false).then(ok => { busy = null; return ok || ++tries >= 3; }));
+    };
     const checkVersion = () => fetch((window.SITE_BASE || '') + 'version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(live => {
       if (!live || !live.v) return;
       landNews(live.changes);
-      if (live.v > SV.v) {
+      if (live.v > SV.v) return scriptReady(live.v).then(ok => {
+        if (!ok) return;
         $('#siteVersion').innerHTML = 'Version ' + SV.v + ' · <a href="" class="bad">version ' + live.v + ' is live: refresh</a>';
 
 
@@ -27568,10 +27590,10 @@ window.BOStartApp = function () {
 
 
 
-        quietV = live.v;
+        quietV = live.v + (oldScript ? 0.5 : 0); // the load that brought the old script used up this version's one try
         if ((live.ask || live.v) > SV.v) showUpdate(live.v, live.changes);
-      }
-      else if (live.v === SV.v) $('#siteVersion').textContent = 'Version ' + SV.v + ' · ' + svWhen + ' (latest)';
+      });
+      if (live.v === SV.v) $('#siteVersion').textContent = 'Version ' + SV.v + ' · ' + svWhen + ' (latest)';
     }).catch(() => { /* offline: just the number */ });
     checkVersion();
 
@@ -36090,4 +36112,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '5c9255755837';
+;window.BO_SIM_STAMP = '9c01718c711f';

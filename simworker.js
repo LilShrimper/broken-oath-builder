@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '5c9255755837';
+self.BO_SIM_STAMP = '9c01718c711f';
 
 
 
@@ -1172,8 +1172,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      const mm = arr(GD.ailmentStates).find(s => lc(s.Id) === 'maim');
-      if (mm && mm.V > 0 && laid('maim')) add({ Stat: 'enemy_takes_more', V: mm.V, Types: ['physical'] }, mm.Name);
+
     }
 
 
@@ -2141,8 +2140,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
   function liftRolls(GD, ch) {
     for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
+      const red = it.rarity === 'Unique' && /^unique:(\d+)$/.exec(a.id), um = red && ((GD.uniques[String(it.unique || '').toLowerCase()] || {}).Mods || [])[+red[1]];
+      if (um && um.Line && a.v && um.Min <= um.Max) {
+        const v = Math.max(um.Min, Math.min(um.Max, a.v)); if (Math.abs(v - a.v) <= 0.011) continue;
+        a.v = v; if (a.v2 && (um.Min2 || um.Max2)) a.v2 = um.Max > um.Min ? um.Min2 + (um.Max2 - um.Min2) * (v - um.Min) / (um.Max - um.Min) : um.Min2;
+      }
       const A = GD.affixes[a.id], t = A && A.Tiers && !a.grow && A.Tiers[a.tier || 0]; if (!t) continue;
       if (t.Min > 0 && a.v > 0 && a.v < t.Min) a.v = t.Min;
       if (t.Min2 > 0 && a.v2 > 0 && a.v2 < t.Min2) a.v2 = t.Min2;

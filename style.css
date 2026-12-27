@@ -3141,10 +3141,11 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 .lm-idol > b { font-size: 8px; }
 /* Skills on the bar: the main one large with its supports named, the others small with the supports as pictures */
 .lm-skills { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 5px; }
+@container ladhero (min-width: 620px) { .lm-skills { grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); } }
 .lm-skill { min-width: 0; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); }
 .lm-skill.main { grid-column: 1 / -1; padding: 8px 10px; border-color: color-mix(in srgb, var(--dashboard-gold) 55%, var(--line)); }
 .lm-skill-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
-.lm-skill-name > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-skill-name > b { min-width: 0; line-height: 1.2; overflow-wrap: break-word; } /* a long name takes a second line, never cut off */
 .lm-skill-name > .gem-ico { margin: 0; } .lm-skill.main .gem-ico { width: 34px; height: 34px; } .lm-skill.main .lm-skill-name { gap: 9px; font-size: 15px; }
 .lm-sups { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .lm-sup { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 22px; height: 22px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }

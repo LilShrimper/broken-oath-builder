@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'd66248bed4de';
+self.BO_SIM_STAMP = '5c9255755837';
 
 
 
@@ -1897,7 +1897,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function extractCharacter(save) {
     const R = (save.props || {}).Record;
-    if (!R || !R.Summary) throw new Error('This is not a Broken Oath character save (BO_Char_*.sav).');
+    if (!R || !R.Summary) throw new Error('This is not a Broken Oath character save (BO_N2_Char_*.sav).');
     const S = R.Summary;
     return {
       id: S.ID, name: S.Name, classId: S.ClassId, level: S.Level || 1 /* a level 1 character's save leaves Level out (BO_N2_Char of a new Warrior, build 125, 25 Dec 2026) */, league: S.League, lastZone: S.LastZone,

@@ -7113,6 +7113,9 @@ window.BOCreator = function (ctx) {
   const { GD, $, esc, planner } = ctx;
   const W = window.BOSaveRW;
   const lc = s => String(s == null ? '' : s).toLowerCase();
+
+
+  const N2 = (GD.era || 0) >= 125;
   const g = planner.gear;
 
 
@@ -7133,12 +7136,16 @@ window.BOCreator = function (ctx) {
   const ITEM = [['ID', ['StructProperty', [['Guid', ['/Script/CoreUObject']]]], 8], ['BaseID', 'NameProperty'], ['ItemLevel', 'IntProperty'], ['Rarity', 'NameProperty'],
     ['Seed', 'IntProperty'], ['EquippedSlot', 'NameProperty'], ['Name', 'StrProperty'], ['UniqueID', 'NameProperty'], ['Affixes', ['ArrayProperty', [SCRIPT('BORolledAffix')]]],
     ['GridX', 'IntProperty'], ['GridY', 'IntProperty'], ['Look', 'NameProperty'], ['Sockets', 'IntProperty'], ['Runes', ['ArrayProperty', ['NameProperty']]],
-    ['Count', 'IntProperty'], ['ForgeSpent', 'IntProperty'], ['bLocked', 'BoolProperty'], ['Quality', 'IntProperty'], ['Forged79', 'IntProperty']];
-  const AFFIX = [['AffixId', 'NameProperty'], ['Tier', 'IntProperty'], ['Value', 'FloatProperty'], ['Value2', 'FloatProperty'], ['bCrafted', 'BoolProperty'], ['bOath83', 'BoolProperty']];
+    ['Count', 'IntProperty'], ['ForgeSpent', 'IntProperty'],
+    ...(N2 ? [['ForgeHeart75', 'IntProperty'], ['CraftSteps', 'IntProperty'], ['GoldSteps', 'IntProperty'], ['Maker', 'StrProperty']] : []),
+    ['bLocked', 'BoolProperty'], ['Quality', 'IntProperty'], ['Forged79', 'IntProperty'],
+    ...(N2 ? [...['Unsworn93', 'BaseGrade95', 'RuneHold251', 'RulesV', 'OverforgeNG', 'StonesNG', 'OathNG', 'ShardsNG', 'RedStep'].map(n => [n, 'IntProperty']), ['SigilKeyNG', 'NameProperty'], ['InlayBack120', 'IntProperty']] : [])];
+  const AFFIX = [['AffixId', 'NameProperty'], ['Tier', 'IntProperty'], ['Value', 'FloatProperty'], ['Value2', 'FloatProperty'], ['bCrafted', 'BoolProperty'], ['bOath83', 'BoolProperty'],
+    ...(N2 ? [['bScar93', 'BoolProperty'], ['RivenGrowNG', 'FloatProperty'], ['Heat124', 'ByteProperty'], ['Roll', 'IntProperty']] : [])];
   const SOCKET = [['SkillId', 'StrProperty'], ['Supports', ['ArrayProperty', ['StrProperty']]], ['ConduitLink', 'StrProperty']];
   const empty = t => {
     switch (t.name) {
-      case 'IntProperty': case 'FloatProperty': return 0;
+      case 'IntProperty': case 'FloatProperty': case 'ByteProperty': return 0;
       case 'Int64Property': return 0n;
       case 'BoolProperty': return false;
       case 'ArrayProperty': return { items: [] };
@@ -7149,6 +7156,8 @@ window.BOCreator = function (ctx) {
   };
   const field = (name, type, flags) => { const t = tn(type); return { name, type: t, flags: flags || 0, v: empty(t) }; };
   const struct = list => ({ props: list.map(([n, t, f]) => field(n, t, f)) });
+
+  const itemStruct = () => { const s = struct(ITEM); if (N2) { iset(s, 'RulesV', 2); iset(s, 'SigilKeyNG', 'None'); } return s; };
 
   const rand = n => crypto.getRandomValues(new Uint8Array(n));
   const newGuid = () => W.toHex(rand(16));
@@ -7170,7 +7179,7 @@ window.BOCreator = function (ctx) {
     return { all: () => tx('readonly', st => st.getAll()).catch(() => []), put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
   })();
   const memOf = cls => C.mem.find(m => lc(m.cls) === lc(cls));
-  const memRead = async () => { C.mem = ((await MEM.all()) || []).filter(m => m && m.cls && m.bytes).sort((a, b) => a.cls.localeCompare(b.cls)); };
+  const memRead = async () => { C.mem = ((await MEM.all()) || []).filter(m => m && m.cls && m.bytes && !(N2 && /^BO_Char_/i.test(m.file || ''))).sort((a, b) => a.cls.localeCompare(b.cls)); };
   const ALL_PARTS = { tree: true, gear: true, skills: true, dragon: true, level: true, potions: true };
 
 
@@ -7195,7 +7204,7 @@ window.BOCreator = function (ctx) {
   const setMap = (props, name, obj) => { const p = need(props, name), vt = p.type.params[1].name; p.v = { rem: [], pairs: Object.entries(obj).map(([k, x]) => [k, vt === 'Int64Property' ? BigInt(x) : x]) }; };
   const items = () => need(R(), 'Items').v.items;
   const iget = (s, n) => (getP(s.props, n) || {}).v;
-  const iset = (s, n, v) => { let p = getP(s.props, n); if (!p) { const d = ITEM.find(x => x[0] === n); p = field(n, d[1], d[2]); s.props.push(p); } p.v = v; };
+  const iset = (s, n, v) => { let p = getP(s.props, n); if (!p) { const d = ITEM.find(x => x[0] === n) || AFFIX.find(x => x[0] === n); p = field(n, d[1], d[2]); s.props.push(p); } p.v = v; };
   const changed = msg => { C.log.push(msg); C.msg = msg; };
 
 
@@ -7209,14 +7218,31 @@ window.BOCreator = function (ctx) {
   };
   function toItem(s) {
     return { slot: slotFor(s), base: iget(s, 'BaseID'), rarity: iget(s, 'Rarity') || 'Normal', unique: iget(s, 'UniqueID') || 'None', name: iget(s, 'Name') || '',
-      level: iget(s, 'ItemLevel') || 1, quality: iget(s, 'Quality') || 0, grade: iget(s, 'BaseGrade95') || 0, forged: iget(s, 'Forged79') || 0, ...(iget(s, 'RuneHold251') > 0 ? { hold: true } : {}), ...(iget(s, 'Unsworn93') > 0 ? { unsworn: iget(s, 'Unsworn93') } : {}), runes: (iget(s, 'Runes') || { items: [] }).items.slice(),
+      level: iget(s, 'ItemLevel') || 1, quality: iget(s, 'Quality') || 0, grade: iget(s, 'BaseGrade95') || 0, ...(iget(s, 'RedStep') > 0 ? { redStep: iget(s, 'RedStep') } : {}), forged: iget(s, 'Forged79') || 0, ...(iget(s, 'RuneHold251') > 0 ? { hold: true } : {}), ...(iget(s, 'Unsworn93') > 0 ? { unsworn: iget(s, 'Unsworn93') } : {}), runes: (iget(s, 'Runes') || { items: [] }).items.slice(),
       affixes: (iget(s, 'Affixes') || { items: [] }).items.map(a => { const o = W.toPlain(a.props); return { id: o.AffixId, tier: o.Tier || 0, v: o.Value || 0, v2: o.Value2 || 0, crafted: !!o.bCrafted, oath: !!o.bOath83, scar: !!o.bScar93, ...(o.RivenGrowNG > 0 ? { grow: o.RivenGrowNG } : {}) }; }) }; // unsworn / grow: sim.js heldRoll spares them; scar is read for display; makeAffix does not write it (an Unsworn item also needs the item's own Unsworn93 field)
   }
-  function makeAffix(a) {
+
+
+
+  function rollOf(a, unique) {
+    const m = /^unique:(\d+)$/.exec(a.id), t = m ? ((GD.uniques[lc(unique)] || {}).Mods || [])[+m[1]] : (affixById(a.id).Tiers || [])[a.tier || 0];
+    if (!t || t.Min == null || t.Max == null || t.Max === t.Min) return 1000;
+    return Math.max(0, Math.min(1000, Math.round((+a.v - t.Min) / (t.Max - t.Min) * 1000)));
+  }
+  let affixMap = null;
+  function affixById(id) { if (!affixMap) affixMap = new Map(Object.values(GD.affixes).map(a => [lc(a.Id), a])); return affixMap.get(lc(id)) || {}; }
+  function makeAffix(a, unique) {
     const s = struct(AFFIX);
     iset(s, 'AffixId', a.id); iset(s, 'Tier', a.tier || 0); iset(s, 'Value', +a.v || 0); iset(s, 'Value2', +a.v2 || 0);
     iset(s, 'bCrafted', !!a.crafted); iset(s, 'bOath83', !!a.oath);
+    if (N2) { iset(s, 'bScar93', !!a.scar); iset(s, 'RivenGrowNG', +a.grow || 0); iset(s, 'Roll', a.roll != null ? a.roll : rollOf(a, unique)); }
     return s;
+  }
+
+  function writeLines(s, list, unique) {
+    const old = N2 && lc(iget(s, 'UniqueID') || 'None') === lc(unique || 'None') ? (iget(s, 'Affixes') || { items: [] }).items.slice() : [];
+    const same = (x, a) => { const o = W.toPlain(x.props); return lc(o.AffixId) === lc(a.id) && (o.Tier || 0) === (a.tier || 0) && o.Value === (+a.v || 0) && o.Value2 === (+a.v2 || 0) && !!o.bCrafted === !!a.crafted && !!o.bOath83 === !!a.oath; };
+    return { items: list.map(a => { const i = old.findIndex(x => same(x, a)); return i >= 0 ? old.splice(i, 1)[0] : makeAffix(a, unique); }) };
   }
 
   function fillItem(s, it, where) {
@@ -7229,9 +7255,11 @@ window.BOCreator = function (ctx) {
 
 
     if (it.rarity !== 'Unique' && planner && planner.oathwordForItem) { let w = null; try { const bs = (baseOf(it.base) || {}).Slot; w = planner.oathwordForItem(it, it.slot || (where && where.slot) || (bs === 'Ring' ? 'Ring1' : bs)); } catch (e) { w = null; } if (w) it = Object.assign({}, it, { rarity: 'Normal', affixes: [] }); }
+    const sameBase = lc(iget(s, 'BaseID')) === lc(it.base), wasRed = lc(iget(s, 'UniqueID') || 'None'), hadSockets = iget(s, 'Sockets') || 0, hadShards = iget(s, 'ShardsNG') || 0;
+    const lines = writeLines(s, it.rarity === 'Normal' ? [] : it.affixes || [], u ? u.Id : 'None');
     iset(s, 'BaseID', it.base); iset(s, 'ItemLevel', Math.max(1, Math.min(100, it.level || 1))); iset(s, 'Rarity', it.rarity || 'Normal');
     iset(s, 'UniqueID', u ? u.Id : 'None'); iset(s, 'Name', u ? u.Name : it.name || '');
-    iset(s, 'Runes', { items: (it.runes || []).filter(Boolean) }); iset(s, 'Sockets', (it.runes || []).filter(Boolean).length);
+    iset(s, 'Runes', { items: (it.runes || []).filter(Boolean) }); iset(s, 'Sockets', Math.max((it.runes || []).filter(Boolean).length, N2 && sameBase ? hadSockets : 0)); // an edited item keeps its open sockets
     iset(s, 'Quality', it.quality || 0); iset(s, 'Forged79', it.forged ? 1 : 0);
 
 
@@ -7239,13 +7267,19 @@ window.BOCreator = function (ctx) {
 
 
 
-    const runeN = (it.runes || []).filter(Boolean).length, shards = (it.rarity === 'Rare' || it.rarity === 'Magic') ? Math.max(0, runeN - 2) : 0;
+    const runeN = (it.runes || []).filter(Boolean).length, shards = (it.rarity === 'Rare' || it.rarity === 'Magic') ? Math.max(0, runeN - 2, N2 && sameBase ? hadShards : 0) : 0;
     if (shards || getP(s.props, 'ShardsNG')) { let p = getP(s.props, 'ShardsNG'); if (!p) { p = field('ShardsNG', 'IntProperty'); s.props.push(p); } p.v = shards; }
 
 
 
     if (it.grade || getP(s.props, 'BaseGrade95')) { let p = getP(s.props, 'BaseGrade95'); if (!p) { p = field('BaseGrade95', 'IntProperty'); s.props.push(p); } p.v = Math.max(0, Math.min(100, Math.round(+it.grade) || 0)); }
-    iset(s, 'Affixes', { items: (it.rarity === 'Normal' ? [] : it.affixes || []).map(makeAffix) });
+    iset(s, 'Affixes', lines);
+    if (N2) {
+      if (!iget(s, 'RulesV')) iset(s, 'RulesV', 2);
+      iset(s, 'RedStep', u ? it.redStep || (wasRed === lc(u.Id) ? iget(s, 'RedStep') || 0 : 0) : 0); // the Forge's steps on a red (Samurai's save: 2)
+      iset(s, 'Unsworn93', it.unsworn || 0);
+      iset(s, 'InlayBack120', u && (it.affixes || []).some(a => !/^unique:/.test(a.id)) ? 1 : 0); // 1 on every red with an Inlay in our saves
+    }
 
 
     { const ok = !!it.hold && window.BOBuildParts.runeHoldOk(Object.assign({}, it, { slot: (where && where.slot) || it.slot }));
@@ -7254,7 +7288,7 @@ window.BOCreator = function (ctx) {
     return s;
   }
   function newItem(it, where) {
-    const s = struct(ITEM);
+    const s = itemStruct();
     iset(s, 'ID', { hex: newGuid() }); iset(s, 'Seed', newSeed()); iset(s, 'Look', 'None');
     return fillItem(s, it, where);
   }
@@ -7312,9 +7346,24 @@ window.BOCreator = function (ctx) {
   }
 
 
+  function idolsAsBuilt(list) {
+    const used = new Set(), out = [];
+    for (const it of list) {
+      if (!Number.isInteger(it.gx) || !Number.isInteger(it.gy)) return null;
+      const b = baseOf(it.base) || {}, cells = cellsOf(it.gx, it.gy, b.Width || 1, b.Height || 1);
+      if (!cells.every(c => GRID.includes(c) && !used.has(c))) return null;
+      cells.forEach(c => used.add(c)); out.push([it.gx, it.gy]);
+    }
+    return out;
+  }
+
+
+  const SAVE_NAME = N2 ? 'BO_N2_Char_….sav' : 'BO_Char_….sav', OLD_SAVE = /^BO_Char_/i;
 
   function open(name, bytes) {
-      if (/_bak\.sav$/i.test(name) || /^BO_(N2_)?Account/i.test(name)) throw new Error('Pick a character save (BO_Char_….sav), not ' + name + '.');
+      if (/_bak\.sav$/i.test(name) || /^BO_(N2_)?Account/i.test(name)) throw new Error('Pick a character save (' + SAVE_NAME + '), not ' + name + '.');
+
+      if (N2 && OLD_SAVE.test(name)) throw new Error('This is a save from before Patch 125, which the game no longer plays. Pick a ' + SAVE_NAME + ' file.');
       const save = W.parse(bytes);
       const rec = W.get(save.props, 'Record'), sm = rec && W.get(rec.v.props, 'Summary');
       if (!sm) throw new Error('This is not a Broken Oath character save.');
@@ -7350,11 +7399,15 @@ window.BOCreator = function (ctx) {
   function setLevel(l) {
     l = Math.max(1, Math.min(100, Math.round(+l) || 1));
     setV(sumP(), 'Level', l);
-    setV(R(), 'Experience', l > 1 ? GD.xpLevels[l - 2] : 0);
+
+    const xp = l > 1 ? GD.xpLevels[l - 2] : 0;
+    setV(R(), 'Experience', Math.max(xp, Math.fround(xp)));
     return l;
   }
 
   const XP_AT = { 1: 576, 4: 9960, 5: 17882, 6: 40947, 7: 79300, 9: 282632, 13: 1312505, 16: 2931863, 18: 7765174, 19: 9703106, 20: 13023495 };
+
+  if (N2) Object.assign(XP_AT, { 3: 1309, 4: 4089, 5: 14449, 6: 27129, 7: 46215, 8: 88509, 9: 144998, 10: 239880, 11: 442723, 12: 834286, 13: 1089203, 14: 2178465, 15: 5786263, 16: 10605561, 17: 17504572, 18: 31267282, 19: 58744412, 20: 240000000 });
   const xpFor = l => { const ks = Object.keys(XP_AT).map(Number).filter(k => k <= l); return XP_AT[Math.max(1, ...ks)]; };
   function setGemLevel(gem, l) {
     l = Math.max(1, Math.min(20, Math.round(+l) || 1));
@@ -7372,7 +7425,10 @@ window.BOCreator = function (ctx) {
       const nodes = (ch.passives || []).filter(n => GD.nodes[n]);
       const lost = (ch.passives || []).length - nodes.length;
       setArr(rec, 'PassiveNodeIds', nodes);
-      setMap(rec, 'PassiveFp', Object.fromEntries(nodes.map(n => [n, GD.nodes[n].Fp || ''])));
+
+
+
+      setMap(rec, 'PassiveFp', N2 ? {} : Object.fromEntries(nodes.map(n => [n, GD.nodes[n].Fp || ''])));
 
 
 
@@ -7407,7 +7463,7 @@ window.BOCreator = function (ctx) {
     }
     if (parts.gear) {
       const gear = (ch.items || []).filter(it => baseOf(it.base));
-      const idols = gear.filter(i => i.slot === 'Idol'), idolAt = placeIdols(idols);
+      const idols = gear.filter(i => i.slot === 'Idol'), idolAt = idolsAsBuilt(idols) || placeIdols(idols);
       if (!idolAt) throw new Error('The idols do not fit the 5x5 idol grid.');
       const sockets = (parts.tree ? ch.passives || [] : arr(rec, 'PassiveNodeIds')).filter(n => /^r60_socket_\d+$/.test(n)).map(n => +n.split('_').pop());
       const runes = gear.filter(i => i.slot === 'DwarvenRune');
@@ -7486,8 +7542,10 @@ window.BOCreator = function (ctx) {
 
 
 
-      const need4 = ((GD.potions || {}).Early80 || {}).Slot4 || 60;
-      if (n && mapProps() && ruptureNow() < need4 && buildPotions(ch).some(p => p.slot >= 2)) { setRupture(need4); done.push('Rupture Level ' + need4 + ' (opens the utility potion slots)'); }
+
+      const last = Math.max(-1, ...buildPotions(ch).map(p => p.slot)), at = ((GD.potions || {}).Slots || [])[last];
+      const need4 = N2 ? (at && at.OpenAt) || 0 : ((GD.potions || {}).Early80 || {}).Slot4 || 60;
+      if (n && mapProps() && ruptureNow() < need4 && last >= 2) { setRupture(need4); done.push('Rupture Level ' + need4 + ' (opens the utility potion slots)'); }
     }
 
     const flags = need(rec, 'ZoneFlags').v.items;
@@ -7520,7 +7578,9 @@ window.BOCreator = function (ctx) {
     for (const p of own ? [] : ch.potItems || []) {
       const slot = keys.indexOf(p.s); if (slot < 0 || !(p.b || p.u)) continue;
       out.push({ slot, type: p.b, unique: p.u || '', rarity: p.r || 'Normal', vessel: p.v || 'clay', level: p.il || 84, quality: p.q || 0,
-        lines: (p.a || []).map(([id, , v, v2]) => ({ id, tier: saveTier(potMod(id), v), v: +v || 0, v2: +v2 || 0 })) });
+
+
+        lines: (p.a || []).map(([id, tier, v, v2]) => ({ id, tier: N2 && tier != null ? +tier || 0 : saveTier(potMod(id), v), v: +v || 0, v2: +v2 || 0 })) });
     }
     if (out.length || !ctx.belt) return out;
     const b = own || ctx.belt(ch.id); if (!b) return out;
@@ -7544,7 +7604,7 @@ window.BOCreator = function (ctx) {
     const slots = sp.v;
     while (slots.items.length < 4) slots.items.push({ hex: '0'.repeat(32) });
     for (const p of list) {
-      const s = struct(ITEM), id = newGuid(), u = p.unique && ((GD.potions || {}).Uniques || []).find(x => x.Id === p.unique);
+      const s = itemStruct(), id = newGuid(), u = p.unique && ((GD.potions || {}).Uniques || []).find(x => x.Id === p.unique);
       iset(s, 'ID', { hex: id }); iset(s, 'BaseID', potBase(p.type)); iset(s, 'ItemLevel', p.level); iset(s, 'Rarity', p.rarity); iset(s, 'Seed', newSeed());
       iset(s, 'EquippedSlot', 'None'); iset(s, 'Name', u ? u.Name : ''); iset(s, 'UniqueID', u ? u.Id : 'None');
       iset(s, 'Affixes', { items: p.lines.map(l => makeAffix({ id: l.id, tier: l.tier, v: l.v, v2: l.v2 })) });
@@ -7615,7 +7675,7 @@ window.BOCreator = function (ctx) {
     let x = 0; while (used.has(x)) x++;
     if (C.pouchAt != null && !used.has(C.pouchAt)) x = C.pouchAt; // the pouch place that was clicked
     C.pouchAt = null;
-    const s = struct(ITEM);
+    const s = itemStruct();
     iset(s, 'ID', { hex: newGuid() }); iset(s, 'BaseID', base); iset(s, 'ItemLevel', 1); iset(s, 'Rarity', 'Normal'); iset(s, 'Seed', 0);
     iset(s, 'EquippedSlot', 'None'); iset(s, 'UniqueID', 'None'); iset(s, 'Look', 'None'); iset(s, 'GridX', x); iset(s, 'GridY', RUNE_ROW); iset(s, 'Count', n);
     items().push(s);
@@ -7637,7 +7697,7 @@ window.BOCreator = function (ctx) {
           fields: FILL_FIELDS[key].map(name => [name, structuredClone(props && getP(props, name) || null)]), log: []
         };
         C.fill = { [key]: true };
-        const added = fillOption();
+        const added = fillOption().filter(x => !out.includes(x)); // one "skipped" line, not one per option
         C.fillSnaps[key].log.push(...added); out.push(...added);
       }
     } finally { C.fill = selected; }
@@ -7723,7 +7783,7 @@ window.BOCreator = function (ctx) {
         if (stack) { if ((iget(stack, 'Count') || 1) < RUNE_FILL) { iset(stack, 'Count', RUNE_FILL); n++; } continue; }
         const row = bagUsed(), used = { has: x => row.has(x + ',' + RUNE_ROW) };
         let x = 0; while (used.has(x)) x++;
-        const s = struct(ITEM);
+        const s = itemStruct();
         iset(s, 'ID', { hex: newGuid() }); iset(s, 'BaseID', base); iset(s, 'ItemLevel', 1); iset(s, 'Rarity', 'Normal'); iset(s, 'Seed', 0);
         iset(s, 'EquippedSlot', 'None'); iset(s, 'UniqueID', 'None'); iset(s, 'Look', 'None'); iset(s, 'GridX', x); iset(s, 'GridY', RUNE_ROW); iset(s, 'Count', RUNE_FILL);
         items().push(s); n++;
@@ -7743,15 +7803,28 @@ window.BOCreator = function (ctx) {
 
 
   const MAT_FILL = 99999, ECHO_FILL = 999, CORE_FILL = 999, SIGIL_FILL = 100, SIGIL_TIER = 4;
+
+
+
+  const FORGE_IDS = 'forge_life forge_unmake forge_str forge_dex forge_int forge_regen forge_phys forge_speed forge_fire_res forge_fire_damage forge_crit forge_move forge_cold_res forge_defence forge_es forge_cold_damage forge_reroll forge_poison_res forge_spell forge_leech forge_defence_inc forge_minion forge_lightning_res forge_mana_regen forge_lightning_damage forge_mana forge_imbue forge_reforge forge_ascend forge_keep_prefixes forge_keep_suffixes forge_temper forge_all_res forge_crit_multi forge_area forge_bow_gems forge_unique forge_hone forge_recast forge_quench forge_chisel forge_anneal forge_echo_add forge_echo_temper forge_echo_reroll forge_echo_remove forge_socket forge_sky_temper forge_sky_anneal forge_hone_glyph forge_hone_steel forge_hone_ember forge_quality81_whet forge_quality81_rivet forge_gloom_anneal forge_unswear forge_gloom_gems forge_gloom_rot forge_gloom_ward forge_gloom_wick forge_speed~2 forge_fire_damage~2 forge_cold_damage~2 forge_leech~2 forge_leech~3 forge_minion~2 forge_minion~3 forge_lightning_damage~2 forge_oathshard forge_rivenstone forge_redforge forge_shape_idol_pebble_idol_pebble forge_shape_idol_pebble_idol_chisel forge_shape_idol_pebble_idol_ingot forge_shape_idol_pebble_idol_pick forge_shape_idol_pebble_idol_seam forge_shape_idol_pebble_idol_pillar forge_shape_idol_pebble_idol_tunnel forge_shape_idol_pebble_idol_ancestor forge_shape_idol_chisel forge_shape_idol_ingot forge_shape_idol_pick forge_shape_idol_seam forge_shape_idol_pillar forge_shape_idol_tunnel forge_shape_idol_ancestor forge_gloom_ward~2 forge_gloom_wick~2 forge_dwarven_cut forge_dwarven_shape forge_dwarven_temper_t5 forge_dwarven_temper_t4 forge_dwarven_temper_t3 forge_dwarven_temper_t2 forge_dwarven_refine forge_attack forge_attack~2 forge_poison_damage forge_poison_damage~2 forge_pierce_ward forge_pierce_ward~2 forge_pierce_ward~3 forge_pierce_ward~4 forge_pierce_ward~5 forge_wounds forge_wounds~2 forge_wounds~3 forge_wounds~4 forge_block forge_dwarven_move forge_dwarven_engrave forge_minion_crit forge_minion_crit_multi forge_minion_pen'.split(' ');
+  function saveIds() {
+    if (!N2) return GD.saveIds;
+    const SG = GD.sigils || {}, cube = (GD.cubeRecipes || {}).recipes || [];
+    return { forgeRecipes: FORGE_IDS, cubeRecipes: cube.filter(r => !r.bHidden).map(r => r.Id),
+      sigilUps: (SG.upsides || []).filter(u => !/^(omen_|u_)/.test(u.Id)).map(u => u.Id), sigilDowns: (SG.downsides || []).filter(d => d.bEnabled !== false).map(d => d.Id) };
+  }
   function fillRift() {
-    const out = [], ids = GD.saveIds;
+    const out = [], ids = saveIds();
     if (!(C.fill.forge || C.fill.sigils || C.fill.cube)) return out;
     if (!ids) return ['Forge, sigils and cube skipped: the game data is too old (rebuild).'];
     if (!mapProps()) return ['Forge, sigils and cube skipped: this character has no Rupture map yet.'];
-    const raise = (name, keys, n) => { const m = mmap(name); let c = 0; for (const k of keys) if ((m[k] || 0) < n) { m[k] = n; c++; } if (c) msetMap(name, m); return c; };
+    const raise = (name, keys, n) => { const m = mmap(name), at = new Map(Object.keys(m).map(k => [lc(k), k])); let c = 0; for (const x of keys) { const k = at.get(lc(x)) || x; if ((m[k] || 0) < n) { m[k] = n; c++; } } if (c) msetMap(name, m); return c; };
     if (C.fill.forge) {
-      const mats = raise('ForgeMats', Object.keys(GD.materials || {}), MAT_FILL);
-      const groups = [...new Set(Object.values(GD.affixes).map(a => a.Group).filter(Boolean))];
+      const mats = raise('ForgeMats', Object.keys(GD.materials || {}).concat(N2 ? ['forgeheart', 'rivenstone'] : []), MAT_FILL);
+
+
+
+      const groups = [...new Set(Object.values(GD.affixes).map(a => N2 ? (/^riven/i.test(a.Id) ? '' : a.Id) : a.Group).filter(Boolean))];
       const echoes = raise('ForgeEchoes', groups, ECHO_FILL);
       const have = marr('ForgeRecipes'), add = ids.forgeRecipes.filter(r => !have.includes(r));
       if (add.length) mset('ForgeRecipes', { items: have.concat(add) });
@@ -8312,6 +8385,8 @@ window.BOCreator = function (ctx) {
 
 
   const MAP_TOP = 79;
+
+
   function setRupture(n) {
     n = Math.max(1, Math.min(999, Math.round(+n) || 1));
     mset('BestML', Math.max(mval('BestML', 0) || 0, Math.min(n, MAP_TOP)));
@@ -8324,7 +8399,8 @@ window.BOCreator = function (ctx) {
 
       const at = RU.riven.lordAt || 80, every = RU.riven.lordEvery || 50, open = mval('RivenOpen', n);
       const tier = at + every * Math.floor((open - at) / every);
-      if (RU.lands.length) mset('RivenLords', { items: RU.lands.slice() });
+      if (N2) { if (!marr('RivenLords').length) mset('RivenLords', { items: ['swamp'] }); }
+      else if (RU.lands.length) mset('RivenLords', { items: RU.lands.slice() });
       mset('RivenLordTier', Math.max(tier, mval('RivenLordTier', 0) || 0)); mset('RivenTierDone', Math.max(tier, mval('RivenTierDone', 0) || 0));
       syncTitles();
     } else syncQuartz();
@@ -8339,11 +8415,18 @@ window.BOCreator = function (ctx) {
 
   const RT_AT = 200;
   MAPT.RTOpen102 = 'IntProperty'; MAPT.RTBest102 = 'IntProperty';
-  const tierNow = () => mval('RTOpen102', 0) || 0;
+
+
+  MAPT.InfOpen124 = 'IntProperty'; MAPT.InfBest124 = 'IntProperty'; MAPT.RTConv102 = 'IntProperty';
+  const RT_TOP = N2 ? 100 : Infinity, RT_FIELDS = N2 ? ['RTOpen102', 'RTBest102', 'InfOpen124', 'InfBest124', 'RTConv102'] : ['RTOpen102', 'RTBest102'];
+  const tierNow = () => Math.max(mval('RTOpen102', 0) || 0, mval('InfOpen124', 0) || 0);
   function setTier(n) {
     n = Math.max(1, Math.min(999, Math.round(+n) || 1));
     if (ruptureNow() < RT_AT) setRupture(RT_AT);
-    mset('RTOpen102', Math.max(tierNow(), n)); mset('RTBest102', Math.max(mval('RTBest102', 0) || 0, n - 3));
+    const up = (name, v) => mset(name, Math.max(mval(name, 0) || 0, v));
+    up('RTOpen102', Math.min(n, RT_TOP)); up('RTBest102', n > RT_TOP ? RT_TOP : n - 3);
+    if (n > RT_TOP) { up('InfOpen124', n); up('InfBest124', n - 5); }
+    if (N2) up('RTConv102', 1); // 1 in both saves that hold Riven Tiers
     return tierNow();
   }
 
@@ -8352,7 +8435,7 @@ window.BOCreator = function (ctx) {
   function setRiven(on) {
     const m = mapProps();
     if (on) {
-      if (!C.rivenSnap) C.rivenSnap = ['RTOpen102', 'RTBest102'].map(n => { const p = getP(m, n); return [n, p ? p.v : null]; });
+      if (!C.rivenSnap) C.rivenSnap = RT_FIELDS.map(n => { const p = getP(m, n); return [n, p ? p.v : null]; });
       if (ruptureNow() < RT_AT) setRupture(RT_AT);
 
       if ((mval('DeepBest', 0) || 0) < RT_AT) { mset('DeepBest', RT_AT); syncTitles(); }
@@ -8381,7 +8464,7 @@ window.BOCreator = function (ctx) {
   const le32 = n => [0, 8, 16, 24].map(sh => ((n >>> sh) & 255).toString(16).padStart(2, '0')).join('');
   const cataCell = (col, row) => le32(col) + le32(row);
   const cataCleared = () => new Set(marr('CataCleared').map(c => String(c.hex || '').toLowerCase()));
-  const CORE = RU.core || { tiers: 10, endless: 25, minLevel: 90 };
+  const CORE = RU.core || { tiers: 10, endless: 25, minLevel: (GD.coreRuptures || {}).MinLevel || 90 };
   const CORE_TOP = CORE.tiers + CORE.endless;
   const hasFlag = f => arr(R(), 'ZoneFlags').includes(f);
   const cataFull = () => {
@@ -8493,7 +8576,7 @@ window.BOCreator = function (ctx) {
 
       '<p class="cr-warn" role="note"><b>Offline characters only.</b> Editing an online character is cheating. The developer has said that anyone who cheats deliberately will be banned from online play. This tool is fan-made. You’re responsible for how you use it.</p></div>';
     h += '<div class="card cr-load"><div class="cr-loadrow"><label class="btn"><input type="file" id="crFile" accept=".sav" hidden>' + (C.save ? 'Load another save' : 'Load an offline save') + '</label>' +
-      '<span class="hint">Pick a <code>BO_Char_….sav</code> from <code>' + esc(ctx.savePath) + '</code>. It is read in this tab and never uploaded.</span></div>' +
+      '<span class="hint">Pick a <code>' + SAVE_NAME + '</code> from <code>' + esc(ctx.savePath) + '</code>. It is read in this tab and never uploaded.</span></div>' +
       (C.mem.length ? '<div class="cr-mem"><span class="hint">Remembered saves</span>' + C.mem.map(m => '<span class="cr-mem-one"><button class="btn small' + (C.save && C.file === m.file && lc(summary().ClassId) === lc(m.cls) ? '' : ' ghost') + '" type="button" data-cr="usemem" data-cls="' + esc(m.cls) + '">' + esc(m.cls) + ': <span class="notranslate">' + esc(m.name) + '</span></button>' +
         '<button type="button" class="x" data-cr="forgetmem" data-cls="' + esc(m.cls) + '" aria-label="Forget the ' + esc(m.cls) + ' save">×</button></span>').join('') + '</div>' +
         '<p class="hint">The last offline save you picked for each class, kept in this browser only. Copying a build code uses the save of its class without picking the file again. Each is the file as it was when you picked it: pick it again after you have played that character.</p>' : '') +
@@ -26347,7 +26430,7 @@ window.BOCloud = function (ctx) {
 
   function extractCharacter(save) {
     const R = (save.props || {}).Record;
-    if (!R || !R.Summary) throw new Error('This is not a Broken Oath character save (BO_Char_*.sav).');
+    if (!R || !R.Summary) throw new Error('This is not a Broken Oath character save (BO_N2_Char_*.sav).');
     const S = R.Summary;
     return {
       id: S.ID, name: S.Name, classId: S.ClassId, level: S.Level || 1 /* a level 1 character's save leaves Level out (BO_N2_Char of a new Warrior, build 125, 25 Dec 2026) */, league: S.League, lastZone: S.LastZone,
@@ -27899,7 +27982,7 @@ window.BOStartApp = function () {
     const L = +st.enemyRL || 0, blank = st.ch ? typedLevel() || targetLevel('level', st.ch) : 0, riven = (L || blank) > RL_TOP, shown = x => x > RL_TOP ? x - RL_TOP : x;
     for (const id of ['#enemyRL', '#bsTgtLevel']) { const el = $(id); if (!el) continue; if (document.activeElement !== el) el.value = L ? shown(L) : ''; el.placeholder = blank ? shown(blank) : 'auto'; el.max = riven ? 999 : RL_TOP; }
     $('#enemyTier').value = riven ? 'riven' : 'rupture';
-    const w = $('#bsTgtWord'); if (w) w.textContent = riven ? 'Riven Tier' : 'Level';
+    const w = $('#bsTgtWord'); if (w) { w.textContent = riven ? 'Riven Tier' : 'Level'; w.parentNode.classList.toggle('riven', riven); }
     return riven;
   }
 
@@ -30804,7 +30887,7 @@ window.BOStartApp = function () {
     const items = (B.it || []).map(it => {
       if (!GD.bases[lc(it.b)]) unknown.push(it.n || it.b);
       return { slot: it.s, base: it.b, rarity: it.r || 'Normal', unique: it.u || 'None', name: it.n || '', level: it.il || l, quality: it.q || 0, forged: it.ef ? 1 : 0,
-        affixes: (it.a || []).map(([id, tier, v, v2, crafted]) => ({ id, tier: tier || 0, v: +v || 0, v2: +v2 || 0, crafted: !!crafted })), runes: (it.ru || []).filter(Boolean) };
+        affixes: (it.a || []).map(([id, tier, v, v2, crafted, oath]) => ({ id, tier: tier || 0, v: +v || 0, v2: +v2 || 0, crafted: !!crafted, ...(oath ? { oath: true } : {}) })), runes: (it.ru || []).filter(Boolean) };
     });
     const gemLevels = Object.assign({}, B.gl || {}), hotbar = (B.hb || []).filter(x => x != null);
     const gems = [...new Set([...Object.keys(gemLevels), ...hotbar.filter(h => h && h !== 'move')])]; // as characterFromCode: the bar's skills count as owned
@@ -36007,4 +36090,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd66248bed4de';
+;window.BO_SIM_STAMP = '5c9255755837';

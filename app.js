@@ -9906,6 +9906,20 @@ window.BOBrewery = function (ctx) {
     }
     return h + '</div>';
   }
+
+
+  function tilesOf(ch) {
+    const p = P(), b = p && p.Types ? fromItems(ch) : null; if (!b) return [];
+    const was = B; B = b;
+    try {
+      return B.slots.map((_, i) => {
+        tidy(i); const po = potion(i); if (!po) return null;
+        const li = po.lines.filter(l => l.text);
+        return { name: po.name, liq: liquid(po.type) || 'var(--faint)', art: flaskArt(po, i), tip: '<b>' + esc(po.name) + '</b><span class="pl-tip-sub">' + esc('Potion slot ' + (i + 1) + ' · ' + ROLE_NAME[roleOf(i)]) + '</span>' +
+          (li.length ? '<ul class="pl-tip-base">' + li.map(l => '<li>' + esc(l.text) + '</li>').join('') + '</ul>' : '') };
+      });
+    } finally { B = was; }
+  }
   function potTip(i) {
     const open = isOpen(i), po = open ? potion(i) : null, sub = 'Potion slot ' + (i + 1) + ' · ' + ROLE_NAME[roleOf(i)];
     if (!open) return '<b>Closed slot</b><span class="pl-tip-sub">' + esc(sub) + '</span><span class="pl-tip-desc">Opens at Rupture Level ' + slotOpenAt(i) + '.</span>';
@@ -9915,7 +9929,7 @@ window.BOBrewery = function (ctx) {
       '<span class="pl-tip-sub">Click to edit</span>';
   }
 
-  return { render: () => { bind(); render(); }, simPotions, belt, beltOfSave: ch => fromItems(ch), ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, beltTiles, openSlot };
+  return { render: () => { bind(); render(); }, simPotions, belt, beltOfSave: ch => fromItems(ch), ownBelt, setBelt, copyBelt, clearBelt, rereadBelt, beltCard, beltTiles, tilesOf, openSlot };
 };
 
 ;
@@ -13226,7 +13240,7 @@ window.BOOdds = function (ctx) {
       cls: 'All', skill: '', gem: '', item: '', sort: 'rank',
       ladder: null, meta: null, metaOpen: true, version: null,
       rosters: {}, rosterBusy: '', // rosters[league][hero id] = { life, es, ehp, uniques: [] }
-      hero: null, heroData: null, err: '', loading: false,
+      hero: null, heroData: null, err: '', loading: false, moreOpen: false, // moreOpen: the hero panel's list of every item line
       fx: {}, find: '', facetBy: 'share', facetOpen: {}, sideOpen: null, // Build stats: fx['<group>:<id>'] = 1 (must have) or -1 (left out); sideOpen null = open where the lists have their own column
       snap: '', hist: null, // Time machine: snapshot point key ('' = live) and the worker's history list (hist/leagues.json)
     };
@@ -13791,11 +13805,11 @@ window.BOOdds = function (ctx) {
 
     let tipEl = null;
     const hideTip = () => { if (tipEl) tipEl.hidden = true; };
+    const tipBox = () => { if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'pl-tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); } return tipEl; };
     function showTip(at) {
       const [, g, id] = /^(\w+):(.*)$/.exec(at.dataset.fx), e = (facetNow[g] || []).find(x => x.id === id); if (!e) return hideTip();
       const n = g === 'drag' && id.startsWith('node:') && dragNode(id.slice(5)), li = (a, b) => '<li><span>' + a + '</span>: <span>' + b + '</span></li>';
-      if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'pl-tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
-      tipEl.innerHTML = '<b>' + esc(facetName(g, id)) + '</b><span class="pl-tip-sub">' + (n ? DRAG_KIND[n.Kind] || '' : FACETS.find(f => f[0] === g)[1]) + '</span><ul class="pl-tip-base">' +
+      tipBox().innerHTML = '<b>' + esc(facetName(g, id)) + '</b><span class="pl-tip-sub">' + (n ? DRAG_KIND[n.Kind] || '' : FACETS.find(f => f[0] === g)[1]) + '</span><ul class="pl-tip-base">' +
         li('Builds', e.n + ' of ' + facetOf + ' (' + e.share.toFixed(1) + '%)') + li('Median Rupture Level', fmt(e.rupture)) +
         (e.dpsOf ? li('Median Boss DPS', short(e.dps)) + li('Builds with a measured Boss DPS', e.dpsOf) : '') + (e.rank && !unranked() ? li('Best ladder rank', '#' + e.rank) : '') + '</ul>';
       tipEl.hidden = false;
@@ -13857,54 +13871,115 @@ window.BOOdds = function (ctx) {
         (facts ? '<div class="meta lad-facts">' + esc(facts) + '</div>' : '') +
         '<ul>' + [...lines, ...runes].map(l => '<li>' + esc(l) + '</li>').join('') + (hiddenAffixes ? '<li class="meta">' + hiddenAffixes + ' undiscovered line' + (hiddenAffixes > 1 ? 's' : '') + '</li>' : '') + '</ul></div>';
     }
+
+    let heroChar = { of: null, ch: null, pots: [] };
+    function heroCh(h) {
+      if (heroChar.of !== h) { const ch = charFromApi(h); let pots = []; try { pots = ctx.potions(ch); } catch (e) { /* no potions in the game data */ } heroChar = { of: h, ch, pots }; }
+      return heroChar;
+    }
+
+    function heroTip(key) {
+      const h = S.heroData, [, kind, id] = /^(\w+):(.*)$/.exec(key) || []; if (!h || !h.build || !kind) return '';
+      const { ch, pots } = heroCh(h);
+      if (isHidden(id)) return '<b>Undiscovered</b>';
+      if (kind === 'skill') return ctx.skillTip(ch, id);
+      if (kind === 'sup') return ctx.supTip(id);
+      if (kind === 'pot') return (pots[+id] || {}).tip || '';
+      if (kind === 'node' || kind === 'drag') {
+        const n = kind === 'node' ? (GD().nodes || {})[nodeId(id)] : dragNode(id); if (!n) return '';
+        return '<b>' + esc(n.Name) + '</b><span class="pl-tip-sub">' + esc(kind === 'drag' ? DRAG_KIND[n.Kind] || '' : n.Kind) + '</span>' + (n.Text ? '<ul class="pl-tip-base">' + String(n.Text).split(' | ').map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '');
+      }
+      const it = ch.items[+id], raw = (h.build.items || [])[+id]; if (!it) return '';
+      let html = ctx.itemTip(it, it.slot);
+
+      const gone = (raw.affixes || []).filter(a => isHidden(a.id)).length, more = [];
+      if (isHidden(raw.unique)) html = html.replace(/^<b>.*?<\/b>/, '<b>Undiscovered unique</b>');
+      if (gone) { html = html.replace(/<li class="pl-open">.*?<\/li>/g, ''); more.push(gone + ' undiscovered line' + (gone > 1 ? 's' : '')); }
+      if (raw.runes_hidden) more.push('Runes: undiscovered Oathword');
+      return html + (more.length ? '<ul>' + more.map(t => '<li class="meta">' + esc(t) + '</li>').join('') + '</ul>' : '');
+    }
+    function showHeroTip(at) {
+      let html = ''; try { html = heroTip(at.dataset.lmTip); } catch (e) { html = ''; }
+      if (!html) return hideTip();
+      const t = tipBox(); t.innerHTML = html; t.hidden = false;
+      const r = at.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+      t.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      t.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    }
+
+
+
     function heroPanel() {
       if (!S.hero) return ''; // no empty box: the ladder takes the room (owner's build stats request, 23 Dec 2026)
       const h = S.heroData;
       if (!h) return '<div class="card lad-hero"><p class="hint">Loading the build…</p></div>';
       if (h.gone) return '<div class="card lad-hero"><p class="hint">' + (S.snap ? 'This build is not in this snapshot (not copied yet, or its player hid it since).' : 'This build is no longer published (the hero left the top ' + topN() + ', or its player hid it).') + '</p></div>';
-      const b = h.build || {}, m = h.measured || {}, main = mainSkillOf(h);
-      const arch = archetypeOf(h);
-
-      const used = usedSkills(b), on = s => isUsed(b, used, s.skill) || s.skill === main;
-      const skills = (b.skills || []).filter(s => s.skill).map((s, i) => [s, i]).sort((x, y) => on(y[0]) - on(x[0]) || x[1] - y[1]).map(([s]) => {
-        const lv = (b.gem_levels || {})[s.skill], off = !on(s);
-        const sup = (s.supports || []).filter(Boolean).map(x => '<span class="chip lad-sup">' + (isHidden(x) || !ctx.gemDot ? '' : ctx.gemDot(x)) + esc(supportName(x)) + ((b.gem_levels || {})[x] ? ' <small class="meta">' + b.gem_levels[x] + '</small>' : '') + '</span>');
-        return '<li' + (s.skill === main ? ' class="main"' : off ? ' class="off"' : '') + '><b>' + (ctx.skillDot && !isHidden(s.skill) ? ctx.skillDot(s.skill) : '') + esc(skillName(s.skill)) + '</b>' + (lv ? ' <small class="meta">gem ' + lv + '</small>' : '') + (s.skill === main ? ' <span class="lad-tag">main</span>' : '') + (off ? ' <small class="meta lad-off">not on hotbar</small>' : '') +
-          (sup.length ? '<div class="lad-sups">' + sup.join('') + '</div>' : '') + (s.conduit_link ? '<br><small class="meta">Conduit: ' + esc(linkIds(s).map(skillName).join(', ')) + '</small>' : '') + '</li>';
-      }).join('');
-
-      const coc = (b.skills || []).filter(s => s.skill && on(s) && (s.supports || []).some(x => String(x).toLowerCase() === 'cast_on_crit')).map(s => skillName(s.skill));
-      const nodes = (b.passive_nodes || []);
-      const hiddenNodes = nodes.filter(isHidden).length;
-      const big = nodes.filter(id => !isHidden(id)).map(id => (GD().nodes || {})[nodeId(id)]).filter(n => n && (n.Kind === 'Keystone' || n.Kind === 'Notable'));
-      const keys = big.filter(n => n.Kind === 'Keystone').map(n => n.Name), notables = big.filter(n => n.Kind === 'Notable').map(n => n.Name);
-      const items = (b.items || []).slice().sort((x, y) => (SLOT_ORDER.indexOf(x.slot) + 99) % 99 - (SLOT_ORDER.indexOf(y.slot) + 99) % 99);
-      const asc = b.ascendancy || {}, lin = lineageOf(h.class, asc.nodes);
-      const measured = m.guardian_kills || m.guardian_losses ?
-        '<div class="lad-stats"><div><span>Guardian DPS</span><b>' + fmt(m.guardian_dps_median) + '</b></div><div><span>Kill time</span><b>' + secs(m.guardian_kill_seconds_median) + '</b></div><div><span>Kills / losses</span><b>' + (m.guardian_kills || 0) + ' / ' + (m.guardian_losses || 0) + '</b></div></div>' +
-        '<p class="hint">Measured by the game: medians over the last ' + (m.window_days || 1) + ' day' + ((m.window_days || 1) > 1 ? 's' : '') + ' of Guardian fights' + (m.at ? ', ' + esc(ago(m.at)) : '') + '.' +
-          (rescaled(h.rupture_level, m) ? ' On patch 78 the game shows damage past Rupture 100 on that Rupture\'s own scale, so this number is smaller than the sim\'s and does not compare with heroes under Rupture 100.' : '') + '</p>'
-        : '<p class="hint">No Guardian fights measured yet (the game measures them every 6 hours' + (measuredAgo() ? ', last ' + esc(measuredAgo()) : '') + ').</p>';
-
-
+      const b = h.build || {}, m = h.measured || {}, main = mainSkillOf(h), empty = emptyBuild(b), { ch, pots } = heroCh(h);
+      const lc = x => String(x || '').toLowerCase(), arch = archetypeOf(h);
       const row = ((S.ladder && S.ladder.heroes) || []).find(r => r.hero === h.hero) || {};
+      const tip = (kind, id) => ' data-lm-tip="' + esc(kind + ':' + id) + '" tabindex="0"';
+
+
+
+      const fights = m.guardian_kills || m.guardian_losses, sh = b.sheet || {};
+      let d = null, ehp = null;
+      if (!empty) try { d = ctx.defence(ch); ehp = ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level); } catch (e) { d = null; }
+      const RES = ['Fire', 'Cold', 'Lightning', 'Poison'], res = sh.res ? RES.map(t => [t, sh.res[lc(t)]]) : (d && d.resParts) || [];
+      const cell = (label, v, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><span>' + label + '</span><b>' + v + '</b></div>';
+      const own = (k, mine) => fmt(sh[k] != null ? sh[k] : mine);
+      const strip = '<div class="lm-stats">' + cell('Guardian DPS', short(m.guardian_dps_median), 'gold') + cell('Kill time', secs(m.guardian_kill_seconds_median)) + cell('Kills / losses', fights ? (m.guardian_kills || 0) + ' / ' + (m.guardian_losses || 0) : '–') +
+        cell('Best clear', secs(row.best_seconds || null)) + (empty ? '' : (sh.dps > 0 ? cell('Tooltip DPS', short(sh.dps)) : '') + cell('Life', own('life', d && d.life), 'life') + cell('Energy Shield', own('es', d && d.es)) + (sh.mana != null ? cell('Mana', fmt(sh.mana), 'mana') : '') +
+        cell('Resistances', res.length ? res.map(x => '<i style="color:' + (ctx.typeColor ? ctx.typeColor(x[0]) : 'inherit') + '" title="' + esc(x[0]) + '">' + (x[1] == null ? '–' : Math.round(x[1])) + '</i>').join(' / ') : '–', 'wide') + cell('EHP (est.)', short(ehp))) + '</div>';
       const tvNow = +(GD().treeVersion || 0), tv = +(b.tree_version || 0);
-      const extraHint = (torment(row) ? 'Best ' + tormentText(row) + ' cleared without dying. ' : '') + (pinTier(row) ? 'Pinnacle tier ' + pinTier(row) + '. ' : '') + (row.best_seconds ? 'Best clear of Rupture ' + (row.rupture_level || h.rupture_level || 0) + ': ' + secs(row.best_seconds) + (row.best_at ? ', ' + esc(ago(row.best_at)) : '') + '. ' : '') +
-        (tv && tvNow && tv < tvNow ? 'Saved on an older passive tree (version ' + tv + ', the game is on ' + tvNow + '): some nodes may have moved or changed, so the sim may differ from what the hero has now.' : '');
-      const measuredAll = measured + (extraHint ? '<p class="hint">' + extraHint + '</p>' : '');
-      return '<div class="card lad-hero">' +
-        '<div class="lad-hero-head"><div><div class="eyebrow">' + esc(h.league || '') + ' · hero ' + esc(String(h.hero).slice(0, 8)) + '</div><h3 class="lad-hero-title">' + esc(h.class) + (h.ascendancy && h.ascendancy !== 'None' ? ' · ' + esc(h.ascendancy) : '') + ' · level ' + (h.level || '?') + ' · Rupture ' + (h.rupture_level || 0) + '</h3>' +
+      const notes = [fights ? 'Guardian numbers: the game\'s medians over the last ' + (m.window_days || 1) + ' day' + ((m.window_days || 1) > 1 ? 's' : '') + (m.at ? ', ' + esc(ago(m.at)) : '') + '.' +
+          (rescaled(h.rupture_level, m) ? ' On patch 78 the game shows damage past Rupture 100 on that Rupture\'s own scale, so this number is smaller than the sim\'s and does not compare with heroes under Rupture 100.' : '')
+        : 'No Guardian fights measured yet (the game measures them every 6 hours' + (measuredAgo() ? ', last ' + esc(measuredAgo()) : '') + ').',
+        row.best_seconds ? 'Best clear: Rupture ' + (row.rupture_level || h.rupture_level || 0) + (row.best_at ? ', ' + esc(ago(row.best_at)) : '') + '.' : '',
+        torment(row) ? 'Best ' + tormentText(row) + ' cleared without dying.' : '', pinTier(row) ? 'Pinnacle tier ' + pinTier(row) + '.' : '',
+        tv && tvNow && tv < tvNow ? 'Saved on an older passive tree (version ' + tv + ', the game is on ' + tvNow + '): some nodes may have moved or changed, so the sim may differ from what the hero has now.' : ''].filter(Boolean).join(' ');
+
+      const head = '<div class="lad-hero-head"><div class="lm-id">' + clsIco(h.class) + '<div><div class="eyebrow">' + esc(h.league || '') + ' · hero ' + esc(String(h.hero).slice(0, 8)) + '</div><h3 class="lad-hero-title">' + esc(h.class) + (h.ascendancy && h.ascendancy !== 'None' ? ' · ' + esc(h.ascendancy) : '') + ' · level ' + (h.level || '?') + ' · Rupture ' + (h.rupture_level || 0) + '</h3>' +
         (arch ? '<div class="lad-arch">' + esc(arch) + '</div>' : '') +
-        '<small class="meta">Class rank ' + (h.class_rank || '?') + (h.dead ? ' · dead' : '') + (h.updated_at ? ' · build updated ' + esc(ago(h.updated_at)) : '') + '</small></div>' +
-        '<div class="lad-actions"><button type="button" class="btn" id="ladOpen">Open in Build Planner</button><button type="button" class="btn ghost" id="ladLink">Copy link</button><button type="button" class="btn ghost" id="ladClose" aria-label="Close hero">Close</button></div></div>' +
-        measuredAll + (keptNote(h) && !emptyBuild(b) ? '<p class="warn">' + esc(keptNote(h)) + '</p>' : '') +
-        (emptyBuild(b) ? '<p class="hint">The game published this build without gear, skills or passives, so there is nothing to show or sim. It may fill in at the next hourly build refresh.</p></div>' :
-        '<h3>Skills</h3>' + (coc.length ? '<p class="hint lad-coc">Cast on Crit casts: ' + coc.map(n => '<b>' + esc(n) + '</b>').join(', ') + '</p>' : '') + '<ul class="lad-skills">' + (skills || '<li class="meta">None listed</li>') + '</ul>' +
-        '<h3>Passives</h3><p>' + nodes.length + ' points' + (b.bonus_passive_points ? ' (' + b.bonus_passive_points + ' bonus)' : '') + (hiddenNodes ? ', ' + hiddenNodes + ' undiscovered' : '') + '.' +
-        (keys.length ? '<br><b>Keystones:</b> ' + esc(keys.join(', ')) : '') + (notables.length ? '<br><b>Notables:</b> ' + esc(notables.join(', ')) : '') + '</p>' +
-        ((asc.aspect && asc.aspect !== 'None') || lin ? '<h3>Dragonling</h3><p>' + (lin ? '<b>' + esc(lin) + ' Lineage</b> (grows the ' + esc(lin) + ' Dragonling tree). ' : '') + (asc.aspect && asc.aspect !== 'None' ? esc(asc.aspect) + ' aspect, ' : '') + (asc.nodes || []).length + ' nodes.</p>' : '') +
-        '<h3>Gear</h3><div class="lad-items">' + (items.map(it => itemCard(it, h.class)).join('') || '<p class="meta">No gear.</p>') + '</div>' +
-        '<p class="hint">Open in Build Planner to see the passive tree and run the damage sim on this build. Undiscovered items, nodes and supports stay hidden until the community finds them.</p></div>');
+        '<small class="meta">Class rank ' + (h.class_rank || '?') + (h.dead ? ' · dead' : '') + (h.updated_at ? ' · build updated ' + esc(ago(h.updated_at)) : '') + '</small></div></div>' +
+        '<div class="lad-actions"><button type="button" class="btn" id="ladOpen">Open in Build Planner</button><button type="button" class="btn ghost" id="ladLink">Copy link</button><button type="button" class="btn ghost" id="ladClose" aria-label="Close hero">Close</button></div></div>';
+      const top = '<div class="card lad-hero">' + head + strip + '<p class="hint lm-notes">' + notes + '</p>';
+      if (empty) return top + '<p class="hint">The game published this build without gear, skills or passives, so there is nothing to show or sim. It may fill in at the next hourly build refresh.</p></div>';
+
+
+      const used = usedSkills(b), isMain = s => lc(s.skill) === lc(main), on = s => isUsed(b, used, s.skill) || isMain(s);
+      const socks = (b.skills || []).filter(s => s.skill), lvl = id => (b.gem_levels || {})[id];
+      const links = s => linkIds(s).length ? '<small class="meta lm-link">Conduit: ' + esc(linkIds(s).map(skillName).join(', ')) + '</small>' : '';
+      const supIco = (x, named) => '<span class="lm-sup' + (named ? ' named' : '') + '"' + tip('sup', x) + (named ? '' : ' role="img" aria-label="' + esc(supportName(x)) + '"') + '>' + (isHidden(x) ? '<i class="lm-q" aria-hidden="true">?</i>' : facetIcon('sup', x)) + (named ? esc(supportName(x)) : '') + '</span>';
+      const skill = s => '<li class="lm-skill' + (isMain(s) ? ' main' : '') + '"><div class="lm-skill-name"' + tip('skill', s.skill) + '>' + (ctx.skillDot && !isHidden(s.skill) ? ctx.skillDot(s.skill) : '') + '<b>' + esc(skillName(s.skill)) + '</b>' + (lvl(s.skill) ? '<small class="meta">' + lvl(s.skill) + '</small>' : '') + (isMain(s) ? '<span class="lad-tag">main</span>' : '') + '</div>' +
+        ((s.supports || []).some(Boolean) ? '<div class="lm-sups">' + s.supports.filter(Boolean).map(x => supIco(x, isMain(s))).join('') + '</div>' : '') + links(s) + '</li>';
+      const inUse = socks.filter(on), parked = socks.filter(s => !on(s));
+      const skills = '<ul class="lm-skills">' + (inUse.filter(isMain).concat(inUse.filter(s => !isMain(s))).map(skill).join('') || '<li class="meta">None listed</li>') + '</ul>';
+
+      const coc = inUse.filter(s => (s.supports || []).some(x => lc(x) === 'cast_on_crit')).map(s => skillName(s.skill));
+
+      const potHtml = pots.map((p, i) => p ? '<div class="lm-slot lm-pot"' + tip('pot', i) + ' role="img" aria-label="' + esc('Potion: ' + p.name) + '" style="--liq:' + esc(p.liq) + '"><span class="ch-pot">' + p.art + '</span></div>' : '').join('');
+      const idols = ctx.miniIdols(ch), nIdols = ch.items.filter(i => i.slot === 'Idol').length;
+
+      const nodes = b.passive_nodes || [], hiddenNodes = nodes.filter(isHidden).length, F = factsOf(h, ch, row);
+      const chips = (kind, ids, nm) => ids.map(id => '<span class="chip lad-sup"' + tip(kind, id) + '>' + esc(nm(id)) + '</span>').join('');
+      const line = (label, body) => body ? '<div><dt>' + label + '</dt><dd>' + body + '</dd></div>' : '';
+      const dragNodes = F.drag.filter(x => x.startsWith('node:')).map(x => x.slice(5));
+      const facts = '<dl class="lm-facts">' + line('Keystones', chips('node', F.key, id => name('nodes', id))) +
+        line('Dragonling', F.drag.filter(x => !x.startsWith('node:')).map(x => '<span class="chip lad-sup">' + esc(facetName('drag', x)) + '</span>').join('') + chips('drag', dragNodes, id => (dragNode(id) || {}).Name || id)) +
+        line('Passives', '<span class="meta">' + nodes.length + ' points' + (b.bonus_passive_points ? ' (' + b.bonus_passive_points + ' bonus)' : '') + (hiddenNodes ? ', ' + hiddenNodes + ' undiscovered' : '') + '</span>') + '</dl>';
+
+      const order = s => { const i = SLOT_ORDER.indexOf(s); return i < 0 ? 99 : i; };
+      const items = (b.items || []).slice().sort((x, y) => order(x.slot) - order(y.slot));
+      const more = '<details class="lm-more" id="ladMore"' + (S.moreOpen ? ' open' : '') + '><summary>All item lines and notables</summary>' +
+        (F.note.length ? '<p><b>Notables:</b> ' + esc(F.note.map(id => name('nodes', id)).join(', ')) + '</p>' : '') +
+        (parked.length ? '<p><b>Not on the hotbar:</b> ' + esc(parked.map(s => skillName(s.skill)).join(', ')) + '</p>' : '') +
+        '<div class="lad-items">' + (items.map(it => itemCard(it, h.class)).join('') || '<p class="meta">No gear.</p>') + '</div></details>';
+
+      return top + (keptNote(h) ? '<p class="warn">' + esc(keptNote(h)) + '</p>' : '') +
+        '<div class="lm-body"><section class="lm-gear"><h3>Gear</h3>' + ctx.miniDoll(ch, potHtml) + '</section>' +
+        '<section class="lm-bar"><h3>Skills</h3>' + skills + (coc.length ? '<p class="hint lad-coc">Cast on Crit casts: ' + coc.map(n => '<b>' + esc(n) + '</b>').join(', ') + '</p>' : '') + facts + '</section>' +
+        (idols ? '<section class="lm-idols"><h3>Idols <small class="meta">' + nIdols + '</small></h3>' + idols + '</section>' : '') + '</div>' + more +
+        '<p class="hint">Hover or tap an item, gem or keystone for its details. Undiscovered items, nodes and supports stay hidden until the community finds them.' + (idols ? ' The API does not say where an idol sits, so their places here are ours.' : '') + '</p></div>';
     }
     function paint() {
       const el = $('#ladderPane'); if (!el) return;
@@ -13949,6 +14024,7 @@ window.BOOdds = function (ctx) {
         if (e.target.id === 'ladSide') { if (sideOn() === e.target.open) return; S.sideOpen = e.target.open; saveSide(); const g = el.querySelector('.lad-grid'); if (g) g.classList.toggle('has-side', S.sideOpen); return; }
         const fg = e.target.dataset.fg;
         if (fg) { if (!S.find.trim() && S.facetOpen[fg] !== e.target.open) { S.facetOpen[fg] = e.target.open; saveSide(); } return; }
+        if (e.target.id === 'ladMore') { S.moreOpen = e.target.open; return; }
         if (e.target.id !== 'ladMeta') return;
         S.metaOpen = e.target.open; try { localStorage.setItem('bods:ladderMetaClosed', S.metaOpen ? '0' : '1'); } catch (err) { /* storage off */ }
       }, true);
@@ -13988,7 +14064,10 @@ window.BOOdds = function (ctx) {
         }
         const row = e.target.closest('[data-build]'); if (row) pick(row.dataset.build);
       });
-      el.addEventListener('mouseover', e => { const b = e.target.closest('.lad-fx-pick'); if (b) showTip(b); else hideTip(); });
+      const overTip = e => { const b = e.target.closest('.lad-fx-pick'), t = !b && e.target.closest('[data-lm-tip]'); if (b) showTip(b); else if (t) showHeroTip(t); else hideTip(); };
+      el.addEventListener('mouseover', overTip);
+      el.addEventListener('focusin', e => { if (e.target.closest('[data-lm-tip]')) overTip(e); });
+      el.addEventListener('focusout', hideTip);
       el.addEventListener('mouseleave', hideTip);
       document.addEventListener('scroll', hideTip, { passive: true, capture: true });
       el.addEventListener('keydown', e => { if (e.key === 'Enter') { const row = e.target.closest('tr[data-build]'); if (row) pick(row.dataset.build); } });
@@ -21397,6 +21476,35 @@ window.BOCharacter = function (ctx) {
   }
 
 
+
+
+  const MINI_NAMED = { MainHand: 1, OffHand: 1, Helm: 1, Chest: 1, Gloves: 1, Boots: 1, Belt: 1 };
+  const miniName = (it, slot) => { const n = itemName(it, slot); return it.rarity === 'Unique' && n.cls !== 'unique' ? { name: 'Undiscovered unique', base: n.base, cls: 'unique' } : n; };
+  function miniTile(ch, slot, idx) {
+    const it = ch.items[idx], label = planner.slotName[slot] || slot, at = slot === 'DwarvenRune' ? '' : 'grid-area:' + slot + ';';
+    if (!it) {
+      const m = slot === 'OffHand' && ch.items.find(i => i.slot === 'MainHand'), mb = m && ctx.gd().bases[lc(m.base)];
+      const a = mb && (mb.bTwoHanded || (mb.Tags || []).includes('TwoHand')) && mb.Class !== 'Bow' ? itemArt(m, true) : '';
+      return '<div class="lm-slot empty' + withArt(a) + '" style="' + at + '" role="img" aria-label="' + esc(label + (a ? ': two-handed weapon' : ': empty')) + '">' + a + '</div>';
+    }
+    const n = miniName(it, slot), a = itemArt(it, BIG_SLOTS[slot]), b = BIG_SLOTS[slot] && ctx.gd().bases[lc(it.base)], k = b && ART_SCALE[b.Class];
+    return '<div class="lm-slot ' + n.cls + withArt(a) + (MINI_NAMED[slot] ? ' named' : '') + '" style="' + at + (k ? '--art:' + k : '') + '" data-lm-tip="item:' + idx + '" tabindex="0" role="img" aria-label="' + esc(label + ': ' + n.name) + '">' + a + '<b>' + esc(n.name) + '</b></div>';
+  }
+  function miniDoll(ch, extra) {
+    const runes = ch.items.map((it, i) => it.slot === 'DwarvenRune' ? miniTile(ch, 'DwarvenRune', i) : '').join('');
+    return '<div class="lm-doll">' + SLOTS.filter(s => s !== 'DwarvenRune').map(s => miniTile(ch, s, ch.items.findIndex(i => i.slot === s))).join('') +
+      (extra || runes ? '<div class="lm-belt">' + (extra || '') + runes + '</div>' : '') + '</div>';
+  }
+  function miniIdols(ch) {
+    const L = idolLayout(ch); if (!L.idols.length) return '';
+    let h = '<div class="lm-fossil" role="group" aria-label="Idols">' + FCELLS.map(([x, y]) => '<span class="lm-cell" aria-hidden="true" style="grid-area:' + (y + 1) + '/' + (x + 1) + '"></span>').join('');
+    const tile = (i, style) => { const n = miniName(ch.items[i], 'Idol'), a = itemArt(ch.items[i]);
+      return '<div class="lm-slot lm-idol ' + n.cls + withArt(a) + '" style="' + style + '" data-lm-tip="item:' + i + '" tabindex="0" role="img" aria-label="' + esc('Idol: ' + n.name) + '">' + a + '<b>' + esc(n.name) + '</b></div>'; };
+    for (const [i, p] of L.at) { const [w, hh] = idolDims(ch.items[i]); h += tile(i, 'grid-area:' + (p[1] + 1) + '/' + (p[0] + 1) + '/span ' + hh + '/span ' + w); }
+    return h + '</div>' + (L.out.length ? '<div class="lm-belt">' + L.out.map(i => tile(i, '')).join('') + '</div>' : '');
+  }
+
+
   let DR = null, dragJust = false;
   const dragGrid = () => document.querySelector('#characterPane .ch-fossil');
   function dragDown(e) {
@@ -23005,7 +23113,7 @@ window.BOCharacter = function (ctx) {
     }
   }
 
-  return { render, hide, idolGridHtml, placeIdol, openItemFor: (host, o) => openItem(document.body, host, o), close: () => { if (M) closeItem(); if (SP) { SP.back = false; closeSup(); } if (SW) closeSkill(); } };
+  return { render, hide, idolGridHtml, miniDoll, miniIdols, placeIdol, openItemFor: (host, o) => openItem(document.body, host, o), close: () => { if (M) closeItem(); if (SP) { SP.back = false; closeSup(); } if (SW) closeSkill(); } };
 };
 
 ;
@@ -35168,6 +35276,9 @@ window.BOStartApp = function () {
       const r = SIM.sheetOf(GD, ch, ch.mainSkill, { enemyRarity: 'boss', enemyLevel: lvl, ruptureLevel: rl > 0 ? rl : undefined, curses });
       return r && !r.error && !r.unsupported && r.dps > 0 ? r.dps : null;
     },
+
+    miniDoll: (ch, extra) => character ? character.miniDoll(ch, extra) : '', miniIdols: ch => character ? character.miniIdols(ch) : '', potions: ch => brewery ? brewery.tilesOf(ch) : [],
+    itemTip: (it, slot) => planner.itemTip(it, slot), skillTip: (ch, id) => planner.skillTip(ch, id), supTip: id => planner.supTip(id), typeColor,
     openBuild: async ch => { if (!await leaveOk(ch.id)) return; if (brewery) brewery.rereadBelt(ch.id); addChars([ch], 'code', ch.id); showTab('character'); saveTip('Loaded a ladder build as a plan. Damage Analysis sims it; your own characters are unchanged.'); },
   });
 

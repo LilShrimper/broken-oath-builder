@@ -1,4 +1,4 @@
-window.BO_APP_V = 1007;
+window.BO_APP_V = 1008;
 
 
 
@@ -306,10 +306,42 @@ window.PAGE_LANGS = {
     return n >= 0.1 && who && read ? who + ' gain ' + fmt(l.Part || 1) + '% of Base Damage as extra ' + arr(l.Types).map(t => cap(t) + ' ').join('') + 'Damage for every ' + n.toLocaleString('en-US') + read : '';
   }
 
+
+
+  const NTH = ['', '', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'], nth = n => NTH[n] || n + 'th';
+  const BODY_TAGS = ['minion', 'golem', 'companion', 'totem', 'zombie', 'skeleton warrior', 'skeletal mage', 'holy elemental'], bodies = b => /Totems/.test(b) && !/Ballistas/.test(b) ? b.replace('Totems', 'Totems and Ballistas') : b;
+  const EVENTS = { crit: 'When you critically strike', kill: 'When you kill', hit: 'When you hit', use: 'When you use a Skill', move: 'On a roll or Movement Skill (4 s cooldown)', block: 'When you Block', evade: 'When you Evade', warcry: 'When you Warcry',
+    sheathe: 'When you Sheathe', vowbreak: 'When you break a Vow', 'when hit': 'When you are hit', 'ailing death': 'When an enemy dies' };
+  const SPREADS = { ignite: 'Ignites', poison: 'Poisons', bleed: 'Bleeds', shock: 'Shock' };
+  function ruleText(l, v) {
+    const a = l.Args || {}, ev = String(a.event || ''), tag = String(a.tags || '').toLowerCase(), num = v != null ? fmt(v) : '', m = a.m ? ' within ' + a.m + ' m' : '';
+    const who = !tag ? '' : BODY_TAGS.includes(tag) ? ' of your ' + bodies(cap(tag) + 's') : ' with ' + ({ slam: 'Slams', spell: 'Spells', attack: 'Attacks' }[tag] || cap(tag) + ' Skills');
+    const when = ev === 'nth hit' ? 'Every ' + nth(a.n) + ' hit' + who : ev === 'nth use' ? 'Every ' + nth(a.n) + (tag === 'slam' ? ' Slam' : ' Skill') + ' you use' : ev === 'nth poison' ? 'Every ' + a.n + ' Poisons on one enemy' : /^When /.test(ev) ? ev : EVENTS[ev];
+    const only = !a.only ? '' : /around/.test(a.only) ? ', only to ' + a.only : ', only against ' + String(a.only).replace(/ enemies$/, '').replace(/^[a-z]/, c => c.toUpperCase()) + ' enemies';
+    const perSecond = " of your Skill's Damage per second";
+    if (l.Rule === 'splash') return num && 'Hits' + who + ' also strike ' + (a.n ? a.n + ' ' : '') + (a.n === 1 ? 'enemy' : 'enemies') + m + ' for ' + num + '% of the hit';
+    if (!when) return '';
+    switch (l.Rule) {
+      case 'burst_on': {
+        const as = ' as ' + cap(a.type) + ' Damage'; if (!num || ev === 'kill' || (tag && !/^nth (hit|use)$/.test(ev))) return ''; // the game words a kill's burst another way
+        if (ev === 'nth hit') return when + ' bursts for ' + num + '% of it' + as + m + only;
+        return when + ', a burst deals ' + num + '%' + (['crit', 'use', 'nth use', 'nth poison'].includes(ev) ? ' of that hit' + as : perSecond) + m + only;
+      }
+      case 'strike_at_once': return ev === 'crit' ? '' : when + ', all your ' + bodies(String(a.bodies)) + (num ? ' strike once together, for ' + num + '%' + (ev === 'nth use' ? ' of the Damage of that use' : perSecond) : ' strike at once');
+      case 'stack_on': return /bleeds/i.test(a.stack) ? '' : num && when + ', you gain ' + num + ' ' + cap(a.stack);
+      case 'hallow': return when + ', the ground' + m + ' is hallowed for ' + a.s + ' seconds';
+      case 'spread': { const of = SPREADS[String(a.of).toLowerCase()]; return ev === 'ailing death' && of ? when + ', your ' + of + ' on it ' + (of === 'Shock' ? 'jumps' : 'jump') + ' to ' + a.n + (a.n === 1 ? ' enemy' : ' enemies') + m : ''; }
+      case 'leave_corpse': return when + ', ' + (a.what || 'a corpse') + ' is left behind' + (a.max ? ', ' + a.max + ' at most' : ''); // Kindled Remains names neither: "Every eighth hit, a corpse is left behind."
+      case 'call_on': return num && when + (/^[aeiou]/i.test(a.helper) ? ', an ' : ', a ') + a.helper + ' fights for you for ' + a.s + ' seconds, ' + a.max + ' at most. It strikes with each of your uses for ' + num + '% of the Damage of that use';
+      case 'entropy_set_off': return when + ', all Entropy' + m + ' bursts at once';
+    }
+    return '';
+  }
+
   function plain(l, v, v2) {
     const types = arr(l.Types).map(cap).join(', '), tags = arr(l.Tags).map(cap).join(' '), who = tags ? ' with ' + tags + ' Skills' : '';
     const when = arr(l.When).length ? ' (' + arr(l.When).map(w => w.replace(/[_=]/g, ' ')).join(', ') + ')' : '';
-    if (l.Rule) { const a = l.Args || {}; return cap(l.Rule) + (v != null ? ' ' + fmt(v) : '') + ': ' + Object.keys(a).filter(k => k !== 'look').map(k => k + ' ' + a[k]).join(', '); }
+    if (l.Rule) { const a = l.Args || {}, said = ruleText(l, v); if (said) return said; return cap(l.Rule) + (v != null ? ' ' + fmt(v) : '') + ': ' + Object.keys(a).filter(k => k !== 'look').map(k => k + ' ' + a[k]).join(', '); }
     switch (l.Stat) {
       case 'added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage' + (tags ? ' to ' + tags + ' Skills' : '') + when;
       case 'weapon_added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage (this weapon)';
@@ -6202,7 +6234,7 @@ window.BOPlanner = function (ctx) {
     return '<div class="pl-affix" data-ai="' + ai + '">' + (mv || '') + '<span class="pl-type" title="' + (tag ? tag + ' · ' : '') + af.Type + '">' + (tag ? tag[0] : af.Type[0]) + '</span>' +
       '<select data-f="tier"' + dis + '>' + tierOptions(a) + '</select>' +
       '<input class="mini" type="number" step="any" data-f="v" value="' + a.v + '"' + (t ? lim(t.Min, t.Max) : '') + dis + '>' + (two ? '<input class="mini" type="number" step="any" data-f="v2" value="' + a.v2 + '"' + lim(t.Min2, t.Max2) + dis + '>' : '') +
-      '<span class="pl-text">' + (tag ? '<span class="meta"' + (inlay ? inlayTip(a, n) : '') + '>' + esc(tag) + ':</span> ' : '') + esc(inlay ? inlayOf(a, n).text : modLine(af.Line, a.v, a.v2)) + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
+      '<span class="pl-text">' + (tag ? '<span class="meta"' + (inlay ? inlayTip(a, n) : '') + '>' + esc(tag) + ':</span> ' : '') + esc(inlay ? inlayOf(a, n).text : modLine(af.Line, a.v, a.v2)) + (af.Seat === 'Half' ? ' <span class="meta" title="' + esc(PARTS.HALF_TIP) + '">(half line)</span>' : '') + (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') + (off ? ' <span class="bad">outside its range</span>' : '') + (note || '') + '</span>' + x + '</div>';
   }
   function itemEditor(it, slot, idx, edit, dis, k = K) {
     const key = it ? idx : slot; // idols are found by index, other slots by name
@@ -6284,7 +6316,7 @@ window.BOPlanner = function (ctx) {
       if (u && edit && nVows < VOW_MAX) {
         const all = vowAffixes(slot, base, it);
         const used = new Set(it.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
-        const grp = t => all.filter(a => a.Type === t && !used.has(a.Group)).sort((x, y) => x.Id.localeCompare(y.Id)).map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
+        const grp = t => all.filter(a => a.Type === t && !used.has(a.Group)).sort((x, y) => x.Id.localeCompare(y.Id)).map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (PARTS.lineKind(a) ? ' · ' + PARTS.lineKind(a) : '') + ' (' + a.Id + ')')).join('');
         h += '<label class="field"><span>Add an Inlay <span class="meta">an affix from a rare, bound to this unique at the cube</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
       }
@@ -6298,7 +6330,7 @@ window.BOPlanner = function (ctx) {
       if (edit) {
         const dmg = PARTS.damageLines(GD, it.affixes), dmgMost = slot === 'Idol' ? Infinity : PARTS.damagePlaces(GD, base); // the game's Damage places
         const grp = (t, extra) => all.filter(a => a.Type === t && !used.has(a.Group) && (extra ? a.Seat !== 'Half' : slot === 'Idol' || PARTS.damageFits(GD, base, it.affixes, a.Id))).sort((x, y) => x.Id.localeCompare(y.Id))
-          .map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
+          .map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (PARTS.lineKind(a) ? ' · ' + PARTS.lineKind(a) : '') + ' (' + a.Id + ')')).join('');
         h += '<label class="field"><span>Add an affix <span class="meta">' + count('Prefix') + '/' + lim + ' prefixes, ' + count('Suffix') + '/' + lim + ' suffixes' + (isFinite(dmgMost) ? ', ' + dmg + '/' + dmgMost + ' damage lines' : '') + '; added at the top tier your item level allows</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
 
@@ -6312,7 +6344,7 @@ window.BOPlanner = function (ctx) {
       it.affixes.forEach((a, ai) => { h += affixRow(it, a, ai, edit, dis, extraTag(a)); });
       if (edit && !it.affixes.some(a => a.scar)) {
         const grp = t => affixesFor(base).filter(a => a.Type === t).sort((x, y) => x.Id.localeCompare(y.Id))
-          .map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
+          .map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (PARTS.lineKind(a) ? ' · ' + PARTS.lineKind(a) : '') + ' (' + a.Id + ')')).join('');
         h += '<label class="field"><span>Add a Scarred line <span class="meta">from Unswearing at the Forge (Oathcinder)</span></span><select data-f="addaffix" data-x="scar"' + dis + '><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
       }
@@ -6395,7 +6427,7 @@ window.BOPlanner = function (ctx) {
         const af = GD.affixes[lc(a.id)];
         if (!af) { other.push(li('Unknown affix ' + a.id, 'bad')); continue; }
         const xt = u ? '' : extraTag(a);
-        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? inlayTag(a, vi) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), (u ? inlayOf(a, vi).text : modLine(af.Line, a.v, a.v2)) + (xt ? ' (' + xt + ')' : ''), tierAt(af.Tiers[a.tier] || af.Tiers[0], u ? inlayOf(a, vi).sh : 1)));
+        (u ? vows : xt ? extra : af.Type === 'Prefix' ? pre : af.Type === 'Suffix' ? suf : other).push(roll((u ? inlayTag(a, vi) + ' ' : '') + (af.Kind || 'T' + ((a.tier || 0) + 1)), (u ? inlayOf(a, vi).text : modLine(af.Line, a.v, a.v2)) + (af.Seat === 'Half' ? ' (half line)' : '') + (xt ? ' (' + xt + ')' : ''), tierAt(af.Tiers[a.tier] || af.Tiers[0], u ? inlayOf(a, vi).sh : 1)));
         if (u) vi++;
       }
     }
@@ -22250,7 +22282,7 @@ window.BOCharacter = function (ctx) {
         return um ? safe(() => G.redText(um, a.v, a.v2, it.level)) : '';
       }
       const af = gd.affixes[lc(a.id)];
-      return af ? safe(() => G.modLine(af.Line, a.v, a.v2)) + (extraTag(a) ? ' (' + extraTag(a) + ')' : '') : '';
+      return af ? safe(() => G.modLine(af.Line, a.v, a.v2)) + (af.Seat === 'Half' ? ' (half line)' : '') + (extraTag(a) ? ' (' + extraTag(a) + ')' : '') : '';
     }).filter(Boolean).concat((it.runes || []).length ? ['Runes: ' + it.runes.map(r => (gd.runes[lc(r)] || { Name: r }).Name).join(' · ')] : []);
   }
 
@@ -22728,7 +22760,7 @@ window.BOCharacter = function (ctx) {
     const out = (x, lo, hi) => lo != null && hi != null && (x < Math.min(lo, hi) || x > Math.max(lo, hi));
     const off = t && (out(a.v, t.Min, t.Max) || (two && out(a.v2, t.Min2, t.Max2)));
     return '<div class="io-aff" data-ai="' + ai + '">' + (mv || '') + '<span class="io-afftext">' + (tag ? '<span class="meta"' + (n >= 0 ? G.inlayTip(a, n) : '') + '>' + esc(tag) + ':</span> ' : '') + esc(safe(() => n >= 0 ? G.inlayOf(a, n).text : G.modLine(af.Line, a.v, a.v2))) +
-      (af.Kind ? ' <span class="meta">(' + esc(af.Kind) + ')</span>' : '') + chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
+      (PARTS.lineKind(af) ? ' <span class="meta"' + (af.Seat === 'Half' ? ' title="' + esc(PARTS.HALF_TIP) + '"' : '') + '>(' + esc(PARTS.lineKind(af)) + ')</span>' : '') + chanceHtml(rollChance(af, GD().bases[lc(it.base)])) + (after ? ' <span class="io-extra">(' + esc(after) + ')</span>' : '') +
       (t && t.ILvl > (it.level || 1) ? ' <span class="bad">needs item level ' + t.ILvl + '</span>' : '') +
       (a.held ? ' <span class="meta" title="Rolled before the game\'s current range for this line. The save keeps the number; the game counts the top of the current range.">(saved ' + a.held.v + (two ? ' / ' + a.held.v2 : '') + ', counts the current top)</span>' : '') +
       (off && !a.held ? ' <span class="bad">outside this tier\'s range (' + t.Min + ' to ' + t.Max + (two ? ' / ' + t.Min2 + ' to ' + t.Max2 : '') + ')</span>' : '') + (note || '') + '</span>' + fxSpan('rm:' + ai) +
@@ -22746,7 +22778,7 @@ window.BOCharacter = function (ctx) {
 
 
     const full = a => !flag && !vow && !isIdol && !PARTS.damageFits(gd, base, it.affixes, a.Id);
-    const opts = T => all.filter(a => a.Type === T && !used.has(a.Group) && !full(a) && !(flag && a.Seat === 'Half')).map(a => ({ id: a.Id, t: safe(() => G.modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2)) + (a.Kind ? ' (' + a.Kind + ')' : ''), c: rollChance(a, base) })).sort((x, y) => x.t.localeCompare(y.t))
+    const opts = T => all.filter(a => a.Type === T && !used.has(a.Group) && !full(a) && !(flag && a.Seat === 'Half')).map(a => ({ id: a.Id, t: safe(() => G.modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2)) + (PARTS.lineKind(a) ? ' (' + PARTS.lineKind(a) + ')' : ''), c: rollChance(a, base) })).sort((x, y) => x.t.localeCompare(y.t))
       .map(o => '<option value="' + esc(o.id) + '"' + (o.c ? ' data-c="' + esc(o.c.pct + '|' + o.c.of) + '"' : '') + '>' + esc(o.t) + '</option>').join('');
     return '<select class="io-add" data-f="addaffix"' + (flag ? ' data-x="' + flag + '"' : '') + ' aria-label="' + esc(label) + '"><option value="">&lt;' + esc(label) + '&gt;</option>' +
       (Array.isArray(type) ? type : type ? [type] : ['Prefix', 'Suffix']).map(T => '<optgroup label="' + T + 'es">' + opts(T) + '</optgroup>').join('') + '</select>';
@@ -22825,7 +22857,7 @@ window.BOCharacter = function (ctx) {
       const ord = a => ((gd.affixes[lc(a.id)] || {}).Type === 'Suffix' ? 1 : 0), byKind = list => isU ? list : list.slice().sort((a, b) => ord(a) - ord(b)); // prefixes first
       const now = byKind(it.affixes.filter(mine)), found = byKind(r.item.affixes.filter(mine));
       const text = (a, on) => { const af = gd.affixes[lc(a.id)]; if (!af) return a.id; const n = isU ? on.affixes.filter(mine).indexOf(a) : -1; // a Vow says its place
-        return (a.oath ? 'Oathsworn' : isU ? n >= 0 ? G.inlayTag(a, n) : 'Inlay' : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => n >= 0 ? G.inlayOf(a, n).text : G.modLine(af.Line, a.v, a.v2)); };
+        return (a.oath ? 'Oathsworn' : isU ? n >= 0 ? G.inlayTag(a, n) : 'Inlay' : af.Type) + (af.Kind === 'Riven' ? ' Riven' : ' T' + (a.tier + 1)) + ': ' + safe(() => n >= 0 ? G.inlayOf(a, n).text : G.modLine(af.Line, a.v, a.v2)) + (af.Seat === 'Half' ? ' (half line)' : ''); };
       const runeN = l => (l || []).map(r => (gd.runes[lc(r)] || { Name: r }).Name).join(' · '), runesNow = runeN(it.runes), runesFound = runeN(r.item.runes);
       const baseNow = (gd.bases[lc(it.base)] || { Name: it.base }).Name, baseFound = (gd.bases[lc(r.item.base || it.base)] || { Name: r.item.base }).Name, baseMoved = lc(r.item.base || it.base) !== lc(it.base);
 
@@ -25262,8 +25294,15 @@ window.BOCloud = function (ctx) {
 
   const shortReach = S => !!S && +S.Range > 0 && +S.Range <= 300 && !arr(S.Tags).some(t => /^(minion|totem)$/i.test(t));
   const atRest = (opts, S) => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat(small(opts) ? [] : ['enemy_big'], (opts && opts.when) || [], d > 7 ? ['enemy_far'] : (d > 0 && d <= 3) || (!d && shortReach(S)) ? ['enemy_near'] : [])); };
+
+
+
+
+
+  const OWN_TYPE = new Set(['crit_chance_inc', 'crit_chance_base', 'crit_multi', 'area_inc', 'ailment_chance', 'repeats', 'chains', 'skill_becomes', 'skill_cost']);
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
+    if (OWN_TYPE.has(l.Stat) && arr(l.Types).length && !arr(l.Types).some(t => ctx.tags.has(lc(t)))) return false;
     for (const w of arr(l.When)) {
       const m = /^you_wield=(.+)$/.exec(w);
       if (m ? !ctx.wield.has(m[1]) : !ctx.when.has(w)) return false;
@@ -26694,6 +26733,9 @@ window.BOCloud = function (ctx) {
   const isDamageLine = (GD, id) => damagePart(GD, id) > 0;
   const damageLines = (GD, affixes) => (affixes || []).reduce((n, a) => n + (a.oath || a.scar ? 0 : damagePart(GD, a.id)), 0);
 
+
+
+  const lineKind = a => (a || {}).Kind || ((a || {}).Seat === 'Half' ? 'half line' : ''), HALF_TIP = 'Half the value for half a Damage place: one of the Lesser crafts at the Forge';
   const damageFits = (GD, base, affixes, id) => { const p = damagePart(GD, id); return !p || damageLines(GD, affixes) + p <= damagePlaces(GD, base); };
 
 
@@ -26724,7 +26766,7 @@ window.BOCloud = function (ctx) {
     return ch;
   }
 
-  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -33859,14 +33901,21 @@ window.BOStartApp = function () {
       return '<b class="gs-unique">' + esc(u ? u.Name : it.name) + '</b> <span class="meta">' + esc(bn) + (it.forged ? ' · forged' : '') + (v ? ' · ' + v + ' Inlay' + (v > 1 ? 's' : '') : '') + '</span>';
     }
     if (word) {
+      const head = '<b>' + esc(word.Name) + '</b>' + planner.wordRunes(it);
+      if (!rec) return head + ' <span class="meta">Oathword · ' + esc(bn) + '</span>';
+
+
 
       let craft = '';
-      if (rec && grail) { try { const inv = grail.inventory(), s = inv && inv.loaded ? grail.wordStatus(word, inv) : null; if (s && !s.held.length && s.craftable) craft = ' <span class="is-badge craft">Craftable' + (s.bases.length ? ' · ' + s.bases.length + ' empty base' + (s.bases.length > 1 ? 's' : '') + ' fit' : '') + '</span>'; } catch (e) { /* no saves loaded */ } }
-      return '<b>' + esc(word.Name) + '</b>' + planner.wordRunes(it) + ' <span class="meta">Oathword · ' + esc(bn) + '</span>' + craft;
+      if (grail) { try { const inv = grail.inventory(), s = inv && inv.loaded ? grail.wordStatus(word, inv) : null; if (s && !s.held.length && s.craftable) { const n = s.bases.filter(x => lc(x.b) === lc(it.base)).length; craft = n ? ' <span class="is-badge craft">Craftable · ' + n + ' in stash</span>' : ' <span class="is-badge">Runes ready, base missing</span>'; } } catch (e) { /* no saves loaded */ } }
+      return head + ' <span class="meta">Oathword</span><div class="gs-base" title="Simmed on this base. The same Oathword on another base gives other numbers and can be worse than what you wear.">Only on this base: <b>' + esc(bn) + '</b>' + craft + '</div>';
     }
     const n = it.affixes.length;
     return '<b>' + esc(it.rarity + ' ' + bn) + '</b> <span class="meta">' + (n ? n + ' line' + (n > 1 ? 's' : '') : 'no lines') + (it.runes.length ? ' · ' + it.runes.length + ' rune' + (it.runes.length > 1 ? 's' : '') : '') + '</span>';
   }
+
+  const gsWordNote = items => items.some(it => it && it.rarity !== 'Unique' && planner.oathwordForItem(it, it.slot)) ? '<p class="hint">An Oathword is recommended only on the base named with it. On another base the same Oathword gives other numbers and can be worse than what you wear.</p>' : '';
+  const gsOnBase = it => it.rarity !== 'Unique' && planner.oathwordForItem(it, it.slot) ? ' (' + ((GD.bases[lc(it.base)] || {}).Name || it.base) + ')' : ''; // for "Equipped ..."
 
 
   function gsProgress(o, run) {
@@ -33928,7 +33977,7 @@ window.BOStartApp = function () {
 
     if (s.slot === 'MainHand') for (const x of r.slots) if (x.slot === 'OffHand') x.needsMain = false;
     r.rekey = true; CMP.aEdited = false; CMP.a = null; CMP.b = null; CMP.read = null;
-    GS.msg = 'Equipped ' + itemName(item) + ' on ' + ch.name + ' in this page' + (s.dropsOff ? ' (the off hand came off: it cannot be held with that weapon)' : '') + '; the Build and Damage tabs use it too. The list below still shows the numbers found with the whole set on.' + (ch.plan ? '' : ' Your save is never changed: Reset to save on the Build tab undoes it.');
+    GS.msg = 'Equipped ' + itemName(item) + gsOnBase(item) + ' on ' + ch.name + ' in this page' + (s.dropsOff ? ' (the off hand came off: it cannot be held with that weapon)' : '') + '; the Build and Damage tabs use it too. The list below still shows the numbers found with the whole set on.' + (ch.plan ? '' : ' Your save is never changed: Reset to save on the Build tab undoes it.');
     if (ch.plan) planChanged(ch, {}); else buildEdited(ch, {});
   }
   function gsEquipIdol(r, s) {
@@ -33981,11 +34030,11 @@ window.BOStartApp = function () {
         const shown = s.changed || s.equipped;
         const act = s.equipped ? '<span class="meta">equipped</span>' : !s.changed || !s.item ? '' :
           '<button class="btn small" type="button" data-gs-one="' + si + '"' + (s.needsMain ? ' disabled title="Your main hand cannot hold this off hand: equip the new main hand first"' : s.dropsOff ? ' title="Your off hand comes off: it cannot be held with this weapon"' : '') + '>Equip</button>';
-        return '<tr class="' + (s.changed ? 'gs-changed' : '') + '"><td>' + esc(s.label || gsSlotName(s.slot)) + '</td><td' + (s.was ? ' class="gs-hov" data-gs-tip="was:' + si + '"' : '') + '>' + gsItemLabel(s.was) + '</td><td' + (s.item ? ' class="gs-hov" data-gs-tip="item:' + si + '"' : '') + '>' + (s.changed ? (s.locked ? '<span class="meta">locked, new lines: </span>' : '') : '<span class="meta">' + (s.equipped ? 'equipped: ' : s.locked ? 'locked: ' : 'kept: ') + '</span>') + gsItemLabel(s.item, s.changed) + tip + req + '</td><td>' +
+        return '<tr class="' + (s.changed ? 'gs-changed' : '') + '"><td>' + esc(s.label || gsSlotName(s.slot)) + '</td><td' + (s.was ? ' class="gs-hov" data-gs-tip="was:' + si + '"' : '') + '>' + gsItemLabel(s.was) + '</td><td' + (s.item ? ' class="gs-hov" data-gs-tip="item:' + si + '"' : '') + '>' + (s.changed ? (s.locked ? '<span class="meta">locked, new lines: </span>' : '') : '<span class="meta">' + (s.equipped ? 'equipped: ' : s.locked ? 'locked: ' : 'kept: ') + '</span>') + gsItemLabel(s.item, shown) + tip + req + '</td><td>' +
           (shown ? '<span class="' + (s.gain >= 0 ? 'up' : 'down') + '">' + pct(s.gain) + '</span>' : '<span class="meta">–</span>') + '</td>' +
           (r.scored ? '<td>' + (shown && s.dpsGain != null ? '<span class="' + (s.dpsGain >= 0 ? 'up' : 'down') + '">' + pct(s.dpsGain) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') +
           '<td>' + (s.item ? num(s.worth * 100, 1) + '%' : '–') + '</td><td class="sbs-acts">' + act + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+      }).join('') + '</tbody></table></div>' + gsWordNote(r.slots.filter(s => s.changed || s.equipped).map(s => s.item));
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the prefixes and suffixes that add the most' + (r.scored ? '' : ' DPS') + ' and the best runes in their sockets' + (r.vowMax < 1 ? '; uniques carry no Inlays' : r.vowMax < 11 ? '; uniques carry at most ' + r.vowMax + ' Inlay' + (r.vowMax === 1 ? '' : 's') : '') + (gsFull(r) ? '; a rare with every line at its top tier counts as a Flawless Rare in the sim' : '') + '. ' + (r.scored ? gsDefNote() + ' Rune' : 'Life, resistances and other defences are only counted where the sim counts them for damage (move the slider or tick Reach max resistances to weigh them); rune') + ' and item prices are ignored. ' + (r.reqChecked ? 'Every item fits your Strength, Dexterity and Intelligence with the whole set on. ' : 'Attribute requirements are ignored, as set. ') + (r.idolN ? 'Idols are chosen too, each with up to ' + r.idolN + ' line' + (r.idolN === 1 ? '' : 's') + ', their lines rolled like the rares\' lines; the tree and the supports stay as they are.' : 'Idols, the tree and the supports stay as they are.') + '</p>';
     return h + '</div>';
   }
@@ -34074,7 +34123,7 @@ window.BOStartApp = function () {
     ch.items = ch.items.filter(x => x.slot !== slot); ch.items.push(item);
     if (row.dropsOff) ch.items = ch.items.filter(x => x.slot !== 'OffHand');
     SBS.res = null; CMP.aEdited = false; CMP.a = null; CMP.b = null; CMP.read = null;
-    SBS.msg = 'Equipped ' + itemName(item) + ' on ' + ch.name + ' in this page' + (row.dropsOff ? ' (the off hand came off: it cannot be held with that weapon)' : '') + '; the Build and Damage tabs use it too.' + (ch.plan ? '' : ' Your save is never changed: Reset to save on the Build tab undoes it.');
+    SBS.msg = 'Equipped ' + itemName(item) + gsOnBase(item) + ' on ' + ch.name + ' in this page' + (row.dropsOff ? ' (the off hand came off: it cannot be held with that weapon)' : '') + '; the Build and Damage tabs use it too.' + (ch.plan ? '' : ' Your save is never changed: Reset to save on the Build tab undoes it.');
     if (ch.plan) planChanged(ch, {}); else buildEdited(ch, {});
   }
 
@@ -34112,7 +34161,7 @@ window.BOStartApp = function () {
     h += '<div class="table-wrap"><table class="tbl gs-table sbs-table"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>DPS</th>' + (score ? '<th title="' + dpsLabel + ', against ' + (both ? 'the weapons' : 'the item') + ' you wear now. The list is ranked by the score in Change, which also counts ' + why + '">DPS change</th>' : '') + '<th title="' + (score ? 'Score (DPS and defence as the slider weighs them' + (r.multi ? ', over the skills under Also count' : '') + ')' : 'DPS') + ' against ' + (both ? 'the weapons' : 'the item') + ' you wear now">Change</th><th></th></tr></thead><tbody>' +
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
-        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>';
+        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.rows.flatMap(x => [x.item, x.off]));
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Inlays' : 'uniques get Inlays' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
@@ -36144,4 +36193,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '0768685c987c';
+;window.BO_SIM_STAMP = 'e15f1ee83abe';

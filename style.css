@@ -1635,6 +1635,8 @@ body.compare-page #controls { display: none; }
 .gs-table tr.gs-changed td:nth-child(3) { background: color-mix(in srgb, var(--good) 6%, transparent); }
 .gs-unique { color: var(--dashboard-gold); }
 .gs-hov { cursor: help; }
+.gs-base { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.gs-base b { color: var(--text); }
 .gs-lines { margin-top: 4px; }
 .gs-lines summary { color: var(--accent); cursor: pointer; font-size: 12px; }
 .gs-lines .cmp-tip.pl-tip { margin: 6px 0 0; max-width: 420px; white-space: normal; text-align: left; } /* table cells are nowrap: let long lines wrap inside the border */

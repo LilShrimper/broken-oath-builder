@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '0768685c987c';
+self.BO_SIM_STAMP = 'e15f1ee83abe';
 
 
 
@@ -66,10 +66,42 @@ self.BO_SIM_STAMP = '0768685c987c';
     return n >= 0.1 && who && read ? who + ' gain ' + fmt(l.Part || 1) + '% of Base Damage as extra ' + arr(l.Types).map(t => cap(t) + ' ').join('') + 'Damage for every ' + n.toLocaleString('en-US') + read : '';
   }
 
+
+
+  const NTH = ['', '', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'], nth = n => NTH[n] || n + 'th';
+  const BODY_TAGS = ['minion', 'golem', 'companion', 'totem', 'zombie', 'skeleton warrior', 'skeletal mage', 'holy elemental'], bodies = b => /Totems/.test(b) && !/Ballistas/.test(b) ? b.replace('Totems', 'Totems and Ballistas') : b;
+  const EVENTS = { crit: 'When you critically strike', kill: 'When you kill', hit: 'When you hit', use: 'When you use a Skill', move: 'On a roll or Movement Skill (4 s cooldown)', block: 'When you Block', evade: 'When you Evade', warcry: 'When you Warcry',
+    sheathe: 'When you Sheathe', vowbreak: 'When you break a Vow', 'when hit': 'When you are hit', 'ailing death': 'When an enemy dies' };
+  const SPREADS = { ignite: 'Ignites', poison: 'Poisons', bleed: 'Bleeds', shock: 'Shock' };
+  function ruleText(l, v) {
+    const a = l.Args || {}, ev = String(a.event || ''), tag = String(a.tags || '').toLowerCase(), num = v != null ? fmt(v) : '', m = a.m ? ' within ' + a.m + ' m' : '';
+    const who = !tag ? '' : BODY_TAGS.includes(tag) ? ' of your ' + bodies(cap(tag) + 's') : ' with ' + ({ slam: 'Slams', spell: 'Spells', attack: 'Attacks' }[tag] || cap(tag) + ' Skills');
+    const when = ev === 'nth hit' ? 'Every ' + nth(a.n) + ' hit' + who : ev === 'nth use' ? 'Every ' + nth(a.n) + (tag === 'slam' ? ' Slam' : ' Skill') + ' you use' : ev === 'nth poison' ? 'Every ' + a.n + ' Poisons on one enemy' : /^When /.test(ev) ? ev : EVENTS[ev];
+    const only = !a.only ? '' : /around/.test(a.only) ? ', only to ' + a.only : ', only against ' + String(a.only).replace(/ enemies$/, '').replace(/^[a-z]/, c => c.toUpperCase()) + ' enemies';
+    const perSecond = " of your Skill's Damage per second";
+    if (l.Rule === 'splash') return num && 'Hits' + who + ' also strike ' + (a.n ? a.n + ' ' : '') + (a.n === 1 ? 'enemy' : 'enemies') + m + ' for ' + num + '% of the hit';
+    if (!when) return '';
+    switch (l.Rule) {
+      case 'burst_on': {
+        const as = ' as ' + cap(a.type) + ' Damage'; if (!num || ev === 'kill' || (tag && !/^nth (hit|use)$/.test(ev))) return ''; // the game words a kill's burst another way
+        if (ev === 'nth hit') return when + ' bursts for ' + num + '% of it' + as + m + only;
+        return when + ', a burst deals ' + num + '%' + (['crit', 'use', 'nth use', 'nth poison'].includes(ev) ? ' of that hit' + as : perSecond) + m + only;
+      }
+      case 'strike_at_once': return ev === 'crit' ? '' : when + ', all your ' + bodies(String(a.bodies)) + (num ? ' strike once together, for ' + num + '%' + (ev === 'nth use' ? ' of the Damage of that use' : perSecond) : ' strike at once');
+      case 'stack_on': return /bleeds/i.test(a.stack) ? '' : num && when + ', you gain ' + num + ' ' + cap(a.stack);
+      case 'hallow': return when + ', the ground' + m + ' is hallowed for ' + a.s + ' seconds';
+      case 'spread': { const of = SPREADS[String(a.of).toLowerCase()]; return ev === 'ailing death' && of ? when + ', your ' + of + ' on it ' + (of === 'Shock' ? 'jumps' : 'jump') + ' to ' + a.n + (a.n === 1 ? ' enemy' : ' enemies') + m : ''; }
+      case 'leave_corpse': return when + ', ' + (a.what || 'a corpse') + ' is left behind' + (a.max ? ', ' + a.max + ' at most' : ''); // Kindled Remains names neither: "Every eighth hit, a corpse is left behind."
+      case 'call_on': return num && when + (/^[aeiou]/i.test(a.helper) ? ', an ' : ', a ') + a.helper + ' fights for you for ' + a.s + ' seconds, ' + a.max + ' at most. It strikes with each of your uses for ' + num + '% of the Damage of that use';
+      case 'entropy_set_off': return when + ', all Entropy' + m + ' bursts at once';
+    }
+    return '';
+  }
+
   function plain(l, v, v2) {
     const types = arr(l.Types).map(cap).join(', '), tags = arr(l.Tags).map(cap).join(' '), who = tags ? ' with ' + tags + ' Skills' : '';
     const when = arr(l.When).length ? ' (' + arr(l.When).map(w => w.replace(/[_=]/g, ' ')).join(', ') + ')' : '';
-    if (l.Rule) { const a = l.Args || {}; return cap(l.Rule) + (v != null ? ' ' + fmt(v) : '') + ': ' + Object.keys(a).filter(k => k !== 'look').map(k => k + ' ' + a[k]).join(', '); }
+    if (l.Rule) { const a = l.Args || {}, said = ruleText(l, v); if (said) return said; return cap(l.Rule) + (v != null ? ' ' + fmt(v) : '') + ': ' + Object.keys(a).filter(k => k !== 'look').map(k => k + ' ' + a[k]).join(', '); }
     switch (l.Stat) {
       case 'added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage' + (tags ? ' to ' + tags + ' Skills' : '') + when;
       case 'weapon_added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage (this weapon)';
@@ -727,8 +759,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   const shortReach = S => !!S && +S.Range > 0 && +S.Range <= 300 && !arr(S.Tags).some(t => /^(minion|totem)$/i.test(t));
   const atRest = (opts, S) => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat(small(opts) ? [] : ['enemy_big'], (opts && opts.when) || [], d > 7 ? ['enemy_far'] : (d > 0 && d <= 3) || (!d && shortReach(S)) ? ['enemy_near'] : [])); };
+
+
+
+
+
+  const OWN_TYPE = new Set(['crit_chance_inc', 'crit_chance_base', 'crit_multi', 'area_inc', 'ailment_chance', 'repeats', 'chains', 'skill_becomes', 'skill_cost']);
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
+    if (OWN_TYPE.has(l.Stat) && arr(l.Types).length && !arr(l.Types).some(t => ctx.tags.has(lc(t)))) return false;
     for (const w of arr(l.When)) {
       const m = /^you_wield=(.+)$/.exec(w);
       if (m ? !ctx.wield.has(m[1]) : !ctx.when.has(w)) return false;
@@ -2159,6 +2198,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const isDamageLine = (GD, id) => damagePart(GD, id) > 0;
   const damageLines = (GD, affixes) => (affixes || []).reduce((n, a) => n + (a.oath || a.scar ? 0 : damagePart(GD, a.id)), 0);
 
+
+
+  const lineKind = a => (a || {}).Kind || ((a || {}).Seat === 'Half' ? 'half line' : ''), HALF_TIP = 'Half the value for half a Damage place: one of the Lesser crafts at the Forge';
   const damageFits = (GD, base, affixes, id) => { const p = damagePart(GD, id); return !p || damageLines(GD, affixes) + p <= damagePlaces(GD, base); };
 
 
@@ -2189,7 +2231,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return ch;
   }
 
-  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

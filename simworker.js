@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '18e561cc863f';
+self.BO_SIM_STAMP = '1842694466fc';
 
 
 
@@ -405,6 +405,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
   const MIRROR_NOT = new Set(['gem_level', 'skill_becomes', 'change_type', 'repeats', 'copy_share', 'extra_projectiles', 'extra_bodies', 'extra_minions', 'hit_into', 'placed_per_cast', 'chains', 'forks', 'pierce',
     'max_block', 'max_resist', 'taken_as', 'pool_from', 'reservation', 'stack_max', 'extra_curse']);
   function mirrorRing(ch, worn) {
@@ -412,7 +413,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const rule = it => worn.get(it).find(({ l }) => l.Rule === 'mirror'), has = rings.filter(rule); if (has.length !== 1) return [];
     const other = rings.find(it => it !== has[0]), k = (+(rule(has[0]).l.Args || {}).v || 0) / 100;
     if (!(k > 0) || (other.unique && other.unique === has[0].unique)) return [];
-    return worn.get(other).filter(({ l }) => l.Stat && !MIRROR_NOT.has(l.Stat)).map(e => ({ l: scaleLine(e.l, k), src: has[0].name || rule(has[0]).src, roll: e.roll == null ? e.roll : e.roll * k }));
+    return worn.get(other).filter(({ l }) => l.Stat && l.Stat !== 'engine' && !scaled(l) && !MIRROR_NOT.has(l.Stat)).map(e => ({ l: scaleLine(e.l, k), src: has[0].name || rule(has[0]).src, roll: e.roll == null ? e.roll : e.roll * k }));
   }
 
 
@@ -1648,6 +1649,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
     if (calls.length && usesK > 0) {
       const whole = afterEnemy * hitsK + struck, one = calledOne * (1 + repeats * price), side = Object.assign({}, opts, { hand: true, fired: null, noCalls: true, hitsPerSec: 0 });
       const barPace = of => {
@@ -1660,19 +1662,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         }
         return best > 0 ? Math.min(1, best / EVENT_RATE['nth use']) : 1;
       };
-      const critRate = (of, n) => {
+      const critRate = of => {
         let hits = 0, many = 0; const add = (k, c, b) => { hits += k * c / 100 * b; many += b; };
         for (const x of new Set([id].concat(bodySkills(GD, ch, opts)))) {
           const g = (ch.skills || []).find(q => q.id === x) || {}; if (!of.some(t => tagsOf(GD, x, g.supports).has(t))) continue;
           const r = calcSkill(GD, ch, x, x === id ? side : Object.assign(plainOf(opts), { noCalls: true })); if (r && r.cycleS > 0 && isFinite(r.cycleS)) add(1 / r.cycleS, r.critChance, r.bodies);
         }
-        const h = n < 2 && mainId !== id && !lasting(GD, mainId) && !placedBy((ch.skills || []).find(q => q.id === mainId)) && calcSkill(GD, ch, mainId, side);
-        return many > 0 ? hits / many + (h && h.cycleS > 0 && isFinite(h.cycleS) ? h.handK / h.cycleS * h.critChance / 100 : 0) : 0;
+        return many > 0 ? hits / many : 0;
       };
       for (const c of calls) {
         const A = c.line.Args || {}, ev = lc(A.event), of = calledTags(c.line), n = Math.max(1, +A.n || EVENT_N[ev] || 1);
         const roll = num(c.line, c.roll), v = A.v != null ? +A.v : roll > 2 ? roll : 100; // an idol's rolled number is the percent; a red without one rolls 1
-        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of, n) / n : ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? barPace(of) : 1);
+        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of) / n : ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? barPace(of) : 1);
         if (rate > 0) { struck += rate * (v === 100 ? whole / usesK : v / 100 * one); c.used = true; }
         notCounted.push(c);
       }

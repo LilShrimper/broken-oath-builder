@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'daf3b9c4c67d';
+self.BO_SIM_STAMP = '72398809b0f5';
 
 
 
@@ -475,6 +475,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+  const homesOf = new WeakMap();
+  function gemHeld(GD, ch, id, at) {
+    const S = GD.skills[id], G = (GD.scaling || {}).Gem || {}, CL = G.CharLevelForGemLevel; if (!S || S.Kind !== 'Gem' || !at || !arr(CL).length || !dealsDamage(GD, id)) return Infinity;
+    if (!homesOf.has(GD)) homesOf.set(GD, new Map(arr(GD.gemHomes).map(h => [lc(h.Id), arr(h.HomeClasses).map(lc)])));
+    const homes = homesOf.get(GD).get(lc(id)); if (!homes || !homes.length || !ch.classId || homes.includes(lc(ch.classId))) return Infinity;
+    const floor = arr(S.Tags).some(t => lc(t) === 'movement') ? G.OffClassMoveReqFloor || 0 : G.OffClassReqFloor || 0, have = +at[lc(S.Attribute)];
+    if (!isFinite(have)) return Infinity;
+    let L = 1; while (L < CL.length && Math.floor(G.ReqBase + G.ReqPerCharLevel * (CL[L] - G.ReqLevelOffset) + floor + 0.5) <= have) L++;
+    return L >= CL.length ? Infinity : L;
+  }
+
+
+
   function tagsOf(GD, id, supports) {
     const S = GD.skills[id] || {}, tags = new Set(arr(S.Tags).map(lc)); if (S.Delivery) tags.add(lc(S.Delivery));
     supports = supportSet(GD, supports);
@@ -832,7 +846,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const NOT_DAMAGE = new Set(['attribute', 'attribute_inc', 'life', 'life_inc', 'mana', 'mana_inc', 'mana_regen_inc', 'energy_shield', 'energy_shield_inc', 'es_recharge_inc', 'es_recharge_sooner', 'armour', 'armour_inc', 'evasion', 'evasion_inc',
     'block', 'max_block', 'resist', 'max_resist', 'life_regen', 'move_speed', 'damage_taken', 'enemy_deals_less', 'taken_as', 'taken_over_time', 'recoup', 'recover_on', 'leech', 'mana_before_life', 'armour_vs_elements',
     'item_rarity', 'gold_find', 'flask_charges', 'item_defences_inc', 'weapon_added', 'weapon_damage_inc', 'pool_from', 'reservation', 'hero_max_resist']);
-  const NOT_DAMAGE_RULES = new Set(['pet_gathers', 'free_from', 'shared_pain', 'overleech', 'channel_move', 'pull', 'give_up', 'leave_corpse', 'strike_at_once', 'hallow', 'grants_support', 'counts_as']);
+  const NOT_DAMAGE_RULES = new Set(['pet_gathers', 'free_from', 'shared_pain', 'overleech', 'channel_move', 'pull', 'give_up', 'leave_corpse', 'hallow', 'grants_support', 'counts_as']);
 
 
 
@@ -972,6 +986,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
 
+
+  const BODY_WORDS = { ballista: 'totem', ancestral: 'totem', orbiting: 'orbit' };
+  const calledTags = l => lc((l.Args || {}).bodies).replace('skeleton warrior', 'skeleton_warrior').replace('skeletal mage', 'skeletal_mage').replace('holy elemental', 'holy_elemental').replace('left in the ground', '')
+    .split(/[\s,]+/).map(w => w.replace(/s$/, '')).filter(w => w && !['and', 'or', 'blade', 'hammer', 'warrior'].includes(w)).map(w => BODY_WORDS[w] || w);
+
+
   const ADDED_AT = [[1, 0.01], [5, 0.025], [8, 0.055], [10, 0.08], [13, 0.18], [15, 0.3], [16, 0.52], [18, 0.75], [20, 1], [25, 1.2]];
   const addedAt = lv => { const i = ADDED_AT.findIndex(r => lv <= r[0]); if (i <= 0) return ADDED_AT[i < 0 ? ADDED_AT.length - 1 : 0][1]; const [a, x] = ADDED_AT[i - 1], [b, y] = ADDED_AT[i]; return x + (y - x) * (lv - a) / (b - a); };
 
@@ -1003,7 +1023,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
 
 
-    let level = gem.level || 1;
+    let level = Math.min(gem.level || 1, gemHeld(GD, ch, id, hero.attributes));
     for (const { l, roll } of hero.lines) if (l.Stat === 'gem_level' && reaches(l, ctx)) level += num(l, roll);
 
     level = Math.max(1, Math.min(40, Math.round(level)));
@@ -1073,7 +1093,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => tags.has(t) || gemIds(ch).concat(id).some(b => tagsOf(GD, b, ((ch.skills || []).find(g => g.id === b) || {}).supports).has(t));
+
+
+    let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => tags.has(t) || (arr(ch.bar).length ? ch.bar.map(lc) : gemIds(ch)).concat(id).some(b => tagsOf(GD, b, ((ch.skills || []).find(g => g.id === b) || {}).supports).has(t));
     const words = x => lc(x).replace(/^(an?|the) /, '').replace(/ (hit|hits|skill|skills)$/, '').replace(/ballistas/, 'totem').split(/ and | /).map(t => t.replace(/s$/, '')).filter(Boolean);
     const eventShare = (ev, n, s) => {
       ev = lc(ev);
@@ -1148,8 +1170,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       return 1 - off;
     };
+    const calls = [], standing = placedBy(gem) || !!(ownerOf(GD, id) || {}).BodyAt;
     for (const e0 of all) {
       let e = e0, l = e.l;
+      if (l.Rule === 'strike_at_once') { if (standing && calledTags(l).some(t => tags.has(t))) calls.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
       if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
       if (l.Rule === 'focus') { const A = l.Args || {}; focus.v += +A.v || 0; focus.v2 += +A.v2 || 0; focus.src = focus.src || e.src; fit.push(e); continue; }
 
@@ -1176,7 +1200,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      if (isMinion && !forMinions(l) && !e.own && !e.sup && l.Stat !== 'extra_minions' && l.Rule !== 'combo' && !MINION_TAGS.has(ruleTags(l)[0])) continue;
+
+
+      const mainAdds = l.Stat === 'added' && lc(arr(l.Types)[0]) === 'skill' && mainId === id && hero.lines.some(x => x.src === e.src && x.l.Rule === 'focus');
+      if (isMinion && !forMinions(l) && !mainAdds && !e.own && !e.sup && l.Stat !== 'extra_minions' && l.Rule !== 'combo' && !MINION_TAGS.has(ruleTags(l)[0])) continue;
 
 
 
@@ -1359,8 +1386,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (let t = 0; t < TYPES.length; t++) afterEnemy += (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare - intoK[t]);
 
     const noBomb = TYPES.map((_, t) => tags.has('bomb') ? (100 + incOf(t) - tot('damage_inc', l => typed(l, t) && arr(l.Tags).some(x => lc(x) === 'bomb'))) / (100 + incOf(t)) : 1);
-    let strikeOne = 0, helperOne = 0;
-    for (let t = 0; t < TYPES.length; t++) { const d = (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare); helperOne += d; strikeOne += d * noBomb[t]; }
+    let strikeOne = 0, helperOne = 0, calledOne = 0;
+    for (let t = 0; t < TYPES.length; t++) { const d = (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare); helperOne += d; strikeOne += d * noBomb[t]; calledOne += d / (enemyK[t] || 1) * enemyK[0] * noBomb[t]; }
     steps.enemy = afterEnemy;
 
 
@@ -1412,7 +1439,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (own > 0 || by.length) {
         const tm = tot('enemy_takes_more', l => !arr(l.Types).length), rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
         const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest), f = (100 + tm + avg) / (100 + tm);
-        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; strikeOne *= f; helperOne *= f; steps.enemy = afterEnemy;
+        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; strikeOne *= f; helperOne *= f; calledOne *= f; steps.enemy = afterEnemy;
         shock = { chance: own > 0 ? c * 100 : 0, size: by.length ? avg / any : size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
       }
     }
@@ -1479,6 +1506,43 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (ev === 'kill') { n.used = true; continue; }
         const per = ['nth hit', 'nth use', 'nth poison', 'life lost', 'pulse'].includes(ev) ? every : Math.max(1, +A.n || 1), out = ev === 'crit' && !(critChance > 0) ? 0 : Math.min(Math.max(1, +A.max || 1), eventRate(ev) / per * (+A.s || per));
         if (out > 0) { helperHits += hitsK * out * v / 100; n.used = true; }
+      }
+    }
+
+
+
+
+
+
+
+
+    if (calls.length && usesK > 0) {
+      const whole = afterEnemy * hitsK + struck, one = calledOne * (1 + repeats * price), side = Object.assign({}, opts, { hand: true, fired: null, noCalls: true, hitsPerSec: 0 });
+      const barPace = of => {
+        let best = 0; const all = of.includes('minion');
+        for (const b of new Set((ch.bar || []).map(lc))) {
+          const G = GD.skills[b]; if (!G) continue; const g = (ch.skills || []).find(x => x.id === b), T = tagsOf(GD, b);
+          if (!all && (!of.some(t => T.has(t)) || T.has('minion') || lc(G.Delivery) === 'bomb')) continue;
+          const cast = placedBy(g) || (ownerOf(GD, b) || {}).BodyAt ? PLACE_SECONDS : arr(G.Tags).some(t => lc(t) === 'attack') ? W.time * (G.WeaponTimePct != null ? G.WeaponTimePct : 100) / 100 : +G.UseTime || 0;
+          if (cast > 0) best = Math.max(best, 1 / (all ? Math.max(cast, +G.Cooldown || 0) : cast));
+        }
+        return best > 0 ? Math.min(1, best / EVENT_RATE['nth use']) : 1;
+      };
+      const critRate = (of, n) => {
+        let hits = 0, many = 0; const add = (k, c, b) => { hits += k * c / 100 * b; many += b; };
+        for (const x of new Set([id].concat(bodySkills(GD, ch, opts)))) {
+          const g = (ch.skills || []).find(q => q.id === x) || {}; if (!of.some(t => tagsOf(GD, x, g.supports).has(t))) continue;
+          const r = calcSkill(GD, ch, x, x === id ? side : Object.assign(plainOf(opts), { noCalls: true })); if (r && r.cycleS > 0 && isFinite(r.cycleS)) add(1 / r.cycleS, r.critChance, r.bodies);
+        }
+        const h = n < 2 && mainId !== id && !lasting(GD, mainId) && !placedBy((ch.skills || []).find(q => q.id === mainId)) && calcSkill(GD, ch, mainId, side);
+        return many > 0 ? hits / many + (h && h.cycleS > 0 && isFinite(h.cycleS) ? h.handK / h.cycleS * h.critChance / 100 : 0) : 0;
+      };
+      for (const c of calls) {
+        const A = c.line.Args || {}, ev = lc(A.event), of = calledTags(c.line), n = Math.max(1, +A.n || EVENT_N[ev] || 1);
+        const roll = num(c.line, c.roll), v = A.v != null ? +A.v : roll > 2 ? roll : 100; // an idol's rolled number is the percent; a red without one rolls 1
+        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of, n) / n : ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? barPace(of) : 1);
+        if (rate > 0) { struck += rate * (v === 100 ? whole / usesK : v / 100 * one); c.used = true; }
+        notCounted.push(c);
       }
     }
 
@@ -1697,7 +1761,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

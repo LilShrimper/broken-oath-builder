@@ -3897,7 +3897,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const count = t => cur.affixes.filter(a => !a.oath && !a.scar && (GD.affixes[lc(a.id)] || {}).Type === t).length; // a rare's Oathsworn / Scarred line sits on top of its 3 + 3
       const tops = list => list.filter(a => TOP.has(a)).length;
 
-      const BP = PARTS(), places = vow ? Infinity : BP.damagePlaces(GD, base), placeOk = (c, list) => c.af.Seat !== 'Damage' || BP.damageLines(GD, list) < places;
+      const BP = PARTS(), placeOk = (c, list) => vow || BP.damageFits(GD, base, list, c.a.id);
       const outsideRiven = put(items, slot, null).reduce((n, i) => n + rivenOn(i.affixes), 0); // Riven lines on every other item
       const rivenOk = (c, list) => !isRiven(c.a.id) || outsideRiven + rivenOn(list) < rivenMax;
       const topOk = (c, list) => !c.top || tops(list) < topMax;
@@ -4059,7 +4059,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (keep.includes(a) || affs.some(b => grp(b) === grp(a)) || !pool.has(lc(a.id))) continue;
         const n = affs.filter(b => !b.id.startsWith('unique:') && !b.oath && !b.scar && (isU || kind(b) === kind(a))).length;
         if (n >= (isU ? vowMax : per)) continue;
-        if (!isU && PARTS().isDamageLine(GD, a.id) && PARTS().damageLines(GD, affs) >= PARTS().damagePlaces(GD, baseOf(it0))) continue;
+        if (!isU && !PARTS().damageFits(GD, baseOf(it0), affs, a.id)) continue;
         const x = V(put(items, key, Object.assign({}, it0, { affixes: affs.concat([a]) })));
         if (x >= fv * (1 - MIN_GAIN)) { affs.push(a); fv = Math.max(fv, x); added = true; }
         if (due()) yield prog();
@@ -4080,10 +4080,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const qOf = b => !(b.Armour || b.Evasion || b.EnergyShield || b.DamageMin) ? 0 : Math.min(newQuality, (b.Tags || []).includes('Ashen') ? 10 : 999);
-    const uniqueIds = items => new Set(items.filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
+
+
+    const twiceOk = slot => /^(ring\d*|mainhand|offhand)$/i.test(String(slot || ''));
+    const uniqueIds = (items, slot) => new Set(twiceOk(slot) ? [] : items.filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
 
     function* bestFor(slot, items, filter, K) {
-      const keepIt = at(items, slot), others = put(items, slot, null), taken = uniqueIds(others);
+      const keepIt = at(items, slot), others = put(items, slot, null), taken = uniqueIds(others, slot);
       const mainB = baseOf(at(items, 'MainHand'));
 
       const okBase = b => (!filter || filter(b)) && ((slot !== 'MainHand' && !(slot === 'OffHand' && oneHandWeapon(b))) || mainOk(b));
@@ -4543,7 +4546,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (!lvOk(u.Level || b.Level)) { skip.level++; continue; }
         const it = { slot: b.Slot, base: b.Id, rarity: 'Unique', unique: u.Id, name: u.Name, level: il, quality: qOf(b), affixes: [], runes: [] };
         rollUnique(it, uRoll);
-        const places = [], place = (key, from, out) => { if (!uniqueIds(put(from, key, null)).has(lc(u.Id))) places.push({ key, from, out: out || [] }); };
+        const places = [], place = (key, from, out) => { if (!uniqueIds(put(from, key, null), key).has(lc(u.Id))) places.push({ key, from, out: out || [] }); };
         if (b.Slot === 'Idol') {
           const out = roomFor(b); if (!out) { skip.room++; continue; }
           const from = items.filter(i => !out.includes(i)); place('Idol' + idolCount(from), from, out);
@@ -6293,7 +6296,7 @@ window.BOPlanner = function (ctx) {
       if (over.length) h += '<p class="hint bad">' + it.rarity + ' items hold ' + lim + ' prefix' + (lim > 1 ? 'es' : '') + ' and ' + lim + ' suffix' + (lim > 1 ? 'es' : '') + '.</p>';
       if (edit) {
         const dmg = PARTS.damageLines(GD, it.affixes), dmgMost = slot === 'Idol' ? Infinity : PARTS.damagePlaces(GD, base); // the game's Damage places
-        const grp = (t, extra) => all.filter(a => a.Type === t && !used.has(a.Group) && (extra || a.Seat !== 'Damage' || dmg < dmgMost)).sort((x, y) => x.Id.localeCompare(y.Id))
+        const grp = (t, extra) => all.filter(a => a.Type === t && !used.has(a.Group) && (extra ? a.Seat !== 'Half' : slot === 'Idol' || PARTS.damageFits(GD, base, it.affixes, a.Id))).sort((x, y) => x.Id.localeCompare(y.Id))
           .map(a => opt(a.Id, modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2) + (a.Kind ? ' · ' + a.Kind : '') + ' (' + a.Id + ')')).join('');
         h += '<label class="field"><span>Add an affix <span class="meta">' + count('Prefix') + '/' + lim + ' prefixes, ' + count('Suffix') + '/' + lim + ' suffixes' + (isFinite(dmgMost) ? ', ' + dmg + '/' + dmgMost + ' damage lines' : '') + '; added at the top tier your item level allows</span></span><select data-f="addaffix"><option value="">Pick an affix…</option>' +
           '<optgroup label="Prefixes">' + grp('Prefix') + '</optgroup><optgroup label="Suffixes">' + grp('Suffix') + '</optgroup></select></label>';
@@ -18169,15 +18172,16 @@ window.BOFaq = function (ctx) {
 
 
 
+
   const FORGE_MATS125 = [
-    ['Ember', 'A coal that never cools. Tier I crafts.'],
-    ['Glyph Shard', 'A shard of a dwarven glyph. Tier II crafts, and unmaking a crafted mod.'],
-    ['Oathsteel', 'Steel from a broken vow. Tier III crafts.'],
-    ['Heartwood', 'Living wood from Myrh Forest. Pays for the forest\'s recipes.'],
-    ['Sunstone', 'A stone that holds the desert\'s noon. Pays for the Desolated Plains\' recipes.'],
-    ['Frost-Iron', 'Iron that never thaws. Pays for the snow lands\' recipes.'],
-    ['Massadian Essence', 'Ember-light bottled in the Massadian Fire Lands. Pays for the Fire Lands\' recipes.'],
-    ['Bog Amber', 'Sap the swamp turned to stone. Pays for the Kabarian Swamp\'s recipes.'],
+    ['Ember', 'Pays at the Forge for new lines on your gear, such as Life or Resistances.'],
+    ['Glyph Shard', 'Pays at the Forge for Damage lines, for sockets, and to make a magic item rare.'],
+    ['Oathsteel', 'Pays at the Forge for the strongest lines, and to reroll a red.'],
+    ['Heartwood', 'Pays at the Forge for new lines on your gear, such as Life, Mana, Attributes, Attack Speed.'],
+    ['Sunstone', 'Pays at the Forge for new lines on your gear, such as Fire Resistance, Critical Strike Chance, Movement Speed.'],
+    ['Frost-Iron', 'Pays at the Forge for new lines on your gear, such as Cold Resistance, Armour, Energy Shield.'],
+    ['Massadian Essence', 'Pays at the Forge for new lines on your gear, such as Poison Resistance, Minion Damage, Leech.'],
+    ['Bog Amber', 'Pays at the Forge for new lines on your gear, such as Lightning Resistance, Mana Regeneration.'],
     ['Gloomsilver', 'Silver that drinks the light. It pays for the best tiers of a line, and for idol crafts in the Cube.'],
     ['Oathcinder', 'What is left when an oath burns. Spent to Unswear a rare, red or Oathword.'],
     ['Forgeheart', 'A Riven Lord\'s forge heart. It pays for the Red Forge and the Dwarven Forge.'],
@@ -18199,13 +18203,16 @@ window.BOFaq = function (ctx) {
     ['Wayfarer\'s Stride', 'Add', 'Adds crafted Movement Speed to boots (a suffix)', 'Forge Tablet, found in the Desolated Plains'],
     ['Rimeward', 'Add', 'Adds a crafted Cold Resistance suffix', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Frostplate', 'Add', 'Adds increased Armour, Evasion and Energy Shield to armour and shields', 'Forge Tablet, found in the Harmoniyan Lands'],
-    ['Rimeweave', 'Add', 'Adds maximum Energy Shield to tomes, armour with Energy Shield, shields, gloves, boots, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
+    ['Rimeweave', 'Add', 'Adds maximum Energy Shield, Armour or Evasion Rating to armour and shields, or maximum Energy Shield to tomes, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Rimebite', 'Add', 'Adds Cold Damage to melee weapons and bows, or increased Cold Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Second Strike', 'Reforge', 'All lines roll again inside their tiers', 'Forge Tablet, found in the Harmoniyan Lands'],
     ['Graveward', 'Add', 'Adds a crafted Poison Resistance suffix', 'Forge Tablet, found in the Massadian Fire Lands'],
     ['Spellcraft', 'Add', 'Adds increased Damage with Spells to wands, rune daggers, staves, tomes, shields, helms, chests, gloves, boots and belts', 'Forge Tablet, found in the Massadian Fire Lands'],
     ['Bloodbound', 'Add', 'Adds Leech of Life to any weapon, gloves and rings, or Leech of Mana or Energy Shield to gloves, rings and amulets', 'Forge Tablet, found in the Massadian Fire Lands'],
     ['Grave Brand', 'Add', 'Adds Minion Damage to scythes, wands, holy maces, staves, tomes, shields, helms, chests, gloves, boots, belts, rings and amulets, or Minion Speed to wands, holy maces, tomes, shields, helms, gloves, boots, rings and amulets, or Minion Life to tomes, shields, helms, chests, belts and rings', 'Known when the Forge opens'],
+    ['Grave Eye', 'Add', 'Adds Critical Strike Chance of Minions to wands, holy maces, staves, scythes, gloves, rings and amulets', 'Known when the Forge opens'],
+    ['Grave Blow', 'Add', 'Adds Critical Strike Multiplier of Minions to wands, holy maces, staves, scythes, gloves, rings and amulets', 'Known when the Forge opens'],
+    ['Grave Spike', 'Add', 'Adds Penetration of every kind for Minions to wands, holy maces, staves and scythes', 'Known when the Forge opens'],
     ['Stormward', 'Add', 'Adds a crafted Lightning Resistance suffix', 'Forge Tablet, found in the Kabarian Swamp'],
     ['Fen Spring', 'Add', 'Adds Mana Regeneration to wands, rune daggers, staves, tomes, helms, rings and amulets', 'Forge Tablet, found in the Kabarian Swamp'],
     ['Stormcall', 'Add', 'Adds Lightning Damage to melee weapons and bows, or increased Lightning Damage to any weapon, tomes, quivers, chests, gloves, belts, rings and amulets', 'Forge Tablet, found in the Kabarian Swamp'],
@@ -18274,7 +18281,7 @@ window.BOFaq = function (ctx) {
       '<b>Cut a Dwarven Rune Socket</b> into a ring or amulet (4 Rivenstone, 2 Forgeheart, 10 Gloomsilver, 1,500,000 gold; each cut this league costs more). <b>Move the Socket</b> and its rune to another ring or amulet (1 Rivenstone, 500,000 gold).',
       'Drops bring Dwarven Runes of tiers 3, 4 and 5. A rune has one Damage line and up to three for defence.',
     ]));
-    return h + hint('From the Patch 125 game files and the in-game Guide (25 Dec 2026): the public game data does not hold the Forge. Numbers change with every patch.');
+    return h + hint('From the Patch 128 game files and the in-game Guide (27 Dec 2026): the public game data does not hold the Forge. Numbers change with every patch.');
   }
   const TUNDRA_OATHS125 = [ // [name, Danger, the game's own text, extra]
     ['Oath of Thick Blood', 2, 'Packs have 10% more Life. 10% more Rare monsters', ''],
@@ -18299,7 +18306,7 @@ window.BOFaq = function (ctx) {
       'The chest pays runes. The game\'s Guide calls the Tundra Desert the best place for runes and Experience; Gloomsilver drops there too.',
     ]));
     h += card('Tundra Oaths', table(['Oath', 'Danger', 'What it does'], TUNDRA_OATHS125.map(o => ['<b>' + esc(o[0]) + '</b>', '+' + o[1], esc(o[2]) + (o[3] ? '. <b>' + esc(o[3]) + '</b>' : '')]), 'faq-wrap') +
-      hint('2 Oaths are on offer each week, out of a pool of 6. Each point of Danger pays 8% more loot, 2% more chance for reds and 4% more Experience.'));
+      hint('2 Oaths are on offer each week, out of a pool of 6. Each point of Danger pays ' + (D.loot || 8) + '% more loot, ' + (D.reds || 10) + '% more chance for reds and ' + (D.xp || 4) + '% more Experience.'));
     return h + hint('From the Patch 125 game files and the in-game Guide (25 Dec 2026): the public game data does not hold the Tundra Desert. Numbers change with every patch.');
   }
 
@@ -18388,7 +18395,7 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("Sigils and Danger", list([
       "A Sigil adds one prize and one danger to a map. If you fall, one shatters. Right-click one in your pouch to slot it.",
-      "<b>Each point of Danger</b> pays 8% more loot, 2% more chance for reds and 4% more Experience, and gives the boss 10% more Life and his warned blows 4% more Damage. Sigils, the mods you light on Riven maps and Core Pressure all add to it.",
+      "<b>Each point of Danger</b> pays 8% more loot, 10% more chance for reds and 4% more Experience, and gives the boss 10% more Life and his warned blows 4% more Damage. Sigils, the mods you light on Riven maps and Core Pressure all add to it.",
       "A <b>Sigilbearer</b> drops Sigils. If it escapes, it sheds one.",
       "A <b>red Oath Sigil</b> gives a map one Oath, one Burden and one sure reward, and takes 2 places. If you fall, it shatters first.",
       "On Riven maps an amber row among the mods is a weak spot of your hero: fix it, or light another mod.",
@@ -18493,7 +18500,7 @@ window.BOFaq = function (ctx) {
     ]) + redHomes(GD));
     h += card("How a red grows", list([
       "Two copies of a red make one with every value at its best.",
-      "An <b>Inlay</b> copies a rare's best line onto a red at 50% of its value. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
+      "An <b>Inlay</b> copies a rare's best line onto a red at 50% of its value. These count in full: Life, Armour, Evasion, Energy Shield, Block, Resistances, Damage taken, Mana, Leech, Movement Speed. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
       "An Inlay is a line on the item itself, tagged like Inlay 2 with its tier. Hold Alt to read the full text and range.",
       "Quality makes the base better (see <b>Forge &amp; Crafting</b>).",
       "<b>Core Touched</b> items have one line no other base has, and you can wear them early. They drop only inside the Core, more with Core Pressure.",
@@ -22653,8 +22660,8 @@ window.BOCharacter = function (ctx) {
     const all = vow ? G.vowAffixes(M.slot, base, it) : base ? G.affixesFor(base) : isIdol ? Object.values(gd.affixes).filter(a => (a.BaseTags || []).some(t => /^Idol/.test(t)) && (a.Tiers || []).length) : G.affixesFor(base);
 
 
-    const full = !flag && !vow && !isIdol && PARTS.damageLines(gd, it.affixes) >= PARTS.damagePlaces(gd, base);
-    const opts = T => all.filter(a => a.Type === T && !used.has(a.Group) && !(full && a.Seat === 'Damage')).map(a => ({ id: a.Id, t: safe(() => G.modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2)) + (a.Kind ? ' (' + a.Kind + ')' : ''), c: rollChance(a, base) })).sort((x, y) => x.t.localeCompare(y.t))
+    const full = a => !flag && !vow && !isIdol && !PARTS.damageFits(gd, base, it.affixes, a.Id);
+    const opts = T => all.filter(a => a.Type === T && !used.has(a.Group) && !full(a) && !(flag && a.Seat === 'Half')).map(a => ({ id: a.Id, t: safe(() => G.modLine(a.Line, a.Tiers[0].Max, a.Tiers[0].Max2)) + (a.Kind ? ' (' + a.Kind + ')' : ''), c: rollChance(a, base) })).sort((x, y) => x.t.localeCompare(y.t))
       .map(o => '<option value="' + esc(o.id) + '"' + (o.c ? ' data-c="' + esc(o.c.pct + '|' + o.c.of) + '"' : '') + '>' + esc(o.t) + '</option>').join('');
     return '<select class="io-add" data-f="addaffix"' + (flag ? ' data-x="' + flag + '"' : '') + ' aria-label="' + esc(label) + '"><option value="">&lt;' + esc(label) + '&gt;</option>' +
       (Array.isArray(type) ? type : type ? [type] : ['Prefix', 'Suffix']).map(T => '<optgroup label="' + T + 'es">' + opts(T) + '</optgroup>').join('') + '</select>';
@@ -24683,6 +24690,10 @@ window.BOCloud = function (ctx) {
 
   const inlayShares = GD => arr((((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).Shares);
   const shareAt = (GD, n) => { const s = inlayShares(GD); return s.length ? +s[Math.min(n, s.length - 1)] : 1; };
+
+
+
+  const fullInlay = (GD, A) => arr((((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).Full).some(g => lc(g) === lc(A.Group));
   const lessLevels = (v, k) => { if (k >= 0.9999 || !v) return v; if (Math.abs(v - Math.round(v)) > 1e-8) return Math.floor(v * k * 10 + 0.5) / 10; return Math.floor(v * k + 0.5) || Math.sign(v); };
   const scaleLine = (l, k) => { if (k === 1) return l; if (l.Stat === 'engine') return Object.assign({}, l, { Part: (l.Part || 1) * k }); const x = v => v == null ? v : l.Stat === 'gem_level' ? lessLevels(+v, k) : Array.isArray(v) ? v.map(n => n * k) : v * k; return Object.assign({}, l, { V: x(l.V) }, l.V2 != null ? { V2: x(l.V2) } : {}); };
 
@@ -24690,6 +24701,7 @@ window.BOCloud = function (ctx) {
 
 
   const engineN = size => size > 0 ? +(1035 / size).toPrecision(2) : 0;
+  const inlayShare = (GD, A, n) => fullInlay(GD, A) ? 1 : shareAt(GD, n);
 
   function affixLine(A, a, k) {
     const l = Object.assign({}, A.Line, { V: a.v, V2: a.v2 }, A.Line.Stat === 'engine' && !A.Line.N ? { N: engineN(+a.v) } : {});
@@ -24701,13 +24713,13 @@ window.BOCloud = function (ctx) {
     const red = it.unique && GD.uniques[it.unique], out = []; let n = 0;
     for (const a of it.affixes || []) {
       const A = GD.affixes[a.id]; if (!A || !A.Line) continue;
-      out.push(affixLine(A, a, red && !a.whole ? shareAt(GD, n++) : 1).l);
+      out.push(affixLine(A, a, red && !a.whole ? inlayShare(GD, A, n++) : 1).l);
     }
     return out;
   }
 
 
-  const inlayShown = (GD, A, a, n) => affixLine(A, a, a.whole || a.crafted || a.oath ? 1 : shareAt(GD, n)); // the page's own marks of a whole line (build125.js character)
+  const inlayShown = (GD, A, a, n) => affixLine(A, a, a.whole || a.crafted || a.oath ? 1 : inlayShare(GD, A, n)); // the page's own marks of a whole line (build125.js character)
 
 
   function markLine(GD, it) {
@@ -24785,7 +24797,7 @@ window.BOCloud = function (ctx) {
       const byId = {}; for (const n of dc.Nodes || []) byId[n.Id] = n;
       for (const id of (ch.dragon && ch.dragon.nodes) || []) { const n = byId[id]; if (n) for (const l of n.Mods || []) push(l, 'Dragonling: ' + (n.Name || id)); }
     }
-    const reds = new Set();
+    const reds = new Set(), worn = new Map(); // worn: each item's own entries in out without its base's, for the mirror below
     for (const it of ch.items || []) {
       const b = GD.bases[it.base], name = it.name || (b && b.Name) || it.base;
 
@@ -24801,11 +24813,15 @@ window.BOCloud = function (ctx) {
       if (b && !red) for (const l of b.Implicits || []) if (!(offWeapon && l.Stat === 'gem_level')) push(l, name);
       if (red && b && b.Slot === 'MainHand' && it.slot !== 'OffHand') for (const l of itemBase(GD, it).Implicits || []) if (l.Stat === 'gem_level') push(l, name);
       { const l = red && markLine(GD, it); if (l) push(l, name); }
+      const from = out.length;
       if (red && red.Steel === 'weapon') { const n = stepRow((GD.redRules || {}).SteelAttackGemLevels, it.itemLevel || red.Level || 1); if (n > 0) push({ Stat: 'gem_level', V: n, Tags: ['attack'] }, name); }
       for (const l of affixLines(GD, it)) push(l, name);
       if (it.unique && GD.uniques[it.unique]) {
 
-        if (reds.has(it.unique) && (GD.redRules || {}).OneCopyCounts) continue;
+
+
+        const second = reds.has(it.unique) && !!(GD.redRules || {}).OneCopyCounts;
+        if (second && !/^(ring\d*|mainhand|offhand)$/i.test(String(it.slot || ''))) continue;
         reds.add(it.unique);
 
 
@@ -24814,6 +24830,7 @@ window.BOCloud = function (ctx) {
         const share = redShare(GD, it.itemLevel);
         (GD.uniques[it.unique].Mods || []).forEach((m, i) => {
           const roll = it.rolls && it.rolls[i] != null ? +it.rolls[i] : null, l = lineOf(m);
+          if (second && !(l && l.Stat)) return;
           if (m.Grow && share !== 1 && l && l.V != null) push(Object.assign({}, l, { V: Array.isArray(l.V) ? l.V.map(v => v * share) : l.V * share }), name, roll != null ? roll * share : null);
           else push(m, name, roll);
         });
@@ -24823,7 +24840,9 @@ window.BOCloud = function (ctx) {
       const w = oathwordOf(GD, it);
       for (const { l, R } of runeLines(GD, it)) push(l, name + ' (' + R.Name + ')');
       if (w) for (const l of (w.Mods || []).concat(frameLines(GD, it, w))) push(l, w.Name);
+      worn.set(it, out.slice(from));
     }
+    mirrorRing(ch, worn).forEach(e => out.push(Object.assign(e, { mirror: true })));
 
 
 
@@ -24832,6 +24851,18 @@ window.BOCloud = function (ctx) {
 
     for (const id of new Set(ch.bar || [])) { const S = GD.skills[id]; if (S && S.Role === 'helper' && +(S.Minion || {}).AttackEvery > 0) for (const l0 of S.Lines || []) { const l = lineOf(l0); if (l && l.Stat && !arr(l.Tags).length) push(l.Stat === 'enemy_resist_lowered' ? Object.assign({ foe: true }, l) : l, S.Name); } }
     return effects(GD, ch, layMarks(GD, ch, out));
+  }
+
+
+
+  const MIRROR_NOT = new Set(['gem_level', 'skill_becomes', 'change_type', 'repeats', 'copy_share', 'extra_projectiles', 'extra_bodies', 'extra_minions', 'hit_into', 'placed_per_cast', 'chains', 'forks', 'pierce',
+    'max_block', 'max_resist', 'taken_as', 'pool_from', 'reservation', 'stack_max', 'extra_curse']);
+  function mirrorRing(ch, worn) {
+    const rings = arr(ch.items).filter(it => /^ring\d*$/i.test(String(it.slot || '')) && worn.has(it)); if (rings.length !== 2) return [];
+    const rule = it => worn.get(it).find(({ l }) => l.Rule === 'mirror'), has = rings.filter(rule); if (has.length !== 1) return [];
+    const other = rings.find(it => it !== has[0]), k = (+(rule(has[0]).l.Args || {}).v || 0) / 100;
+    if (!(k > 0) || (other.unique && other.unique === has[0].unique)) return [];
+    return worn.get(other).filter(({ l }) => l.Stat && !MIRROR_NOT.has(l.Stat)).map(e => ({ l: scaleLine(e.l, k), src: has[0].name || rule(has[0]).src, roll: e.roll == null ? e.roll : e.roll * k }));
   }
 
 
@@ -25582,6 +25613,11 @@ window.BOCloud = function (ctx) {
       const exTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
       const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
+
+
+
+      const mm = arr(GD.ailmentStates).find(s => lc(s.Id) === 'maim');
+      if (mm && mm.V > 0 && laid('maim')) add({ Stat: 'enemy_takes_more', V: mm.V, Types: ['physical'] }, mm.Name);
     }
 
 
@@ -25596,15 +25632,21 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
     let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => tags.has(t) || (arr(ch.bar).length ? ch.bar.map(lc) : gemIds(ch)).concat(id).some(b => tagsOf(GD, b, ((ch.skills || []).find(g => g.id === b) || {}).supports).has(t));
     const words = x => lc(x).replace(/^(an?|the) /, '').replace(/ (hit|hits|skill|skills)$/, '').replace(/ballistas/, 'totem').split(/ and | /).map(t => t.replace(/s$/, '')).filter(Boolean);
     const eventShare = (ev, n, s) => {
-      ev = lc(ev);
+      ev = lc(ev).replace(/^(you place|placing) /, '');
+      if (ev === 'sheathe' || ev === 'you sheathe') return onBar('sheathe') ? 1 - Math.exp(-EVENT_RATE.sheathe / n * s) : 0;
       if (/block|enemy hits|when hit/.test(ev)) return 0;
       if (/warcry/.test(ev)) return onBar('cry') ? 1 - Math.exp(-0.25 / n * s) : 0;
       if (/movement|^move$|roll/.test(ev)) return mainTags().has('movement') ? 1 - Math.exp(-0.1 / n * s) : 0;
       if (/tenth of your mana/.test(ev)) return manaShare() >= 0.1 ? 1 : 0;
       if (/of one element/.test(ev)) return 0.45;
+      if (/^an? .+ or /.test(ev)) return ev.split(' or ').some(p => words(p).every(t => mainTags().has(t))) ? 1 : 0;
       return /^an? /.test(ev) && words(ev).every(t => mainTags().has(t)) ? 1 : 0;
     };
 
@@ -25626,8 +25668,11 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+    const woes = new Set(hero.lines.filter(({ l }) => l.fx === 'woe').map(({ l }) => l.by)).size;
     let armyN = null; const marks = (hero.lines.find(({ l }) => l.mark) || { l: {} }).l.mark || 0;
-    const perCount = l => { const p = lc(l.Per); return p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'minion' ? (armyN == null ? (armyN = armyOf(GD, ch, hero.lines)) : armyN) : 0; };
+    const perCount = l => { const p = lc(l.Per); return p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = armyOf(GD, ch, hero.lines)) : armyN) : 0; };
 
 
 
@@ -25719,6 +25764,7 @@ window.BOCloud = function (ctx) {
 
 
       if (l.Rule === 'returning') { const A = l.Args || {}; if (!isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); if (+A.v && +A.v !== 35) again += A.v / 100; else comeBack++; } continue; }
+      if (l.Rule === 'mirror') { if (hero.lines.some(x => x.mirror)) fit.push(e); else notCounted.push({ src: e.src, line: l, roll: e.roll }); continue; } // mirrorRing: its lines are in the sheet already
 
       if (l.Rule === 'empower_next' || (l.Rule === 'sure_crit' && (l.Args || {}).event)) { if (!isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) nexts.push(e); continue; }
 
@@ -26105,15 +26151,18 @@ window.BOCloud = function (ctx) {
       if (!a.PctOfHit || noAil) continue;
       const t = TYPES.indexOf(lc(a.Type)), chance0 = layChance(a.Id), chance = chance0, sureBleeds = a.Id === 'bleed' && extraLays > 0;
       const part = mid[t] * part0; if (!(chance > 0 || sureBleeds) || !(part > 0)) continue;
-      const more = extraLays > 0 ? extraLays / part0 : 0; // the extra Bleeds' blow is a whole hit, whatever the Skill's own share
+
+
+
+      const more = a.Id === 'bleed' && extraLays > 0 ? extraLays / part0 : 0;
       const k = (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * ailMoreK[t] * (1 + tot('ailment_multi', l => !l.Of || [a.Id, 'all_dot'].includes(lc(l.Of))) / 100) * enemyK[t];
-      const one = part * a.PctOfHit / 100 * k, laid = lays * chance + more * (a.Id === 'bleed' ? 1 : chance);
+      const one = part * a.PctOfHit / 100 * k, laid = lays * chance + more;
       const secs = Math.max(0.5, Math.min(7.5, a.Seconds / Math.max(0.01, 1 + tot('ailment_faster', l => !l.Of || lc(l.Of) === a.Id) / 100)));
       let dps;
       if (a.Id === 'ignite') {
 
 
-        const n = (lays + more) * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
+        const n = lays * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
         dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100);
       }
       else dps = one * laid;
@@ -26514,8 +26563,13 @@ window.BOCloud = function (ctx) {
     const k = base.Slot === 'MainHand' ? 'Weapon' : Object.keys(P).find(p => base.Slot === p || base.Class === p || tags.includes(p));
     return P[k] > 0 ? P[k] : Infinity;
   }
-  const isDamageLine = (GD, id) => (GD.affixes[String(id || '').toLowerCase()] || {}).Seat === 'Damage';
-  const damageLines = (GD, affixes) => (affixes || []).filter(a => !a.oath && !a.scar && isDamageLine(GD, a.id)).length;
+
+
+  const damagePart = (GD, id) => ({ Damage: 1, Half: 0.5 })[(GD.affixes[String(id || '').toLowerCase()] || {}).Seat] || 0;
+  const isDamageLine = (GD, id) => damagePart(GD, id) > 0;
+  const damageLines = (GD, affixes) => (affixes || []).reduce((n, a) => n + (a.oath || a.scar ? 0 : damagePart(GD, a.id)), 0);
+
+  const damageFits = (GD, base, affixes, id) => { const p = damagePart(GD, id); return !p || damageLines(GD, affixes) + p <= damagePlaces(GD, base); };
 
 
 
@@ -26536,7 +26590,7 @@ window.BOCloud = function (ctx) {
     return ch;
   }
 
-  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -29321,7 +29375,7 @@ window.BOStartApp = function () {
         if (!['Prefix', 'Suffix'].includes(affix.Type) || usedSlots[affix.Type] >= limit) continue;
         if (!(affix.BaseTags || []).some(tag => tags.has(tag)) || (affix.ExcludeTags || []).some(tag => tags.has(tag))) continue;
         if (usedGroups.has(affix.Group || affix.Id)) continue;
-        if (affix.Seat === 'Damage' && PARTS.damageLines(GD, item.affixes) >= PARTS.damagePlaces(GD, base)) continue; // no Damage place left
+        if (!PARTS.damageFits(GD, base, item.affixes, affix.Id)) continue; // no Damage place left
         if (!affix.Line || !(S5.COUNTED.has(affix.Line.Stat) || affix.Line.Stat === 'engine')) continue;
         const tierIndex = (affix.Tiers || []).findIndex(tier => tier.ILvl <= (item.level || ch.level));
         if (tierIndex < 0) continue;
@@ -35943,4 +35997,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'edfb791cb92b';
+;window.BO_SIM_STAMP = '18e561cc863f';

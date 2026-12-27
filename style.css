@@ -2430,7 +2430,7 @@ body.ch-dragging, body.ch-dragging * { cursor: grabbing !important; user-select:
 .ch-skill.main { border-color: color-mix(in srgb, var(--dashboard-gold) 55%, var(--line)); }
 .ch-skill-name { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .ch-skill-link { margin: 5px 0 3px 28px; cursor: default; }
-.pl-link-btn { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 3px 10px 3px 6px; border: 1px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--dashboard-gold) 14%, transparent); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; text-align: left; cursor: pointer; }
+.pl-link-btn { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; max-width: 100%; padding: 3px 10px 3px 6px; border: 1px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--dashboard-gold) 14%, transparent); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; text-align: left; cursor: pointer; }
 .pl-link-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dashboard-gold) 55%, transparent); }
 .pl-link-btn:disabled { cursor: default; opacity: .7; }
 .pl-link-ring { width: 12px; height: 12px; flex: none; border: 2px solid var(--dashboard-gold); border-radius: 50%; }

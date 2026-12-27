@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '72398809b0f5';
+self.BO_SIM_STAMP = '3e0b8119b2d2';
 
 
 
@@ -437,27 +437,81 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
 
+  const supportSockets = (GD, level) => arr(GD.supportSockets).filter(l => (level || 1) >= l).length;
 
 
 
 
 
-
-
-  const FORM_FITS = { trap_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall'], tags: [], ids: ['summon_ballista'] },
-    totem_support: { delivery: ['projectile', 'chain', 'nova', 'skyfall', 'bomb', 'slam'], tags: ['wave'], ids: [] } };
 
 
   const ALSO_FITS = { penetration: ['spell'] };
-  const supportSockets = (GD, level) => arr(GD.supportSockets).filter(l => (level || 1) >= l).length;
-  function supportFits(GD, skillId, supId) {
-    const S = GD.skills[lc(skillId)], P = GD.supports[lc(supId)]; if (!S || !P) return false;
-    const tags = arr(S.Tags).map(lc), need0 = arr(P.RequiresAnyTag).map(lc), need = need0.length ? need0.concat(ALSO_FITS[lc(supId)] || []) : need0, no = arr(P.ExcludeTags).map(lc);
-    const F = FORM_FITS[lc(supId)];
-    if (arr(S.AcceptsSupports).map(lc).includes(lc(supId)) || (F && F.ids.includes(lc(skillId)))) return true;
-    if (F && !F.delivery.includes(lc(S.Delivery)) && !F.tags.some(t => tags.includes(t))) return false;
-    return (!need.length || need.some(t => tags.includes(t))) && !no.some(t => tags.includes(t));
+
+  const FLY = ['projectile', 'chain', 'nova'];
+  const FORM_FITS = { trap_support: FLY.concat('skyfall'), totem_support: FLY.concat('skyfall', 'bomb', 'slam', 'rain', 'wave'), skyfall: FLY.concat('brand'),
+    bombard: FLY.concat('bomb'), orbit: ['projectile'], rain_support: ['projectile'], driftbolt: ['projectile'] };
+
+  const FORM_TAG = { totem_support: 'totem', trap_support: 'trap', bombard: 'bomb', orbit: 'orbit' };
+
+  const MINION_FITS = ['gather_fury', 'bloodlust_support', 'hunters_mark_support', 'rend', 'deep_wounds', 'living_storm', 'contagion_flame', 'shatter', 'honed_edge', 'deathblow', 'vicious_projectiles', 'added_poison'];
+  const CALLS = ['vow', 'woe', 'toll', 'sentence', 'cry', 'banner'], CHANNELS = ['spin', 'beam', 'spray', 'corpsefeast'];
+  const LINE_FITS = ['damage_more', 'gain_as_extra', 'crit_chance_inc', 'crit_multi', 'penetration', 'cooldown_recovery'];
+  const SHAPE_LINES = ['chains', 'forks', 'pierce', 'extra_projectiles', 'area_inc'];
+
+
+  function supportWhy(GD, skillId, supId, worn) {
+    const id = lc(supId), sid = lc(skillId), S = GD.skills[sid], P = GD.supports[id]; if (!S || !P || S.Kind === 'Utility') return 'none';
+    const has = arr(worn).map(lc), others = has.filter(x => x !== id), tags = arr(S.Tags).map(lc), way = lc(S.Delivery), mods = arr(P.Mods);
+    const minion = tags.includes('minion'), channel = CHANNELS.includes(way), stat = n => mods.some(m => m.Stat === n), rule = n => mods.some(m => m.Rule === n);
+    const need = arr(P.RequiresAnyTag).map(lc), drops = x => x === 'rain_support' || x === 'skyfall';
+    if (id === 'homeward' && S.bReturnFlight) return 'returns';
+    if (id === 'homeward' ? others.some(drops) : drops(id) && others.includes('homeward')) return 'falls';
+    if (arr(S.AcceptsSupports).map(lc).includes(id)) return '';
+    if (minion && way === 'summon' && MINION_FITS.includes(id) && (id !== 'vicious_projectiles' || tags.includes('projectile'))) return '';
+    if ((id === 'skyfall' || id === 'trap_support') && way === 'totem' && tags.includes('bow')) return '';
+    if (id === 'trap_support' && way === 'skyfall') return '';
+    if (id === 'spell_echo' && (['woe', 'sentence', 'cry'].includes(way) || (channel && need.some(t => tags.includes(t))))) return '';
+    if (tags.includes('totem') && !minion && (id === 'cast_on_crit' || id === 'cast_when_hit')) return '';
+    if (stat('repeats') && (CALLS.includes(way) || way === 'blink')) return 'repeat';
+
+
+    if (!tags.includes('attack') && !(minion && way === 'summon') && (!arr(S.Parts).length || sid === 'grave_call') && mods.length) {
+      const live = m => m.Rule ? m.Rule === 'form' || (m.Rule === 'cast_on' && way !== 'vow') || (m.Rule === 'lay_on_hit' && /linked/.test((m.Args || {}).of)) || (way === 'cry' && (m.Args || {}).event === 'warcry')
+        : m.V > 0 && !arr(m.Tags).map(lc).includes('minion') && ((m.Stat === 'area_inc' && (tags.includes('area') || tags.includes('aura'))) || (m.Stat === 'duration_inc' && tags.includes('duration'))
+          || (m.Stat === 'cooldown_recovery' && S.Cooldown > 0) || (m.Stat === 'skill_cost' && way !== 'vow') || m.Stat === 'reservation' || (m.Stat === 'effect_inc' && !['shock', 'freeze', 'chill', 'brittle'].includes(lc(m.Of)))
+          || (m.Stat === 'repeats' && !arr(m.Tags).length && tags.includes('channelling')));
+      if (!mods.some(live)) return 'nohit';
+    }
+    const F = FORM_FITS[id], wave = tags.includes('wave') && way === 'melee' && !tags.includes('movement');
+    if (F && !F.includes(way) && !(wave && F.includes('wave')) && !(id === 'rain_support' && way === 'totem' && tags.includes('bow'))) return 'form';
+    if (id === 'bladewake' && way === 'totem') return 'hand';
+    if (id === 'homeward' && way === 'orbit') return 'circles';
+    if (id === 'multiple_totems') return tags.includes('totem') || others.includes('totem_support') ? '' : 'totem';
+    if (id === 'multistrike' && tags.includes('companion')) return 'swing';
+
+    const turned = others.map(x => arr((GD.supports[x] || {}).Mods).find(m => m.Stat === 'skill_becomes' && m.V >= 100)).filter(Boolean).pop(), type = lc(turned ? turned.To : S.DamageType);
+    const monster = lc((S.Minion || {}).MonsterId), forms = others.map(x => FORM_TAG[x]), isType = t => TYPES.includes(t);
+    const meets = t => isType(t) ? (turned ? type === t : type === t || tags.includes(t)) : tags.includes(t) || forms.includes(t) || (t === 'attack' && !tags.includes('spell')) || (monster && (t === 'minion' || t === monster))
+      || (t === 'movement' && sid === 'thousand_cuts') || (way === 'orb' && !F && (t === 'projectile' || t === 'chain'));
+    const byTag = !need.length || id === 'totem_support' || need.some(meets) || arr(ALSO_FITS[id]).some(t => tags.includes(t)) || (way === 'bomb' && (id === 'chain' || (id === 'pierce' && sid === 'skipshell')));
+
+    const no = arr(P.ExcludeTags).find(t => tags.includes(lc(t)) && !(lc(t) === 'movement' && way === 'charge' && id === 'bladewake') && !(lc(t) === 'attack' && F)); if (no) return 'not:' + no;
+    if (byTag) return '';
+
+
+    if (F || rule('form') || (mods.some(m => SHAPE_LINES.includes(m.Stat)) && !has.includes(id))) return 'tags';
+    const own = tagsOf(GD, sid, others), hits = arr(S.Parts).length && sid !== 'grave_call';
+    return mods.some(m => {
+      if (!(m.V > 0) || !LINE_FITS.includes(m.Stat)) return false;
+      const T = arr(m.Types).map(lc).filter(isType), lt = arr(m.Tags).map(lc);
+      if (m.Stat === 'cooldown_recovery' && !lt.length) return S.Cooldown > 0;
+      return hits && (!T.length || T.includes(type)) && lt.every(t => own.has(t)) && (!arr(m.When).includes('you_channelling') || tags.includes('channelling'));
+    }) ? '' : 'tags';
   }
+  const supportFits = (GD, skillId, supId, worn) => !supportWhy(GD, skillId, supId, worn);
+
+  const HELPS = ['flame_support', 'ice_support', 'zap_support', 'venom_support', 'totem_support', 'trap_support', 'bombard', 'orbit'];
+  const supportCould = (GD, skillId, supId) => supportFits(GD, skillId, supId, [supId]) || HELPS.some(h => h !== lc(supId) && supportFits(GD, skillId, h, []) && supportFits(GD, skillId, supId, [supId, h]));
 
 
 
@@ -943,15 +997,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const fillsTriggers = (GD, id) => arr((ownerOf(GD, id) || {}).Flags).includes('FillsTriggers');
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
   const lasting = (GD, id) => !!(ownerOf(GD, id) && !ownerOf(GD, id).LinkedSkill) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
-  const linkOf = gem => gem.link && gem.link !== 'none' && gem.link !== gem.id ? gem.link : '';
 
-  const ownTrigger = (GD, gem) => gem && gem.link !== undefined && !linkOf(gem) ? triggerIn(GD, gem) : null;
+  const linksOf = gem => gem && gem.link ? String(gem.link).split(',').map(x => x.trim()).filter(x => x && x !== 'none' && x !== gem.id) : [];
+  const linksTo = (gem, id) => !!gem.link && linksOf(gem).includes(id);
+
+  const ownTrigger = (GD, gem) => gem && gem.link !== undefined && !linksOf(gem).length ? triggerIn(GD, gem) : null;
 
   function triggerOf(GD, ch, id, opts) {
     const gems = ch.skills || [], me = gems.find(s => s.id === id);
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
-    const by = gems.find(s => s.id !== id && linkOf(s) === id && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
-    const fired = g => gems.some(s => s.id !== g.id && linkOf(s) === g.id && triggerIn(GD, s)) || !!ownTrigger(GD, g);
+    const by = gems.find(s => s.id !== id && linksTo(s, id) && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
+    const fired = g => gems.some(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s)) || !!ownTrigger(GD, g);
     const canFire = (g, any) => dealsDamage(GD, g.id) && (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g) && (any || !fired(g));
     if (opts.triggerSource) {
       const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
@@ -971,8 +1027,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return main ? Object.assign({ source: main.id, mode: 'self', turns: turnsOf(GD, ch, id, main.id, ownT.support, true) }, ownT) : null;
   }
 
+
+
   function turnsOf(GD, ch, id, source, support, isMain) {
-    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => gems.filter(s => s.id !== g.id && linkOf(s) === g.id && triggerIn(GD, s));
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => bar.size && !bar.has(g.id) ? [] : gems.filter(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s));
     const out = gems.filter(g => g.id !== source && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (linked(g).length ? linked(g).some(s => s.id === source && triggerIn(GD, s).support === support)
       : isMain && bar.has(g.id) && (ownTrigger(GD, g) || {}).support === support)).map(g => g.id);
     return out.includes(id) ? out : [id];
@@ -1761,7 +1819,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2004,7 +2062,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const isDamageLine = (GD, id) => (GD.affixes[String(id || '').toLowerCase()] || {}).Seat === 'Damage';
   const damageLines = (GD, affixes) => (affixes || []).filter(a => !a.oath && !a.scar && isDamageLine(GD, a.id)).length;
 
-  const api = { damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+
+
+  const linkIds = v => [...new Set(String(v || '').split(',').map(x => x.trim()).filter(x => x && x !== 'None'))];
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const dropLink = (v, id) => linkIds(v).filter(x => !same(x, id)).join(',');
+  const swapLink = (v, from, to) => linkIds(linkIds(v).map(x => same(x, from) ? to : x).join(',')).join(',');
+
+  const api = { linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, extractCharacter, characterFromCode, swornOaths, runeHoldOk, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2219,8 +2284,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   const supportSockets = (GD, ch, skill, lvl) => S5.supportSockets(GD, lvl || ((ch && ch.gemLevels) || {})[skill] || 1);
 
-  function supportChoices(GD, ch, skill) {
-    return Object.values(GD.supports).filter(P => P && P.Name && S5.supportFits(GD, skill, P.Id)).sort((a, b) => a.Name.localeCompare(b.Name))
+
+
+  const wornIn = (ch, skill) => (((ch && ch.sockets) || []).find(s => lc(s.skill) === lc(skill)) || {}).supports || [];
+  function supportChoices(GD, ch, skill, worn) {
+    const any = worn === 'any', now = any ? [] : (worn || wornIn(ch, skill)).map(x => lc(x).replace('@granted', ''));
+    const goes = id => any || now.includes(id) ? S5.supportCould(GD, skill, id) : S5.supportFits(GD, skill, id, now);
+    return Object.values(GD.supports).filter(P => P && P.Name && goes(lc(P.Id))).sort((a, b) => a.Name.localeCompare(b.Name))
       .map(P => ({ id: lc(P.Id), name: P.Name, desc: P.Text || P.Description || '' }));
   }
 
@@ -2242,7 +2312,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     o = o || {}; opt = opt || {};
     const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = supportSockets(GD, ch, skillId, lvl);
     const blocked = new Set((opt.blocked || []).map(lc)), owned = PARTS.ownedSupports(ch);
-    const fits = supportChoices(GD, ch, skillId).map(c => c.id);
+    const fits = supportChoices(GD, ch, skillId, 'any').map(c => c.id);
 
 
     const attrs = heroOf(GD, ch, o).attributes, met = id => S5.supportMet(GD, id, attrs);
@@ -2266,7 +2336,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       seen.set(key, v); return v;
     };
 
-    const lost = sups => sups.length - S5.supportSet(GD, sups).length, lost0 = lost(pinned), goes = picks => lost(pinned.concat(picks)) <= lost0;
+
+    const inNow = new Set((o.supportsOverride || wornIn(ch, skillId)).map(x => lc(x).replace('@granted', '')));
+    const out = sups => sups.filter(id => !S5.supportFits(GD, skillId, id, inNow.has(id) ? sups : sups.filter(x => x !== id))).length;
+    const lost = sups => sups.length - S5.supportSet(GD, sups).length + out(sups), lost0 = lost(pinned), goes = picks => lost(pinned.concat(picks)) <= lost0;
     function* climb() {
       let cur = [];
       while (cur.length < k) { let best = null, bv = -Infinity; for (const p of pool) if (!cur.includes(p) && goes(cur.concat(p))) { const v = evalSet(cur.concat(p)); yield; if (v > bv) { bv = v; best = p; } } if (best == null) { k = cur.length; seen.clear(); break; } cur = cur.concat(best); }
@@ -2372,7 +2445,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '1842694466fc';
+self.BO_SIM_STAMP = 'd66248bed4de';
 
 
 
@@ -568,8 +568,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
+
   function tagsOf(GD, id, supports) {
-    const S = GD.skills[id] || {}, tags = new Set(arr(S.Tags).map(lc)); if (S.Delivery) tags.add(lc(S.Delivery));
+    const S = GD.skills[id] || {}, type = lc(S.DamageType), tags = new Set(arr(S.Tags).map(lc).filter(t => t === type || !TYPES.includes(t))); if (TYPES.includes(type)) tags.add(type); if (S.Delivery) tags.add(lc(S.Delivery));
     supports = supportSet(GD, supports);
     if (S.Minion && S.Minion.MonsterId) { tags.add(lc(S.Minion.MonsterId)); if (/golem/.test(id)) tags.add('golem'); if (id === 'summon_skeletal_mage') tags.add('skeletal_mage'); }
     if (tags.has('brand')) tags.add('spark');
@@ -1202,6 +1207,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     };
 
     const eventRate = ev => (ev === 'warcry' && !onBar('cry')) || (ev === 'sheathe' && !onBar('sheathe')) || (ev === 'trap off' && !onBar('trap')) || (ev === 'channel pulse' && !tags.has('channelling')) || ev === 'move' ? 0 : EVENT_RATE[ev] || 0;
+
+
+
+    const beside = ev => ev === 'move' && mainTags().has('movement') ? EVENT_RATE.move : eventRate(ev);
     const manaShare = () => { const m = mainId === id ? S : GD.skills[mainId] || {}, g = (ch.skills || []).find(x => x.id === mainId) || gem; return hero.mana > 0 ? manaOf(GD, m, mainId === id ? level : g.level || 1, W) / hero.mana : 0; };
     const comboLine = l => {
       const A = l.Args || {}, of = words(A.b), el = /of another/i.test(A.b), who = el ? ['spell'] : of;
@@ -1632,12 +1641,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (ev === 'nth hit') strike(hitsK / every * k);
         else if (ev === 'crit') strike(usesK * critChance / 100 * (critMulti / 100 / critK) * k);
         else if (ev === 'use' || ev === 'nth use' || ev === 'nth poison') strike(usesK * (1 + repeats * price) / (ev === 'use' && !A.n ? 1 : every) * k);
-        else if (own && !opts.fired && eventRate(ev) > 0) { helperHits += eventRate(ev) / every * v / 100 * hitsK; n.used = true; }
+        else if (own && !opts.fired && beside(ev) > 0) { helperHits += beside(ev) / every * v / 100 * hitsK; n.used = true; }
       }
       else if (l.Rule === 'heavy_blow') strike(hitsK / every);
       else if (l.Rule === 'call_on' && own) {
         if (ev === 'kill') { n.used = true; continue; }
-        const per = ['nth hit', 'nth use', 'nth poison', 'life lost', 'pulse'].includes(ev) ? every : Math.max(1, +A.n || 1), out = ev === 'crit' && !(critChance > 0) ? 0 : Math.min(Math.max(1, +A.max || 1), eventRate(ev) / per * (+A.s || per));
+        const per = ['nth hit', 'nth use', 'nth poison', 'life lost', 'pulse'].includes(ev) ? every : Math.max(1, +A.n || 1), out = ev === 'crit' && !(critChance > 0) ? 0 : Math.min(Math.max(1, +A.max || 1), beside(ev) / per * (+A.s || per));
         if (out > 0) { helperHits += hitsK * out * v / 100; n.used = true; }
       }
     }

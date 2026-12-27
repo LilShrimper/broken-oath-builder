@@ -1,4 +1,4 @@
-window.BO_APP_V = 1003;
+window.BO_APP_V = 1006;
 
 
 
@@ -25254,7 +25254,13 @@ window.BOCloud = function (ctx) {
 
 
   const small = opts => ['white', 'magic'].includes(lc(opts && opts.rank));
-  const atRest = opts => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat(small(opts) ? [] : ['enemy_big'], (opts && opts.when) || [], d > 7 ? ['enemy_far'] : d > 0 && d <= 3 ? ['enemy_near'] : [])); };
+
+
+
+
+
+  const shortReach = S => !!S && +S.Range > 0 && +S.Range <= 300 && !arr(S.Tags).some(t => /^(minion|totem)$/i.test(t));
+  const atRest = (opts, S) => { const d = +(opts && opts.distance) || 0; return new Set(['you_still'].concat(small(opts) ? [] : ['enemy_big'], (opts && opts.when) || [], d > 7 ? ['enemy_far'] : (d > 0 && d <= 3) || (!d && shortReach(S)) ? ['enemy_near'] : [])); };
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
     for (const w of arr(l.When)) {
@@ -25641,7 +25647,7 @@ window.BOCloud = function (ctx) {
     const shaped = supIds.some(s => shapeOf(GD, s) >= 0);
     { const own = tagsOf(GD, id, supIds); for (const { l } of hero.lines) if (l.Rule === 'grants_support' && ruleTags(l).every(t => own.has(t))) { const P = Object.values(GD.supports || {}).find(p => lc(p.Name) === lc((l.Args || {}).support)); if (P && !supIds.includes(lc(P.Id)) && !(shaped && shapeOf(GD, P.Id) >= 0)) supIds.push(lc(P.Id)); } }
     const tags = tagsOf(GD, id, supIds);
-    const ctx = { tags, wield: wield(GD, ch), when: atRest(opts) };
+    const ctx = { tags, wield: wield(GD, ch), when: atRest(opts, S) };
     const isAttack = S.WeaponPct != null, isMinion = tags.has('minion');
 
 
@@ -36112,4 +36118,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '9c01718c711f';
+;window.BO_SIM_STAMP = 'c3e8e28e5755';

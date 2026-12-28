@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '297bf1a2e17d';
+self.BO_SIM_STAMP = '59cc1e7045c5';
 
 
 
@@ -11,7 +11,7 @@ self.BO_SIM_STAMP = '297bf1a2e17d';
 
   function sig(l) {
     if (l.Rule) { const a = l.Args || {}; return 'R:' + l.Rule + '|' + Object.keys(a).filter(k => k !== 'v' && k !== 'look').sort().map(k => k + '=' + a[k]).join(',') + '|' + arr(l.Tags).join(','); }
-    return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].join('|');
+    return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : []).join('|'); // Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026
   }
   const numRe = v => new RegExp('(^|[^\\d.])' + String(v).replace('.', '\\.') + '(?![\\d.])');
 
@@ -98,23 +98,43 @@ self.BO_SIM_STAMP = '297bf1a2e17d';
     return '';
   }
 
+
+  const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
+  const ONE_WORD = { spell: 'Spells', attack: 'Attacks', slam: 'Slams' };
+  const skillsOf = t => { const a = arr(t), last = a.find(x => ONE_WORD[x]); return last ? a.filter(x => x !== last).map(cap).concat(ONE_WORD[last]).join(' ') : a.map(cap).join(' ') + ' Skills'; };
+  const WHEN = { enemy_shocked: 'against Shocked enemies', enemy_burning: 'against Burning enemies', enemy_sentenced: 'against Sentenced enemies', enemy_far: 'against enemies beyond 7 m',
+    enemy_big: 'against Rare, Unique and Guardian enemies', 'you_wield=shield': 'while you wield a Shield' };
+  const LAY = { bleed: 'cause Bleeding', ignite: 'Ignite', poison: 'Poison', shock: 'Shock', chill: 'Chill' }, POOL = { life: 'Life', mana: 'Mana', energy_shield: 'Energy Shield' };
+
+  const CHAIN = ['physical', 'lightning', 'cold', 'fire', 'poison'], fromAll = l => CHAIN.every(t => arr(l.From).includes(t) || (l.Stat === 'change_type' && t === l.To));
+
   function plain(l, v, v2) {
-    const types = arr(l.Types).map(cap).join(', '), tags = arr(l.Tags).map(cap).join(' '), who = tags ? ' with ' + tags + ' Skills' : '';
-    const when = arr(l.When).length ? ' (' + arr(l.When).map(w => w.replace(/[_=]/g, ' ')).join(', ') + ')' : '';
+    const types = arr(l.Types).map(cap).join(', '), tags = arr(l.Tags).map(cap).join(' '), who = tags ? ' with ' + skillsOf(l.Tags) : '';
+    const cond = arr(l.When), when = !cond.length ? '' : cond.every(w => WHEN[w]) ? ' ' + cond.map(w => WHEN[w]).join(' ') : ' (' + cond.map(w => w.replace(/[_=]/g, ' ')).join(', ') + ')';
+    const body = BODY_TAGS.includes(tags.toLowerCase()) ? tags + 's' : '';
     if (l.Rule) { const a = l.Args || {}, said = ruleText(l, v); if (said) return said; return cap(l.Rule) + (v != null ? ' ' + fmt(v) : '') + ': ' + Object.keys(a).filter(k => k !== 'look').map(k => k + ' ' + a[k]).join(', '); }
     switch (l.Stat) {
-      case 'added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage' + (tags ? ' to ' + tags + ' Skills' : '') + when;
+      case 'added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage' + (tags ? ' to ' + skillsOf(l.Tags) : '') + when;
       case 'weapon_added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage (this weapon)';
       case 'weapon_damage_inc': return fmt(v) + '% increased Damage of this weapon';
       case 'item_defences_inc': return fmt(v) + '% increased Defences of this item';
       case 'damage_inc': return fmt(v) + '% increased ' + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'damage_more': return fmt(v) + '% more ' + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'max_resist': return '+' + fmt(v) + '% to maximum ' + types + ' Resistance';
-      case 'resist': return '+' + fmt(v) + '% to ' + types + ' Resistance' + when;
+      case 'resist': return '+' + fmt(v) + '% to ' + list(arr(l.Types).map(t => cap(t) + ' Resistance')) + when;
       case 'gem_level': return '+' + fmt(v) + ' to Level of all ' + (tags ? tags + ' ' : '') + 'Skill Gems';
       case 'crit_multi': return '+' + fmt(v) + '% to Critical Strike Multiplier' + who + when;
       case 'crit_chance_inc': return fmt(v) + '% increased Critical Strike Chance' + who + when;
-      case 'gain_as_extra': return (tags ? tags + 's gain ' : 'Gain ') + fmt(v) + '% of Base ' + arr(l.From).map(cap).join(', ') + ' Damage as extra ' + cap(l.To) + ' Damage';
+      case 'gain_as_extra': return (body ? body + ' gain ' : 'Gain ') + fmt(v) + '% of Base ' + (fromAll(l) ? 'Damage' : list(arr(l.From).map(t => cap(t) + ' Damage'))) + ' as extra ' + cap(l.To) + ' Damage' + (body ? '' : who);
+      case 'change_type': return fmt(v) + '% of ' + (fromAll(l) ? 'all Damage' : list(arr(l.From).map(t => cap(t) + ' Damage'))) + who + ' becomes ' + cap(l.To) + ' Damage';
+      case 'gold_find': return fmt(v) + '% increased Gold found';
+      case 'leech': return 'Leech ' + fmt(v) + '% of maximum ' + (POOL[l.Pool] || 'Life') + ' for each second you use ' + (tags ? skillsOf(l.Tags) : 'your Skills') + when;
+      case 'ailment_chance': return fmt(v) + '% chance to ' + (LAY[l.Of] || 'lay ' + cap(l.Of)) + ' on Hit' + who + when;
+      case 'effect_inc': return fmt(v) + '% increased Effect of ' + cap(l.Of) + when;
+      case 'armour': return '+' + fmt(v) + ' to Armour' + when;
+      case 'evasion': return '+' + fmt(v) + ' to Evasion Rating' + when;
+      case 'penetration': return 'Damage Penetrates ' + fmt(v) + '% ' + (isElemental(l) ? 'Elemental Resistances' : types ? list(arr(l.Types).map(t => cap(t) + ' Resistance')) : 'Resistance of every kind') + who + when;
+      case 'speed': if (body) return body + ' have ' + fmt(v) + '% increased Attack, Cast and Movement Speed' + when; break;
       case 'engine': return engineText(l, +v) || (tags ? tags + ' Skills' : 'Your Skills') + ' gain extra ' + (types ? types + ' ' : '') + 'Damage from ' + cap(l.Read) + ' (' + fmt(v) + ')';
     }
     return cap(l.Stat) + (v != null ? ' ' + fmt(v) : '') + (l.Of ? ' (' + cap(l.Of) + ')' : '') + (types ? ' [' + types + ']' : '') + who + when;
@@ -131,12 +151,12 @@ self.BO_SIM_STAMP = '297bf1a2e17d';
     const p = (first < 0 && T[sig(l) + '-']) || T[sig(l)];
 
 
-    if (p && (v != null || !p.includes('{v}')) && (!v2 || p.includes('{v2}'))) return { text: p.replace('{v}', fmt(v)).replace('{v2}', fmt(v2)), ours: false };
+    if (p && (v != null || !p.includes('{v}')) && (!v2 || p.includes('{v2}'))) return { text: p.replace('{v}', fmt(v)).replace('{v2}', fmt(v2 == null ? v : v2)), ours: false };
 
     const ts = arr(l.Types);
     if (!l.Rule && ts.length === 1) for (const o of ['fire', 'cold', 'lightning', 'poison', 'physical']) {
       const q = o !== ts[0] && T[sig(Object.assign({}, l, { Types: [o] }))];
-      if (q && q.includes(cap(o)) && (!v2 || q.includes('{v2}'))) return { text: q.split(cap(o)).join(cap(ts[0])).replace('{v}', fmt(v)).replace('{v2}', fmt(v2)), ours: false };
+      if (q && q.includes(cap(o)) && (!v2 || q.includes('{v2}'))) return { text: q.split(cap(o)).join(cap(ts[0])).replace('{v}', fmt(v)).replace('{v2}', fmt(v2 == null ? v : v2)), ours: false };
     }
     return { text: plain(l, v, v2), ours: true };
   }

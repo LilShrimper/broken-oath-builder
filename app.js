@@ -1,4 +1,4 @@
-window.BO_APP_V = 1008;
+window.BO_APP_V = 1009;
 
 
 
@@ -3839,9 +3839,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     };
 
 
-    const kindOk = kindFilter(cfg.dmgKinds), kindLine = af => !kindOk || !af.Line || kindOk(af.Line);
+    const kindOk = kindFilter(cfg.dmgKinds);
 
 
+
+    const COUNT_STATS = new Set(['extra_bodies', 'extra_minions', 'chains', 'extra_projectiles']);
+    const idolCountLine = af => !!af.Line && COUNT_STATS.has(af.Line.Stat) && (af.BaseTags || []).some(t => /^Idol/.test(t));
+    const kindLine = af => (!!cfg.idolCount || !idolCountLine(af)) && (!kindOk || !af.Line || kindOk(af.Line));
     const tierFor = (af, il) => af.Tiers.findIndex(t => t.ILvl <= (il || ilvl)); // tiers run best first; -1: too low an item level for any
     const runeSlots = base => {
       const R = GD.runeSockets || {}, tags = base.Tags || [], keys = Object.keys(R).filter(k => tags.includes(k) || base.Slot === k);
@@ -11423,6 +11427,8 @@ window.BOItemSearch = function (ctx) {
   }
   const plain = (GD, m) => rangeText(GD, m);
 
+  const lineTags = m => window.BOItemSearch.lineTags(m);
+  const tagWords = ms => (ms || []).map(m => lineTags(m).join(' ')).join(' ');
   const wordLine = (GD, mm) => mm.Text || plain(GD, mm);
 
 
@@ -11516,7 +11522,7 @@ window.BOItemSearch = function (ctx) {
       const sp = special(b), t = baseTier[b.Id];
       ALL.push({ cat: 'base', id: b.Id, name: b.Name, level: b.Level || 1, slots: [slotName(b.Slot)], types: [baseType(b)],
         tiers: [sp || 'T' + t], tierSort: sp ? 100 : t, icon: baseIcon(b), b, bkind: kindOf(b),
-        text: [b.Name, kindOf(b) === 'Plain' ? '' : kindOf(b), baseType(b), slotName(b.Slot), ...allImp(b).map(m => plain(GD, m))].join(' ') });
+        text: [b.Name, kindOf(b) === 'Plain' ? '' : kindOf(b), baseType(b), slotName(b.Slot), ...allImp(b).map(m => plain(GD, m)), tagWords(allImp(b))].join(' ') });
     }
     for (const u of Object.values(GD.uniques || {})) {
       const b = GD.bases[lc(u.BaseId)];
@@ -11526,14 +11532,14 @@ window.BOItemSearch = function (ctx) {
 
 
         tiers: [tier].concat(window.BOGrail && window.BOGrail.shardOf && window.BOGrail.shardOf(GD, u) ? [SHARD_TAG] : []), tierSort: window.BOItemSearch.TIERS.indexOf(tier), gtier: window.BOItemSearch.redTier(GD, u), icon: baseIcon(b), u, b, lines, bkind: kindOf(b),
-        text: [u.Name, b && b.Name, kindOf(b) === 'Plain' ? '' : kindOf(b), b && baseType(b), ...lines].join(' ') });
+        text: [u.Name, b && b.Name, kindOf(b) === 'Plain' ? '' : kindOf(b), b && baseType(b), ...lines, tagWords(u.Mods)].join(' ') });
     }
     for (const w of GD.runewords || []) {
       const bs = wordBases(GD, w);
       const tier = w.Crowned ? 'Crowned' : w.Secret ? 'Secret' : w.Combo ? 'Two-class' : 'Standard';
       ALL.push({ cat: 'oathword', id: w.Id, name: w.Name, level: w.Level || 1, slots: uniqSorted(bs.map(b => slotName(b.Slot)), SLOT_ORDER), types: uniqSorted(bs.map(baseType)),
         tiers: [tier], tierSort: ['Standard', 'Two-class', 'Secret', 'Crowned'].indexOf(tier), icon: 'oathword', w, secret: !!w.Secret,
-        text: [w.Name, w.Class, ...(w.Combo || []), ...(w.Mods || []).map(mm => wordLine(GD, mm))].join(' '),
+        text: [w.Name, w.Class, ...(w.Combo || []), ...(w.Mods || []).map(mm => wordLine(GD, mm)), tagWords(w.Mods)].join(' '),
         runeText: (w.Runes || []).map(r => (GD.runes[lc(r)] || {}).Name || r).join(' ') });
     }
     for (const a of Object.values(GD.affixes || {})) {
@@ -11543,13 +11549,13 @@ window.BOItemSearch = function (ctx) {
       const line = rangeText(GD, a.Line, Math.min(lo.Min, hi.Min), Math.max(lo.Max, hi.Max), lo.Min2 != null ? Math.min(lo.Min2, hi.Min2) : null, hi.Max2 != null ? Math.max(lo.Max2, hi.Max2) : null);
       ALL.push({ cat: 'mod', id: a.Id, name: line, level: Math.min(...tiers.map(t => t.ILvl || 1)), slots: uniqSorted(bs.map(b => slotName(b.Slot)), SLOT_ORDER), types: uniqSorted(bs.map(baseType)),
         tiers: a.Kind ? [a.Kind] : tiers.map((_, i) => 'T' + (i + 1)), tierSort: 0, icon: 'mod', a, affixType: a.Type,
-        text: [line, a.Type, a.Group, a.Kind || '', ...tiers.map(t => t.Name)].join(' ') }); // Kind: Riven mod or Mythic line (gamedata.js)
+        text: [line, tagWords([a]), a.Type, a.Group, a.Kind || '', ...tiers.map(t => t.Name)].join(' ') }); // Kind: Riven mod or Mythic line (gamedata.js)
     }
     for (const r of Object.values(GD.runes || {})) {
       const jewel = r.Kind === 'jewel' || /^jw_/.test(r.Id);
       const lines = [...(r.Weapon || []).map(m => plain(GD, m)), ...(r.Armour || []).map(m => plain(GD, m))];
       ALL.push({ cat: 'rune', id: r.Id, name: r.Name, level: r.Level || 1, slots: ['Weapon', 'Off-hand', 'Helm', 'Chest'], types: [jewel ? 'Jewel' : 'Rune'],
-        tiers: ['Tier ' + (r.Tier || 1)], tierSort: r.Tier || 1, icon: jewel ? 'jewel' : 'rune', r, jewel, text: [r.Name, jewel ? 'Jewel' : 'Rune', ...lines, ...sigGuardians(GD, r).map(n => n + ' signature')].join(' ') });
+        tiers: ['Tier ' + (r.Tier || 1)], tierSort: r.Tier || 1, icon: jewel ? 'jewel' : 'rune', r, jewel, text: [r.Name, jewel ? 'Jewel' : 'Rune', ...lines, tagWords(r.Weapon), tagWords(r.Armour), ...sigGuardians(GD, r).map(n => n + ' signature')].join(' ') });
     }
 
     for (const [key, sk] of Object.entries(GD.skills || {})) {
@@ -11859,7 +11865,7 @@ window.BOItemSearch = function (ctx) {
     const GD = ctx.gd(), a = e.a, on = tierIdx(e), t = on >= 0 ? a.Tiers[on] : null;
     const text = t ? rangeText(GD, a.Line, t.Min, t.Max, t.Min2, t.Max2) : e.name;
     const ilvls = a.Tiers.map(x => x.ILvl || 1), lo = Math.min(...ilvls), hi = Math.max(...ilvls);
-    const tags = (a.Line.Tags || []).map(x => '<span class="is-tag ' + (TAG_CLS[lc(x)] || '') + '">' + esc(x) + '</span>').join('');
+    const tags = lineTags(a).map(x => '<span class="is-tag ' + (TAG_CLS[lc(x)] || '') + '">' + esc(x) + '</span>').join('');
 
 
 
@@ -12062,6 +12068,17 @@ window.BOItemSearch = function (ctx) {
 
   const find = (cat, q) => { F = Object.assign({}, BLANK, { sortBy: {}, cat: CATS.some(c => c[0] === cat) ? cat : 'all', q: String(q || '').slice(0, 80) }); shown = PAGE; };
   return Object.assign({ render: () => { bind(); render(); }, uniqueTip, art, skillCards, find }, forGrail);
+};
+
+
+
+window.BOItemSearch.MINION_KINDS = new Set(['golem', 'zombie', 'skeleton warrior', 'skeletal mage', 'holy elemental']);
+window.BOItemSearch.lineTags = m => {
+  const l = (m && m.Line) || m || {}, list = x => Array.isArray(x) ? x : x ? [x] : [], out = new Set(), put = t => { t = String(t).toLowerCase().replace(/_/g, ' ').trim(); if (t) out.add(t); };
+  list(l.Tags).forEach(put); String((l.Args || {}).tags || '').split(/[,+]/).forEach(put);
+  if (l.Stat === 'extra_bodies' || l.Stat === 'extra_minions') list(l.Of).forEach(put);
+  if ([...out].some(t => window.BOItemSearch.MINION_KINDS.has(t))) out.add('minion');
+  return [...out];
 };
 
 
@@ -20886,7 +20903,7 @@ window.BOSiteSearch = function (ctx) {
     const out = [];
 
     const ml = (l, v, v2) => { if (!l || !(l.Stat || l.Rule)) return ''; try { return window.BOLines125.say(GD, l, v != null ? v : undefined, v2 != null ? v2 : undefined).replace(/\+-/g, '-'); } catch (e) { return ''; } };
-    const keysOf = lines => (lines || []).map(l => splitKey(l.Stat || l.Rule)).join(' ');
+    const keysOf = lines => (lines || []).map(l => splitKey(l.Stat || l.Rule) + ' ' + window.BOItemSearch.lineTags(l).join(' ')).join(' ');
     const add = (g, name, sub, lines, extra, go) => {
       const L = lines.filter(Boolean).map(x => unent(String(x)).replace(/\{\d\}/g, '#'));
       out.push({ g, name: String(name || ''), sub: sub || '', lines: L, hay: lc(name + ' ' + L.join(' ') + ' ' + (extra || '')), go });
@@ -20905,7 +20922,7 @@ window.BOSiteSearch = function (ctx) {
       const t = (a.Tiers || [])[0]; if (!t || !a.Line) continue;
       const line = ml(a.Line, t.Max, t.Max2); if (!line) continue;
       const k = (t.Name || '') + '|' + line; if (seen.has(k)) continue; seen.add(k);
-      add('mod', t.Name || line, a.Type || '', [line], splitKey(a.Line.Stat || a.Line.Rule), { db: 'mod' });
+      add('mod', t.Name || line, a.Type || '', [line], keysOf([a.Line]), { db: 'mod' });
     }
     for (const r of Object.values(GD.runes || {})) add('rune', r.Name, r.Kind === 'jewel' ? 'Jewel' : 'Rune' + (r.Tier ? ' · Tier ' + r.Tier : ''), (r.Weapon || []).map(m => 'Weapon: ' + ml(m)).concat((r.Armour || []).map(m => 'Armour: ' + ml(m))), keysOf((r.Weapon || []).concat(r.Armour || [])), { db: 'rune', q: r.Name });
     for (const s of Object.values(GD.skills || {})) if (s.Name) add('skill', s.Name, (s.Tags || []).join(', '), [s.Description], '', { db: 'skill', q: s.Name });
@@ -24937,6 +24954,8 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
         const second = reds.has(it.unique) && !!(GD.redRules || {}).OneCopyCounts;
         if (second && !/^(ring\d*|mainhand|offhand)$/i.test(String(it.slot || ''))) continue;
         reds.add(it.unique);
@@ -25022,6 +25041,7 @@ window.BOCloud = function (ctx) {
   const shapeOf = (GD, supId) => { const l = arr((GD.supports[lc(supId)] || {}).Mods).find(m => m && m.Rule === 'form'); return l ? SHAPES.indexOf(lc((l.Args || {}).form)) : -1; };
   const shapesClash = (GD, a, b) => lc(a) !== lc(b) && shapeOf(GD, a) >= 0 && shapeOf(GD, b) >= 0;
 
+  const TEMPER_MORE = 0.13, TEMPER_COST = 0.01; // per Tempering level of a support gem: see calcSkill
   function supportSet(GD, sups) {
     let best = -1, n = 0; for (const s of sups || []) { const k = shapeOf(GD, s); if (k >= 0) { n++; if (best < 0 || k < best) best = k; } }
     const totem = (sups || []).includes('totem_support') && sups.includes('trap_support');
@@ -25317,7 +25337,9 @@ window.BOCloud = function (ctx) {
     const c = GD.classes[lc(ch.classId)] || {}, lv = Math.max(1, ch.level || 1), out = {};
     for (const [k, name] of [['Str', 'strength'], ['Dex', 'dexterity'], ['Int', 'intelligence']]) {
 
-      let v = Math.floor((c[k] || 0) + (c[k + 'PerLevel'] || 0) * (lv - 1)), inc = 0;
+
+
+      let v = (c[k] || 0) + (c[k + 'PerLevel'] || 0) * (lv - 1), inc = 0;
       for (const { l, roll } of lines) {
         if (!reaches(l, ctx) || scaled(l)) continue;
         if (l.Stat === 'attribute' && (l.Of === name || l.Of === 'all_attributes')) v += num(l, roll);
@@ -25712,7 +25734,16 @@ window.BOCloud = function (ctx) {
         if (steps) { const row = steps.find(r => level <= r[0]) || steps[steps.length - 1]; l = Object.assign({}, l, { V: row[1] }); }
         add(l, P.Name, false, true);
       }
-      manaMult *= +P.ManaMultiplier || 1;
+
+
+
+
+
+
+
+      const tl = P.Kind === 'Trigger' ? 0 : Math.max(0, Math.min(5, +((gem.temper || {})[sid]) || 0));
+      if (tl) add({ Stat: 'damage_more', V: TEMPER_MORE * tl }, P.Name + ' (Tempered ' + tl + ')', false, true);
+      manaMult *= Math.max(1, (+P.ManaMultiplier || 1) - (+P.ManaMultiplier > 1 ? TEMPER_COST * tl : 0));
     }
 
 
@@ -25726,7 +25757,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    const critLays = new Set(), helpers = helperLays(GD, ch, hero);
+    const critLays = new Set(), helpers = helperLays(GD, ch, hero), noType = opts.noType && opts.noType.id === id ? opts.noType.of : []; let held = [];
     if (!noAil && !isMinion) for (const { l } of lines) if (l.Rule === 'crit_ailment' && reaches(l, ctx) && ruleTags(l).every(t => ctx.tags.has(t))) for (const a of Object.values(GD.ailments || {})) if (lc((l.Args || {}).lay).split(' ').some(w => w === lc(a.Id)) || /of their type/i.test((l.Args || {}).lay)) critLays.add(a.Id);
     {
       const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
@@ -25736,11 +25767,11 @@ window.BOCloud = function (ctx) {
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
 
-      const phys = lc(S.DamageType || 'physical') === 'physical', extraBleed = lines.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
-      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) && (id !== 'bleed' || phys) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
-      for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (can(id)) ctx.when.add(w);
+      const extraBleed = lines.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
+      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
+      for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (!ctx.when.has(w) && !noType.includes(id) && can(id)) { ctx.when.add(w); held.push({ id, w }); }
 
-      for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : h.of === 'chill' ? 'enemy_chilled' : ''; if (w && h.stands >= 0.999) { if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as ' + (h.of === 'ignite' ? 'Burning' : 'Chilled') + '. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
+      for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : h.of === 'chill' ? 'enemy_chilled' : ''; if (w && h.stands >= 0.999) { held = held.filter(x => x.w !== w); if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as ' + (h.of === 'ignite' ? 'Burning' : 'Chilled') + '. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
       for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') add(a.Id === 'chill' ? Object.assign({}, l, { ail: 'chill' }) : l, a.Name); }
 
 
@@ -26042,6 +26073,13 @@ window.BOCloud = function (ctx) {
 
 
     const mid = TYPES.map((_, t) => (min[t] + max[t]) / 2);
+
+
+
+
+
+    const typeOf = a => TYPES.indexOf(lc((Object.values(GD.ailments || {}).find(x => x.Id === a) || {}).Type)), gone = held.filter(x => !(mid[typeOf(x.id)] > 0)).map(x => x.id);
+    if (gone.length) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, noType: { id, of: noType.concat(gone) } }));
     const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)), incSums = TYPES.map((_, t) => incOf(t));
     for (let t = 0; t < TYPES.length; t++) { const k = 1 + incOf(t) / 100; min[t] *= k; max[t] *= k; }
     steps.increased = avg();
@@ -26137,7 +26175,8 @@ window.BOCloud = function (ctx) {
     const hitsFree = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
-    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; hitsOnOne *= f; arrowHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
+    let handHits = 1; // what "Hits per second" set by hand does to the hits of a use
+    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; handHits = f; hitsOnOne *= f; arrowHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
     const hitsK = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
@@ -26195,7 +26234,7 @@ window.BOCloud = function (ctx) {
 
 
     const ailing = { bleeding: 'bleed', poisoned: 'poison', burning: 'ignite', chilled: 'chill', 'chilled or frozen': 'chill' }, sureLay = of => fit.reduce((v, { l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of ? v + (l.Args.chance != null ? +l.Args.chance : 100) : v, 0);
-    const layChance = of => 1 - (1 - Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === of) + sureLay(of)) / 100) * (1 - (critLays.has(of) ? critChance / 100 : 0));
+    const layChance = of => !(mid[typeOf(of)] > 0) ? 0 : 1 - (1 - Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === of) + sureLay(of)) / 100) * (1 - (critLays.has(of) ? critChance / 100 : 0));
 
     const onlyShare = A => {
       const w = lc(A.only).replace(/^against /, '').replace(/ enemies$/, ''); if (!w) return 1; if (/around/.test(w)) return 0;
@@ -26290,8 +26329,20 @@ window.BOCloud = function (ctx) {
       }
     }
 
-    steps.uses = afterEnemy * usesK * hitsOnOne + struck;
-    steps.copies = afterEnemy * hitsK + struck + helperOne * helperHits;
+
+
+
+
+
+
+    let tickUses = 0, tickCopies = 0;
+    if (usesK > 0) for (const p of firsts) {
+      if (!arr(p.Flags).includes('IsOverTime') || !(+p.MostOut > 0) || !(+p.Every > 0)) continue;
+      const all = (+p.OnOne || 0) * share(p) * handHits, real = share(p) * Math.min((+p.OnOne || 0) * handHits * usesK * (1 + repeats), +p.MostOut / +p.Every) / critK;
+      tickUses += usesK * all - real; tickCopies += usesK * all * (1 + repeats * price) - real;
+    }
+    steps.uses = afterEnemy * (usesK * hitsOnOne - tickUses) + struck;
+    steps.copies = afterEnemy * (hitsK - tickCopies) + struck + helperOne * helperHits;
 
 
 
@@ -27026,7 +27077,12 @@ window.BOCloud = function (ctx) {
 
     ch = PARTS.socketedRunes(GD, ch);
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {};
-    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) }));
+
+
+
+    const tAll = Math.max(0, Math.min(5, Math.floor(+o.temperAll) || 0)), tOwn = ch.temper || {};
+    const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.min(5, Math.floor(+tOwn[id]) || 0)); if (n > 0) out[id] = n; } return out; };
+    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: ch.dragonNodes || [], cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
@@ -36193,4 +36249,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'e15f1ee83abe';
+;window.BO_SIM_STAMP = '6c53e2aa824f';

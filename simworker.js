@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'e15f1ee83abe';
+self.BO_SIM_STAMP = '6c53e2aa824f';
 
 
 
@@ -402,6 +402,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
         const second = reds.has(it.unique) && !!(GD.redRules || {}).OneCopyCounts;
         if (second && !/^(ring\d*|mainhand|offhand)$/i.test(String(it.slot || ''))) continue;
         reds.add(it.unique);
@@ -487,6 +489,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const shapeOf = (GD, supId) => { const l = arr((GD.supports[lc(supId)] || {}).Mods).find(m => m && m.Rule === 'form'); return l ? SHAPES.indexOf(lc((l.Args || {}).form)) : -1; };
   const shapesClash = (GD, a, b) => lc(a) !== lc(b) && shapeOf(GD, a) >= 0 && shapeOf(GD, b) >= 0;
 
+  const TEMPER_MORE = 0.13, TEMPER_COST = 0.01; // per Tempering level of a support gem: see calcSkill
   function supportSet(GD, sups) {
     let best = -1, n = 0; for (const s of sups || []) { const k = shapeOf(GD, s); if (k >= 0) { n++; if (best < 0 || k < best) best = k; } }
     const totem = (sups || []).includes('totem_support') && sups.includes('trap_support');
@@ -782,7 +785,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const c = GD.classes[lc(ch.classId)] || {}, lv = Math.max(1, ch.level || 1), out = {};
     for (const [k, name] of [['Str', 'strength'], ['Dex', 'dexterity'], ['Int', 'intelligence']]) {
 
-      let v = Math.floor((c[k] || 0) + (c[k + 'PerLevel'] || 0) * (lv - 1)), inc = 0;
+
+
+      let v = (c[k] || 0) + (c[k + 'PerLevel'] || 0) * (lv - 1), inc = 0;
       for (const { l, roll } of lines) {
         if (!reaches(l, ctx) || scaled(l)) continue;
         if (l.Stat === 'attribute' && (l.Of === name || l.Of === 'all_attributes')) v += num(l, roll);
@@ -1177,7 +1182,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (steps) { const row = steps.find(r => level <= r[0]) || steps[steps.length - 1]; l = Object.assign({}, l, { V: row[1] }); }
         add(l, P.Name, false, true);
       }
-      manaMult *= +P.ManaMultiplier || 1;
+
+
+
+
+
+
+
+      const tl = P.Kind === 'Trigger' ? 0 : Math.max(0, Math.min(5, +((gem.temper || {})[sid]) || 0));
+      if (tl) add({ Stat: 'damage_more', V: TEMPER_MORE * tl }, P.Name + ' (Tempered ' + tl + ')', false, true);
+      manaMult *= Math.max(1, (+P.ManaMultiplier || 1) - (+P.ManaMultiplier > 1 ? TEMPER_COST * tl : 0));
     }
 
 
@@ -1191,7 +1205,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const critLays = new Set(), helpers = helperLays(GD, ch, hero);
+    const critLays = new Set(), helpers = helperLays(GD, ch, hero), noType = opts.noType && opts.noType.id === id ? opts.noType.of : []; let held = [];
     if (!noAil && !isMinion) for (const { l } of lines) if (l.Rule === 'crit_ailment' && reaches(l, ctx) && ruleTags(l).every(t => ctx.tags.has(t))) for (const a of Object.values(GD.ailments || {})) if (lc((l.Args || {}).lay).split(' ').some(w => w === lc(a.Id)) || /of their type/i.test((l.Args || {}).lay)) critLays.add(a.Id);
     {
       const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
@@ -1201,11 +1215,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
 
-      const phys = lc(S.DamageType || 'physical') === 'physical', extraBleed = lines.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
-      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) && (id !== 'bleed' || phys) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
-      for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (can(id)) ctx.when.add(w);
+      const extraBleed = lines.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
+      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
+      for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (!ctx.when.has(w) && !noType.includes(id) && can(id)) { ctx.when.add(w); held.push({ id, w }); }
 
-      for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : h.of === 'chill' ? 'enemy_chilled' : ''; if (w && h.stands >= 0.999) { if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as ' + (h.of === 'ignite' ? 'Burning' : 'Chilled') + '. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
+      for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : h.of === 'chill' ? 'enemy_chilled' : ''; if (w && h.stands >= 0.999) { held = held.filter(x => x.w !== w); if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as ' + (h.of === 'ignite' ? 'Burning' : 'Chilled') + '. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
       for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') add(a.Id === 'chill' ? Object.assign({}, l, { ail: 'chill' }) : l, a.Name); }
 
 
@@ -1507,6 +1521,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const mid = TYPES.map((_, t) => (min[t] + max[t]) / 2);
+
+
+
+
+
+    const typeOf = a => TYPES.indexOf(lc((Object.values(GD.ailments || {}).find(x => x.Id === a) || {}).Type)), gone = held.filter(x => !(mid[typeOf(x.id)] > 0)).map(x => x.id);
+    if (gone.length) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, noType: { id, of: noType.concat(gone) } }));
     const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)), incSums = TYPES.map((_, t) => incOf(t));
     for (let t = 0; t < TYPES.length; t++) { const k = 1 + incOf(t) / 100; min[t] *= k; max[t] *= k; }
     steps.increased = avg();
@@ -1602,7 +1623,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const hitsFree = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
-    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; hitsOnOne *= f; arrowHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
+    let handHits = 1; // what "Hits per second" set by hand does to the hits of a use
+    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; handHits = f; hitsOnOne *= f; arrowHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
     const hitsK = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
 
 
@@ -1660,7 +1682,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const ailing = { bleeding: 'bleed', poisoned: 'poison', burning: 'ignite', chilled: 'chill', 'chilled or frozen': 'chill' }, sureLay = of => fit.reduce((v, { l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of ? v + (l.Args.chance != null ? +l.Args.chance : 100) : v, 0);
-    const layChance = of => 1 - (1 - Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === of) + sureLay(of)) / 100) * (1 - (critLays.has(of) ? critChance / 100 : 0));
+    const layChance = of => !(mid[typeOf(of)] > 0) ? 0 : 1 - (1 - Math.min(R.ChanceTop || 100, tot('ailment_chance', l => lc(l.Of) === of) + sureLay(of)) / 100) * (1 - (critLays.has(of) ? critChance / 100 : 0));
 
     const onlyShare = A => {
       const w = lc(A.only).replace(/^against /, '').replace(/ enemies$/, ''); if (!w) return 1; if (/around/.test(w)) return 0;
@@ -1755,8 +1777,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
     }
 
-    steps.uses = afterEnemy * usesK * hitsOnOne + struck;
-    steps.copies = afterEnemy * hitsK + struck + helperOne * helperHits;
+
+
+
+
+
+
+    let tickUses = 0, tickCopies = 0;
+    if (usesK > 0) for (const p of firsts) {
+      if (!arr(p.Flags).includes('IsOverTime') || !(+p.MostOut > 0) || !(+p.Every > 0)) continue;
+      const all = (+p.OnOne || 0) * share(p) * handHits, real = share(p) * Math.min((+p.OnOne || 0) * handHits * usesK * (1 + repeats), +p.MostOut / +p.Every) / critK;
+      tickUses += usesK * all - real; tickCopies += usesK * all * (1 + repeats * price) - real;
+    }
+    steps.uses = afterEnemy * (usesK * hitsOnOne - tickUses) + struck;
+    steps.copies = afterEnemy * (hitsK - tickCopies) + struck + helperOne * helperHits;
 
 
 
@@ -2268,7 +2302,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     ch = PARTS.socketedRunes(GD, ch);
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {};
-    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) }));
+
+
+
+    const tAll = Math.max(0, Math.min(5, Math.floor(+o.temperAll) || 0)), tOwn = ch.temper || {};
+    const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.min(5, Math.floor(+tOwn[id]) || 0)); if (n > 0) out[id] = n; } return out; };
+    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: ch.dragonNodes || [], cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
@@ -3099,9 +3138,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     };
 
 
-    const kindOk = kindFilter(cfg.dmgKinds), kindLine = af => !kindOk || !af.Line || kindOk(af.Line);
+    const kindOk = kindFilter(cfg.dmgKinds);
 
 
+
+    const COUNT_STATS = new Set(['extra_bodies', 'extra_minions', 'chains', 'extra_projectiles']);
+    const idolCountLine = af => !!af.Line && COUNT_STATS.has(af.Line.Stat) && (af.BaseTags || []).some(t => /^Idol/.test(t));
+    const kindLine = af => (!!cfg.idolCount || !idolCountLine(af)) && (!kindOk || !af.Line || kindOk(af.Line));
     const tierFor = (af, il) => af.Tiers.findIndex(t => t.ILvl <= (il || ilvl)); // tiers run best first; -1: too low an item level for any
     const runeSlots = base => {
       const R = GD.runeSockets || {}, tags = base.Tags || [], keys = Object.keys(R).filter(k => tags.includes(k) || base.Slot === k);

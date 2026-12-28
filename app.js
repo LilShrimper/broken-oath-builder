@@ -1,4 +1,4 @@
-window.BO_APP_V = 1018;
+window.BO_APP_V = 1019;
 
 
 
@@ -25346,10 +25346,14 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
   function tagsOf(GD, id, supports) {
-    const S = GD.skills[id] || {}, type = lc(S.DamageType), tags = new Set(arr(S.Tags).map(lc).filter(t => t === type || !TYPES.includes(t))); if (TYPES.includes(type)) tags.add(type); if (S.Delivery) tags.add(lc(S.Delivery));
+    const S = GD.skills[id] || {}, type = lc(S.DamageType), tags = new Set(arr(S.Tags).map(lc).filter(t => t === type || !TYPES.includes(t))); if (TYPES.includes(type)) tags.add(type); const way = lc(S.Delivery); if (way && way !== 'melee' && way !== 'projectile') tags.add(way); if (way === 'rain') tags.add('skyfall');
     supports = supportSet(GD, supports);
-    if (S.Minion && S.Minion.MonsterId) { tags.add(lc(S.Minion.MonsterId)); if (/golem/.test(id)) tags.add('golem'); if (id === 'summon_skeletal_mage') tags.add('skeletal_mage'); }
+    if (tags.has('minion') && S.Minion && S.Minion.MonsterId) { tags.add(lc(S.Minion.MonsterId)); if (/golem/.test(id)) tags.add('golem'); if (id === 'summon_skeletal_mage') tags.add('skeletal_mage'); }
     if (tags.has('brand')) tags.add('spark');
     for (const sid of supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
 
@@ -25958,15 +25962,20 @@ window.BOCloud = function (ctx) {
     const critLays = new Set(), helpers = helperLays(GD, ch, hero), noType = opts.noType && opts.noType.id === id ? opts.noType.of : []; let held = [];
     if (!noAil && !isMinion) for (const { l } of lines) if (l.Rule === 'crit_ailment' && reaches(l, ctx) && ruleTags(l).every(t => ctx.tags.has(t))) for (const a of Object.values(GD.ailments || {})) if (lc((l.Args || {}).lay).split(' ').some(w => w === lc(a.Id)) || /of their type/i.test((l.Args || {}).lay)) critLays.add(a.Id);
     {
-      const laid = of => lines.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
+
+
+
+
+      const mine = e => !isMinion || e.own || e.sup || forMinions(e.l) || ruleTags(e.l).some(t => MINION_TAGS.has(t)), its = lines.filter(mine);
+      const laid = of => its.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
 
       if (laid('maim')) ctx.when.add('enemy_maimed');
 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
 
-      const extraBleed = lines.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
-      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) || !noAil && lines.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
+      const extraBleed = its.some(({ l }) => l.Rule === 'stack_on' && lc((l.Args || {}).stack) === 'extra bleeds' && ruleTags(l).every(t => ctx.tags.has(t)));
+      const can = id => critLays.has(id) || !noAil && (laid(id) || id === 'bleed' && extraBleed) || !noAil && its.some(({ l, roll }) => l.Stat === 'ailment_chance' && lc(l.Of) === id && reaches(l, ctx) && !scaled(l) && num(l, roll) > 0);
       for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (!ctx.when.has(w) && !noType.includes(id) && can(id)) { ctx.when.add(w); held.push({ id, w }); }
 
       for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : ''; if (w && h.stands >= 0.999) { held = held.filter(x => x.w !== w); if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as Burning. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
@@ -25976,7 +25985,7 @@ window.BOCloud = function (ctx) {
 
       const ex = arr(GD.ailmentStates).find(s => lc(s.Id) === 'exposed');
       const exTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim())).filter(Boolean);
-      const exBy = ex && ex.V > 0 && lines.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
+      const exBy = ex && ex.V > 0 && its.find(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'exposed' && exTags(l).every(t => ctx.tags.has(t)));
       if (exBy) add({ Stat: 'enemy_takes_more', V: ex.V, Tags: exTags(exBy.l) }, ex.Name);
 
 
@@ -26192,9 +26201,11 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
     let sureShare = 0;
     if (nexts.length) {
-      const mainUses = () => { if (mainId === id) return cycle > 0 && isFinite(cycle) ? 1 / cycle : 0; const p = GD.skills[mainId] && calcSkill(GD, ch, mainId, Object.assign({}, opts, { hand: true, fired: null })); return p && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0; };
+      const mainUses = () => { if (mainId === id) return cycle > 0 && isFinite(cycle) ? 1 / cycle : 0; const p = GD.skills[mainId] && calcSkill(GD, ch, mainId, Object.assign({}, opts, { hand: true, fired: null, sameHand: { id: mainId, k: 1 } })); return p && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0; };
       for (const e of nexts) {
         const A = e.l.Args || {}, ev = lc(A.event), n = Math.max(1, +A.n || 1), uses = mainUses();
         const rate = ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : ev === 'crit' || ev === 'block' ? 0 : eventRate(ev) / (ev === 'life lost' ? n : 1), share = uses > 0 ? Math.min(1, rate * n / uses) : 0;
@@ -27723,6 +27734,23 @@ window.BOStartApp = function () {
   if (TI && /^data:/.test(TI.src)) {
     try { const b64 = TI.src.slice(TI.src.indexOf(',') + 1), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); TI.src = URL.createObjectURL(new Blob([u], { type: TI.src.slice(5, TI.src.indexOf(';')) })); }
     catch (e) { window.TREE_ICONS = null; }
+  }
+
+
+
+
+  let sheetLooked = false;
+  function checkTreeSheet() {
+    if (sheetLooked || !window.TREE_ICONS || TI_SVG || /^(data|blob):/.test(TI.src)) return;
+    sheetLooked = true; const base = TI.src;
+    const look = n => {
+      const im = new Image(); im.onload = () => {
+        if (im.naturalWidth !== TI.cols * TI.T || im.naturalHeight !== TI.rows * TI.T) { if (n < 5) setTimeout(() => look(n + 1), n ? 15000 : 0); return; }
+        if (n) { TI.src = im.src; const vb = T.vb; buildTree(); paintTree(); if (vb) setVB(vb); }
+      };
+      im.src = n ? base + (base.includes('?') ? '&' : '?') + 'r=' + Date.now() : base;
+    };
+    look(0);
   }
 
 
@@ -32401,6 +32429,7 @@ window.BOStartApp = function () {
     svg.append(gL, gN, gM, gT, gB);
     T.built = true;
     fitTree();
+    checkTreeSheet();
   }
   function setVB(vb) {
     T.vb = vb; $('#treeSvg').setAttribute('viewBox', vb.join(' '));
@@ -32479,8 +32508,10 @@ window.BOStartApp = function () {
     if (w / h < aspect) { const nw = h * aspect; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / aspect; y0 -= (nh - h) / 2; h = nh; }
     setVB([x0, y0, w, h]);
   }
+
+  const widest = (w, h) => Math.max(T.full[2], T.full[3] * w / h) * 1.4;
   function zoomAt(f, cx, cy) {
-    const [x, y, w, h] = T.vb; const nw = Math.min(T.full[2] * 1.4, Math.max(900, w * f)), k = nw / w;
+    const [x, y, w, h] = T.vb; const nw = Math.min(widest(w, h), Math.max(900, w * f)), k = nw / w;
     setVB([cx - (cx - x) * k, cy - (cy - y) * k, nw, h * k]);
   }
   function svgPoint(ev) {
@@ -35521,7 +35552,7 @@ window.BOStartApp = function () {
     if (T.pinch) {
       if (pts.size < 2) return;
       const p = pinchInfo(), r = view.getBoundingClientRect(), [, , w0, h0] = T.pinch.vb;
-      const nw = Math.min(T.full[2] * 1.4, Math.max(900, w0 * T.pinch.d / p.d)), nh = h0 * nw / w0;
+      const nw = Math.min(widest(w0, h0), Math.max(900, w0 * T.pinch.d / p.d)), nh = h0 * nw / w0;
       setVB([T.pinch.sx - (p.x - r.left) / r.width * nw, T.pinch.sy - (p.y - r.top) / r.height * nh, nw, nh]);
       return;
     }
@@ -36527,4 +36558,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'd57d29751bdd';
+;window.BO_SIM_STAMP = '55a20225f660';

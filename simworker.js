@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '4d65b39dd4d0';
+self.BO_SIM_STAMP = '297bf1a2e17d';
 
 
 
@@ -780,6 +780,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
   const scaled = l => l.Per != null || l.PerStack != null;
+  const AILING = new Set(['enemy_bleeding', 'enemy_poisoned', 'enemy_burning', 'enemy_chilled', 'enemy_shocked', 'enemy_brittle']); // the Freeze bar
 
 
   function attributes(GD, ch, lines, ctx) {
@@ -1314,7 +1315,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (x.a === 'chill effect' && x.b === 'shock') return copied(lines.filter(({ l }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill'), x, e => ({ Of: 'shock', V: at(e, x) }));
       return [];
     })) : lines;
-    let neverCrit = 0, onShock = false, comeBack = 0; const hitMore = [], nexts = [];
+    let neverCrit = 0, onShock = false, onFreeze = false, comeBack = 0; const frozen = opts.freezeShare && opts.freezeShare.id === id ? opts.freezeShare : null; const hitMore = [], nexts = [];
     if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
 
 
@@ -1361,7 +1362,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const l2 = Object.assign({}, l, { When: arr(l.When).filter(w => w !== 'enemy_shocked') });
         if (NOT_DAMAGE.has(l.Stat) || !reaches(l2, ctx) || (isMinion && !forMinions(l) && !e.own && !e.sup)) continue;
         onShock = true; if (!(opts.shockShare > 0)) continue;
-        l = Object.assign(l2, { V: num(l, e.roll) * opts.shockShare }); e = { l, src: e.src, own: e.own, sup: e.sup };
+        l = Object.assign(l2, { V: num(l, e.roll) * opts.shockShare, state: true }); e = { l, src: e.src, own: e.own, sup: e.sup };
+      }
+
+      if (l.Stat) for (const [w, k] of [['enemy_brittle', 'brittle'], ['enemy_chilled', 'frozen']]) if (arr(l.When).includes(w) && !ctx.when.has(w)) {
+        const l2 = Object.assign({}, l, { When: arr(l.When).filter(x => x !== w) });
+        if (NOT_DAMAGE.has(l.Stat) || !reaches(l2, ctx) || (isMinion && !forMinions(l) && !e.own && !e.sup)) continue;
+        onFreeze = true; if (!(frozen && frozen[k] > 0)) continue;
+        l = Object.assign(l2, { V: num(l, e.roll) * frozen[k], state: true }); e = { l, src: e.src, own: e.own, sup: e.sup };
       }
       if (!reaches(l, ctx)) continue;
 
@@ -1398,7 +1406,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
       if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { fit.push(e); jumpHits += +(l.Args || {}).max || 1; } continue; } // the parts step below
-      if ((lc(l.Of) === 'shock' || lc(l.Of) === 'chill') && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below, chillK
+      if (['shock', 'chill', 'freeze'].includes(lc(l.Of)) && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below, chillK, the Freeze bar
       if (l.Stat === 'effect_inc' && !scaled(l) && Object.values(FX).some(k => k.includes(lc(l.Of)))) { if (hero.lines.some(({ l: x }) => x.fx && FX[x.fx].includes(lc(l.Of)))) fit.push(e); continue; } // in the lines already (effects)
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
       if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l, roll: e.roll }); continue; }
@@ -1431,7 +1439,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(armS, cdEff);
 
 
-    const handK = lasting(GD, id) || placedBy(gem) ? 1 : handShare(GD, ch, id, Object.assign({}, opts, { hero })), usesK = cycle > 0 && isFinite(cycle) ? handK / cycle : 0;
+    const handK = lasting(GD, id) || placedBy(gem) ? 1 : opts.sameHand && opts.sameHand.id === id ? opts.sameHand.k : handShare(GD, ch, id, Object.assign({}, opts, { hero })), usesK = cycle > 0 && isFinite(cycle) ? handK / cycle : 0;
 
 
 
@@ -1700,14 +1708,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const onlyShare = A => {
       const w = lc(A.only).replace(/^against /, '').replace(/ enemies$/, ''); if (!w) return 1; if (/around/.test(w)) return 0;
       const a = Object.values(GD.ailments || {}).find(x => lc(x.Id) === ailing[w]), st = { bleed: 'enemy_bleeding', poison: 'enemy_poisoned', ignite: 'enemy_burning', chill: 'enemy_chilled' }[ailing[w]] || 'enemy_' + w;
-      if (!ctx.when.has(st)) return 0; const c = a ? layChance(lc(a.Id)) : 0; return c > 0 && a.Seconds > 0 ? standsOf(c, hitsK * laying * a.Seconds) : 1;
+      if (!ctx.when.has(st)) { const k = { brittle: 'brittle', chilled: 'frozen', frozen: 'frozen', 'chilled or frozen': 'frozen' }[w]; if (k) onFreeze = true; return k && frozen ? frozen[k] : 0; }
+      const c = a ? layChance(lc(a.Id)) : 0; return c > 0 && a.Seconds > 0 ? standsOf(c, hitsK * laying * a.Seconds) : 1;
     };
-    let struck = 0, helperHits = 0, extraLays = 0;
+    let struck = 0, helperHits = 0, extraLays = 0, coldStrikes = 0, asCold = 0; // the last two: strikes of the hit's own types and of all of it as Cold, for the Freeze bar
     for (const n of notCounted) {
       const l = n.line, A = l.Args || {}, ev = lc(A.event), v = (A.v === 'rolled' ? +n.roll || num(l) : A.v != null ? +A.v : num(l, n.roll)) || 0, every = Math.max(1, +A.n || EVENT_N[ev] || 1);
       const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || tags.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => tags.has(x))));
       if (!fits || (ev === 'nth poison' && !ctx.when.has('enemy_poisoned'))) continue; // Poisons: only for a Skill that lays them, our reading
-      const own = !isMinion && !handless, as = TYPES.indexOf(lc(A.type)), strikeAs = as < 0 ? strikeOne : bareOne * enemyK[as], helpAs = as < 0 || !(helperOne > 0) ? 1 : bareHelp * enemyK[as] / helperOne, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeAs; n.used = true; } };
+      const own = !isMinion && !handless, as = TYPES.indexOf(lc(A.type)), strikeAs = as < 0 ? strikeOne : bareOne * enemyK[as], helpAs = as < 0 || !(helperOne > 0) ? 1 : bareHelp * enemyK[as] / helperOne, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeAs; if (as < 0) coldStrikes += hits * v / 100; else if (TYPES[as] === 'cold') asCold += hits * v / 100; n.used = true; } };
       if (l.Rule === 'stack_on' && lc(A.stack) === 'extra bleeds') {
 
 
@@ -1888,7 +1897,29 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    if (onShock && shock && shock.stands > 0 && opts.shockShare === undefined) return calcSkill(GD, ch, id, Object.assign({}, opts, { shockShare: shock.stands }));
+
+
+
+
+
+    let freeze = null;
+    {
+      const A = GD.ailments || {}, F = Object.values(A).find(a => a.Id === 'freeze'), B = Object.values(A).find(a => a.Id === 'brittle'), c = TYPES.indexOf('cold');
+      if (F && B && F.BarPctOfLife > 0 && E.life > 0 && !noAil && (hitMax[c] > 0 || asCold > 0)) {
+        const free = l => !l.state && !arr(l.When).some(w => AILING.has(w)), gated = fit.filter(({ l }) => l.Stat === 'damage_more' && !free(l));
+        const crit = neverCrit ? 0 : Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base', free)) * (1 + tot('crit_chance_inc', free) / 100)), chance = neverCrit ? 0 : crit + (100 - crit) * sureShare;
+        const freeCrit = 1 + chance / 100 * (((H.CritMultiBase || 150) + tot('crit_multi', free)) / 100 - 1);
+        const plain = TYPES.map((_, t) => (hitMin[t] + hitMax[t]) / 2 * (1 + (attrInc + tot('damage_inc', l => typed(l, t) && free(l))) / 100) / (1 + incOf(t) / 100) / gated.reduce((k, { l, roll }) => typed(l, t) ? k * Math.max(1e-9, 1 + num(l, roll) / 100) : k, 1) * freeCrit);
+        const meets = (100 - (E.resistBy[c] - tot('penetration', l => typed(l, c) && free(l)) - tot('enemy_resist_lowered', l => typed(l, c) && free(l)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, c) && free(l))) / 100;
+        const left = Math.max(0, 1 - entShare), rate = Math.max(0, meets) * bodyK * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'freeze') / 100)
+          * (plain[c] * (Math.max(0, left - intoK[c]) * hitsK + left * noBomb[c] * coldStrikes) + left * sum(plain.map((p, t) => p * noBomb[t])) * asCold);
+        if (rate > 0) { const round = E.life * F.BarPctOfLife / 100 / rate + F.Seconds + B.Seconds; freeze = { cold: rate, round, frozen: F.Seconds / round, brittle: B.Seconds / round }; }
+      }
+    }
+    const standing2 = {}; // the second pass, with the share of time each state stands
+    if (onShock && shock && shock.stands > 0 && opts.shockShare === undefined) standing2.shockShare = shock.stands;
+    if (onFreeze && freeze && !frozen) standing2.freezeShare = { id, frozen: freeze.frozen, brittle: freeze.brittle };
+    if (Object.keys(standing2).length) return calcSkill(GD, ch, id, Object.assign({}, opts, standing2, { hero, sameHand: { id, k: handK } })); // neither depends on the shares
     if (ailRows.length) notes.push('Ailment damage follows the published rules but is not yet checked against the game.');
     steps.ailments = steps.copies + ail;
 
@@ -1906,7 +1937,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (owner && !opts.whole) { const k = besideStronger(GD, ch, id, Object.assign({}, opts, { hero }), owner, steps.placed, Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100)); if (k !== null) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, whole: true, besideK: k })); }
     return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
-      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, bodies, totems, hitsOnOne,
+      pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, freeze, bodies, totems, hitsOnOne,
 
       parts: { addedMin, addedMax, changedMin, changedMax, inc: incSums, more: moreK, focus: focus.src ? (mainId === id ? focus.v : -Math.min(100, focus.v2)) : 0, enemyK, lowered: TYPES.map((_, t) => tot('enemy_resist_lowered', l => typed(l, t))), entropyShare: entShare, entropyPays: (R.EntropyPaysPct || 155) / 100,
         critBase: neverCrit ? 0 : (H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base'), critInc: tot('crit_chance_inc'), ailmentMulti: tot('ailment_multi', l => !l.Of || lc(l.Of) === 'all_dot'), ailmentFaster: tot('ailment_faster', l => !l.Of),
@@ -1916,7 +1947,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const bodySkills = (GD, ch, opts) => [...new Set([lc(opts.main || ch.main)].concat((ch.bar || []).map(lc)))].filter(x => x && GD.skills[x] && dealsDamage(GD, x) && (lasting(GD, x) || placedBy((ch.skills || []).find(g => g.id === x))));
-  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined });
+  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined });
 
 
 

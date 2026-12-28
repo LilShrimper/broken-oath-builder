@@ -1,4 +1,4 @@
-window.BO_APP_V = 1013;
+window.BO_APP_V = 1014;
 
 
 
@@ -26173,10 +26173,13 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
     const parts = arr(S.Parts), share = p => (p.Share != null ? +p.Share : 100) / 100, firsts = parts.filter(p => p.Copy === 'First');
     let hitsOnOne = firsts.length ? sum(firsts.map(p => (+p.OnOne || 0) * share(p))) : (S.HitsOnOne != null ? S.HitsOnOne : 1);
     const price0 = (GD.gemGrowth || {}).CopyPrice != null ? GD.gemGrowth.CopyPrice : 0.35;
-    const priceOf = kind => Math.max(0, price0 + tot('copy_share', l => !l.Of || lc(l.Of) === 'all' || lc(l.Of) === kind) / 100), price = priceOf('arrow');
+    const priceOf = kind => Math.max(0, price0 + tot('copy_share', l => !l.Of || lc(l.Of) === 'all' || lc(l.Of) === kind) / 100), price = priceOf('repeat'), arrowPrice = priceOf('arrow');
 
 
     let bodies = 1, bodyK = 1, laying = 1, totems = null, castsPerS = 0; const bodyPrice = () => tot('copy_share', l => !l.Of || ['all', 'body'].includes(lc(l.Of)));
@@ -26210,13 +26213,13 @@ window.BOCloud = function (ctx) {
     const arrowsOf = n => parts.length ? sum(parts.filter(p => p.Copy === 'Arrow').map(p => n * (+p.PerShot || 0) * share(p))) : (tags.has('projectile') ? n : 0);
     const shotsAdd = arrowsOf(extraShots) > 0, onTarget = shotsAdd && opts.projOnTarget > 0 ? Math.min(extraShots, Math.max(0, Math.floor(opts.projOnTarget) - 1)) : extraShots;
     hitsOnOne += again;
-    let arrowHits = arrowsOf(onTarget) + jumpHits + comeBack;
-    const hitsFree = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
+    let arrowHits = arrowsOf(onTarget), moreHits = jumpHits + comeBack;
+    const hitsFree = usesK * (hitsOnOne + arrowHits * arrowPrice + moreHits * price) * (1 + repeats * price);
 
 
     let handHits = 1; // what "Hits per second" set by hand does to the hits of a use
-    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; handHits = f; hitsOnOne *= f; arrowHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
-    const hitsK = usesK * (hitsOnOne + arrowHits * price) * (1 + repeats * price);
+    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; handHits = f; hitsOnOne *= f; arrowHits *= f; moreHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
+    const hitsK = usesK * (hitsOnOne + arrowHits * arrowPrice + moreHits * price) * (1 + repeats * price);
 
 
 
@@ -26232,7 +26235,7 @@ window.BOCloud = function (ctx) {
 
 
 
-      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits) * (1 + repeats) * laying * (sh ? sh.Seconds : 0);
+      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits + moreHits) * (1 + repeats) * laying * (sh ? sh.Seconds : 0);
 
 
       const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && c > 0 && n > 0 ? standsOf(c, n) : 0;
@@ -36320,4 +36323,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '59cc1e7045c5';
+;window.BO_SIM_STAMP = 'f056dec15ef4';

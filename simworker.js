@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '95d4ddad13ee';
+self.BO_SIM_STAMP = '4d65b39dd4d0';
 
 
 
@@ -1251,18 +1251,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
     let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => tags.has(t) || (arr(ch.bar).length ? ch.bar.map(lc) : gemIds(ch)).concat(id).some(b => tagsOf(GD, b, ((ch.skills || []).find(g => g.id === b) || {}).supports).has(t));
     const words = x => lc(x).replace(/^(an?|the) /, '').replace(/ (hit|hits|skill|skills)$/, '').replace(/ballistas/, 'totem').split(/ and | /).map(t => t.replace(/s$/, '')).filter(Boolean);
     const eventShare = (ev, n, s) => {
-      ev = lc(ev).replace(/^(you place|placing) /, '');
+      const places = /^(you place|placing) /.test(lc(ev)), mine = () => places ? tagsOf(GD, mainId, []) : mainTags(); ev = lc(ev).replace(/^(you place|placing) /, '');
       if (ev === 'sheathe' || ev === 'you sheathe') return onBar('sheathe') ? 1 - Math.exp(-EVENT_RATE.sheathe / n * s) : 0;
       if (/block|enemy hits|when hit/.test(ev)) return 0;
       if (/warcry/.test(ev)) return onBar('cry') ? 1 - Math.exp(-0.25 / n * s) : 0;
       if (/movement|^move$|roll/.test(ev)) return mainTags().has('movement') ? 1 - Math.exp(-0.1 / n * s) : 0;
       if (/tenth of your mana/.test(ev)) return manaShare() >= 0.1 ? 1 : 0;
-      if (/of one element/.test(ev)) return 0.45;
-      if (/^an? .+ or /.test(ev)) return ev.split(' or ').some(p => words(p).every(t => mainTags().has(t))) ? 1 : 0;
-      return /^an? /.test(ev) && words(ev).every(t => mainTags().has(t)) ? 1 : 0;
+      if (/of one element/.test(ev)) return 0; // 0.45 in the program, but on the waiting list below: Magetest's sheet, 27 Dec 2026, build 129: More x1.027 over with it, exact without; the log's planned shares do not name it
+      if (/^an? .+ or /.test(ev)) return ev.split(' or ').some(p => words(p).every(t => mine().has(t))) ? 1 : 0;
+      return /^an? /.test(ev) && words(ev).every(t => mine().has(t)) ? 1 : 0;
     };
 
     const eventRate = ev => (ev === 'warcry' && !onBar('cry')) || (ev === 'sheathe' && !onBar('sheathe')) || (ev === 'trap off' && !onBar('trap')) || (ev === 'channel pulse' && !tags.has('channelling')) || ev === 'move' ? 0 : EVENT_RATE[ev] || 0;
@@ -1377,6 +1379,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       if (l.Rule === 'hands_off') { if (!isMinion && !handless) { fit.push(e); hitMore.push(-100); handsOff = true; } continue; }
+
 
 
       if (l.Rule === 'aftershock') { if (ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); again += (+(l.Args || {}).v || 0) / 100; } continue; }
@@ -1562,18 +1565,22 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    let enemyK = TYPES.map((_, t) => (100 - (E.resistBy[t] - tot('penetration', l => typed(l, t)) - tot('enemy_resist_lowered', l => typed(l, t)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, t))) / 100);
+    const resistK = TYPES.map((_, t) => (100 - (E.resistBy[t] - tot('penetration', l => typed(l, t)) - tot('enemy_resist_lowered', l => typed(l, t)))) / 100), takes = TYPES.map((_, t) => tot('enemy_takes_more', l => typed(l, t)));
+    let enemyK = resistK.map((k, t) => k * (100 + takes[t]) / 100);
     const entShare = Math.max(0, Math.min(100, tot('entropy_share'))) / 100;
 
 
 
     const intoOf = (t, id) => noAil ? 0 : tot('hit_into', l => typed(l, t) && (!id || lc(l.Of) === id)) / 100, intoK = TYPES.map((_, t) => Math.max(0, Math.min(1, intoOf(t))));
-    for (let t = 0; t < TYPES.length; t++) afterEnemy += (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare - intoK[t]);
 
     const noBomb = TYPES.map((_, t) => tags.has('bomb') ? (100 + incOf(t) - tot('damage_inc', l => typed(l, t) && arr(l.Tags).some(x => lc(x) === 'bomb'))) / (100 + incOf(t)) : 1);
-    let strikeOne = 0, helperOne = 0, calledOne = 0;
-    for (let t = 0; t < TYPES.length; t++) { const d = (hitMin[t] + hitMax[t]) / 2 * critK * enemyK[t] * Math.max(0, 1 - entShare); helperOne += d; strikeOne += d * noBomb[t]; calledOne += d / (enemyK[t] || 1) * enemyK[0] * noBomb[t]; }
-    steps.enemy = afterEnemy;
+    let strikeOne = 0, helperOne = 0, calledOne = 0, bareOne = 0, bareHelp = 0; // bare: before the enemy, for a strike that names its type
+    const meetEnemy = () => {
+      afterEnemy = strikeOne = helperOne = bareOne = bareHelp = 0;
+      for (let t = 0; t < TYPES.length; t++) { const h = (hitMin[t] + hitMax[t]) / 2 * critK, b = h * Math.max(0, 1 - entShare); afterEnemy += h * enemyK[t] * Math.max(0, 1 - entShare - intoK[t]); helperOne += b * enemyK[t]; strikeOne += b * enemyK[t] * noBomb[t]; bareHelp += b; bareOne += b * noBomb[t]; }
+      calledOne = bareOne * enemyK[0]; steps.enemy = afterEnemy;
+    };
+    meetEnemy();
 
 
 
@@ -1650,9 +1657,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
       const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && c > 0 && n > 0 ? standsOf(c, n) : 0;
       if (own > 0 || by.length) {
-        const tm = tot('enemy_takes_more', l => !arr(l.Types).length), rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
-        const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest), f = (100 + tm + avg) / (100 + tm);
-        for (let t = 0; t < TYPES.length; t++) enemyK[t] *= f; afterEnemy *= f; strikeOne *= f; helperOne *= f; calledOne *= f; steps.enemy = afterEnemy;
+        const rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
+        const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest);
+
+
+        enemyK = resistK.map((k, t) => k * (100 + takes[t] + avg) / 100); meetEnemy();
         shock = { chance: own > 0 ? c * 100 : 0, size: by.length ? avg / any : size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
       }
     }
@@ -1698,7 +1707,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const l = n.line, A = l.Args || {}, ev = lc(A.event), v = (A.v === 'rolled' ? +n.roll || num(l) : A.v != null ? +A.v : num(l, n.roll)) || 0, every = Math.max(1, +A.n || EVENT_N[ev] || 1);
       const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || tags.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => tags.has(x))));
       if (!fits || (ev === 'nth poison' && !ctx.when.has('enemy_poisoned'))) continue; // Poisons: only for a Skill that lays them, our reading
-      const own = !isMinion && !handless, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeOne; n.used = true; } };
+      const own = !isMinion && !handless, as = TYPES.indexOf(lc(A.type)), strikeAs = as < 0 ? strikeOne : bareOne * enemyK[as], helpAs = as < 0 || !(helperOne > 0) ? 1 : bareHelp * enemyK[as] / helperOne, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeAs; n.used = true; } };
       if (l.Rule === 'stack_on' && lc(A.stack) === 'extra bleeds') {
 
 
@@ -1712,7 +1721,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (ev === 'nth hit') strike(hitsK / every * k);
         else if (ev === 'crit') strike(usesK * critChance / 100 * (critMulti / 100 / critK) * k);
         else if (ev === 'use' || ev === 'nth use' || ev === 'nth poison') strike(usesK * (1 + repeats * price) / (ev === 'use' && !A.n ? 1 : every) * k);
-        else if (own && !opts.fired && beside(ev) > 0) { helperHits += beside(ev) / every * v / 100 * hitsK; n.used = true; }
+        else if (own && !opts.fired && beside(ev) > 0) { helperHits += beside(ev) / every * v / 100 * hitsK * helpAs; n.used = true; }
       }
       else if (l.Rule === 'heavy_blow') strike(hitsK / every);
       else if (l.Rule === 'call_on' && own) {

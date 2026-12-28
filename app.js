@@ -1,4 +1,4 @@
-window.BO_APP_V = 1009;
+window.BO_APP_V = 1010;
 
 
 
@@ -24967,6 +24967,7 @@ window.BOCloud = function (ctx) {
         (GD.uniques[it.unique].Mods || []).forEach((m, i) => {
           const roll = it.rolls && it.rolls[i] != null ? +it.rolls[i] : null, l = lineOf(m);
           if (second && !(l && l.Stat)) return;
+          if (it.offLines && it.offLines.includes(i)) return; // build125.js redOff: a line left out to see what it is worth
           if (m.Grow && share !== 1 && l && l.V != null) push(Object.assign({}, l, { V: Array.isArray(l.V) ? l.V.map(v => v * share) : l.V * share }), name, roll != null ? roll * share : null);
           else push(m, name, roll);
         });
@@ -26110,6 +26111,9 @@ window.BOCloud = function (ctx) {
 
     const E = enemyOf(GD, opts);
     let afterEnemy = 0;
+
+
+
     let enemyK = TYPES.map((_, t) => (100 - (E.resistBy[t] - tot('penetration', l => typed(l, t)) - tot('enemy_resist_lowered', l => typed(l, t)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, t))) / 100);
     const entShare = Math.max(0, Math.min(100, tot('entropy_share'))) / 100;
 
@@ -27089,7 +27093,7 @@ window.BOCloud = function (ctx) {
 
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
         unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), v: a.v, v2: a.v2, ...(a.crafted || a.oath ? { whole: true } : {}) })),
-        rolls: redRolls(GD, i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0 })) };
+        rolls: redRolls(GD, i), offLines: redOff(i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0 })) };
     c.extra = whatIf(o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o));
     return c;
   }
@@ -27181,6 +27185,12 @@ window.BOCloud = function (ctx) {
     if (Array.isArray(i.rolls)) return i.rolls;
     const out = []; for (const a of i.affixes || []) { const m = /^unique:(\d+)$/.exec(a && a.id || ''); if (m && a.v != null) out[+m[1]] = +a.v; }
     return out;
+  }
+
+
+  function redOff(i) {
+    const out = (i.affixes || []).filter(a => a && a.off).map(a => /^unique:(\d+)$/.exec(a.id || '')).filter(Boolean).map(m => +m[1]);
+    return out.length ? out : undefined;
   }
 
   function options(GD, ch, o) {
@@ -28674,6 +28684,7 @@ window.BOStartApp = function () {
     if (who.options.length < 2) Object.entries(GD.guardians || {}).filter(([, g]) => g.identity).sort((a, b) => String(a[1].name).localeCompare(b[1].name))
       .forEach(([id, g]) => who.add(new Option(g.name || id, id)));
     who.value = st.gWho || ''; $('#guardianStrong').value = st.gStrong || ''; $('#guardianWeak').value = st.gWeak || '';
+    const woeRoom = SIM.woeLimit(GD, ch); // r.curses holds what the sim counts: a ticked curse without a row there is over the limit
     setHtml($('#curseList'), Object.values(GD.curses).filter(c => c.Kind !== 'Ailment').map(c => {
       const cs = st.curses[c.Id] || { on: false, dread: 0 };
       const row = (r.curses || []).find(x => x.id === c.Id);
@@ -28686,7 +28697,7 @@ window.BOStartApp = function () {
         Object.entries(row.resDown || {}).map(([d, v]) => '-' + num(v, 1) + '% ' + d + ' resistance')) : [];
       const effect = row ? (parts.length ? 'now: ' + parts.join(', ') : 'does not change your damage')
         : curseText(c) || 'does not change your damage';
-      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + (c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + (cs.on && row ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' ? 'two Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
+      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + (c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + (cs.on && !row ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' && woeRoom > 1 ? woeRoom + ' Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
         (c.Dread && c.Dread.Cap && cs.on ? (() => {
 
           const max = c.Dread.Cap, unr = c.Kind === 'Unravel', mark = c.Kind === 'Mark';
@@ -36249,4 +36260,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '6c53e2aa824f';
+;window.BO_SIM_STAMP = '95d4ddad13ee';

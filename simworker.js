@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '6c53e2aa824f';
+self.BO_SIM_STAMP = '95d4ddad13ee';
 
 
 
@@ -415,6 +415,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         (GD.uniques[it.unique].Mods || []).forEach((m, i) => {
           const roll = it.rolls && it.rolls[i] != null ? +it.rolls[i] : null, l = lineOf(m);
           if (second && !(l && l.Stat)) return;
+          if (it.offLines && it.offLines.includes(i)) return; // build125.js redOff: a line left out to see what it is worth
           if (m.Grow && share !== 1 && l && l.V != null) push(Object.assign({}, l, { V: Array.isArray(l.V) ? l.V.map(v => v * share) : l.V * share }), name, roll != null ? roll * share : null);
           else push(m, name, roll);
         });
@@ -1558,6 +1559,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const E = enemyOf(GD, opts);
     let afterEnemy = 0;
+
+
+
     let enemyK = TYPES.map((_, t) => (100 - (E.resistBy[t] - tot('penetration', l => typed(l, t)) - tot('enemy_resist_lowered', l => typed(l, t)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, t))) / 100);
     const entShare = Math.max(0, Math.min(100, tot('entropy_share'))) / 100;
 
@@ -2314,7 +2318,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
         unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), v: a.v, v2: a.v2, ...(a.crafted || a.oath ? { whole: true } : {}) })),
-        rolls: redRolls(GD, i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0 })) };
+        rolls: redRolls(GD, i), offLines: redOff(i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0 })) };
     c.extra = whatIf(o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o));
     return c;
   }
@@ -2406,6 +2410,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (Array.isArray(i.rolls)) return i.rolls;
     const out = []; for (const a of i.affixes || []) { const m = /^unique:(\d+)$/.exec(a && a.id || ''); if (m && a.v != null) out[+m[1]] = +a.v; }
     return out;
+  }
+
+
+  function redOff(i) {
+    const out = (i.affixes || []).filter(a => a && a.off).map(a => /^unique:(\d+)$/.exec(a.id || '')).filter(Boolean).map(m => +m[1]);
+    return out.length ? out : undefined;
   }
 
   function options(GD, ch, o) {

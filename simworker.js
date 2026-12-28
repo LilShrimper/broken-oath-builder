@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '55a20225f660';
+self.BO_SIM_STAMP = '7bb42894239e';
 
 
 
@@ -511,8 +511,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
   const redRollOf = (GD, um, v, level) => { const k = um.Grow ? redShare(GD, level) : 1; if (k === 1) return v; const r = v / k; return is130(GD) && isWhole(um.Min) && isWhole(um.Max) ? Math.floor(r + 0.002) : r; };
+
+
+
   function oathwordOf(GD, it) {
-    const b = it && GD.bases[it.base], runes = arr(it && it.runes).map(lc); if (!b || !runes.length || it.unique) return null;
+    const b = it && GD.bases[it.base], runes = arr(it && it.runes).map(lc); if (!b || !runes.length || it.unique || lc(it.rarity || 'Normal') !== 'normal') return null;
     const tags = [b.Class, b.Slot].concat(arr(b.Tags)).map(lc);
     return arr(GD.runewords).find(w => arr(w.Runes).map(lc).join(',') === runes.join(',') && arr(w.Bases).some(t => tags.includes(lc(t)))) || null;
   }
@@ -721,6 +724,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return out;
   }
 
+
+
+
+
+
+
+
+  const ownLays = (uses, sec, bodies) => { const A = sec * uses, B = Math.max(0, sec - 0.5) * uses, G = x => { const f = Math.floor(x + 1e-9); return f * x - f * (f + 1) / 2; }; return (A > B ? (G(A) - G(B)) / (A - B) : 0) + Math.max(0, (bodies || 1) - 1) * uses * Math.max(0, sec - 0.25); };
   const standsOf = (c, n) => 1 - Math.pow(1 - c, Math.floor(n)) * (1 - (n - Math.floor(n)) * c);
 
 
@@ -1288,7 +1299,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (!ctx.when.has(w) && !noType.includes(id) && can(id)) { ctx.when.add(w); held.push({ id, w }); }
 
       for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : ''; if (w && h.stands >= 0.999) { held = held.filter(x => x.w !== w); if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as Burning. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
-      for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') add(a.Id === 'chill' ? Object.assign({}, l, { ail: 'chill' }) : l, a.Name); }
+      for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') { const k = held.some(x => x.id === a.Id) && opts.ailShare && opts.ailShare.id === id && opts.ailShare[a.Id] < 1 ? opts.ailShare[a.Id] : 1; add(Object.assign({}, l, a.Id === 'chill' ? { ail: 'chill' } : null, k < 1 ? { V: l.V * k } : null), a.Name); } }
+
+
+
+      for (const a of GD.ailmentGround || []) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat) add(l, a.Name); }
 
 
 
@@ -1548,7 +1563,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     for (const { l, src } of fit) if (l.Stat === 'added') {
-      const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? own : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
+
+
+
+
+      const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? (isAttack ? 0 : own) : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
       if (flat && focus.src && src === focus.src && mainId !== id) continue;
       const k = flat ? addedAt(level) : 1, lo = k * (Array.isArray(l.V) ? l.V[0] : +l.V || 0), hi = k * (l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : +l.V || 0);
       min[t] += lo * addK; max[t] += hi * addK;
@@ -1724,6 +1743,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
+    const hitsUse = (hitsOnOne + arrowHits + moreHits) * (1 + repeats), ownN = sec => hitsUse * ownLays(usesK, sec, laying) + Math.max(0, hitsUse - 1) / 2;
+    let elseList = opts.laysElse && opts.laysElse.id === id ? opts.laysElse.list : null, shockC = 0;
+    const laysElse = () => elseList || (elseList = opts.noCalls || opts.ailShare === null ? [] : bodySkills(GD, ch, opts).filter(x => x !== id).map(x => { const m = opts.layCache; if (m && m.has(x)) return m.get(x); const r = calcSkill(GD, ch, x, Object.assign(plainOf(opts), { noCalls: true, ailShare: null, laysElse: undefined })), y = r && r.lay; if (m) m.set(x, y); return y; }).filter(y => y && y.rate > 0));
+    const standsAll = (aid, c, sec) => 1 - (c > 0 && usesK > 0 ? 1 - standsOf(Math.min(1, c), ownN(sec)) : 1) * laysElse().reduce((v, y) => v * (y.chance[aid] > 0 ? 1 - standsOf(Math.min(1, y.chance[aid]), y.rate * Math.max(0, sec - 0.25)) : 1), 1);
     let shock = null;
     {
       const sh = Object.values(GD.ailments || {}).find(a => a.Id === 'shock'), sl = sh && (sh.Mods || []).map(lineOf).find(l => l && l.Stat === 'enemy_takes_more'),
@@ -1731,10 +1758,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits + moreHits) * (1 + repeats) * laying * (sh ? sh.Seconds : 0);
+      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = ownN(sh ? sh.Seconds : 0);
 
 
-      const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && c > 0 && n > 0 ? standsOf(c, n) : 0;
+      const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && sh ? standsAll('shock', c, sh.Seconds) : 0; shockC = c;
       if (own > 0 || by.length) {
         const rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
         const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest);
@@ -1919,8 +1946,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (a.Id === 'ignite') {
 
 
-        const n = lays * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
-        dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100);
+
+
+
+
+        const many = owner && owner.Group !== 'Army' && !totems && laying > 1 ? laying : 1;
+        const n = lays * many * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
+        dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100) / many;
+
+
+
+
+        if (tags.has('channelling')) dps *= chance * lays;
       }
       else dps = one * laid;
 
@@ -1991,9 +2028,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
     }
     const standing2 = {}; // the second pass, with the share of time each state stands
+
+
+    if (opts.ailShare === undefined) {
+      const sh2 = { id }; let any = false;
+      for (const x of held) { const a = Object.values(GD.ailments || {}).find(y => y.Id === x.id); if (!a || !(a.Seconds > 0)) continue; const s = 1 - (1 - standsAll(x.id, layChance(x.id), a.Seconds)) * helpers.reduce((v, h) => h.of === x.id ? v * (1 - h.stands) : v, 1); if (s > 0 && s < 0.99995) { sh2[x.id] = s; any = true; } }
+      if (any) standing2.ailShare = sh2;
+    }
     if (onShock && shock && shock.stands > 0 && opts.shockShare === undefined) standing2.shockShare = shock.stands;
     if (onFreeze && freeze && !frozen) standing2.freezeShare = { id, frozen: freeze.frozen, brittle: freeze.brittle };
-    if (Object.keys(standing2).length) return calcSkill(GD, ch, id, Object.assign({}, opts, standing2, { hero, sameHand: { id, k: handK } })); // neither depends on the shares
+    if (Object.keys(standing2).length) return calcSkill(GD, ch, id, Object.assign({}, opts, standing2, elseList ? { laysElse: { id, list: elseList } } : null, { hero, sameHand: { id, k: handK } })); // neither depends on the shares
     if (ailRows.length) notes.push('Ailment damage follows the published rules but is not yet checked against the game.');
     steps.ailments = steps.copies + ail;
 
@@ -2009,7 +2053,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const mana = manaOf(GD, S, level, W) * manaMult * (1 - tot('skill_cost') / 100);
 
     if (owner && !opts.whole) { const k = besideStronger(GD, ch, id, Object.assign({}, opts, { hero }), owner, steps.placed, Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100)); if (k !== null) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, whole: true, besideK: k })); }
-    return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
+    return { lay: { rate: hitsUse * usesK * laying, chance: { bleed: layChance('bleed'), poison: layChance('poison'), ignite: layChance('ignite'), chill: layChance('chill'), shock: shockC } }, skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
       pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, freeze, bodies, totems, hitsOnOne,
 
@@ -2021,7 +2065,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const bodySkills = (GD, ch, opts) => [...new Set([lc(opts.main || ch.main)].concat((ch.bar || []).map(lc)))].filter(x => x && GD.skills[x] && dealsDamage(GD, x) && (lasting(GD, x) || placedBy((ch.skills || []).find(g => g.id === x))));
-  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined });
+  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined, ailShare: undefined, laysElse: undefined });
 
 
 
@@ -2056,7 +2100,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   function sheet(GD, ch, opts) {
-    const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero }, pin ? { main: pin } : {})));
+    const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => { const layCache = new Map(); return ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero, layCache }, pin ? { main: pin } : {}))); }; // layCache: what each Skill lays, asked once a sheet
     const pin = lc((opts || {}).main || ch.main);
     let skills = run(pin), byDps = skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps), main = skills.find(s => s.skill === pin) || byDps.find(s => !lasting(GD, s.skill)) || byDps[0] || skills[0] || null;
 
@@ -2629,7 +2673,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   const shapesClash = (GD, a, b) => S5.shapesClash(GD, a, b);
 
-  const frameLines = (GD, it) => S5.frameLines(GD, { base: lc(it.base), unique: '', runes: it.runes, itemLevel: it.level || it.itemLevel });
+  const frameLines = (GD, it) => S5.frameLines(GD, { base: lc(it.base), rarity: it.rarity, unique: '', runes: it.runes, itemLevel: it.level || it.itemLevel });
   const dealsDamage = (GD, id) => S5.dealsDamage(GD, typeof id === 'string' ? id : (id && id.Id));
 
   function listSkills(GD, ch, all) {
@@ -3037,7 +3081,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const blkU = id => { if (!blk.size) return false; const u = GD.uniques[lc(id)]; return blk.has('u:' + lc(id)) || (!!u && blk.has('n:' + lc(u.Name))); }, blkW = w => blk.size > 0 && !!w && blk.has('w:' + lc(w.Id));
     const blkB = b => blk.size > 0 && !!b && blk.has('b:' + lc(b.Id));
     const baseBan = b => ctBan(b) || blkB(b);
-    const wordOfRunes = it => !it || it.rarity === 'Unique' || !(it.runes || []).length ? null : (GD.runewords || []).find(w => w.Runes.length === it.runes.length && w.Runes.every((r, i) => lc(r) === lc(it.runes[i]))) || null;
+    const wordOfRunes = it => !it || (it.rarity || 'Normal') !== 'Normal' || !(it.runes || []).length ? null : (GD.runewords || []).find(w => w.Runes.length === it.runes.length && w.Runes.every((r, i) => lc(r) === lc(it.runes[i]))) || null;
     const blockedIt = it => !!it && blk.size > 0 && (it.rarity === 'Unique' ? blkU(it.unique) : blkB(GD.bases[lc(it.base)]) || blkW(wordOfRunes(it)));
     const coreBan = it => !!it && (ctBan(GD.bases[lc(it.base)]) || blockedIt(it));
     const isAshen = b => !!b && (b.Tags || []).includes('Ashen');
@@ -3686,6 +3730,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+    const aboveLevel = (slots, filter) => {
+      const high = new Map(), tried = new Set();
+      for (const u of Object.values(GD.uniques)) {
+        const b = GD.bases[lc(u.BaseId)]; if (!b || !uniqueOk(u) || ctBan(b) || blkU(u.Id) || (filter && !filter(b))) continue;
+        if (!slots.some(s => fitsSlot(b, s) && ((s !== 'MainHand' && !(s === 'OffHand' && oneHandWeapon(b))) || mainOk(b)))) continue;
+        const k = lc(u.Name), level = u.Level || b.Level;
+        if (lvOk(level)) tried.add(k); else if (!high.has(k) || high.get(k).level > level) high.set(k, { name: u.Name, level });
+      }
+      return [...high].filter(([k]) => !tried.has(k)).map(x => x[1]).sort((a, b) => a.level - b.level || (a.name < b.name ? -1 : 1));
+    };
+
+
+
+
 
 
 
@@ -3941,7 +3999,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const rm = checkReq && goals[0].r && goals[0].r.counted;
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
-      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
+      return { onlySlot: 'Weapons', above: aboveLevel(['MainHand', 'OffHand']), rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
     }
     if (cfg.onlySlot) {
       const slot = cfg.onlySlot, K = Math.max(1, Math.round(+cfg.slotK || 8));
@@ -3968,7 +4026,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const rm = checkReq && goals[0].r && goals[0].r.counted;
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
-      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
+      return { onlySlot: slot, above: aboveLevel([slot], slot === 'OffHand' ? b => offOk(mainB, b) : null), rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
     }
 
 
@@ -4279,7 +4337,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const sh = attrShort(GD, o.item, attrsWithout(GD, ch, lines0, sourceKey(o.item)), ch.classId);
       if (sh) o.needs = Object.assign(sh, { withSet: attrsWithout(GD, ch, linesEnd, sourceKey(o.item))[sh.attr] });
     }
-    return { base: base0, value, gain: value / base0 - 1, items, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: ((goals[0].r || {}).hero || {}).attributes || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
+    const above = aboveLevel((cfg.onlyIdols ? [] : ['MainHand', 'OffHand', ...SLOTS].filter(s => locks[s] == null)).concat(idolN ? ['Idol'] : []));
+    return { base: base0, value, gain: value / base0 - 1, above, items, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: ((goals[0].r || {}).hero || {}).attributes || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 

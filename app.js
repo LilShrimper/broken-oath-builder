@@ -1,4 +1,4 @@
-window.BO_APP_V = 1019;
+window.BO_APP_V = 1020;
 
 
 
@@ -561,7 +561,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       skills, classes, supports, supportSockets: SUP.SocketsAtGemLevel || GG.SocketsOpenAtLevel || [], nodes, treeLook, treeVersion: tree.Version, moved: tree.Moved || {},
       masteries, oaths, affixes, affixPlaces: AF.Places || {}, affixDrop: AF.Drop || {}, uniques, bases, hands: IB.Hands || {}, weaponFamilies: IB.WeaponFamilies || {}, weapons,
       runes, runeRules: RU.Rules || {}, runeSockets: (RU.Rules || {}).MaxSockets || {}, runewords, runewordFrame: pick(RW, ['FrameItemLevel', 'FrameTwoHands', 'FrameWeaponTop', 'FrameWeaponFrom']),
-      dragon, blessings, vowbreak: BL.vowbreak || {}, curses, ailments, ailmentStates: AIL.states || [], ailmentRules: AIL.rules || {},
+      dragon, blessings, vowbreak: BL.vowbreak || {}, curses, ailments, ailmentStates: AIL.states || [], ailmentGround: AIL.ground || [], ailmentRules: AIL.rules || {},
       minions: opt('Gameplay/minions.json', {}), monsters, guardians, sigRuneRule, monsterLevels: opt('Gameplay/monster_levels.json', {}),
       monsterAffixes: (opt('Gameplay/monster_affixes.json', {}).affixes || []).map(noLook),
       gemGrowth: GG, resources: opt('Gameplay/resources.json', {}), redRules: opt('Gameplay/red_rules.json', {}), danger: opt('Gameplay/danger.json', {}),
@@ -3644,7 +3644,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const blkU = id => { if (!blk.size) return false; const u = GD.uniques[lc(id)]; return blk.has('u:' + lc(id)) || (!!u && blk.has('n:' + lc(u.Name))); }, blkW = w => blk.size > 0 && !!w && blk.has('w:' + lc(w.Id));
     const blkB = b => blk.size > 0 && !!b && blk.has('b:' + lc(b.Id));
     const baseBan = b => ctBan(b) || blkB(b);
-    const wordOfRunes = it => !it || it.rarity === 'Unique' || !(it.runes || []).length ? null : (GD.runewords || []).find(w => w.Runes.length === it.runes.length && w.Runes.every((r, i) => lc(r) === lc(it.runes[i]))) || null;
+    const wordOfRunes = it => !it || (it.rarity || 'Normal') !== 'Normal' || !(it.runes || []).length ? null : (GD.runewords || []).find(w => w.Runes.length === it.runes.length && w.Runes.every((r, i) => lc(r) === lc(it.runes[i]))) || null;
     const blockedIt = it => !!it && blk.size > 0 && (it.rarity === 'Unique' ? blkU(it.unique) : blkB(GD.bases[lc(it.base)]) || blkW(wordOfRunes(it)));
     const coreBan = it => !!it && (ctBan(GD.bases[lc(it.base)]) || blockedIt(it));
     const isAshen = b => !!b && (b.Tags || []).includes('Ashen');
@@ -4293,6 +4293,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+    const aboveLevel = (slots, filter) => {
+      const high = new Map(), tried = new Set();
+      for (const u of Object.values(GD.uniques)) {
+        const b = GD.bases[lc(u.BaseId)]; if (!b || !uniqueOk(u) || ctBan(b) || blkU(u.Id) || (filter && !filter(b))) continue;
+        if (!slots.some(s => fitsSlot(b, s) && ((s !== 'MainHand' && !(s === 'OffHand' && oneHandWeapon(b))) || mainOk(b)))) continue;
+        const k = lc(u.Name), level = u.Level || b.Level;
+        if (lvOk(level)) tried.add(k); else if (!high.has(k) || high.get(k).level > level) high.set(k, { name: u.Name, level });
+      }
+      return [...high].filter(([k]) => !tried.has(k)).map(x => x[1]).sort((a, b) => a.level - b.level || (a.name < b.name ? -1 : 1));
+    };
+
+
+
+
 
 
 
@@ -4548,7 +4562,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const rm = checkReq && goals[0].r && goals[0].r.counted;
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
-      return { onlySlot: 'Weapons', rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
+      return { onlySlot: 'Weapons', above: aboveLevel(['MainHand', 'OffHand']), rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
     }
     if (cfg.onlySlot) {
       const slot = cfg.onlySlot, K = Math.max(1, Math.round(+cfg.slotK || 8));
@@ -4575,7 +4589,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const rm = checkReq && goals[0].r && goals[0].r.counted;
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
-      return { onlySlot: slot, rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
+      return { onlySlot: slot, above: aboveLevel([slot], slot === 'OffHand' ? b => offOk(mainB, b) : null), rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
     }
 
 
@@ -4886,7 +4900,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const sh = attrShort(GD, o.item, attrsWithout(GD, ch, lines0, sourceKey(o.item)), ch.classId);
       if (sh) o.needs = Object.assign(sh, { withSet: attrsWithout(GD, ch, linesEnd, sourceKey(o.item))[sh.attr] });
     }
-    return { base: base0, value, gain: value / base0 - 1, items, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: ((goals[0].r || {}).hero || {}).attributes || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
+    const above = aboveLevel((cfg.onlyIdols ? [] : ['MainHand', 'OffHand', ...SLOTS].filter(s => locks[s] == null)).concat(idolN ? ['Idol'] : []));
+    return { base: base0, value, gain: value / base0 - 1, above, items, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: ((goals[0].r || {}).hero || {}).attributes || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
@@ -5380,11 +5395,14 @@ window.BOPlanner = function (ctx) {
   const oathwordsFor = (slot, ch) => (GD.runewords || []).filter(w => oathwordBases(slot, w, ch).length).sort(byName);
   const oathwordByRunes = (slot, runes) => (GD.runewords || []).find(w =>
     w.Runes.map(lc).join(',') === (runes || []).map(lc).join(',') && oathwordBases(slot, w).length);
-  const oathwordForItem = (it, slot) => {
+
+  const spelledWord = (it, slot) => {
     const word = it && oathwordByRunes(slot, it.runes);
     const base = it && GD.bases[lc(it.base)];
     return word && oathwordBases(slot, word).some(b => lc(b.Id) === lc(base && base.Id)) ? word : null;
   };
+
+  const oathwordForItem = (it, slot) => it && (it.rarity || 'Normal') === 'Normal' ? spelledWord(it, slot) : null;
 
 
 
@@ -6315,8 +6333,8 @@ window.BOPlanner = function (ctx) {
       return h + '<p class="hint">Choose a base item type compatible with ' + esc(chosenWord.Name) + '.</p></div></details>';
     }
 
-    const odd = currentWord ? oddWord(it).length : 0;
-    if (currentWord && (it.rarity !== 'Normal' || odd)) h += '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + '. ' + (edit ? '<button class="btn small ghost" type="button" data-act="plainword"' + dis + '>Make it a plain Oathword</button>' : '') + '</p>';
+    const spelled = spelledWord(it, slot), odd = spelled ? oddWord(it).length : 0;
+    if (spelled && it.rarity !== 'Unique' && (it.rarity !== 'Normal' || odd)) h += '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + '. ' + (edit ? '<button class="btn small ghost" type="button" data-act="plainword"' + dis + '>Make it a plain Oathword</button>' : '') + '</p>';
     const base = GD.bases[lc(it.base)];
     if (base && it.rarity !== 'Unique') for (const m of (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : [])) h +='<div class="meta">Implicit: ' + esc(modLine(m)) + '</div>';
     const bsl = baseStats(it, slot);
@@ -7140,7 +7158,7 @@ window.BOPlanner = function (ctx) {
 
   const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMove, moveAffix, fixHands, handOk,
 
-    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, rollUnique, newUnique, topTier, tierOptions, tierPick, inlayOf, inlayTag, inlayTip, runeSlots, runeSockets, runeList, modLine, rolledLine, redText, redAt, redShown, redRoll, LIMIT, VOW_MAX };
+    oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, spelledWord, rollUnique, newUnique, topTier, tierOptions, tierPick, inlayOf, inlayTag, inlayTip, runeSlots, runeSockets, runeList, modLine, rolledLine, redText, redAt, redShown, redRoll, LIMIT, VOW_MAX };
 
   function removeSkill(ch, skill) {
     ch.sockets = ch.sockets.filter(s => s.skill !== skill); ch.hotbar = ch.hotbar.filter(h => h !== skill);
@@ -7322,12 +7340,11 @@ window.BOCreator = function (ctx) {
     const u = it.rarity === 'Unique' && GD.uniques[lc(it.unique)];
 
 
-    if (it.rarity === 'Normal' && (it.affixes || []).length) it = Object.assign({}, it, { rarity: 'Rare' });
-
-
-
 
     if (it.rarity !== 'Unique' && planner && planner.oathwordForItem) { let w = null; try { const bs = (baseOf(it.base) || {}).Slot; w = planner.oathwordForItem(it, it.slot || (where && where.slot) || (bs === 'Ring' ? 'Ring1' : bs)); } catch (e) { w = null; } if (w) it = Object.assign({}, it, { rarity: 'Normal', affixes: [] }); }
+
+
+    if (it.rarity === 'Normal' && (it.affixes || []).length) it = Object.assign({}, it, { rarity: 'Rare' });
     const sameBase = lc(iget(s, 'BaseID')) === lc(it.base), wasRed = lc(iget(s, 'UniqueID') || 'None'), hadSockets = iget(s, 'Sockets') || 0, hadShards = iget(s, 'ShardsNG') || 0;
     const lines = writeLines(s, it.rarity === 'Normal' ? [] : it.affixes || [], u ? u.Id : 'None');
     iset(s, 'BaseID', it.base); iset(s, 'ItemLevel', Math.max(1, Math.min(100, it.level || 1))); iset(s, 'Rarity', it.rarity || 'Normal');
@@ -23077,6 +23094,8 @@ window.BOCharacter = function (ctx) {
     return '<label class="field inline" title="Puts this item\'s lines on another base. Lines the new base can not roll are kept and marked.' + (word ? ' An Oathword keeps to its word\'s bases.' : '') + '"><span>Base</span><select data-f="base">' + own +
       (groups.size > 1 ? [...groups].map(([k, bs]) => '<optgroup label="' + esc(k) + '">' + bs.map(opt).join('') + '</optgroup>').join('') : l.map(opt).join('')) + '</select></label>';
   }
+
+  const plainNote = (it, odd) => '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + '.</p><button class="btn small ghost" type="button" data-io="plainword">Make it a plain Oathword</button>';
   function editHtml(ch, it) {
     const gd = GD(), base = gd.bases[lc(it.base)], n = itemName(it, M.slot), isU = it.rarity === 'Unique', u = isU && gd.uniques[lc(it.unique)];
     const word = planner.oathwordForItem(it, M.slot);
@@ -23149,7 +23168,7 @@ window.BOCharacter = function (ctx) {
 
 
       const odd = G.oddWord(it).length, scar = it.affixes.map((a, ai) => ({ a, ai })).filter(x => x.a.scar);
-      let body = (it.rarity !== 'Normal' || odd ? '<p class="hint bad">An Oathword is a white item with no affixes (only a Scarred line from Unswearing); this one is ' + esc(it.rarity) + (odd ? ' with ' + odd + ' other line' + (odd > 1 ? 's' : '') : '') + '.</p><button class="btn small ghost" type="button" data-io="plainword">Make it a plain Oathword</button>' : '') +
+      let body = (odd ? plainNote(it, odd) : '') +
         scar.map(x => affixRow(it, x.a, x.ai, '', extraTag(x.a), '')).join('');
       if (!scar.length) body += addSelect(it, base, '', 'Add a Scarred line (Oathcinder: Unswearing at the Forge)', false, 'scar');
       r += section('Extra lines', body);
@@ -23159,7 +23178,7 @@ window.BOCharacter = function (ctx) {
 
       const pool = G.vowPool(M.slot, base), misfit = a => base ? G.vowMisfit(pool, a) : '';
 
-      let body = '', room = [], counts = [];
+      let body = G.spelledWord(it, M.slot) ? plainNote(it, G.oddWord(it).length) : '', room = [], counts = [];
       for (const T of ['Prefix', 'Suffix']) {
         const mine = it.affixes.map((a, ai) => ({ a, ai })).filter(x => type(x.a) === T && !extraTag(x.a));
         body += mine.map(x => affixRow(it, x.a, x.ai, T, '', misfit(x.a))).join('');
@@ -25202,8 +25221,11 @@ window.BOCloud = function (ctx) {
   }
 
   const redRollOf = (GD, um, v, level) => { const k = um.Grow ? redShare(GD, level) : 1; if (k === 1) return v; const r = v / k; return is130(GD) && isWhole(um.Min) && isWhole(um.Max) ? Math.floor(r + 0.002) : r; };
+
+
+
   function oathwordOf(GD, it) {
-    const b = it && GD.bases[it.base], runes = arr(it && it.runes).map(lc); if (!b || !runes.length || it.unique) return null;
+    const b = it && GD.bases[it.base], runes = arr(it && it.runes).map(lc); if (!b || !runes.length || it.unique || lc(it.rarity || 'Normal') !== 'normal') return null;
     const tags = [b.Class, b.Slot].concat(arr(b.Tags)).map(lc);
     return arr(GD.runewords).find(w => arr(w.Runes).map(lc).join(',') === runes.join(',') && arr(w.Bases).some(t => tags.includes(lc(t)))) || null;
   }
@@ -25412,6 +25434,14 @@ window.BOCloud = function (ctx) {
     return out;
   }
 
+
+
+
+
+
+
+
+  const ownLays = (uses, sec, bodies) => { const A = sec * uses, B = Math.max(0, sec - 0.5) * uses, G = x => { const f = Math.floor(x + 1e-9); return f * x - f * (f + 1) / 2; }; return (A > B ? (G(A) - G(B)) / (A - B) : 0) + Math.max(0, (bodies || 1) - 1) * uses * Math.max(0, sec - 0.25); };
   const standsOf = (c, n) => 1 - Math.pow(1 - c, Math.floor(n)) * (1 - (n - Math.floor(n)) * c);
 
 
@@ -25979,7 +26009,11 @@ window.BOCloud = function (ctx) {
       for (const [id, w] of [['bleed', 'enemy_bleeding'], ['poison', 'enemy_poisoned'], ['ignite', 'enemy_burning'], ['chill', 'enemy_chilled']]) if (!ctx.when.has(w) && !noType.includes(id) && can(id)) { ctx.when.add(w); held.push({ id, w }); }
 
       for (const h of helpers) { const w = h.of === 'ignite' ? 'enemy_burning' : ''; if (w && h.stands >= 0.999) { held = held.filter(x => x.w !== w); if (!ctx.when.has(w)) notes.push(h.name + ': the enemy counts as Burning. From the game text, not yet checked in the game.'); ctx.when.add(w); } }
-      for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') add(a.Id === 'chill' ? Object.assign({}, l, { ail: 'chill' }) : l, a.Name); }
+      for (const a of Object.values(GD.ailments || {})) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat && a.Id !== 'shock') { const k = held.some(x => x.id === a.Id) && opts.ailShare && opts.ailShare.id === id && opts.ailShare[a.Id] < 1 ? opts.ailShare[a.Id] : 1; add(Object.assign({}, l, a.Id === 'chill' ? { ail: 'chill' } : null, k < 1 ? { V: l.V * k } : null), a.Name); } }
+
+
+
+      for (const a of GD.ailmentGround || []) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat) add(l, a.Name); }
 
 
 
@@ -26239,7 +26273,11 @@ window.BOCloud = function (ctx) {
 
 
     for (const { l, src } of fit) if (l.Stat === 'added') {
-      const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? own : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
+
+
+
+
+      const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? (isAttack ? 0 : own) : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
       if (flat && focus.src && src === focus.src && mainId !== id) continue;
       const k = flat ? addedAt(level) : 1, lo = k * (Array.isArray(l.V) ? l.V[0] : +l.V || 0), hi = k * (l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : +l.V || 0);
       min[t] += lo * addK; max[t] += hi * addK;
@@ -26415,6 +26453,14 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
+    const hitsUse = (hitsOnOne + arrowHits + moreHits) * (1 + repeats), ownN = sec => hitsUse * ownLays(usesK, sec, laying) + Math.max(0, hitsUse - 1) / 2;
+    let elseList = opts.laysElse && opts.laysElse.id === id ? opts.laysElse.list : null, shockC = 0;
+    const laysElse = () => elseList || (elseList = opts.noCalls || opts.ailShare === null ? [] : bodySkills(GD, ch, opts).filter(x => x !== id).map(x => { const m = opts.layCache; if (m && m.has(x)) return m.get(x); const r = calcSkill(GD, ch, x, Object.assign(plainOf(opts), { noCalls: true, ailShare: null, laysElse: undefined })), y = r && r.lay; if (m) m.set(x, y); return y; }).filter(y => y && y.rate > 0));
+    const standsAll = (aid, c, sec) => 1 - (c > 0 && usesK > 0 ? 1 - standsOf(Math.min(1, c), ownN(sec)) : 1) * laysElse().reduce((v, y) => v * (y.chance[aid] > 0 ? 1 - standsOf(Math.min(1, y.chance[aid]), y.rate * Math.max(0, sec - 0.25)) : 1), 1);
     let shock = null;
     {
       const sh = Object.values(GD.ailments || {}).find(a => a.Id === 'shock'), sl = sh && (sh.Mods || []).map(lineOf).find(l => l && l.Stat === 'enemy_takes_more'),
@@ -26422,10 +26468,10 @@ window.BOCloud = function (ctx) {
 
 
 
-      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = usesK * (hitsOnOne + arrowHits + moreHits) * (1 + repeats) * laying * (sh ? sh.Seconds : 0);
+      const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = ownN(sh ? sh.Seconds : 0);
 
 
-      const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && c > 0 && n > 0 ? standsOf(c, n) : 0;
+      const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && sh ? standsAll('shock', c, sh.Seconds) : 0; shockC = c;
       if (own > 0 || by.length) {
         const rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
         const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest);
@@ -26610,8 +26656,18 @@ window.BOCloud = function (ctx) {
       if (a.Id === 'ignite') {
 
 
-        const n = lays * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
-        dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100);
+
+
+
+
+        const many = owner && owner.Group !== 'Army' && !totems && laying > 1 ? laying : 1;
+        const n = lays * many * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
+        dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100) / many;
+
+
+
+
+        if (tags.has('channelling')) dps *= chance * lays;
       }
       else dps = one * laid;
 
@@ -26682,9 +26738,16 @@ window.BOCloud = function (ctx) {
       }
     }
     const standing2 = {}; // the second pass, with the share of time each state stands
+
+
+    if (opts.ailShare === undefined) {
+      const sh2 = { id }; let any = false;
+      for (const x of held) { const a = Object.values(GD.ailments || {}).find(y => y.Id === x.id); if (!a || !(a.Seconds > 0)) continue; const s = 1 - (1 - standsAll(x.id, layChance(x.id), a.Seconds)) * helpers.reduce((v, h) => h.of === x.id ? v * (1 - h.stands) : v, 1); if (s > 0 && s < 0.99995) { sh2[x.id] = s; any = true; } }
+      if (any) standing2.ailShare = sh2;
+    }
     if (onShock && shock && shock.stands > 0 && opts.shockShare === undefined) standing2.shockShare = shock.stands;
     if (onFreeze && freeze && !frozen) standing2.freezeShare = { id, frozen: freeze.frozen, brittle: freeze.brittle };
-    if (Object.keys(standing2).length) return calcSkill(GD, ch, id, Object.assign({}, opts, standing2, { hero, sameHand: { id, k: handK } })); // neither depends on the shares
+    if (Object.keys(standing2).length) return calcSkill(GD, ch, id, Object.assign({}, opts, standing2, elseList ? { laysElse: { id, list: elseList } } : null, { hero, sameHand: { id, k: handK } })); // neither depends on the shares
     if (ailRows.length) notes.push('Ailment damage follows the published rules but is not yet checked against the game.');
     steps.ailments = steps.copies + ail;
 
@@ -26700,7 +26763,7 @@ window.BOCloud = function (ctx) {
     const mana = manaOf(GD, S, level, W) * manaMult * (1 - tot('skill_cost') / 100);
 
     if (owner && !opts.whole) { const k = besideStronger(GD, ch, id, Object.assign({}, opts, { hero }), owner, steps.placed, Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100)); if (k !== null) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, whole: true, besideK: k })); }
-    return { skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
+    return { lay: { rate: hitsUse * usesK * laying, chance: { bleed: layChance('bleed'), poison: layChance('poison'), ignite: layChance('ignite'), chill: layChance('chill'), shock: shockC } }, skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
       pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, freeze, bodies, totems, hitsOnOne,
 
@@ -26712,7 +26775,7 @@ window.BOCloud = function (ctx) {
 
 
   const bodySkills = (GD, ch, opts) => [...new Set([lc(opts.main || ch.main)].concat((ch.bar || []).map(lc)))].filter(x => x && GD.skills[x] && dealsDamage(GD, x) && (lasting(GD, x) || placedBy((ch.skills || []).find(g => g.id === x))));
-  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined });
+  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined, ailShare: undefined, laysElse: undefined });
 
 
 
@@ -26747,7 +26810,7 @@ window.BOCloud = function (ctx) {
 
 
   function sheet(GD, ch, opts) {
-    const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero }, pin ? { main: pin } : {})));
+    const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => { const layCache = new Map(); return ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero, layCache }, pin ? { main: pin } : {}))); }; // layCache: what each Skill lays, asked once a sheet
     const pin = lc((opts || {}).main || ch.main);
     let skills = run(pin), byDps = skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps), main = skills.find(s => s.skill === pin) || byDps.find(s => !lasting(GD, s.skill)) || byDps[0] || skills[0] || null;
 
@@ -27543,7 +27606,7 @@ window.BOCloud = function (ctx) {
 
   const shapesClash = (GD, a, b) => S5.shapesClash(GD, a, b);
 
-  const frameLines = (GD, it) => S5.frameLines(GD, { base: lc(it.base), unique: '', runes: it.runes, itemLevel: it.level || it.itemLevel });
+  const frameLines = (GD, it) => S5.frameLines(GD, { base: lc(it.base), rarity: it.rarity, unique: '', runes: it.runes, itemLevel: it.level || it.itemLevel });
   const dealsDamage = (GD, id) => S5.dealsDamage(GD, typeof id === 'string' ? id : (id && id.Id));
 
   function listSkills(GD, ch, all) {
@@ -34279,6 +34342,13 @@ window.BOStartApp = function () {
     return '<b>' + esc(it.rarity + ' ' + bn) + '</b> <span class="meta">' + (n ? n + ' line' + (n > 1 ? 's' : '') : 'no lines') + (it.runes.length ? ' · ' + it.runes.length + ' rune' + (it.runes.length > 1 ? 's' : '') : '') + '</span>';
   }
 
+
+  const gsLevelOut = r => {
+    const L = r.above || [], n = L.length, lv = (st.ch && st.ch.level) || 1; if (!n) return '';
+    const names = L.map(x => '<span>' + esc(x.name) + '</span> (' + x.level + ')').join(', ');
+    const say = (n === 1 ? '1 unique was' : n + ' uniques were') + ' left out because your character is level ' + lv + '.', how = 'Tick "Ignore level requirements" to include ' + (n === 1 ? 'it' : 'them') + '.';
+    return '<div class="hint gs-above">' + say + ' ' + how + (n > 8 ? '<details class="gs-lines"><summary>Show them</summary>' + names + '</details>' : '<br>' + names) + '</div>';
+  };
   const gsWordNote = items => items.some(it => it && it.rarity !== 'Unique' && planner.oathwordForItem(it, it.slot)) ? '<p class="hint">An Oathword is recommended only on the base named with it. On another base the same Oathword gives other numbers and can be worse than what you wear.</p>' : '';
   const gsOnBase = it => it.rarity !== 'Unique' && planner.oathwordForItem(it, it.slot) ? ' (' + ((GD.bases[lc(it.base)] || {}).Name || it.base) + ')' : ''; // for "Equipped ..."
 
@@ -34399,7 +34469,7 @@ window.BOStartApp = function () {
           (shown ? '<span class="' + (s.gain >= 0 ? 'up' : 'down') + '">' + pct(s.gain) + '</span>' : '<span class="meta">–</span>') + '</td>' +
           (r.scored ? '<td>' + (shown && s.dpsGain != null ? '<span class="' + (s.dpsGain >= 0 ? 'up' : 'down') + '">' + pct(s.dpsGain) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') +
           '<td>' + (s.item ? num(s.worth * 100, 1) + '%' : '–') + '</td><td class="sbs-acts">' + act + '</td></tr>';
-      }).join('') + '</tbody></table></div>' + gsWordNote(r.slots.filter(s => s.changed || s.equipped).map(s => s.item));
+      }).join('') + '</tbody></table></div>' + gsWordNote(r.slots.filter(s => s.changed || s.equipped).map(s => s.item)) + gsLevelOut(r);
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the prefixes and suffixes that add the most' + (r.scored ? '' : ' DPS') + ' and the best runes in their sockets' + (r.vowMax < 1 ? '; uniques carry no Inlays' : r.vowMax < 11 ? '; uniques carry at most ' + r.vowMax + ' Inlay' + (r.vowMax === 1 ? '' : 's') : '') + (gsFull(r) ? '; a rare with every line at its top tier counts as a Flawless Rare in the sim' : '') + '. ' + (r.scored ? gsDefNote() + ' Rune' : 'Life, resistances and other defences are only counted where the sim counts them for damage (move the slider or tick Reach max resistances to weigh them); rune') + ' and item prices are ignored. ' + (r.reqChecked ? 'Every item fits your Strength, Dexterity and Intelligence with the whole set on. ' : 'Attribute requirements are ignored, as set. ') + (r.idolN ? 'Idols are chosen too, each with up to ' + r.idolN + ' line' + (r.idolN === 1 ? '' : 's') + ', their lines rolled like the rares\' lines; the tree and the supports stay as they are.' : 'Idols, the tree and the supports stay as they are.') + '</p>';
     return h + '</div>';
   }
@@ -34511,7 +34581,7 @@ window.BOStartApp = function () {
     const kindOf = it => it.rarity === 'Unique' ? 'unique' : planner.oathwordForItem(it, it.slot) ? 'oathword' : 'rare';
     const offCell = (x, i) => !both ? '' : x.off ? '<div class="gs-hov sbs-off" data-sbs-tip="' + i + ':off"><span class="hint">Off hand: </span>' + gsItemLabel(x.off, true) + '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.off, 'OffHand') + '</div></details></div>' : '<div class="hint">' + (x.hands === 2 ? 'Two-handed: no off hand' : 'No off hand') + '</div>';
     let h = '<div class="card cmp-result"><h2>' + (both ? 'Weapon pairs' : esc(slotName) + ' items') + ' <span class="hint">' + (GEAR_TIERS[r.tier] && r.tier !== 'custom' ? GEAR_TIERS[r.tier].name + ' · ' : '') + esc(skillName) + ', vs the configured enemy</span></h2>';
-    if (!r.rows.length) return h + '<p class="hint">Nothing fits this slot' + (r.onlySlot === 'OffHand' ? ' with your weapon (a two-hander leaves no off hand; a bow takes only a quiver)' : '') + '.</p></div>';
+    if (!r.rows.length) return h + '<p class="hint">Nothing fits this slot' + (r.onlySlot === 'OffHand' ? ' with your weapon (a two-hander leaves no off hand; a bow takes only a quiver)' : '') + '.</p>' + gsLevelOut(r) + '</div>';
     const top = r.rows[0];
 
 
@@ -34526,7 +34596,7 @@ window.BOStartApp = function () {
     h += '<div class="table-wrap"><table class="tbl gs-table sbs-table"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>DPS</th>' + (score ? '<th title="' + dpsLabel + ', against ' + (both ? 'the weapons' : 'the item') + ' you wear now. The list is ranked by the score in Change, which also counts ' + why + '">DPS change</th>' : '') + '<th title="' + (score ? 'Score (DPS and defence as the slider weighs them' + (r.multi ? ', over the skills under Also count' : '') + ')' : 'DPS') + ' against ' + (both ? 'the weapons' : 'the item') + ' you wear now">Change</th><th></th></tr></thead><tbody>' +
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
-        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.rows.flatMap(x => [x.item, x.off]));
+        '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.rows.flatMap(x => [x.item, x.off])) + gsLevelOut(r);
     h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Inlays' : 'uniques get Inlays' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
@@ -35012,7 +35082,7 @@ window.BOStartApp = function () {
     h += '<div class="cmp-actions"><button class="btn" type="button" data-ido="equip">Equip these idols</button><label class="check-row"><input type="checkbox" data-ido-spare' + (IDO.set.spare ? ' checked' : '') + '><span>Keep my idols as spares</span></label><span class="hint">In this page only, in the cells shown.' + (r.ch.plan ? '' : ' Your save is never changed.') + '</span></div>';
     h += '<div class="table-wrap"><table class="tbl gs-table ido-table"><thead><tr><th>Idol</th><th>Size</th><th>Cells</th><th title="' + (score ? 'Score' : 'DPS') + ' lost if this idol were taken out">Worth</th></tr></thead><tbody>' +
       r.laid.map((e, j) => { const [w, hh] = idoDims(e.it); return '<tr class="' + (isKept(e.it) ? '' : 'gs-changed') + '"><td class="gs-hov" data-ido-tip="p:' + j + '">' + gsItemLabel(e.it) + (isKept(e.it) ? ' <span class="meta">· worn now</span>' : isSpare(e.it) ? ' <span class="meta">· from your spares</span>' : '') +
-        '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(e.it, 'Idol') + '</div></details></td><td>' + w + 'x' + hh + '</td><td>column ' + (e.x + 1) + ', row ' + (e.y + 1) + '</td><td>' + sp((r.slots.find(s => s.slot === 'Idol' && s.item === e.it) || {}).worth || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(e.it, 'Idol') + '</div></details></td><td>' + w + 'x' + hh + '</td><td>column ' + (e.x + 1) + ', row ' + (e.y + 1) + '</td><td>' + sp((r.slots.find(s => s.slot === 'Idol' && s.item === e.it) || {}).worth || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>' + gsLevelOut(r);
     h += '<p class="hint">' + gsLevelNote(r) + ' Each idol carries the lines that add the most, rolled like the rares\' lines for its size: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare one (up to 3 and 3). Red idols are tried too' + (r.vowMax < 1 ? ', without Inlays' : '') + '; red idols you wear stay in their cells. The idols you wear and your spare idols are tried as they are, so a new idol only takes a place when it does better. The set always fits the Dwarven Fossil: 5 by 5 without its corners (21 cells), idols never turn or overlap. Your gear, the tree and the supports stay as they are.' +
       (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
@@ -36558,4 +36628,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '55a20225f660';
+;window.BO_SIM_STAMP = '7bb42894239e';

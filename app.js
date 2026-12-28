@@ -1,4 +1,4 @@
-window.BO_APP_V = 1020;
+window.BO_APP_V = 1021;
 
 
 
@@ -500,6 +500,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const m of OM.Masteries || []) {
       const o = noLook(m); o.Oaths = (m.Oaths || []).map(x => { const id = lc(x.Id); if (!oaths[id]) oaths[id] = noLook(x); return id; });
       o.Seat = (m.Notables || [])[0]; // the seat node on the tree (om103_<place>)
+
+
+
+      o.Notables = [...new Set((m.Notables || []).concat(m.Cluster || []))];
 
       if (nodes[o.Seat] && isFinite(nodes[o.Seat].X)) { o.X = nodes[o.Seat].X; o.Y = nodes[o.Seat].Y; }
       masteries[lc(m.Id)] = o;
@@ -32830,7 +32834,7 @@ window.BOStartApp = function () {
     const skillName = (GD.skills[String(st.skill).toLowerCase()] || {}).Name || st.skill;
     let h = '<div class="tk">Oath Mastery' + (m.Class ? ' · ' + esc(m.Class) : '') + ' · ' + (cur ? 'sworn' : open ? 'pick one Oath' : 'locked') + '</div><b>' + esc(m.Name) + '</b>';
     if (!open) {
-      const names = m.Notables.map(id => (GD.nodes[id] || {}).Name).filter(Boolean);
+      const names = m.Notables.filter(id => id !== m.Seat).map(id => (GD.nodes[id] || {}).Name).filter(Boolean);
       h += '<div>Opens when you take one of its notables: ' + esc(names.slice(0, 6).join(', ')) + (names.length > 6 ? ' and ' + (names.length - 6) + ' more' : '') + '.</div>';
       const os = T.scores.oath && T.scores.oath.get(mid), bo = os && GD.oaths[os.oid];
       if (bo && Math.abs(os.d) > 0.0005) h += '<div class="gain ' + (os.d > 0 ? 'up' : 'down') + '">Best Oath here: ' + esc(bo.Name) + ', ' + pct(os.d) + ' ' + heatUnit() +

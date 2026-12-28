@@ -4399,3 +4399,33 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .ca-hash { overflow-wrap: anywhere; }
 .ca-hash code, .ca-card .faq-note code { font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }
 
+
+/* The passive tree as the game draws it since Patch 130 (src/treelook.js). Dark in light mode too: the discs are drawn for a dark ground. */
+.tree-view.look { background: #11100e; }
+#treeSvg.look { --text: #ece6d8; --muted: #b9ae9b; --faint: #7d7363; --line: #8a7650; --panel: #14120f; --panel-2: #241f1a; --accent: #f0cf7a; }
+.tlook { pointer-events: none; }
+.tl { fill: none; }
+#treeSvg.look .tl:not(.alloc):not(.opt-add):not(.opt-rem):not(.way) { stroke: #9c875c; stroke-width: 8; }
+#treeSvg.look .tl.in:not(.alloc):not(.opt-add):not(.opt-rem) { stroke: var(--tc); stroke-width: 6; opacity: .7; }
+#treeSvg.look .tl.alloc { stroke: #ffe09a; stroke-width: 14; opacity: 1; }
+.tlook-disc { fill-opacity: .2; }
+.tlook-disc.big { fill-opacity: .3; }
+.tlook-disc.loose { fill-opacity: .1; }
+.tlook-ring { fill: none; stroke-width: 5; stroke-opacity: .6; }
+.tlook-thin { fill: none; stroke-width: 3; stroke-opacity: .3; }
+.tlook-signs image { opacity: .3; }
+.tlook-signs image.big { opacity: .42; }
+.tlook-frame { fill: none; stroke: #6d5d43; stroke-width: 9; }
+.tlook-plate { fill: #7a4a28; }
+.tlook-amber { fill: none; stroke: #a8612c; stroke-width: 34; }
+.tlook-block { fill: #453b36; stroke: #1b1614; stroke-width: 9; stroke-linejoin: round; }
+.tlook-block.lit { fill: #564a44; }
+.tlook-facet { fill: #554943; }
+.tlook-facet.lit { fill: #6d5f57; }
+.tlook-crack { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.tlook-crack.far { stroke: #d9670f; stroke-width: 95; stroke-opacity: .16; }
+.tlook-crack.glow { stroke: #e0730f; stroke-width: 46; stroke-opacity: .45; }
+.tlook-crack.hot { stroke: #ffb52e; stroke-width: 20; }
+.tlook-crack.twig { stroke: #c2600f; stroke-width: 8; stroke-opacity: .7; }
+/* Cluster names over the discs. */
+.tclabel { fill: #e6d9b8; font-size: calc(var(--lk, 4.6px) * 14); font-weight: 700; pointer-events: none; paint-order: stroke; stroke: #14120f; stroke-width: calc(var(--lk, 4.6px) * 4); stroke-linejoin: round; }

@@ -1,4 +1,4 @@
-window.BO_APP_V = 1017;
+window.BO_APP_V = 1018;
 
 
 
@@ -487,10 +487,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const n of tree.nodes) nodes[n.Id] = noLook(n);
 
 
+    let treeLook = null;
+    if (tree.Look130 && (tree.Look130.Rings || []).length) {
+      const K = tree.Look130, S = tree.Seated130 || {}, seats = Object.entries(S.Groups || {}), themes = [];
+      const kindAt = p => { const s = seats.find(([, v]) => Math.hypot(v.At[0] - p[0], v.At[1] - p[1]) < 3); return s ? (S.Kinds || {})[s[0]] : ''; };
+      const rings = K.Rings.map(r => { let t = themes.indexOf(r.Emblem); if (t < 0) t = themes.push(r.Emblem) - 1; const k = kindAt(r.At); return [r.At[0], r.At[1], r.R, t, k === 'wheel' || r.Halo ? 'wheel' : /^(line|fork|half|halfmoon)$/.test(k) || r.Open ? 'loose' : 'ring']; });
+      treeLook = { themes, rings, ground: (K.Ground || []).map(s => [s.From % 360, s.From % 360 + s.To - s.From, s.Colour]), frame: ((K.Frame || [])[0] || {}).R || 0, centre: K.Centre ? { r: K.Centre.R, crack: K.Centre.Crack || [] } : null };
+    }
+
+
     const OM = opt('Gameplay/oath_masteries.json', {}), masteries = {}, oaths = {};
     for (const m of OM.Masteries || []) {
       const o = noLook(m); o.Oaths = (m.Oaths || []).map(x => { const id = lc(x.Id); if (!oaths[id]) oaths[id] = noLook(x); return id; });
       o.Seat = (m.Notables || [])[0]; // the seat node on the tree (om103_<place>)
+
+      if (nodes[o.Seat] && isFinite(nodes[o.Seat].X)) { o.X = nodes[o.Seat].X; o.Y = nodes[o.Seat].Y; }
       masteries[lc(m.Id)] = o;
     }
 
@@ -547,7 +558,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const SC = J('Gameplay/scaling.json'), GG = opt('Gameplay/gem_growth.json', {}), RULES = opt('Gameplay/rules.json', {});
     const xpLevels = ((opt('Gameplay/progression.json', {}).progression || [])[0] || {}).Levels || [];
     const GD = Object.assign({ builtAt: new Date().toISOString(), dataDir: '', schema: SCHEMA, era: 125 }, meta || {}, {
-      skills, classes, supports, supportSockets: SUP.SocketsAtGemLevel || GG.SocketsOpenAtLevel || [], nodes, treeVersion: tree.Version, moved: tree.Moved || {},
+      skills, classes, supports, supportSockets: SUP.SocketsAtGemLevel || GG.SocketsOpenAtLevel || [], nodes, treeLook, treeVersion: tree.Version, moved: tree.Moved || {},
       masteries, oaths, affixes, affixPlaces: AF.Places || {}, affixDrop: AF.Drop || {}, uniques, bases, hands: IB.Hands || {}, weaponFamilies: IB.WeaponFamilies || {}, weapons,
       runes, runeRules: RU.Rules || {}, runeSockets: (RU.Rules || {}).MaxSockets || {}, runewords, runewordFrame: pick(RW, ['FrameItemLevel', 'FrameTwoHands', 'FrameWeaponTop', 'FrameWeaponFrom']),
       dragon, blessings, vowbreak: BL.vowbreak || {}, curses, ailments, ailmentStates: AIL.states || [], ailmentRules: AIL.rules || {},
@@ -17323,6 +17334,127 @@ window.BOAtlas = function (ctx) {
 
 
 
+(function (root) {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const RED = '#b83e1e', FIRE = '#d45c2e', ORANGE = '#cd8f51', GOLD = '#be9455', YELLOW = '#d9c357', HOLY = '#ddca88', BEIGE = '#b8a390', GREY = '#9f9088', PALE = '#c9b999',
+    GREEN = '#7ea64c', MOSS = '#8bb574', TEAL = '#57aa8f', AQUA = '#60b6bc', BLUE = '#5397bf', ICE = '#6c9fca';
+  const THEME = { 'Life': RED, 'Damage Taken': RED, 'Bleeding': RED, 'Bloodlust and Fury': RED, 'Fire Damage': FIRE, 'Ignite': FIRE, 'Critical Strikes': ORANGE, 'Elemental Damage': ORANGE, "Hunter's Marks": ORANGE,
+    'Totems and Ballistas': GOLD, 'Thrown Skills': GOLD, 'Projectiles': GOLD, 'Bombs': GOLD, 'Traps': GOLD, 'Bow Skills': GOLD, 'Chain Skills': GOLD, 'Lightning Damage': YELLOW, 'Spark Skills': YELLOW,
+    'Holy Skills': HOLY, 'Vows and Auras': HOLY, 'Warcries and Banners': HOLY, 'Melee Skills': BEIGE, 'Attack Damage': BEIGE, 'Slams': BEIGE, 'Physical Damage': PALE, 'Block': GREY, 'Armour': GREY, 'Shield Skills': GREY,
+    'Poison': GREEN, 'Damage over Time': GREEN, 'Entropy': GREEN, 'Woes and Curses': GREEN, 'Evasion': MOSS, 'Movement Speed': MOSS, 'Movement Skills': MOSS, 'Orbit Skills': MOSS,
+    'Minions': TEAL, 'Golems': TEAL, 'Zombies': TEAL, 'Skeletons': TEAL, 'Skeletal Mages': TEAL, 'Corpse Skills': TEAL, 'Mana': AQUA, 'Energy Shield': AQUA,
+    'Spell Damage': BLUE, 'Area of Effect': BLUE, 'Channelling Skills': BLUE, 'Orb Skills': BLUE, 'Skyfall Skills': BLUE, 'Cold Damage': ICE };
+  const colourOf = theme => THEME[theme] || GOLD;
+  const el = (name, at, parent) => { const e = document.createElementNS(NS, name); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; };
+  const pt = (x, y, r, deg) => (x + r * Math.cos(deg * Math.PI / 180)).toFixed(1) + ' ' + (y + r * Math.sin(deg * Math.PI / 180)).toFixed(1);
+  const ringPath = (x, y, r) => 'M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0';
+
+
+  function ground(L) {
+    const n = 768, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = n; if (!g || !g.createConicGradient) return '';
+    const h = n / 2, conic = g.createConicGradient(0, h, h), rgb = q => 'rgb(' + q.join(',') + ')', soft = 7;
+    for (const s of L.ground.slice().sort((a, b) => a[0] - b[0])) { conic.addColorStop((s[0] + soft) / 360, rgb(s[2])); conic.addColorStop((s[1] - soft) / 360, rgb(s[2])); }
+
+    const first = L.ground.find(s => s[0] === 0), last = L.ground.find(s => s[1] === 360);
+    if (first && last) { const mid = rgb(first[2].map((v, i) => Math.round((v + last[2][i]) / 2))); conic.addColorStop(0, mid); conic.addColorStop(1, mid); }
+    g.fillStyle = conic; g.fillRect(0, 0, n, n);
+    const cut = g.createRadialGradient(h, h, 0, h, h, h); // the picture is 1.12 frames wide on each side
+    cut.addColorStop(0, 'rgba(0,0,0,0)'); cut.addColorStop(0.16, 'rgba(0,0,0,0)'); cut.addColorStop(0.3, 'rgba(0,0,0,.62)'); cut.addColorStop(0.8, 'rgba(0,0,0,.62)'); cut.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-in'; g.fillStyle = cut; g.fillRect(0, 0, n, n);
+    return c.toDataURL('image/png');
+  }
+
+  function sign(img, box, colour) {
+    const n = 144, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = n; if (!g) return '';
+    try {
+      const pad = box[2] * 0.13; // the pictures are round with a dark rim: only what is inside it
+      g.filter = 'grayscale(1) contrast(1.4)'; g.drawImage(img, box[0] + pad, box[1] + pad, box[2] - 2 * pad, box[3] - 2 * pad, 0, 0, n, n); g.filter = 'none';
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = colour; g.fillRect(0, 0, n, n);
+      const f = g.createRadialGradient(n / 2, n / 2, n * 0.2, n / 2, n / 2, n / 2); f.addColorStop(0, '#000'); f.addColorStop(0.75, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalCompositeOperation = 'destination-in'; g.fillStyle = f; g.fillRect(0, 0, n, n);
+      return c.toDataURL('image/webp', 0.8);
+    } catch (e) { return ''; }
+  }
+
+
+  function draw(GD, pic) {
+    const L = GD.treeLook, g = el('g', { class: 'tlook' }); if (!L) return null;
+    const F = L.frame || 5560, W = F * 1.12, src = ground(L);
+    if (src) el('image', { href: src, x: -W, y: -W, width: 2 * W, height: 2 * W, preserveAspectRatio: 'none' }, g);
+    el('path', { d: ringPath(0, 0, F) + ringPath(0, 0, F - 60), class: 'tlook-frame' }, g);
+    for (let i = 0; i < 12; i++) if (i % 3 === 0) spike(F - 30, 165, 0.75, i * 30, g); else { // four spikes and eight plates on the frame
+      const a = i * 30, s = 90;
+      const d = 'M' + pt(0, 0, F + 12, a - s / F * 57.3) + 'L' + pt(0, 0, F + 12, a + s / F * 57.3) + 'L' + pt(0, 0, F - 72, a + s / F * 57.3) + 'L' + pt(0, 0, F - 72, a - s / F * 57.3) + 'Z';
+      el('path', { d, class: 'tlook-plate' }, g);
+    }
+    const signs = [];
+    for (const [x, y, r, ti, kind] of L.rings) {
+      const theme = L.themes[ti], colour = colourOf(theme), wheel = kind === 'wheel', loose = kind === 'loose';
+      el('circle', { cx: x, cy: y, r: wheel ? r * 1.06 : r, fill: colour, class: 'tlook-disc' + (wheel ? ' big' : loose ? ' loose' : '') }, g);
+      if (r >= 160) signs.push([x, y, wheel ? r * 0.98 : r * 0.82, theme, colour, wheel]);
+      if (loose) continue;
+      let d = ringPath(x, y, r) + (wheel ? ringPath(x, y, r * 1.095) + ringPath(x, y, r * 0.36) : ringPath(x, y, r * 0.81));
+      el('path', { d, stroke: colour, class: 'tlook-ring' }, g);
+      if (wheel) { d = ringPath(x, y, r * 1.14); for (let a = 0; a < 360; a += 30) d += 'M' + pt(x, y, r * 0.36, a) + 'L' + pt(x, y, r * 0.86, a); el('path', { d, stroke: colour, class: 'tlook-thin' }, g); }
+    }
+    const under = el('g', { class: 'tlook-signs' }, g);
+
+    const byTheme = new Map(); for (const s of signs) (byTheme.get(s[3]) || byTheme.set(s[3], []).get(s[3])).push(s);
+    const any = [...byTheme.keys()].map(pic).find(Boolean);
+    if (any) { const img = new Image(); img.onload = () => { for (const [theme, list] of byTheme) { const p = pic(theme), uri = p && sign(img, p.box, list[0][4]); if (uri) for (const s of list) el('image', { href: uri, x: s[0] - s[2], y: s[1] - s[2], width: 2 * s[2], height: 2 * s[2], class: s[5] ? 'big' : '' }, under); } }; img.src = any.src; }
+    stone(L.centre, g); return g;
+  }
+
+
+  function stone(C, g) {
+    if (!C) return; const k = 0.66, r = C.r * k, w = r * 0.2, poly = (list, cls) => el('path', { d: 'M' + list.map(([q, a]) => pt(0, 0, q, a)).join('L') + 'Z', class: cls }, g);
+    const defs = el('defs', {}, g), fade = (id, stops) => { const e = el('radialGradient', { id }, defs); for (const [o, c, a] of stops) el('stop', { offset: o, 'stop-color': c, 'stop-opacity': a }, e); };
+    fade('tlookDark', [[0, '#0b0a0a', 1], [0.62, '#0b0a0a', 0.96], [1, '#0b0a0a', 0]]); fade('tlookFace', [[0, '#3a302b', 1], [0.7, '#2a2320', 1], [1, '#171311', 1]]);
+    el('circle', { cx: 0, cy: 0, r: C.r * 1.22, fill: 'url(#tlookDark)' }, g);
+    el('circle', { cx: 0, cy: 0, r: r - w * 0.4, fill: 'url(#tlookFace)' }, g);
+
+    const jag = [1.04, 1.1, 1.06, 1.09, 1.03, 1.08, 1.05, 1.1, 1.04, 1.07, 1.1, 1.05];
+    for (let i = 0; i < 12; i++) {
+      const a = i * 30 + 15, o = r * jag[i], o2 = r * jag[(i + 5) % 12], n = r - w * 0.55, lit = Math.sin((a + 15) * Math.PI / 180) < -0.2;
+      poly([[n, a + 0.8], [o * 0.985, a + 1.2], [o, a + 9], [o2, a + 21], [o2 * 0.985, a + 28.8], [n, a + 29.2]], 'tlook-block' + (lit ? ' lit' : ''));
+      poly([[o * 0.985, a + 1.2], [o, a + 9], [o2, a + 21], [(o2 + n) / 2, a + 18], [(o + n) / 2, a + 8]], 'tlook-facet' + (lit ? ' lit' : ''));
+    }
+    const am = r - w * 0.85; for (let a = 0; a < 360; a += 45) { const from = a + (a % 90 ? 4 : 13), to = a + (a % 90 ? 32 : 41); el('path', { d: 'M' + pt(0, 0, am, from) + 'A' + am + ' ' + am + ' 0 0 1 ' + pt(0, 0, am, to), class: 'tlook-amber' }, g); }
+    const P = C.crack.map(p => [p[0] * k, p[1] * k * 0.8]), line = 'M' + P.map(p => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L');
+    let twigs = ''; for (let i = 2; i < P.length - 2; i += 2) { const s = i % 4 ? 1 : -1; twigs += 'M' + P[i].map(Math.round).join(' ') + 'l' + 75 * s + ' ' + 22 + 'l' + 60 * s + ' ' + -26; }
+    el('path', { d: twigs, class: 'tlook-crack twig' }, g);
+    for (const c of ['far', 'glow', 'hot']) el('path', { d: line, class: 'tlook-crack ' + c }, g);
+    for (let a = 0; a < 360; a += 90) spike(r * 0.98, w * 1.55, 7.5, a, g);
+  }
+
+  function spike(R, long, wide, a, g) {
+    const m = pt(0, 0, R, a), out = pt(0, 0, R + long, a), inn = pt(0, 0, R - long, a), l = pt(0, 0, R, a - wide), q = pt(0, 0, R, a + wide);
+    [[out, l, '#dd9a55'], [out, q, '#b8713a'], [inn, l, '#a05d2c'], [inn, q, '#7c4520']].forEach(([p, s, c]) => el('path', { d: 'M' + m + 'L' + p + 'L' + s + 'Z', fill: c }, g));
+  }
+
+
+
+  function road(L, a, b) {
+    const on = (n, r) => Math.abs(Math.hypot(n.X - r[0], n.Y - r[1]) - r[2]) < 6, inside = (n, r) => Math.hypot(n.X - r[0], n.Y - r[1]) < r[2] * 1.1;
+    const arc = (cx, cy, r) => { const s = (a.X - cx) * (b.Y - cy) - (a.Y - cy) * (b.X - cx) > 0 ? 1 : 0; return 'M' + a.X + ' ' + a.Y + 'A' + r + ' ' + r + ' 0 0 ' + s + ' ' + b.X + ' ' + b.Y; };
+    const home = L.rings.find(r => inside(a, r) && inside(b, r)), colour = home ? colourOf(L.themes[home[3]]) : null;
+    if (home && home[4] !== 'loose' && on(a, home) && on(b, home)) return { d: arc(home[0], home[1], home[2]), colour };
+    const ra = Math.hypot(a.X, a.Y), rb = Math.hypot(b.X, b.Y);
+    if (!home && Math.abs(ra - rb) < 6 && Math.hypot(a.X - b.X, a.Y - b.Y) < ra) return { d: arc(0, 0, ra), colour };
+    return { d: 'M' + a.X + ' ' + a.Y + 'L' + b.X + ' ' + b.Y, colour };
+  }
+
+  const api = { draw, road, colourOf, THEME };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BOTreeLook = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+
+
+
+
+
 
 
 
@@ -31455,6 +31587,12 @@ window.BOStartApp = function () {
 
   function treeIconKey(n) {
     const I = window.TREE_ICONS; if (!I || !n || n.Kind === 'Attribute') return null;
+
+
+    if (GD.treeLook && n.Icon && ['Small', 'Notable', 'Choice'].includes(n.Kind)) {
+      const o = n.Icon.replace(/_([NS])$/, (m, c) => c === 'N' ? '_S' : '_N'), own = I.idx[n.Icon] != null ? n.Icon : I.idx[o] != null ? o : null;
+      if (own) return own;
+    }
     const k = n.Kind === 'Start' ? 'portrait_' + n.Id.replace(/^start_/, '').replace(/^./, c => c.toUpperCase())
       : n.Kind === 'Keystone' ? 'ks_' + n.Id : n.Group ? n.Group + (['Notable', 'Choice', 'Socket'].includes(n.Kind) ? '_N' : '_S') : null;
     return k && I.idx[k] != null ? k : null;
@@ -32180,14 +32318,23 @@ window.BOStartApp = function () {
     const xs = nodes.map(n => n.X), ys = nodes.map(n => n.Y);
     const pad = 300;
     T.full = [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad];
+    if (GD.treeLook && GD.treeLook.frame) { const F = GD.treeLook.frame + 180; T.full = [-F, -F, 2 * F, 2 * F]; } // the frame round the tree fits in too
     const gL = document.createElementNS(NS, 'g'), gN = document.createElementNS(NS, 'g'), gT = document.createElementNS(NS, 'g'), gB = document.createElementNS(NS, 'g');
-    const done = new Set();
+    const done = new Set(), LK = GD.treeLook && window.BOTreeLook, I0 = window.TREE_ICONS;
+    svg.classList.toggle('look', !!LK); $('#treeView').classList.toggle('look', !!LK);
+
+    const themePic = theme => {
+      if (!I0) return null; const L = GD.treeLook, t = L.themes.indexOf(theme), n = {};
+      for (const r of L.rings) if (r[3] === t) for (const x of nodes) { const d = Math.hypot(x.X - r[0], x.Y - r[1]); const k = d < r[2] * 1.1 && !/^(Start|Keystone|Socket)$/.test(x.Kind) ? treeIconKey(x) : null; if (k) n[k] = (n[k] || 0) + (d < 10 ? 50 : 1); }
+      const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return k ? { src: I0.src, box: iconBox(k).split(' ').map(Number) } : null;
+    };
+    const under = LK ? LK.draw(GD, themePic) : null;
     for (const n of nodes) for (const l of n.Links || []) {
       const m = GD.nodes[l]; if (!m || !isFinite(m.X)) continue;
       const k = [n.Id, l].sort().join('|'); if (done.has(k)) continue; done.add(k);
-      const ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('x1', n.X); ln.setAttribute('y1', n.Y); ln.setAttribute('x2', m.X); ln.setAttribute('y2', m.Y);
-      ln.setAttribute('class', 'tl' + (/^waygate/.test(n.Id) && /^waygate/.test(l) ? ' way' : '')); ln.dataset.a = n.Id; ln.dataset.b = l;
+      const way = /^waygate/.test(n.Id) && /^waygate/.test(l), rd = LK && !way ? LK.road(GD.treeLook, n, m) : null, ln = document.createElementNS(NS, 'path');
+      ln.setAttribute('d', rd ? rd.d : 'M' + n.X + ' ' + n.Y + 'L' + m.X + ' ' + m.Y); if (rd && rd.colour) ln.style.setProperty('--tc', rd.colour);
+      ln.setAttribute('class', 'tl' + (way ? ' way' : rd && rd.colour ? ' in' : '')); ln.dataset.a = n.Id; ln.dataset.b = l;
       gL.appendChild(ln);
     }
     const R = { Start: 70, Keystone: 62, Notable: 44, Choice: 36, Socket: 34, Small: 26, Attribute: 18 };
@@ -32245,6 +32392,12 @@ window.BOStartApp = function () {
       t.setAttribute('x', m.X); t.setAttribute('y', m.Y + r + 50); t.setAttribute('class', 'tmlabel'); t.dataset.mid = m.Id;
       gT.appendChild(t); T.labels.push({ el: t, x: m.X, y: m.Y, r, kind: 'Mastery' });
     }
+    if (under) svg.append(under);
+
+    if (LK) for (const [x, y, r, t, kind] of GD.treeLook.rings) {
+      const e = document.createElementNS(NS, 'text'); e.setAttribute('class', 'tclabel'); e.textContent = GD.treeLook.themes[t];
+      gT.appendChild(e); T.labels.push({ el: e, x, y, r: kind === 'wheel' ? r * 1.14 : r + 30, kind: 'Cluster' });
+    }
     svg.append(gL, gN, gM, gT, gB);
     T.built = true;
     fitTree();
@@ -32258,7 +32411,7 @@ window.BOStartApp = function () {
 
 
 
-  const LABEL_PX = { Keystone: 14, Start: 14, Notable: 12.5, Mastery: 12 };
+  const LABEL_PX = { Keystone: 14, Start: 14, Notable: 12.5, Mastery: 12, Cluster: 14 };
   let labelTimer = 0, labelCanvas = null;
   const labelW = new Map(); // text -> width of its 100 px rendering
   function labelsSoon() { clearTimeout(labelTimer); labelTimer = setTimeout(layoutLabels, 60); }
@@ -32293,7 +32446,7 @@ window.BOStartApp = function () {
     list.sort((a, b) => rank(a) - rank(b));
 
     const boxes = [];
-    for (const L of T.labels) if (inView(L)) boxes.push([L.x - L.r, L.y - L.r, L.x + L.r, L.y + L.r, L]);
+    for (const L of T.labels) if (inView(L) && L.kind !== 'Cluster') boxes.push([L.x - L.r, L.y - L.r, L.x + L.r, L.y + L.r, L]);
     const hit = (b, own) => boxes.some(o => o[4] !== own && b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
     const gap = 4 * k;
     for (const L of list) {
@@ -32360,7 +32513,7 @@ window.BOStartApp = function () {
       const id = c.dataset.id, n = GD.nodes[id], on = have.has(id) || id === s0;
       c.classList.toggle('alloc', on); c.classList.toggle('next', !on && next.has(id)); c.classList.toggle('ban', banned(id)); c.classList.toggle('keep', keepMarked(id));
       const ic = T.icons && T.icons.get(id);
-      if (ic) { const want = on || oa.has(id) ? ic.key : dimKey(ic.key); if (ic.cur !== want) { ic.el.setAttribute('viewBox', iconBox(want)); ic.cur = want; } }
+      if (ic) { const want = on || oa.has(id) ? ic.key : dimKey(ic.key); if (ic.cur !== want) { ic.el.setAttribute('viewBox', iconBox(want)); ic.cur = want; } ic.el.style.opacity = !on && !oa.has(id) && want === ic.key ? 0.55 : ''; } // no dimmed copy in the sheet: faded instead
       const gl = T.glyphs && T.glyphs.get(id);
       if (gl) { gl.classList.toggle('on', on || oa.has(id)); gl.classList.toggle('has', on && !!seats && seats.seat.has(id)); }
       c.classList.toggle('opt-add', oa.has(id)); c.classList.toggle('opt-rem', orm.has(id));
@@ -32381,7 +32534,7 @@ window.BOStartApp = function () {
       c.classList.toggle('loss', loss); c.classList.toggle('dead', dead); c.classList.toggle('unc', unc);
       if (loss) nLoss++; if (dead) nDead++; if (unc) nUnc++;
     }
-    for (const ln of $('#treeSvg').querySelectorAll('line.tl')) {
+    for (const ln of $('#treeSvg').querySelectorAll('path.tl')) {
       const a = ln.dataset.a, b = ln.dataset.b;
       const inOld = x => have.has(x) || x === s0, inNew = x => (inOld(x) || oa.has(x)) && !orm.has(x);
       ln.classList.toggle('alloc', inOld(a) && inOld(b));

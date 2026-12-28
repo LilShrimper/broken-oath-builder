@@ -1,4 +1,4 @@
-window.BO_APP_V = 1021;
+window.BO_APP_V = 1022;
 
 
 
@@ -5467,7 +5467,14 @@ window.BOPlanner = function (ctx) {
 
   const heldLine = m => !!(m && m.Line && !(+m.Max <= 0 && +m.Min <= 0));
   const heldKinds = it => { const u = !vowStack() && redOf(it); return new Set(u ? (u.Mods || []).filter(heldLine).map(m => vowKind(m.Line)) : []); };
-  const vowAffixes = (slot, base, it) => { if (!base) return []; const all = affixesFor(base), held = heldKinds(it); return held.size ? all.filter(a => !held.has(vowKind(a.Line))) : all; };
+
+
+
+
+
+
+  const STEEL_INLAY = new Set(['phys_inc_local', 'phys_added_local', 'phys_added_local_2h']);
+  const vowAffixes = (slot, base, it) => { if (!base) return []; let all = affixesFor(base); const held = heldKinds(it); if (base.Slot === 'MainHand') all = all.filter(a => !STEEL_INLAY.has(lc(a.Id))); return held.size ? all.filter(a => !held.has(vowKind(a.Line))) : all; };
   const vowPool = (slot, base) => new Set(vowAffixes(slot, base).map(a => lc(a.Id)));
 
   const vowMisfit = (pool, a) => GD.affixes[lc(a.id)] && !pool.has(lc(a.id)) ? ' <span class="bad">(' + esc('this base can not roll it') + ')</span>' : '';

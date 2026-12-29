@@ -1,4 +1,4 @@
-window.BO_APP_V = 1027;
+window.BO_APP_V = 1030;
 
 
 
@@ -251,7 +251,7 @@ window.PAGE_LANGS = {
 
   function sig(l) {
     if (l.Rule) { const a = l.Args || {}; return 'R:' + l.Rule + '|' + Object.keys(a).filter(k => k !== 'v' && k !== 'look').sort().map(k => k + '=' + a[k]).join(',') + '|' + arr(l.Tags).join(','); }
-    return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : []).join('|'); // Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026
+    return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : [], l.Stat === 'repeats' && l.Share != null ? 'share' + l.Share : []).join('|'); // Share: since Patch 131 a repeat names its own, and one without it would borrow "for 20% of the hit".  Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026
   }
   const numRe = v => new RegExp('(^|[^\\d.])' + String(v).replace('.', '\\.') + '(?![\\d.])');
 
@@ -358,28 +358,30 @@ window.PAGE_LANGS = {
       case 'weapon_added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage (this weapon)';
       case 'weapon_damage_inc': return fmt(v) + '% increased Damage of this weapon';
       case 'item_defences_inc': return fmt(v) + '% increased Defences of this item';
-      case 'damage_inc': return fmt(v) + '% increased ' + (types ? types + ' ' : '') + 'Damage' + who + when;
-      case 'damage_more': return fmt(v) + '% more ' + (types ? types + ' ' : '') + 'Damage' + who + when;
+      case 'damage_inc': return fmt(v) + (+v < 0 ? '% reduced ' : '% increased ') + (types ? types + ' ' : '') + 'Damage' + who + when;
+      case 'damage_more': return fmt(v) + (+v < 0 ? '% less ' : '% more ') + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'max_resist': return '+' + fmt(v) + '% to maximum ' + types + ' Resistance';
       case 'resist': return '+' + fmt(v) + '% to ' + list(arr(l.Types).map(t => cap(t) + ' Resistance')) + when;
       case 'gem_level': return '+' + fmt(v) + ' to Level of all ' + (tags ? tags + ' ' : '') + 'Skill Gems';
       case 'crit_multi': return '+' + fmt(v) + '% to Critical Strike Multiplier' + who + when;
-      case 'crit_chance_inc': return fmt(v) + '% increased Critical Strike Chance' + who + when;
+      case 'crit_chance_inc': return fmt(v) + (+v < 0 ? '% reduced ' : '% increased ') + 'Critical Strike Chance' + who + when;
       case 'gain_as_extra': return (body ? body + ' gain ' : 'Gain ') + fmt(v) + '% of Base ' + (fromAll(l) ? 'Damage' : list(arr(l.From).map(t => cap(t) + ' Damage'))) + ' as extra ' + cap(l.To) + ' Damage' + (body ? '' : who);
       case 'change_type': return fmt(v) + '% of ' + (fromAll(l) ? 'all Damage' : list(arr(l.From).map(t => cap(t) + ' Damage'))) + who + ' becomes ' + cap(l.To) + ' Damage';
       case 'cooldown_recovery': return 'Cooldowns' + who + ' run ' + fmt(v) + '% faster' + when; // the game's words up to build 129; 130 has them with Movement Skills only
       case 'gold_find': return fmt(v) + '% increased Gold found';
+      case 'repeats': return (body || (tags ? skillsOf(l.Tags) : types ? types + ' Skills' : 'Your Skills')) + ' repeat +' + fmt(v) + ' time' + (+v === 1 ? '' : 's') + ' for ' + (l.Share != null ? l.Share : 35) + '% of the hit';
       case 'leech': return 'Leech ' + fmt(v) + '% of maximum ' + (POOL[l.Pool] || 'Life') + ' for each second you use ' + (tags ? skillsOf(l.Tags) : 'your Skills') + when;
       case 'ailment_chance': return fmt(v) + '% chance to ' + (LAY[l.Of] || 'lay ' + cap(l.Of)) + ' on Hit' + who + when;
-      case 'effect_inc': return fmt(v) + '% increased Effect of ' + cap(l.Of) + when;
+      case 'effect_inc': return fmt(v) + (+v < 0 ? '% reduced ' : '% increased ') + 'Effect of ' + cap(l.Of) + when;
       case 'armour': return '+' + fmt(v) + ' to Armour' + when;
       case 'evasion': return '+' + fmt(v) + ' to Evasion Rating' + when;
       case 'penetration': return 'Damage Penetrates ' + fmt(v) + '% ' + (isElemental(l) ? 'Elemental Resistances' : types ? list(arr(l.Types).map(t => cap(t) + ' Resistance')) : 'Resistance of every kind') + who + when;
-      case 'speed': if (body) return body + ' have ' + fmt(v) + '% increased Attack, Cast and Movement Speed' + when; break;
+      case 'speed': if (+v < 0 && !body) return fmt(v) + '% reduced ' + (tags === 'Attack' ? 'Attack Speed' : tags === 'Spell' ? 'Cast Speed' : 'Attack and Cast Speed' + who) + when; if (body) return body + ' have ' + fmt(v) + '% increased Attack, Cast and Movement Speed' + when; break;
       case 'engine': return engineText(l, +v) || (tags ? tags + ' Skills' : 'Your Skills') + ' gain extra ' + (types ? types + ' ' : '') + 'Damage from ' + cap(l.Read) + ' (' + fmt(v) + ')';
     }
     return cap(l.Stat) + (v != null ? ' ' + fmt(v) : '') + (l.Of ? ' (' + cap(l.Of) + ')' : '') + (types ? ' [' + types + ']' : '') + who + when;
   }
+  const TURNED = { increased: 'reduced', reduced: 'increased', more: 'less', less: 'more', faster: 'slower', slower: 'faster', '+': '-' };
 
 
   function text(GD, m, v, v2) {
@@ -389,7 +391,10 @@ window.PAGE_LANGS = {
     const own = l.Rule ? (l.Args || {}).v : l.V;
     if (v == null) v = own; if (v2 == null) v2 = l.V2;
     const first = Array.isArray(v) ? v[0] : v, T = GD.lineTexts || {};
-    const p = (first < 0 && T[sig(l) + '-']) || T[sig(l)];
+    let p = (first < 0 && T[sig(l) + '-']) || T[sig(l)];
+
+
+    if (p && first < 0 && !T[sig(l) + '-']) { const q = p.replace(/^\+|\b(?:increased|reduced|more|less|faster|slower)\b/, w => TURNED[w]); p = q !== p ? q : null; }
 
 
     if (p && (v != null || !p.includes('{v}')) && (!v2 || p.includes('{v2}'))) return { text: p.replace('{v}', fmt(v)).replace('{v2}', fmt(v2 == null ? v : v2)), ours: false };
@@ -3560,8 +3565,23 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
+
+  const NEW_NEED = { Tome: 'Int', Wand: 'Int', Staff: 'Int', Quiver: 'Dex' };
   function itemNeeds(GD, it, classId) {
-    const b = it && GD.bases[lc(it.base)]; if (!b || !(b.ReqStr || b.ReqDex || b.ReqInt)) return null;
+    const b = it && GD.bases[lc(it.base)], old = b ? oldNeeds(GD, it, classId, b) : null, c = GD.classes && GD.classes[lc(classId)];
+    if (!b || !it.needs131 || !(+GD.apiBuild >= 131) || !c) return old;
+    const a = b.Class === 'Shield' ? ATTRS.find(x => b['Req' + x]) || (b.Armour ? 'Str' : b.Evasion ? 'Dex' : 'Int') : NEW_NEED[b.Class];
+    if (!a || !(c[a + 'PerLevel'] < 1.5)) return old;
+    const G = (GD.scaling || {}).Gem || {}, lvl = Math.max(+(it.level || it.itemLevel) || 1, b.Level || 1);
+    const n = Math.max(14, Math.round((G.ReqBase || 0) + (G.ReqPerCharLevel || 0) * (lvl - (G.ReqLevelOffset || 0)))), q = old || { Str: 0, Dex: 0, Int: 0 };
+    return Object.assign({}, q, { [a]: Math.max(q[a], n) });
+  }
+  function oldNeeds(GD, it, classId, b) {
+    if (!(b.ReqStr || b.ReqDex || b.ReqInt)) return null;
     const G = (GD.scaling || {}).Gem || {}, c = GD.classes && GD.classes[lc(classId)];
     const r = ATTRS.map(a => b['Req' + a] || 0), sum = r[0] + r[1] + r[2], lvl = b.Level || 1, il = Math.max(1, +(it.level || it.itemLevel) || lvl);
     const curve = l => { const v = (G.ReqBase || 0) + (G.ReqPerCharLevel || 0) * (l - (G.ReqLevelOffset || 0)); return v < (G.ReqMinimum || 0) ? 0 : v; };
@@ -4190,7 +4210,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return its;
       };
       const mk = (b, over) => {
-        const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), affixes: [], runes: [], ...over };
+        const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), needs131: 1, affixes: [], runes: [], ...over };
         it.quality = qOf(b, it.rarity);
         if (it.rarity === 'Unique') delete it.grade;
         return it;
@@ -4632,7 +4652,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const u = GD.uniques[lc(id)], b = u && GD.bases[lc(u.BaseId)]; if (!b) continue;
         if (blkU(u.Id)) { skip.blocked++; continue; }
         if (!lvOk(u.Level || b.Level)) { skip.level++; continue; }
-        const it = { slot: b.Slot, base: b.Id, rarity: 'Unique', unique: u.Id, name: u.Name, level: il, quality: qOf(b), affixes: [], runes: [] };
+        const it = { slot: b.Slot, base: b.Id, rarity: 'Unique', unique: u.Id, name: u.Name, level: il, quality: qOf(b), needs131: 1, affixes: [], runes: [] };
         rollUnique(it, uRoll);
         const places = [], place = (key, from, out) => { if (!uniqueIds(put(from, key, null), key).has(lc(u.Id))) places.push({ key, from, out: out || [] }); };
         if (b.Slot === 'Idol') {
@@ -6831,10 +6851,11 @@ window.BOPlanner = function (ctx) {
       const base = word && oathwordBases(slot, word).find(b => lc(b.Id) === lc(v));
       if (!word || !base) return render();
       if (!it) {
-        ch.items.push(Object.assign({ slot, base: base.Id, level: ch.level }, OATHWORD_ITEM(), { runes: word.Runes.slice() }));
+        ch.items.push(Object.assign({ slot, base: base.Id, level: ch.level, needs131: 1 }, OATHWORD_ITEM(), { runes: word.Runes.slice() }));
         k.openItems.add(String(ch.items.length - 1));
         k.oathwordMode.delete(String(key)); k.oathwordSelection.delete(String(key));
       } else {
+        if (lc(it.base) !== lc(base.Id)) it.needs131 = 1;
         it.base = base.Id;
         Object.assign(it, OATHWORD_ITEM(), { runes: word.Runes.slice(), roll: undefined });
       }
@@ -6849,8 +6870,8 @@ window.BOPlanner = function (ctx) {
     if (f === 'base') {
       if (!v) { ch.items = ch.items.filter(i => i !== it); k.openItems.delete(String(key)); return done(); }
       const u = it && GD.uniques[lc(it.unique)];
-      if (it) { it.base = v; if (u && lc(u.BaseId) !== lc(v)) { it.rarity = 'Rare'; it.unique = 'None'; it.affixes = []; } it.affixes = it.affixes.filter(a => a.id.startsWith('unique:') || affixesFor(GD.bases[lc(v)]).some(x => lc(x.Id) === lc(a.id))); }
-      else { ch.items.push({ slot, base: v, rarity: 'Rare', unique: 'None', name: '', level: ch.level, affixes: [], runes: [] }); k.openItems.add(slot); }
+      if (it) { if (lc(it.base) !== lc(v)) it.needs131 = 1; it.base = v; if (u && lc(u.BaseId) !== lc(v)) { it.rarity = 'Rare'; it.unique = 'None'; it.affixes = []; } it.affixes = it.affixes.filter(a => a.id.startsWith('unique:') || affixesFor(GD.bases[lc(v)]).some(x => lc(x.Id) === lc(a.id))); }
+      else { ch.items.push({ slot, base: v, rarity: 'Rare', unique: 'None', name: '', level: ch.level, needs131: 1, affixes: [], runes: [] }); k.openItems.add(slot); }
       return done();
     }
 
@@ -6858,10 +6879,10 @@ window.BOPlanner = function (ctx) {
       if (!v) { if (it) { ch.items = ch.items.filter(i => i !== it); k.openItems.delete(String(key)); return done(); } return render(); }
       const u = GD.uniques[lc(v)]; if (!u) return render();
       let item = it;
-      if (!item) { item = { slot, base: u.BaseId, rarity: 'Unique', unique: u.Id, name: u.Name, level: ch.level, affixes: [], runes: [] }; ch.items.push(item); k.openItems.add(slot); }
+      if (!item) { item = { slot, base: u.BaseId, rarity: 'Unique', unique: u.Id, name: u.Name, level: ch.level, needs131: 1, affixes: [], runes: [] }; ch.items.push(item); k.openItems.add(slot); }
 
 
-      const fresh = lc(item.unique) !== lc(u.Id);
+      const fresh = lc(item.unique) !== lc(u.Id); if (fresh) item.needs131 = 1; // a new item asks for its Attributes by the rule of Patch 131 (gearopt.js itemNeeds)
       if (fresh) { const pool = vowPool(slot, GD.bases[lc(u.BaseId)]); item.affixes = (item.affixes || []).filter(a => !a.id.startsWith('unique:') && pool.has(lc(a.id))); }
       Object.assign(item,{ rarity: 'Unique', unique: u.Id, base: u.BaseId, name: u.Name, runes: [] });
       if (fresh) newUnique(item); else rollUnique(item, item.roll == null ? 1 : item.roll);
@@ -7144,6 +7165,7 @@ window.BOPlanner = function (ctx) {
       .concat(it.grade > 0 ? ['g' + it.grade] : []) // Base Grade (18 Nov 2026), after the idol cell when there is one
       .concat(it.quality > 0 ? ['q' + it.quality] : []) // quality, the same way
       .concat(it.redStep > 0 ? ['r' + it.redStep] : []) // the Forge's steps on a red weapon (26 Dec 2026: a link without them showed 4.38M for a 4.83M build)
+      .concat(it.needs131 && ['Tome', 'Wand', 'Staff', 'Shield', 'Quiver'].includes((GD.bases[lc(it.base)] || {}).Class) ? ['n'] : []) // dropped since Patch 131 (29 Dec 2026)
       .concat(it.hold ? ['h'] : []); // a Rivenhold Dwarven Rune Socket (30 Nov 2026)
     p.items = p.items.map(row);
     if (Array.isArray(p.idolShelf) && p.idolShelf.length) p.idolShelf = p.idolShelf.map(row); else delete p.idolShelf; // spare idols (character.js), not worn
@@ -7162,6 +7184,7 @@ window.BOPlanner = function (ctx) {
         else if (/^q\d+$/.test(x)) it.quality = +x.slice(1);
         else if (/^r\d+$/.test(x)) it.redStep = +x.slice(1);
         else if (x === 'h') it.hold = true;
+        else if (x === 'n') it.needs131 = 1;
       }
       return it;
     };
@@ -7244,7 +7267,7 @@ window.BOCreator = function (ctx) {
     ['Count', 'IntProperty'], ['ForgeSpent', 'IntProperty'],
     ...(N2 ? [['ForgeHeart75', 'IntProperty'], ['CraftSteps', 'IntProperty'], ['GoldSteps', 'IntProperty'], ['Maker', 'StrProperty']] : []),
     ['bLocked', 'BoolProperty'], ['Quality', 'IntProperty'], ['Forged79', 'IntProperty'],
-    ...(N2 ? [...['Unsworn93', 'BaseGrade95', 'RuneHold251', 'RulesV', 'OverforgeNG', 'StonesNG', 'OathNG', 'ShardsNG', 'RedStep'].map(n => [n, 'IntProperty']), ['SigilKeyNG', 'NameProperty'], ['InlayBack120', 'IntProperty']] : [])];
+    ...(N2 ? [...['Unsworn93', 'BaseGrade95', 'Needs131', 'RuneHold251', 'RulesV', 'OverforgeNG', 'StonesNG', 'OathNG', 'ShardsNG', 'RedStep'].map(n => [n, 'IntProperty']), ['SigilKeyNG', 'NameProperty'], ['InlayBack120', 'IntProperty']] : [])];
   const AFFIX = [['AffixId', 'NameProperty'], ['Tier', 'IntProperty'], ['Value', 'FloatProperty'], ['Value2', 'FloatProperty'], ['bCrafted', 'BoolProperty'], ['bOath83', 'BoolProperty'],
     ...(N2 ? [['bScar93', 'BoolProperty'], ['RivenGrowNG', 'FloatProperty'], ['Heat124', 'ByteProperty'], ['Roll', 'IntProperty']] : [])];
   const SOCKET = [['SkillId', 'StrProperty'], ['Supports', ['ArrayProperty', ['StrProperty']]], ['ConduitLink', 'StrProperty']];
@@ -7323,7 +7346,7 @@ window.BOCreator = function (ctx) {
   };
   function toItem(s) {
     return { slot: slotFor(s), base: iget(s, 'BaseID'), rarity: iget(s, 'Rarity') || 'Normal', unique: iget(s, 'UniqueID') || 'None', name: iget(s, 'Name') || '',
-      level: iget(s, 'ItemLevel') || 1, quality: iget(s, 'Quality') || 0, grade: iget(s, 'BaseGrade95') || 0, ...(iget(s, 'RedStep') > 0 ? { redStep: iget(s, 'RedStep') } : {}), forged: iget(s, 'Forged79') || 0, ...(iget(s, 'RuneHold251') > 0 ? { hold: true } : {}), ...(iget(s, 'Unsworn93') > 0 ? { unsworn: iget(s, 'Unsworn93') } : {}), runes: (iget(s, 'Runes') || { items: [] }).items.slice(),
+      level: iget(s, 'ItemLevel') || 1, quality: iget(s, 'Quality') || 0, grade: iget(s, 'BaseGrade95') || 0, ...(iget(s, 'RedStep') > 0 ? { redStep: iget(s, 'RedStep') } : {}), forged: iget(s, 'Forged79') || 0, ...(iget(s, 'RuneHold251') > 0 ? { hold: true } : {}), ...(iget(s, 'Needs131') > 0 ? { needs131: 1 } : {}), ...(iget(s, 'Unsworn93') > 0 ? { unsworn: iget(s, 'Unsworn93') } : {}), runes: (iget(s, 'Runes') || { items: [] }).items.slice(),
       affixes: (iget(s, 'Affixes') || { items: [] }).items.map(a => { const o = W.toPlain(a.props); return { id: o.AffixId, tier: o.Tier || 0, v: o.Value || 0, v2: o.Value2 || 0, crafted: !!o.bCrafted, oath: !!o.bOath83, scar: !!o.bScar93, ...(o.RivenGrowNG > 0 ? { grow: o.RivenGrowNG } : {}) }; }) }; // unsworn / grow: sim.js heldRoll spares them; scar is read for display; makeAffix does not write it (an Unsworn item also needs the item's own Unsworn93 field)
   }
 
@@ -7382,6 +7405,7 @@ window.BOCreator = function (ctx) {
       if (!iget(s, 'RulesV')) iset(s, 'RulesV', 2);
       iset(s, 'RedStep', u ? it.redStep || (wasRed === lc(u.Id) ? iget(s, 'RedStep') || 0 : 0) : 0); // the Forge's steps on a red (Samurai's save: 2)
       iset(s, 'Unsworn93', it.unsworn || 0);
+      if (it.needs131 || getP(s.props, 'Needs131')) iset(s, 'Needs131', it.needs131 || 0); // saves not opened since 131 lack it: 1 on items dropped since Patch 131 (they ask for more of an Attribute, notes of 29 Dec 2026), 0 on all older ones in our saves
       iset(s, 'InlayBack120', u && (it.affixes || []).some(a => !/^unique:/.test(a.id)) ? 1 : 0); // 1 on every red with an Inlay in our saves
     }
 
@@ -10164,9 +10188,9 @@ window.BOLootFilter = function (ctx) {
     colours: [[0, 'ember', [0.91, 0.56, 0.11], true], [1, 'jade', [0.30, 0.92, 0.52]], [2, 'frost', [0.36, 0.78, 1.0]], [3, 'bone', [1.0, 0.95, 0.84]],
       [4, 'gold', [1.0, 0.6, 0.05], true], [5, 'blood', [0.5, 0.01, 0.01], true], [6, 'ash', [0.3, 0.3, 0.3], true], [7, 'white', [1.0, 1.0, 1.0], true]],
     type: [[0, 'Any gear'], [1, 'Weapons'], [2, 'Armour'], [3, 'Jewellery'], [4, 'Rune bases'], [5, 'Helms'], [6, 'Body armour'], [7, 'Gloves'], [8, 'Boots'],
-      [9, 'Shields, foci & quivers'], [10, 'Rings'], [11, 'Amulets'], [12, 'Belts'], [13, 'Core-touched'], [14, 'Idols'], [15, '4+ sockets'], [16, 'Truesworn'],
+      [9, 'Shields, Tomes & Quivers'], [10, 'Rings'], [11, 'Amulets'], [12, 'Belts'], [13, 'Core-touched'], [14, 'Idols'], [15, '4+ sockets'], [16, 'Truesworn'],
       [17, 'Gems'], [18, 'Bows'], [19, 'Claws'], [20, 'Daggers'], [21, 'Dual blades'], [22, 'Fist weapons'], [23, '2H swords'], [24, '2H axes'], [25, '2H maces'], [26, 'Mace & shield'],
-      [27, '1H axes'], [28, '1H maces'], [29, '1H swords'], [30, 'Scythes'], [31, 'Staves'], [32, 'Wands'], [33, 'Dwarven Runes'], [34, 'Quivers']], // 17-32: loot_filter.md, build 85; 33, 34 and quivers in 9: build 87
+      [27, '1H axes'], [28, '1H maces'], [29, '1H swords'], [30, 'Scythes'], [31, 'Staves'], [32, 'Wands'], [33, 'Dwarven Runes'], [34, 'Quivers'], [35, 'Everything'], [36, '2H spears']], // 17-32: loot_filter.md, build 85; 33, 34 and quivers in 9: build 87; 36: build 131. 9 has its new name from the game's own list (build 131 program text "TOffHands131"); loot_filter.md of 131 leaves 9 out
     rarity: [[0, 'Any rarity'], [1, 'Normal'], [2, 'Magic'], [3, 'Normal & magic'], [4, 'Rare'], [5, 'Rare & unique']],
     level: [[0, 'Any level'], [1, 'Below 20'], [2, 'Below 40'], [3, 'Below 60'], [4, 'Below 75'], [5, '60+'], [6, '75+'], [7, '82+']],
     line: [[0, 'Any lines'], [1, 'Life'], [2, 'Resistance'], [3, 'Minion'], [4, 'Move speed'], [5, '+Skill levels'], [6, 'Spell'], [7, 'Critical'], [8, 'Attack speed'],
@@ -10184,7 +10208,7 @@ window.BOLootFilter = function (ctx) {
   const L = () => {
     const g = (ctx.gd && ctx.gd() && ctx.gd().lootFilter) || {}, out = Object.assign({}, DEFAULTS, g);
     out.maxRules = Math.max(+g.maxRules || 0, GAME_MAX_RULES);
-    for (const k of ['colours', 'sound']) if (g[k]) { const m = new Map(DEFAULTS[k].map(c => [c[0], c])); for (const c of g[k]) m.set(c[0], c); out[k] = [...m.values()].sort((a, b) => a[0] - b[0]); }
+    for (const k of ['colours', 'sound', 'type']) if (g[k]) { const m = new Map(DEFAULTS[k].map(c => [c[0], c])); for (const c of g[k]) m.set(c[0], c); out[k] = [...m.values()].sort((a, b) => a[0] - b[0]); }
     return out;
   };
   const name = (key, v) => { const x = (L()[key] || []).find(o => o[0] === v); return x ? x[1] : null; };
@@ -10279,17 +10303,17 @@ window.BOLootFilter = function (ctx) {
 
 
 
-
   const wk = (id, nm, v, cls, tn) => [id, nm, [1, v], b => b.Slot === 'MainHand' && b.Class === cls && (!tn || b.TypeName === tn)];
   const KINDS = [
-    wk('sword1', '1H sword', 29, 'OneHandSword'), wk('axe1', '1H axe', 27, 'OneHandAxe'), wk('mace1', '1H mace', 28, 'OneHandMace'),
+    wk('sword1', '1H sword', 29, 'OneHandSword'), wk('axe1', '1H axe', 27, 'OneHandAxe'), ['mace1', '1H mace', [1, 28, 26], b => b.Slot === 'MainHand' && b.Class === 'OneHandMace'],
     wk('dagger', 'Dagger', 20, 'Dagger'), wk('claw', 'Claw', 19, 'Claw'), wk('fist', 'Fist weapon', 22, 'Fist'), wk('wand', 'Wand', 32, 'Wand'),
-    wk('dual', 'Dual blades', 21, 'DualBlades'), wk('maceshield', 'Mace & shield', 26, 'MaceShield'),
+    wk('dual', 'Dual blades', 21, 'DualBlades'), wk('maceshield', 'Mace & shield', 26, 'MaceShield'), wk('spear2', '2H spear', 36, 'Greatsword', 'Two-Handed Spear'),
     wk('sword2', '2H sword', 23, 'Greatsword', 'Two-Handed Sword'), wk('axe2', '2H axe', 24, 'Greatsword', 'Two-Handed Axe'), wk('mace2', '2H mace', 25, 'Greatsword', 'Two-Handed Mace'),
     wk('bow', 'Bow', 18, 'Bow'), wk('scythe', 'Scythe', 30, 'Scythe'), wk('staff', 'Staff', 31, 'Staff'),
-    ['shield', 'Shield', [9], b => b.Class === 'Shield'],
-    ['tome', 'Tome (focus)', [9], b => b.Class === 'Tome'],
-    ['quiver', 'Quiver', [9, 34], b => b.Class === 'Quiver'], // loot_filter.md build 87: "9 = Shields, foci & quivers", "34 = Quivers" (before 87: in no group)
+
+    ['shield', 'Shield', [2, 9, 26], b => b.Class === 'Shield'],
+    ['tome', 'Tome (focus)', [2, 9], b => b.Class === 'Tome'],
+    ['quiver', 'Quiver', [2, 9, 34], b => b.Class === 'Quiver'], // loot_filter.md build 87: "9 = Shields, foci & quivers", "34 = Quivers" (before 87: in no group)
     ['helm', 'Helm', [2, 5], b => b.Slot === 'Helm'],
     ['chest', 'Body armour', [2, 6], b => b.Slot === 'Chest'],
     ['gloves', 'Gloves', [2, 7], b => b.Slot === 'Gloves'],
@@ -10308,7 +10332,7 @@ window.BOLootFilter = function (ctx) {
   const typeKnown = t => has(SPECIAL, t) || KINDS.some(k => k[2].includes(t));
   const typeFits = (t, it) => has(SPECIAL, t) ? SPECIAL[t](it) : kind(it.kind)[2].includes(t);
 
-  const TYPE_HOLDS = { 35: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34], 1: [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 2: [5, 6, 7, 8], 3: [10, 11, 12] };
+  const TYPE_HOLDS = { 35: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 36], 1: [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 36], 2: [5, 6, 7, 8, 9, 34], 3: [10, 11, 12], 26: [28] };
   const RARITY = { 0: 'NMRU', 1: 'N', 2: 'M', 3: 'NM', 4: 'R', 5: 'RU' };
   const RARITY_NAME = { N: 'Normal', M: 'Magic', R: 'Rare', U: 'Unique' };
   const LEVEL = { 0: [0, Infinity], 1: [0, 20], 2: [0, 40], 3: [0, 60], 4: [0, 75], 5: [60, Infinity], 6: [75, Infinity], 7: [82, Infinity] }; // [from, below)
@@ -10321,7 +10345,7 @@ window.BOLootFilter = function (ctx) {
   const lineGroups = l => l.gs ? new Set(l.gs) : groupsOf(l.g); // a sample drop's line knows all its groups (affixGroups)
   const READING = [
     'A rule that is off is skipped. Only the first ' + DEFAULTS.maxRules + ' rules count.',
-    'Weapons = every weapon kind. Armour = helms, body armour, gloves and boots. Jewellery = rings, amulets and belts. A tome counts as a focus; a quiver counts with shields and foci, and as "Quivers".',
+    'Weapons = every weapon kind. Armour = helms, body armour, gloves, boots, shields, tomes and quivers. Jewellery = rings, amulets and belts. "Mace & shield" also takes 1H maces and shields.',
     '"4+ sockets" takes an item with 4 or more sockets, "Truesworn" one with Base Grade 90 or higher. No gear is in "Gems".',
     '"Normal & magic" and "Rare & unique" take either rarity. "Below 40" means item level 39 or lower; "60+" means 60 or higher.',
     'The line conditions count the item\'s lines that are in the picked group (any group if "Any lines") and roll at least as well as picked ("Good roll" takes good and top rolls). The rule needs at least that many: 1, 2 or 3. With all three left on Any / 1 line, the lines are not tested at all.',
@@ -18241,7 +18265,7 @@ window.BOFaq = function (ctx) {
         ['Enemy: Resistance', '× (100 − Resistance) ÷ 100. What lowers a Resistance and what Penetrates it are one sum, and the result may go below 0.', ADD + '<br>one sum', src],
         ['Enemy: takes more', '× (100 + all that makes it take more) ÷ 100: Shock, Brittle, Woes and the rest.', ADD + '<br>one sum', src],
         ['Uses per second', '(1 + increased speed) ÷ use time. For an Attack the use time is the time of one weapon blow × the Skill\'s share of it. A Cooldown limits it.', ADD + '<br>increased speed', src],
-        ['Copies', 'Each further copy on the same enemy deals 35%. Copies of one kind add up, the kinds multiply.', ADD + ' inside a kind<br>' + MUL + ' kind against kind', src],
+        ['Copies', 'Each further copy on the same enemy deals 35%, or what its own line says. Copies of one kind add up, the kinds multiply.', ADD + ' inside a kind<br>' + MUL + ' kind against kind', src],
       ]) + hint('Numbers and rules can change with any patch. Data: Broken Oath public API.'));
     h += card('The same in numbers', list([
       'Two increased lines of 50%: they add. 1 + 0.5 + 0.5 = <b>×2</b>.',
@@ -18251,7 +18275,7 @@ window.BOFaq = function (ctx) {
       '2 extra arrows and 1 echo on one enemy: (1 + 2 × 0.35) × (1 + 0.35) = <b>×2.295</b>.',
     ]));
     h += card('Copies', list([
-      'Each further copy on the same enemy deals 35% of the first.',
+      'Each further copy on the same enemy deals 35% of the first. Repeats from crowns, reds and Keystones name their own share, 11 to 20%.',
       'The first arrow, chain or fork on another enemy pays nothing.',
       'Totems, Ballistas, Traps, Sparks and circling blades: the first deals the full card, each more adds 35%.',
     ]) + hint(src));
@@ -18748,16 +18772,16 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("Sigils and Danger", list([
       "A Sigil adds one prize and one danger to a map. If you fall, one shatters. Right-click one in your pouch to slot it.",
-      "<b>Each point of Danger</b> pays 8% more loot, 10% more chance for reds and 4% more Experience, and gives the boss 3% more Life and his warned blows 4% more Damage. Sigils, the mods you light on Riven maps and Core Pressure all add to it.",
+      "<b>Each point of Danger</b> pays 8% more loot, 10% more chance for reds and 4% more Experience, and gives the boss 3% more Life and his warned blows 4% more Damage. Sigils and the mods you light on Riven maps add to it. Core Pressure pays by its own numbers (see <b>The Core</b> below).",
       "A <b>Sigilbearer</b> drops Sigils. If it escapes, it sheds one.",
       "A <b>red Oath Sigil</b> gives a map one Oath, one Burden and one sure reward, and takes 2 places. If you fall, it shatters first.",
       "On Riven maps an amber row among the mods is a weak spot of your hero: fix it, or light another mod.",
     ]));
     h += card("The Core", list([
-      "A Core Sigil in a map's Core slot opens the Core. Rupture Level 70 gives the first; Guardians, world events and Oaths give more. One Sigil opens one Core and pays one chest. A friend who adds his own gets his own chest.",
+      "A Core Sigil in a map's Core slot opens the Core. Rupture Level 70 gives the first; Guardians, world events and Oaths give more. One Sigil opens one Core and pays one chest. From Rupture Level 100 on, a Core you break has a 30% chance to give its Sigil back. A friend who adds his own gets his own chest.",
       "<b>The Pit</b> (from Rupture Level 70): 6 waves, then the Core Lord. <b>The Siege</b> (from 135): two Guardians under falling stones. <b>The Bulwark</b> (from 145): guard a ward. Harder ones have a bigger chest.",
-      "<b>Core Pressure</b> is set before you enter. The first 10 steps add 2 Danger each, every step past them 1 more, without an end. Each step brings one twist, one prize and more Core Touched drops.",
-      "When the Lord is dead, open the chest, or <b>Press On</b> one step higher for 60% more. If you fall, that added part is lost.",
+      "<b>Core Pressure</b> is set before you enter. The first 10 steps add 2 Danger each, every step past them 1 more, without an end. Each of the first 10 pays 14% more loot, 16% more chance for reds and 8% more Experience. Each step past them pays 1%, 1% and 2%, and gives the Guardian 10% more Life and other monsters 4%. Each step also brings one twist and one prize.",
+      "When the Lord is dead, open the chest, or <b>Press On</b> one step higher. That costs another Core Sigil and pays the whole chest again.",
     ]));
     h += card("What each place pays", table(["Place", "From", "Best for"], [
       ["The Core", "Rupture Level 70", "Oathsteel and its own reds"],
@@ -18793,7 +18817,7 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("Triggers", list([
       "Socket a trigger in the Skill it should cast. What you do fills its Energy; when it is full, the Skill goes off <b>for no Mana</b>.",
-      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy, any other use 20%. Only Skills your own hand uses and Orbit, Orb and Spark Skills charge it.",
+      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy, any other use 20%. Only Skills your own hand uses and Orbit, Orb and Spark Skills charge it. Critical strikes of your Minions charge the one in their own Skill, all together like one Minion.",
       "<b>Cast when Hit:</b> each time you lost 10% of your Life gives 0.6 seconds of Energy.",
       "<b>Cast on Minion Death:</b> a Minion's death gives 1.3 seconds of Energy (one cast at most each time).",
       "<b>Channel Conduit:</b> every second you Channel gives 20% of that use's time as Energy.",
@@ -18847,7 +18871,7 @@ window.BOFaq = function (ctx) {
       "A red's card names the home where it drops far more often. The <b>Collection</b>, the last stash tab, lists every red, found or not; it holds no items.",
       "After 2.5 hours without a red, the next Guardian drops one.",
       "The rarest reds come from the Core, the Pinnacle and the Catacombs: you see 3 and keep one.",
-      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear at or above its Rupture Level fills its bar, a Riven Lord, Pinnacle or Core clear 1.5 times as much. A higher Rupture Level or Riven Tier adds nothing, except a Seal: 13,024 points, once per hero. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
+      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear at or above its Rupture Level fills its bar, a Riven Lord, Pinnacle or Core clear 1.5 times as much. A higher Rupture Level or Riven Tier adds nothing, except a Seal: 5,100 points, once per hero. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
       "<b>Red Shards:</b> 4 to 12 fill the bar of their red. The Collection shows where to find them. Shards of the red you hunt: a Pinnacle drops one at 50%, a Riven Lord at 3.8%, Catacombs and Gate Guardians at 2.6%.",
       "<b>Red Forge</b> (Edda's Forge, CLASSIC, then Mastery): makes the red you name from a white item of its base and item level, for Forgehearts, Oathsteel and gold. Each one costs 50% more.",
     ]) + redHomes(GD));
@@ -22890,7 +22914,7 @@ window.BOCharacter = function (ctx) {
   }
   function pick(kind, id) {
     if (kind === 'saved') { const s = savedAll().find(x => x.id === id); if (s) equip(Object.assign(copyOf(s.item), { slot: M.slot }), true); return; }
-    const gd = GD(), blank = (base, extra) => Object.assign({ slot: M.slot, base: base, rarity: M.slot === 'Idol' ? 'Magic' : 'Rare', unique: 'None', name: '', level: 0, affixes: [], runes: [] }, extra);
+    const gd = GD(), blank = (base, extra) => Object.assign({ slot: M.slot, base: base, rarity: M.slot === 'Idol' ? 'Magic' : 'Rare', unique: 'None', name: '', level: 0, needs131: 1, affixes: [], runes: [] }, extra); // needs131: a new item, gearopt.js itemNeeds
     if (kind === 'basic') { const b = gd.bases[lc(id)]; if (b) equip(blank(b.Id)); }
     else if (kind === 'unique') {
       const u = gd.uniques[lc(id)]; if (!u) return;
@@ -23340,6 +23364,7 @@ window.BOCharacter = function (ctx) {
       case 'base': {
         const word = planner.oathwordForItem(it, M.slot), b = it.rarity !== 'Unique' && baseChoices(ch, it, word).find(x => lc(x.Id) === lc(v));
         if (!b) return renderItem();
+        if (lc(it.base) !== lc(b.Id)) it.needs131 = 1; // another base is another item (as planner.js)
         it.base = b.Id;
         if (!word) it.runes = (it.runes || []).slice(0, G.runeSockets(b, it)); // fewer sockets on the new base: the last runes come out
         const pool = G.vowPool(M.slot, b), off = it.affixes.filter(a => gd.affixes[lc(a.id)] && !pool.has(lc(a.id))).length;
@@ -25087,11 +25112,25 @@ window.BOCloud = function (ctx) {
     const s = is130(GD) ? shareWhole(l, k) : scaleLine(l, k); return { l: s, sh: l.Stat === 'gem_level' && +l.V ? s.V / l.V : k };
   }
 
-  function affixLines(GD, it) {
+
+
+
+
+  function idleAncestors(GD, items) {
+    const best = new Map(), idle = new Set();
+    for (const it of items || []) for (const a of it.affixes || []) {
+      const A = GD.affixes[a.id]; if (!A || A.Group !== 'IdolAncestor') continue;
+      const b = best.get(a.id), at = (a.tier || 0) - ((b || a).tier || 0); if (b && !(at < 0 || (at === 0 && (+a.v || 0) > (+b.v || 0)))) idle.add(a); else { if (b) idle.add(b); best.set(a.id, a); }
+    }
+    return idle;
+  }
+
+  function affixLines(GD, it, idle) {
     const red = it.unique && GD.uniques[it.unique], out = []; let n = 0;
     for (const a of it.affixes || []) {
       const A = GD.affixes[a.id]; if (!A || !A.Line) continue;
-      out.push(affixLine(GD, A, a, red && !a.whole ? inlayShare(GD, A, n++, it.unique) : 1).l);
+      const l = affixLine(GD, A, a, red && !a.whole ? inlayShare(GD, A, n++, it.unique) : 1).l;
+      if (!(idle && idle.has(a))) out.push(l);
     }
     return out;
   }
@@ -25100,9 +25139,10 @@ window.BOCloud = function (ctx) {
   const inlayShown = (GD, A, a, n, red) => affixLine(GD, A, a, a.whole || a.crafted || a.oath ? 1 : inlayShare(GD, A, n, red)); // the page's own marks of a whole line (build125.js character)
 
 
+
   function markLine(GD, it) {
     const u = it && it.unique && GD.uniques[it.unique], b = u && GD.bases[it.base], L = b && arr(b.Implicits);
-    return L && lc(b.Id) !== lc(u.BaseId) && isMarked(b) && L.length > 1 ? scaleLine(L[L.length - 1], shareAt(GD, 0)) : null;
+    return L && lc(b.Id) !== lc(u.BaseId) && isMarked(b) && L.length > 1 ? scaleLine(L[L.length - 1], +GD.apiBuild >= 131 ? 1 : shareAt(GD, 0)) : null;
   }
 
 
@@ -25185,7 +25225,7 @@ window.BOCloud = function (ctx) {
       const byId = {}; for (const n of dc.Nodes || []) byId[n.Id] = n;
       for (const id of (ch.dragon && ch.dragon.nodes) || []) { const n = byId[id]; if (n) for (const l of n.Mods || []) push(l, 'Dragonling: ' + (n.Name || id)); }
     }
-    const reds = new Set(), worn = new Map(); // worn: each item's own entries in out without its base's, for the mirror below
+    const idle = idleAncestors(GD, ch.items), reds = new Set(), worn = new Map(); // worn: each item's own entries in out without its base's, for the mirror below
     for (const it of ch.items || []) {
       const b = GD.bases[it.base], name = it.name || (b && b.Name) || it.base; key = 'item:' + it.slot;
 
@@ -25203,7 +25243,7 @@ window.BOCloud = function (ctx) {
       { const l = red && markLine(GD, it); if (l) push(l, name); }
       const from = out.length;
       for (const l of steel) push(l, name);
-      for (const l of affixLines(GD, it)) push(l, name);
+      for (const l of affixLines(GD, it, idle)) push(l, name);
       if (it.unique && GD.uniques[it.unique]) {
 
 
@@ -26055,6 +26095,13 @@ window.BOCloud = function (ctx) {
 
 
     const noAil = !isMinion && lines.some(({ l }) => noAilments(l));
+
+
+
+
+
+
+    const ruleOwn = new Set(tags); for (const { l, own, sup, roll } of lines) if ((own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)) ruleOwn.add(lc(l.To));
     for (const { l } of hero.lines) { if (l.mark) ctx.when.add('enemy_marked'); if (l.fx === 'woe') ctx.when.add('enemy_woe'); if (l.fx === 'sentence') ctx.when.add('enemy_sentenced'); }
 
 
@@ -26146,7 +26193,10 @@ window.BOCloud = function (ctx) {
 
 
 
-    const canChain = tags.has('chain') || +S.Chains > 0 || lines.some(({ l, roll }) => l.Stat === 'chains' && reaches(l, ctx) && num(l, roll) > 0); let jumpHits = 0;
+
+
+
+    const canChain = tags.has('chain') || +S.Chains > 0 || lines.some(({ l, roll }) => l.Stat === 'chains' && reaches(l, ctx) && num(l, roll) > 0); let jumpHits = 0, jumpWhole = 0;
 
 
 
@@ -26237,6 +26287,11 @@ window.BOCloud = function (ctx) {
         onFreeze = true; if (!(frozen && frozen[k] > 0)) continue;
         l = Object.assign(l2, { V: num(l, e.roll) * frozen[k], state: true }); e = { l, src: e.src, own: e.own, sup: e.sup };
       }
+
+
+
+
+      if (l.Rule === 'heavy_blow' && arr(l.When).includes('enemy_far') && !(+opts.distance > 0 && +opts.distance <= 7)) { l = Object.assign({}, l, { When: arr(l.When).filter(w => w !== 'enemy_far') }); e = Object.assign({}, e, { l }); }
       if (!reaches(l, ctx) && !(e.sup && raises && l.Stat === 'damage_more' && reaches(l, raises))) continue;
 
 
@@ -26256,7 +26311,8 @@ window.BOCloud = function (ctx) {
 
 
 
-      if (l.Rule === 'aftershock') { if (ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); again += (+(l.Args || {}).v || 0) / 100; } continue; }
+
+      if (l.Rule === 'aftershock') { if (ruleTags(l).every(t => t.split(' ').every(x => ruleOwn.has(x)))) { fit.push(e); again += (+(l.Args || {}).v || 0) / 100; } continue; }
 
 
 
@@ -26271,7 +26327,7 @@ window.BOCloud = function (ctx) {
 
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
-      if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { fit.push(e); jumpHits += +(l.Args || {}).max || 1; } continue; } // the parts step below
+      if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { const A = l.Args || {}, n = +A.max || 1; fit.push(e); if (+A.v && +A.v !== 35) { again += n * A.v / 100; jumpWhole += n * (1 - A.v / 100); } else jumpHits += n; } continue; } // the parts step below; its own share: canChain above
       if (['shock', 'chill', 'freeze'].includes(lc(l.Of)) && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below, chillK, the Freeze bar
       if (l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune') { if (arr(ch.items).some(x => x.slot === 'DwarvenRune')) fit.push(e); continue; } // in the runes' lines already (collectLines)
       if (l.Stat === 'effect_inc' && !scaled(l) && Object.values(FX).some(k => k.includes(lc(l.Of)))) { if (hero.lines.some(({ l: x }) => x.fx && FX[x.fx].includes(lc(l.Of)))) fit.push(e); continue; } // in the lines already (effects)
@@ -26513,16 +26569,22 @@ window.BOCloud = function (ctx) {
     const extraShots = Math.max(0, Math.floor(tot('extra_projectiles') + 1e-9)), repeats = Math.max(0, tot('repeats'));
 
 
+
+
+    const ownShare = fit.filter(e => e.l.Stat === 'repeats' && +e.l.Share > 0).reduce((v, e) => { const n = num(e.l, e.roll); return { n: v.n + n, sum: v.sum + n * e.l.Share / 100 }; }, { n: 0, sum: 0 });
+    const repeatWorth = repeats * price + (repeats > 0 ? ownShare.sum - ownShare.n * price0 : 0), hitPrice = repeats > 0 ? repeatWorth / repeats : price;
+
+
     const arrowsOf = n => parts.length ? sum(parts.filter(p => p.Copy === 'Arrow').map(p => n * (+p.PerShot || 0) * share(p))) : (tags.has('projectile') ? n : 0);
     const shotsAdd = arrowsOf(extraShots) > 0, onTarget = shotsAdd && opts.projOnTarget > 0 ? Math.min(extraShots, Math.max(0, Math.floor(opts.projOnTarget) - 1)) : extraShots;
     hitsOnOne += again;
     let arrowHits = arrowsOf(onTarget), moreHits = jumpHits + comeBack;
-    const hitsFree = usesK * (hitsOnOne + arrowHits * arrowPrice + moreHits * price) * (1 + repeats * price);
+    const hitsFree = usesK * (hitsOnOne + arrowHits * arrowPrice + moreHits * hitPrice) * (1 + repeatWorth);
 
 
     let handHits = 1; // what "Hits per second" set by hand does to the hits of a use
-    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; handHits = f; hitsOnOne *= f; arrowHits *= f; moreHits *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
-    const hitsK = usesK * (hitsOnOne + arrowHits * arrowPrice + moreHits * price) * (1 + repeats * price);
+    if (opts.hitsPerSec > 0 && hitsFree > 0) { const f = opts.hitsPerSec / hitsFree; handHits = f; hitsOnOne *= f; arrowHits *= f; moreHits *= f; jumpWhole *= f; notes.push('Hits per second set by hand: ' + opts.hitsPerSec + '.'); }
+    const hitsK = usesK * (hitsOnOne + arrowHits * arrowPrice + moreHits * hitPrice) * (1 + repeatWorth);
 
 
 
@@ -26535,7 +26597,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    const hitsUse = (hitsOnOne + arrowHits + moreHits) * (1 + repeats), ownN = sec => hitsUse * ownLays(usesK, sec, laying) + Math.max(0, hitsUse - 1) / 2;
+    const hitsUse = (hitsOnOne + jumpWhole + arrowHits + moreHits) * (1 + repeats), ownN = sec => hitsUse * ownLays(usesK, sec, laying) + Math.max(0, hitsUse - 1) / 2;
     let elseList = opts.laysElse && opts.laysElse.id === id ? opts.laysElse.list : null, shockC = 0;
     const laysElse = () => elseList || (elseList = opts.noCalls || opts.ailShare === null ? [] : bodySkills(GD, ch, opts).filter(x => x !== id).map(x => { const m = opts.layCache; if (m && m.has(x)) return m.get(x); const r = calcSkill(GD, ch, x, Object.assign(plainOf(opts), { noCalls: true, ailShare: null, laysElse: undefined })), y = r && r.lay; if (m) m.set(x, y); return y; }).filter(y => y && y.rate > 0));
     const standsAll = (aid, c, sec) => 1 - (c > 0 && usesK > 0 ? 1 - standsOf(Math.min(1, c), ownN(sec)) : 1) * laysElse().reduce((v, y) => v * (y.chance[aid] > 0 ? 1 - standsOf(Math.min(1, y.chance[aid]), y.rate * Math.max(0, sec - 0.25)) : 1), 1);
@@ -26602,7 +26664,7 @@ window.BOCloud = function (ctx) {
     let struck = 0, helperHits = 0, extraLays = 0, coldStrikes = 0, asCold = 0; // the last two: strikes of the hit's own types and of all of it as Cold, for the Freeze bar
     for (const n of notCounted) {
       const l = n.line, A = l.Args || {}, ev = lc(A.event), v = (A.v === 'rolled' ? +n.roll || num(l) : A.v != null ? +A.v : num(l, n.roll)) || 0, every = Math.max(1, +A.n || EVENT_N[ev] || 1);
-      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => tags.has(t) || tags.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => tags.has(x))));
+      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => ruleOwn.has(t) || ruleOwn.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => ruleOwn.has(x)))); // ruleOwn: above
       if (!fits || (ev === 'nth poison' && !ctx.when.has('enemy_poisoned'))) continue; // Poisons: only for a Skill that lays them, our reading
 
 
@@ -26620,7 +26682,7 @@ window.BOCloud = function (ctx) {
         const k = onlyShare(A);
         if (ev === 'nth hit') strike(hitsK / every * k);
         else if (ev === 'crit') strike(usesK * critChance / 100 * (critMulti / 100 / critK) * k);
-        else if (ev === 'use' || ev === 'nth use' || ev === 'nth poison') strike(usesK * (1 + repeats * price) / (ev === 'use' && !A.n ? 1 : every) * k);
+        else if (ev === 'use' || ev === 'nth use' || ev === 'nth poison') strike(usesK * (1 + repeatWorth) / (ev === 'use' && !A.n ? 1 : every) * k);
         else if (own && !opts.fired && beside(ev) > 0) { helperHits += beside(ev) / every * v / 100 * hitsK * helpAs; n.used = true; }
       }
       else if (l.Rule === 'heavy_blow') strike(hitsK / every);
@@ -26640,7 +26702,7 @@ window.BOCloud = function (ctx) {
 
 
     if (calls.length && usesK > 0) {
-      const whole = afterEnemy * hitsK + struck, one = calledOne * (1 + repeats * price), side = Object.assign({}, opts, { hand: true, fired: null, noCalls: true, hitsPerSec: 0 });
+      const whole = afterEnemy * hitsK + struck, one = calledOne * (1 + repeatWorth), side = Object.assign({}, opts, { hand: true, fired: null, noCalls: true, hitsPerSec: 0 });
       const barPace = of => {
         let best = 0; const all = of.includes('minion');
         for (const b of new Set((ch.bar || []).map(lc))) {
@@ -26676,7 +26738,7 @@ window.BOCloud = function (ctx) {
 
 
     if (lasts.length) {
-      const one = calledOne / (critK || 1) * (1 + repeats * price);
+      const one = calledOne / (critK || 1) * (1 + repeatWorth);
       for (const c of lasts) {
         const A = c.line.Args || {}, who = lc(A.bodies), need = lc(A.tags).split(/\s+/).filter(Boolean), trap = /trap/.test(who); let rate = 0;
         if (!opts.noCalls && !standing && usesK > 0 && !/^you\b/.test(who) && need.every(t => tags.has(t))) for (const x of bodySkills(GD, ch, opts)) {
@@ -26700,7 +26762,7 @@ window.BOCloud = function (ctx) {
     if (usesK > 0) for (const p of firsts) {
       if (!arr(p.Flags).includes('IsOverTime') || !(+p.MostOut > 0) || !(+p.Every > 0)) continue;
       const all = (+p.OnOne || 0) * share(p) * handHits, real = share(p) * Math.min((+p.OnOne || 0) * handHits * usesK * (1 + repeats), +p.MostOut / +p.Every) / critK;
-      tickUses += usesK * all - real; tickCopies += usesK * all * (1 + repeats * price) - real;
+      tickUses += usesK * all - real; tickCopies += usesK * all * (1 + repeatWorth) - real;
     }
     steps.uses = afterEnemy * (usesK * hitsOnOne - tickUses) + struck;
     steps.copies = afterEnemy * (hitsK - tickCopies) + struck + helperOne * helperHits;
@@ -26792,7 +26854,7 @@ window.BOCloud = function (ctx) {
         const of = lc(A.of).replace(/s$/, ''), ev = lc(A.event), row = ailRows.find(r => r.id === of); if (!row || !(row.dps > 0) || ev === 'sheathe') continue;
         if (ev === 'slam' && !tags.has('slam')) continue;
         const chanceOf = id => ((ailRows.find(r => r.id === id) || {}).chance || 0) / 100;
-        const p = usesK * Math.max(1, (hitsOnOne + arrowHits + moreHits)) * (1 + repeats) * (ev === 'crit' ? critChance / 100 : 1) * (ev === 'ignite' ? chanceOf('ignite') : ev === 'nth poison' ? chanceOf('poison') : 1) / Math.max(1, +A.n || 1);
+        const p = usesK * Math.max(1, (hitsOnOne + jumpWhole + arrowHits + moreHits)) * (1 + repeats) * (ev === 'crit' ? critChance / 100 : 1) * (ev === 'ignite' ? chanceOf('ignite') : ev === 'nth poison' ? chanceOf('poison') : 1) / Math.max(1, +A.n || 1);
         if (!(p > 0)) continue;
         const T = 1 / p, D = row.seconds, cover = D < T ? D / (2 * T) : 1 - T / (2 * D);
         gain[of] = Math.max(gain[of] || 0, (A.v - 100) / 100 * cover); n.used = true;
@@ -26964,7 +27026,7 @@ window.BOCloud = function (ctx) {
 
 
       items: (R.Items || []).filter(i => i.EquippedSlot && i.EquippedSlot !== 'None').map(i => Object.assign(i.EquippedSlot === 'Idol' && Number.isInteger(i.GridX) && Number.isInteger(i.GridY) ? { gx: i.GridX, gy: i.GridY } : i.EquippedSlot === 'DwarvenRune' && Number.isInteger(i.GridX) && i.GridX >= 0 ? { socket: 'r60_socket_' + i.GridX } : {}, {
-        slot: i.EquippedSlot, base: i.BaseID, rarity: i.Rarity, unique: i.UniqueID, name: i.Name, level: i.ItemLevel, quality: i.Quality || 0, grade: i.BaseGrade95 || 0, ...(i.RedStep > 0 ? { redStep: i.RedStep } : {}), ...(i.RuneHold251 > 0 ? { hold: true } : {}), ...(i.Unsworn93 > 0 ? { unsworn: i.Unsworn93 } : {}), // unsworn: see heldRoll; hold: Rivenhold socket (gearRuneRoom)
+        slot: i.EquippedSlot, base: i.BaseID, rarity: i.Rarity, unique: i.UniqueID, name: i.Name, level: i.ItemLevel, quality: i.Quality || 0, grade: i.BaseGrade95 || 0, ...(i.RedStep > 0 ? { redStep: i.RedStep } : {}), ...(i.RuneHold251 > 0 ? { hold: true } : {}), ...(i.Needs131 > 0 ? { needs131: 1 } : {}), ...(i.Unsworn93 > 0 ? { unsworn: i.Unsworn93 } : {}), // unsworn: see heldRoll; hold: Rivenhold socket (gearRuneRoom)
         affixes: (i.Affixes || []).map(a => ({ id: a.AffixId, tier: a.Tier, v: a.Value, v2: a.Value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93, ...(a.RivenGrowNG > 0 ? { grow: a.RivenGrowNG } : {}) })), runes: i.Runes || [], // scar: the line Unswearing added (not boosted on a Great / Flawless Rare, see collectMods)
       })),
       passives: R.PassiveNodeIds || [], bonusPoints: R.BonusPassivePoints || 0, gems: R.Gems || [], gemLevels: R.GemLevels || {},
@@ -27209,6 +27271,13 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
+
+
+  const keptUp = (t, v) => { const w = x => Math.abs(x - Math.round(x)) < 1e-4, up = Math.ceil(v - 0.001); return !t.Max2 && w(t.Min) && w(t.Max) && up - v > 0.001 && t.Max >= 1 && up - t.Max < 1.5; };
   function liftRolls(GD, ch) {
     for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
       const red = it.rarity === 'Unique' && /^unique:(\d+)$/.exec(a.id), um = red && ((GD.uniques[String(it.unique || '').toLowerCase()] || {}).Mods || [])[+red[1]];
@@ -27219,6 +27288,7 @@ window.BOCloud = function (ctx) {
       const A = GD.affixes[a.id], t = A && A.Tiers && !a.grow && A.Tiers[a.tier || 0]; if (!t) continue;
       if (t.Min > 0 && a.v > 0 && a.v < t.Min) a.v = t.Min;
       if (t.Min2 > 0 && a.v2 > 0 && a.v2 < t.Min2) a.v2 = t.Min2;
+      if (+GD.apiBuild >= 130) { if (t.Max > 0 && a.v > t.Max + 0.011 && !keptUp(t, a.v)) a.v = t.Max; if (t.Max2 > 0 && a.v2 > t.Max2 + 0.011) a.v2 = t.Max2; }
     }
     return ch;
   }
@@ -27819,10 +27889,12 @@ window.BOCloud = function (ctx) {
     const raw = D.classes || {}, classes = {}, classAspects = {}, aspects = {};
 
 
+
+
     let crownCost = 3, version = 125; const crownSlots = {};
     for (const [c, d] of Object.entries(raw)) {
       const into = classes[c] = {}; classAspects[c] = {}; version = d.TreeVersion || version;
-      for (const k of ['War', 'Ward']) if (d.CrownSlots && d.CrownSlots[k] != null) crownSlots[k + 'Crown'] = +d.CrownSlots[k];
+      if (!(+GD.apiBuild >= 131)) for (const k of ['War', 'Ward']) if (d.CrownSlots && d.CrownSlots[k] != null) crownSlots[k + 'Crown'] = +d.CrownSlots[k];
       for (const n of arr(d.Nodes)) { into[n.Id] = Object.assign({}, n, { Cost: n.Cost || (n.Kind === 'Core' ? 0 : 1) }); if (n.Kind === 'WarCrown' && n.Cost) crownCost = n.Cost; }
       for (const [aid, a] of Object.entries(d.Aspects || {})) { classAspects[c][aid] = { Mods: a.Mods || [], Text: a.Text || '' }; if (!aspects[aid]) aspects[aid] = { Name: aid, Mods: a.Mods || [], Text: a.Text || '', Color: '' }; }
     }
@@ -36723,4 +36795,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'f65ebf6b363a';
+;window.BO_SIM_STAMP = '02a31fba116c';

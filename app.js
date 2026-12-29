@@ -1,4 +1,4 @@
-window.BO_APP_V = 1034;
+window.BO_APP_V = 1035;
 
 
 
@@ -25691,8 +25691,10 @@ window.BOCloud = function (ctx) {
     const evasion = gone('evasion') * Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
 
 
-    const fromEvasion = lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === 'evasion' && reaches(l, ctx) ? v + num(l, roll) : v, 0);
-    const es = gone('energy shield') * Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
+
+
+    const fromPool = (read, of) => lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === read && reaches(l, ctx) ? v + num(l, roll) : v, 0) * of / 100;
+    const es = gone('energy shield') * Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + fromPool('evasion', evasion) + fromPool('mana', mana));
 
 
     const steps = (H.AttrPipAt || []).filter(n => at.str >= n).length, stepBlock = sum(arr(H.StepBlock).slice(0, steps));
@@ -29812,7 +29814,7 @@ window.BOStartApp = function () {
       const capOf = k => (D.caps || {})[k];
       const row = (...stats) => linesOn(dl, stats);
       let d = spRow('Life', num(D.life, 0), spTip('Maximum life', 'From level, Strength and life lines', null, row('life', 'life_inc'))) +
-        spRow('Energy shield', num(D.es, 0), spTip('Energy shield', 'Item bases and lines, Intelligence', null, row('energy_shield', 'energy_shield_inc'))) +
+        spRow('Energy shield', num(D.es, 0), spTip('Energy shield', 'Item bases and lines, Intelligence', null, row('energy_shield', 'energy_shield_inc', 'pool_from'))) +
         (ds ? spRow('Mana', ds.mana, spTip('Maximum mana', 'From level, Intelligence and mana lines', null, row('mana', 'mana_inc'))) : '') +
         spManaRows(ok ? r : null) + spEsRecharge(D.es) +
         spRow('Armour', num(D.armour, 0), spTip('Armour', 'Against a ' + num((GD.scaling.Hero || {}).ArmourBigHitRef || 1000) + ' hit', [['Physical cut', num(D.armDR * 100, 1) + '%']], row('armour', 'armour_inc'))) +
@@ -36817,4 +36819,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '42733b4d6410';
+;window.BO_SIM_STAMP = 'b73b4547ba69';

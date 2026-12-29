@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '42733b4d6410';
+self.BO_SIM_STAMP = 'b73b4547ba69';
 
 
 
@@ -934,8 +934,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const evasion = gone('evasion') * Math.round((worn.Evasion + tot('evasion')) * (1 + (tot('evasion_inc') + at.dex / 10 * (H.DexEvasionPer10 || 0)) / 100));
 
 
-    const fromEvasion = lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === 'evasion' && reaches(l, ctx) ? v + num(l, roll) : v, 0);
-    const es = gone('energy shield') * Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + evasion * fromEvasion / 100);
+
+
+    const fromPool = (read, of) => lines.reduce((v, { l, roll }) => l.Stat === 'pool_from' && lc(l.Pool) === 'energy_shield' && lc(l.Read) === read && reaches(l, ctx) ? v + num(l, roll) : v, 0) * of / 100;
+    const es = gone('energy shield') * Math.round((worn.EnergyShield + tot('energy_shield')) * (1 + (tot('energy_shield_inc') + at.int / 10 * (H.IntShieldPer10 || 0)) / 100) + fromPool('evasion', evasion) + fromPool('mana', mana));
 
 
     const steps = (H.AttrPipAt || []).filter(n => at.str >= n).length, stepBlock = sum(arr(H.StepBlock).slice(0, steps));

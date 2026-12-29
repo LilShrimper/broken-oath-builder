@@ -1,4 +1,4 @@
-window.BO_APP_V = 1031;
+window.BO_APP_V = 1032;
 
 
 
@@ -72,7 +72,7 @@ window.PAGE_LANGS = {
   const SEEN = new Map(); // text -> its translation, or null when there is none (see tr)
 
   const OUT = new Set();
-  const fill = (v, nums) => { let i = 0; return v.replace(/\{(\d)\}|#/g, (m, n) => n != null ? (nums[+n] != null ? nums[+n] : m) : (nums[i] != null ? nums[i++] : m)); };
+  const fill = (v, nums) => { let i = 0; return v.replace(/\{(\d+)\}|#/g, (m, n) => n != null ? (nums[+n] != null ? nums[+n] : m) : (nums[i] != null ? nums[i++] : m)); };
   function look(t) {
     let v = D[t]; if (v != null) return v;
     const nums = t.match(NUM);
@@ -87,7 +87,10 @@ window.PAGE_LANGS = {
     PATS = Object.keys(D).filter(k => /\{[sx]\}/.test(k)).map(k => {
       const src = '^' + k.split(/\{[sx]\}/).map(p => esc(p).replace(/#/g, '(' + NUM.source + ')')).join('(.+?)') + '$';
       const kinds = []; k.replace(/#|\{[sx]\}/g, m => { kinds.push(m); return m; });
-      return { re: new RegExp(src, 'i'), kinds, v: D[k], lit: k.replace(/\{[sx]\}|#/g, '').length };
+
+
+      const piece = k.split(/\{[sx]\}|#/).reduce((a, b) => b.length > a.length ? b : a, '').toLowerCase();
+      return { re: new RegExp(src, 'i'), kinds, v: D[k], lit: k.replace(/\{[sx]\}|#/g, '').length, piece, dot: k.includes(' · ') };
     }).sort((a, b) => b.lit - a.lit); // the most specific (most fixed text) first
   }
   const EDGE = /^([\s(\[·•\-–—:,"'“‘|/]*)(.*?)([\s)\]·•:,.!?;"'”’…|/]*)$/s;
@@ -98,13 +101,18 @@ window.PAGE_LANGS = {
     if (m && m[2] && m[2] !== t && /[A-Za-z]/.test(m[2])) { r = look(m[2]); if (r != null) return m[1] + r + m[3]; }
     if (depth > 2) return null;
     const sub = x => /[A-Za-z]/.test(x) ? core(x, depth + 1) : x;
+    const low = t.toLowerCase();
     for (const p of PATS) {
+      if (!low.includes(p.piece)) continue;
       const g = p.re.exec(t); if (!g) continue;
       const nums = [], names = [], free = [];
       p.kinds.forEach((k, i) => (k === '#' ? nums : k === '{s}' ? names : free).push(g[i + 1]));
 
       const words = x => { const w = x.split(' '); if (w.length < 2 || w.length > 4) return null; const z = w.map(look); return z.every(y => y != null) ? z.join(CJK ? '' : ' ') : null; };
       const zhNames = names.map(x => { const y = sub(x); return y != null ? y : words(x); });
+
+
+      if (!p.dot && names.some(x => x.includes(' · '))) continue;
       if (zhNames.some(x => x == null)) continue; // the slot is for names the dictionary knows; otherwise not this pattern
       let ni = 0, fi = 0;
       return fill(p.v, nums).replace(/\{([sx])\}/g, (m, k) => k === 's' ? zhNames[ni++] : free[fi++]);
@@ -5898,7 +5906,9 @@ window.BOPlanner = function (ctx) {
     const taken = dTaken(ch), pts = dPoints(ch), used = dUsed(ch), paths = [...new Set([...taken].map(id => T[id].Path).filter(Boolean))];
     const aspects = Object.keys(GD.dragon.aspects || {});
     const I = window.TREE_ICONS;
-    const R = I ? { Core: 32, Small: 15, Shared: 15, Entry: 17, Notable: 20, Keystone: 24, Capstone: 25, WarCrown: 25, WardCrown: 25 } : { Core: 26, Small: 9, Shared: 9, Entry: 11, Notable: 14, Keystone: 17, Capstone: 18, WarCrown: 18, WardCrown: 18 };
+
+
+    const R = I ? { Core: 34, Small: 14, Shared: 14, Entry: 14, Notable: 15, PathCore: 22, Keystone: 23, Capstone: 26, WarCrown: 26, WardCrown: 26 } : { Core: 26, Small: 9, Shared: 9, Entry: 9, Notable: 10, PathCore: 15, Keystone: 16, Capstone: 18, WarCrown: 18, WardCrown: 18 };
 
     const icon = (n, on) => {
       const a = ascOn(ch) && n.Ascend && n.Ascend.Icon, key = I && [a, n.Icon].find(k => k && I.idx[k] != null);

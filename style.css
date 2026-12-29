@@ -3931,6 +3931,7 @@ body.stats-folded .stats-panel { padding: 0; border: 0; background: none; overfl
 .vw-warn { margin: 8px 0 2px; padding: 8px 12px; border: 1px solid var(--bad); border-left-width: 4px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--text); font-weight: 600; font-size: 13.5px; }
 .vw-card .vw-warn { margin: 4px 0; font-size: 12.5px; }
 /* Optimize tree / Plan picks on the Dragonling panel (app.js paintDragonOpt): green = take, red = refund, as on the passive tree. */
+.dl-n.dl-opt-add, .dl-n.dl-opt-rem { opacity: 1 !important; } /* not dimmed when the points are all spent */
 .dl-n.dl-opt-add circle:not(.dl-find) { stroke: var(--good) !important; stroke-width: 5 !important; opacity: 1 !important; }
 .dl-n.dl-opt-rem circle:not(.dl-find) { stroke: var(--bad) !important; stroke-width: 5 !important; opacity: 1 !important; }
 .dl-n.dl-opt-add:not(.dl-ic) circle:not(.dl-find) { fill: var(--good) !important; }

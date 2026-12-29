@@ -1,4 +1,4 @@
-window.BO_APP_V = 1024;
+window.BO_APP_V = 1025;
 
 
 
@@ -6357,6 +6357,7 @@ window.BOPlanner = function (ctx) {
         (mb.some(b => lc(b.Id) === lc(it.base)) ? '' : opt(it.base, ((base || {}).Name || it.base), true)) +
         mb.map(b => opt(b.Id, b.Name + (b.Level ? ' (level ' + b.Level + ')' : ''), lc(it.base) === lc(b.Id))).join('') + '</select></label></div>';
       else if (u) h += '<div class="pl-row"><span class="meta">Base: ' + esc((base || {}).Name || it.base) + '</span></div>';
+      if (u) for (const m of redLevelLines(it, slot)) h += '<div class="meta">Implicit: ' + esc(modLine(m)) + '</div>';
 
       if (u) h += it.affixes.map((a, ai) => {
         if (!a.id.startsWith('unique:')) return '';
@@ -6461,6 +6462,7 @@ window.BOPlanner = function (ctx) {
     const n = ((it && it.runes) || []).map(r => GD.runes[lc(r)]).filter(Boolean).map(r => r.Name);
     return n.length ? ' <span class="word-runes notranslate">(' + esc(n.join(' + ')) + ')</span>' : '';
   };
+  const redLevelLines = (it, slot) => SIM.redLevels(GD, { base: lc(it.base), unique: lc(it.unique), slot: slot || it.slot, itemLevel: it.level }).flat();
   function itemTip(it, slot) {
     const base = GD.bases[lc(it.base)], u = it.rarity === 'Unique' && GD.uniques[lc(it.unique)], word = oathwordForItem(it, slot);
     const li = (t, cls) => '<li' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(t) + '</li>';
@@ -6477,7 +6479,7 @@ window.BOPlanner = function (ctx) {
     const hold = it.hold && PARTS.runeHoldOk(Object.assign({}, it, { slot: slot || it.slot })) ? li('Dwarven Rune Socket (Rivenhold)', 'meta') : '';
     if (bs.length || grade || hold) h += '<ul class="pl-tip-base">' + bs.map(x => li(baseLine(x))).join('') + grade + hold + '</ul>';
     const mark = u && SIM.markLine(GD, { base: lc(it.base), unique: lc(it.unique) }); // a red on a Core Touched base has that base's last line (sim125.js markLine)
-    const imp = base && !u ? (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : []) : mark ? [mark] : []; // FamilyLine: src/gamedata.js; a red has no line of its base (sim125.js collectLines)
+    const imp = base && !u ? (base.Implicits || []).concat(base.FamilyLine ? [base.FamilyLine] : []) : u ? redLevelLines(it, slot).concat(mark ? [mark] : []) : []; // FamilyLine: src/gamedata.js; a red has only gem level lines beside its own (sim125.js redLevels)
     if (imp.length) h += '<ul class="pl-tip-imp">' + imp.map(m => li(modLine(m))).join('') + '</ul>';
 
     const span = (lo, hi) => lo + (lo < 0 || hi < 0 ? ' – ' : '-') + hi; // -25 – -15 reads better than -25--15
@@ -7167,7 +7169,7 @@ window.BOPlanner = function (ctx) {
     return p;
   }
 
-  const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMove, moveAffix, fixHands, handOk,
+  const gear = { newKit, qualityMaxOf, editor: itemEditor, tip: itemTip, redLevelLines, baseStats, baseLine, gradeField, holdField, gradeChange, change: gearChange, click: gearClick, SLOTS, SLOT_NAME, basesFor, uniquesFor, markBases, affixesFor, vowAffixes, vowPool, vowMisfit, vowMove, moveAffix, fixHands, handOk,
 
     oathwordsFor, oathwordBases, oneHandWeapon, twoH, OATHWORD_ITEM, oddWord, plainWord, spelledWord, rollUnique, newUnique, topTier, tierOptions, tierPick, inlayOf, inlayTag, inlayTip, runeSlots, runeSockets, runeList, modLine, rolledLine, redText, redAt, redShown, redRoll, LIMIT, VOW_MAX };
 
@@ -23170,7 +23172,7 @@ window.BOCharacter = function (ctx) {
         'This weapon on its own: its damage with its local lines, before your passives, gems and other gear. DPS = average hit x attacks per second.');
       lh += 6;
     }
-    const own = isU ? [] : (base && base.Implicits) || []; // a red has no line of its base (sim125.js collectLines), only its Armour, Evasion ...
+    const own = isU ? (u ? G.redLevelLines(it, M.slot) : []) : (base && base.Implicits) || []; // a red has only gem level lines beside its own (sim125.js redLevels), and its Armour, Evasion ...
     const imp = base ? (ws.length ? own.map(m => safe(() => G.modLine(m))).filter(Boolean) : baseLines(Object.assign({}, base, { Implicits: own }), it)) : [];
     lh += 1 + Math.max(1, imp.length);
     l += section('Implicits', imp.length ? imp.map(l => '<div class="io-imp">' + esc(l) + '</div>').join('') : '<div class="io-imp meta">None</div>');
@@ -25103,6 +25105,14 @@ window.BOCloud = function (ctx) {
   }
 
 
+
+  function redLevels(GD, it) {
+    const red = it && it.unique && GD.uniques[it.unique], b = red && GD.bases[it.base]; if (!b) return [[], []];
+    const n = red.Steel === 'weapon' ? stepRow((GD.redRules || {}).SteelAttackGemLevels, it.itemLevel || red.Level || 1) : 0;
+    return [b.Slot === 'MainHand' && it.slot !== 'OffHand' ? arr(itemBase(GD, it).Implicits).filter(l => l.Stat === 'gem_level') : [], n > 0 ? [{ Stat: 'gem_level', V: n, Tags: ['attack'] }] : []];
+  }
+
+
   function runeLines(GD, it) {
     if (oathwordOf(GD, it) && (GD.runeRules || {}).WordReplacesRuneLines) return [];
     const b = GD.bases[it.base], side = b && arr(b.Tags).includes('Weapon') ? 'Weapon' : 'Armour';
@@ -25186,10 +25196,10 @@ window.BOCloud = function (ctx) {
 
       const offWeapon = b && it.slot === 'OffHand' && b.Slot === 'MainHand' && !b.bTwoHanded && b.AttacksPerSecond > 0;
       if (b && !red) for (const l of b.Implicits || []) if (!(offWeapon && l.Stat === 'gem_level')) push(l, name);
-      if (red && b && b.Slot === 'MainHand' && it.slot !== 'OffHand') for (const l of itemBase(GD, it).Implicits || []) if (l.Stat === 'gem_level') push(l, name);
+      const [kept, steel] = red ? redLevels(GD, it) : [[], []]; for (const l of kept) push(l, name);
       { const l = red && markLine(GD, it); if (l) push(l, name); }
       const from = out.length;
-      if (red && red.Steel === 'weapon') { const n = stepRow((GD.redRules || {}).SteelAttackGemLevels, it.itemLevel || red.Level || 1); if (n > 0) push({ Stat: 'gem_level', V: n, Tags: ['attack'] }, name); }
+      for (const l of steel) push(l, name);
       for (const l of affixLines(GD, it)) push(l, name);
       if (it.unique && GD.uniques[it.unique]) {
 
@@ -25510,9 +25520,13 @@ window.BOCloud = function (ctx) {
 
 
 
-        const mine = supportSet(GD, ((ch.skills || []).find(g => g.id === b.id) || {}).supports).reduce((v, sid) => v + arr((GD.supports[sid] || {}).Mods).map(lineOf).reduce((n, x) => x && x.Stat === 'ailment_chance' && lc(x.Of) === a.Id && !scaled(x) && !arr(x.When).length ? n + num(x) : n, 0), 0);
+        const ofSups = stat => supportSet(GD, ((ch.skills || []).find(g => g.id === b.id) || {}).supports).reduce((v, sid) => v + arr((GD.supports[sid] || {}).Mods).map(lineOf).reduce((n, x) => x && x.Stat === stat && lc(x.Of) === a.Id && !scaled(x) && !arr(x.When).length ? n + num(x) : n, 0), 0);
+
+
+
+        const mine = ofSups('ailment_chance'), effect = Math.max(0, 1 + ofSups('effect_inc') / 100);
         const rate = b.n * Math.max(0, 1 + b.speed / 100) / every, chance = Math.min(100, (l.Args.chance != null ? +l.Args.chance : 100) + mine);
-        out.push({ skill: b.id, name: S.Name, of: a.Id, chance, rate, stands: standsOf(chance / 100, rate * (+a.Seconds || 0)) });
+        out.push({ skill: b.id, name: S.Name, of: a.Id, chance, effect, rate, stands: standsOf(chance / 100, rate * (+a.Seconds || 0)) });
       }
     }
     return hero.helperLays = out;
@@ -25676,6 +25690,7 @@ window.BOCloud = function (ctx) {
     return { armourHalf: armHalf, evasionHalf: evHalf, armourCut: A => A > 0 ? A / (A + armHalf) : 0, evade: E => E > 0 ? E / (E + evHalf) : 0,
       blockMax: H.BlockMax || 75, blockCut: (H.BlockReduction || 70) / 100, resistCap: H.ResistCap || 75 };
   }
+
 
 
 
@@ -26535,11 +26550,11 @@ window.BOCloud = function (ctx) {
       const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && sh ? standsAll('shock', c, sh.Seconds) : 0; shockC = c;
       if (own > 0 || by.length) {
         const rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
-        const avg = size * any;
+        const theirs = by.reduce((v, h) => Math.max(v, sl.V * h.effect), 0), avg = size >= theirs ? size * own + theirs * (any - own) : theirs * rest + size * (any - rest);
 
 
         enemyK = resistK.map((k, t) => k * (100 + takes[t] + avg) / 100); meetEnemy();
-        shock = { chance: own > 0 ? c * 100 : 0, size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
+        shock = { chance: own > 0 ? c * 100 : 0, size: any > 0 ? avg / any : size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
       }
     }
 
@@ -26762,6 +26777,10 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+
     {
       const gain = {};
       for (const n of notCounted) {
@@ -26769,7 +26788,7 @@ window.BOCloud = function (ctx) {
         const of = lc(A.of).replace(/s$/, ''), ev = lc(A.event), row = ailRows.find(r => r.id === of); if (!row || !(row.dps > 0) || ev === 'sheathe') continue;
         if (ev === 'slam' && !tags.has('slam')) continue;
         const chanceOf = id => ((ailRows.find(r => r.id === id) || {}).chance || 0) / 100;
-        const p = usesK * (ev === 'crit' ? critChance / 100 : 1) * (ev === 'ignite' ? chanceOf('ignite') : ev === 'nth poison' ? chanceOf('poison') : 1) / Math.max(1, +A.n || 1);
+        const p = usesK * Math.max(1, (hitsOnOne + arrowHits + moreHits)) * (1 + repeats) * (ev === 'crit' ? critChance / 100 : 1) * (ev === 'ignite' ? chanceOf('ignite') : ev === 'nth poison' ? chanceOf('poison') : 1) / Math.max(1, +A.n || 1);
         if (!(p > 0)) continue;
         const T = 1 / p, D = row.seconds, cover = D < T ? D / (2 * T) : 1 - T / (2 * D);
         gain[of] = Math.max(gain[of] || 0, (A.v - 100) / 100 * cover); n.used = true;
@@ -26916,7 +26935,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -27827,7 +27846,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -36700,4 +36719,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'e059e85b33ae';
+;window.BO_SIM_STAMP = '9aaa62aa5b2b';

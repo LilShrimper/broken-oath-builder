@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '9aaa62aa5b2b';
+self.BO_SIM_STAMP = 'f65ebf6b363a';
 
 
 
@@ -387,8 +387,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
   function collectLines(GD, ch) {
-    const out = [], push = (l, src, roll) => { l = lineOf(l); if (l && (l.Stat || l.Rule)) out.push({ l, src, roll }); };
+    let key = null; // set while a worn item's lines are read
+    const out = [], push = (l, src, roll) => { l = lineOf(l); if (l && (l.Stat || l.Rule)) out.push(key ? { l, src, roll, key } : { l, src, roll }); };
     const cls = lc(ch.classId);
 
     for (const l of ch.extra || []) push(l, l.src || 'What-if');
@@ -433,7 +435,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     }
     const reds = new Set(), worn = new Map(); // worn: each item's own entries in out without its base's, for the mirror below
     for (const it of ch.items || []) {
-      const b = GD.bases[it.base], name = it.name || (b && b.Name) || it.base;
+      const b = GD.bases[it.base], name = it.name || (b && b.Name) || it.base; key = 'item:' + it.slot;
 
 
 
@@ -479,6 +481,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (w) for (const l of (w.Mods || []).concat(frameLines(GD, it, w))) push(l, w.Name);
       worn.set(it, out.slice(from));
     }
+    key = null;
     mirrorRing(ch, worn).forEach(e => out.push(Object.assign(e, { mirror: true })));
 
 
@@ -2184,7 +2187,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { attributes, supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3033,7 +3036,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return found;
   }
 
-  const ATTRS = ['Str', 'Dex', 'Int'], LINES = () => root.BOLines125 || require('./lines125.js'), PARTS = () => root.BOBuildParts || require('./buildparts.js');
+  const ATTRS = ['Str', 'Dex', 'Int'], PARTS = () => root.BOBuildParts || require('./buildparts.js'), SHEET = () => root.BOSim125 || require('./sim125.js');
 
 
 
@@ -3072,14 +3075,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   function attrsWithout(GD, ch, lines, key) {
-    const cls = GD.classes[lc(ch.classId)] || {}, attr = {}, of = { Str: 'strength', Dex: 'dexterity', Int: 'intelligence' };
-    for (const a of ATTRS) {
-      let flat = (cls[a] || 0) + (cls[a + 'PerLevel'] || 0) * Math.max(0, (ch.level || 1) - 1);
-      for (const e of lines || []) if (e.l.Stat === 'attribute' && (e.l.Of === of[a] || e.l.Of === 'all_attributes') && e.key !== key) flat += LINES().value(e);
-      attr[a] = Math.round(flat);
-    }
-    return attr;
+    const at = SHEET().attributes(GD, ch, (lines || []).filter(e => /^attribute(_inc)?$/.test(e.l.Stat) && e.key !== key), { tags: new Set(), wield: new Set(), when: new Set() });
+    return { Str: at.str, Dex: at.dex, Int: at.int };
   }
+
+
+  const attrLines = r => (r && r.hero && r.hero.lines) || null;
 
 
 
@@ -3098,7 +3099,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return r && !r.error && !r.unsupported && isFinite(r.dps) && r.dps > 0 ? r.dps : 0;
     });
     const rr = ctx.one ? rs[0] : rs.find(r => r);
-    return { d, short: !!(ctx.req && rr && rr.counted && (chk || []).some(i => wearShort(GD, ctx.ch, rr.counted, items[i]))) };
+    const ls = ctx.req ? attrLines(rr) : null;
+    return { d, short: !!(ls && (chk || []).some(i => wearShort(GD, ctx.ch, ls, items[i]))) };
   }
   const LIMIT = 3;      // prefixes and suffixes on a rare
   const VOW_MAX = 11;   // Vows on one red item (planner.js VOW_MAX: 11 from 23 Nov 2026, was 6)
@@ -3215,18 +3217,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-
     const checkReq = !cfg.ignoreAttr && !cfg.reds;
-
-
-    const lines0 = (goals[0] && goals[0].r && goals[0].r.counted) || null, attr0 = goals[0] && goals[0].r && goals[0].r.hero && goals[0].r.hero.attributes;
+    const lines0 = attrLines(goals[0] && goals[0].r), attr0 = goals[0] && goals[0].r && goals[0].r.hero && goals[0].r.hero.attributes;
     const missed0 = new Set(checkReq && lines0 ? (ch.items || []).filter(it => wearShort(GD, ch, lines0, it)) : []);
 
 
 
 
     const others0 = cfg.onlySlot || cfg.onlyItem ? new Set(ch.items || []) : null;
-    const reqOk = (items, r) => !checkReq || !r || !r.counted || items.every(it => missed0.has(it) || (others0 && others0.has(it)) || !wearShort(GD, ch, r.counted, it));
+    const reqOk = (items, r) => !checkReq || !attrLines(r) || items.every(it => missed0.has(it) || (others0 && others0.has(it)) || !wearShort(GD, ch, attrLines(r), it));
 
     let pre; // a set's DPS value a pool worker gave (see want below), handed to the next dpsV call
     const dpsV = items => {
@@ -3389,12 +3388,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const RARE_MAX_SOCKETS = 4;
     const rareCap = cfg.rareSockets === '' || cfg.rareSockets == null || !isFinite(+cfg.rareSockets) ? RARE_MAX_SOCKETS : Math.max(0, Math.min(RARE_MAX_SOCKETS, Math.round(+cfg.rareSockets)));
     const rareSockets = base => ilvl >= SOCKET_FROM_ILVL ? Math.min(rareCap, runeSlots(base)) : 0;
+
+
+
+    const redTop = ilvl >= 84 && !cfg.reds ? Math.max(0, ...((GD.redRules || {}).SteelSteps || []).map(x => +x[0] || 0)) : 0;
     const rollUnique = (it, roll) => {
       const u = GD.uniques[lc(it.unique)], pt = (lo, hi) => lo == null ? 0 : Math.round((lo + (hi - lo) * roll) * 100) / 100;
 
       const fk = i => forged && Array.isArray(u.Forged) ? +u.Forged[i] || 1 : 1;
       const fx = (x, f) => f === 1 || !x ? x : Number.isInteger(x) ? Math.round(x * f) : Math.round(x * f * 100) / 100;
       it.roll = roll;
+      if (redTop && u.Steel === 'weapon') it.redStep = redTop;
       it.affixes = u.Mods.map((m, i) => m.Line ? { id: 'unique:' + i, tier: 0, v: fx(pt(m.Min, m.Max), fk(i)), v2: fx(pt(m.Min2, m.Max2), fk(i)) } : null).filter(Boolean);
       if (u.Mods.some((m, i) => m.Line && m.Max != null && fk(i) > 1)) it.forged = 1;
     };
@@ -4046,7 +4050,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         row.gain = row.v / base0 - 1; row.dpsAdd = addDps(its); row.dps = dpsOf(goals[0], its); row.dropsOff = false;
 
 
-        const rm = checkReq && goals[0].r && goals[0].r.counted;
+        const rm = checkReq && attrLines(goals[0].r);
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
       }
       return { onlySlot: 'Weapons', above: aboveLevel(['MainHand', 'OffHand']), rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
@@ -4073,7 +4077,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }).slice(0, Math.max(1, +cfg.slotRows || 40));
       const trialOf = it => { let its = put(items, slot, it); if (slot === 'MainHand' && !offOk(baseOf(it), baseOf(at(its, 'OffHand')))) its = put(its, 'OffHand', null); return its; };
       for (const row of rows) { row.gain = row.v / base0 - 1; row.dpsAdd = addDps(trialOf(row.item)); row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
-        const rm = checkReq && goals[0].r && goals[0].r.counted;
+        const rm = checkReq && attrLines(goals[0].r);
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
       }
       return { onlySlot: slot, above: aboveLevel([slot], slot === 'OffHand' ? b => offOk(mainB, b) : null), rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
@@ -4256,7 +4260,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (rv > bestV * (1 + MIN_GAIN)) { item = re; bestV = rv; }
       }
       const withIt = put(items, key, item), v = Vnow(withIt); // afresh: its sheet's lines are read just below
-      const rm = checkReq && goals[0].r && goals[0].r.counted;
+      const rm = checkReq && attrLines(goals[0].r);
       const short = rm ? withIt.filter(i => i !== item && !missed0.has(i)).map(i => { const s = wearShort(GD, ch, rm, i); return s && Object.assign({ item: i }, s); }).filter(Boolean) : [];
       return { onlyItem: key, item, v, v0: base0, gain: v / base0 - 1, better: v > base0 * (1 + MIN_GAIN), dps0: goals[0].base, dps: dpsOf(goals[0], withIt), short, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, scored, defWeight: defW, multi: multi && goals.length > 1 };
     }
@@ -4382,7 +4386,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const skills = goals.map(gl => { const v = dpsOf(gl, items); return { id: gl.id, w: gl.w, base: gl.base, value: v, gain: gl.base > 0 ? v / gl.base - 1 : 0 }; });
 
 
-    const linesEnd = (goals[0].r || {}).counted;
+    const linesEnd = attrLines(goals[0].r);
     if (checkReq && lines0 && linesEnd) for (const o of out) if (o.changed && o.item && !missed0.has(o.item)) {
       const sh = attrShort(GD, o.item, attrsWithout(GD, ch, lines0, sourceKey(o.item)), ch.classId);
       if (sh) o.needs = Object.assign(sh, { withSet: attrsWithout(GD, ch, linesEnd, sourceKey(o.item))[sh.attr] });

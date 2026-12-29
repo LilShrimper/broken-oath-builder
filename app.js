@@ -1,4 +1,4 @@
-window.BO_APP_V = 1035;
+window.BO_APP_V = 1036;
 
 
 
@@ -11052,6 +11052,8 @@ window.BOLootFilter = function (ctx) {
 
 
 
+
+
 window.BOReclaim = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -11063,7 +11065,7 @@ window.BOReclaim = function (ctx) {
   let S = Object.assign({}, DEF);
   try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') for (const k in DEF) if (o[k] != null) S[k] = o[k];
     /* kept as minutes only, then as seconds only (17 Dec 2026): both still read, as the minutes box and the seconds box */ } catch (e) { /* none kept */ }
-  if (+S.rt > 100) S.rt = 100; // kept from before the cap (18 Dec 2026)
+  const RT_TOP = () => ((RC() || {}).rules || {}).RTDiv ? 100 : 300; // the old formula took 100 at most; since Patch 130 the tier only opens reds
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private window */ } };
 
 
@@ -11076,8 +11078,12 @@ window.BOReclaim = function (ctx) {
   }
   const num = (v, lo, hi) => { const x = parseFloat(v); return isFinite(x) ? Math.min(hi, Math.max(lo, x)) : 0; };
 
+  const startsAt = red => red.minRL > 200 ? 'Riven Tier ' + (red.minRL - 200) : 'Rupture Level ' + red.minRL;
+
+  const mlOf = rl => { const g = ctx.gd() || {}, D = g.deep || (g.scaling || {}).Rift || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || []; return rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]; };
+
   function perClear(R, red, rl, rt, kills, boss) {
-    if (red && rl < red.minRL) return 0;
+    if (red && (rl >= 200 ? 200 + rt : rl) < red.minRL) return 0;
     return (R.Clear + R.KillsPer800 * kills / 800) * (1 + (R.RLDiv ? rl / R.RLDiv : 0) + (R.RTDiv ? rt / R.RTDiv : 0)) * (boss ? R.BossMult || 1 : 1);
   }
 
@@ -11110,7 +11116,7 @@ window.BOReclaim = function (ctx) {
     const l = matches(q).slice(0, 80);
     if (sugIdx >= l.length) sugIdx = 0;
     box.innerHTML = l.length ? l.map((r, i) => '<button type="button" class="mk-sug rc-sug' + (i === sugIdx ? ' on' : '') + '" role="option" aria-selected="' + (i === sugIdx) + '" data-rc-pick="' + esc(r.id) + '">' + art(r, 'rc-sug-art') +
-      '<span class="rc-sug-name notranslate">' + esc(r.name) + '</span><small class="meta">Reclaim Tier ' + r.tier + ' · from Rupture Level ' + r.minRL + '</small></button>').join('')
+      '<span class="rc-sug-name notranslate">' + esc(r.name) + '</span><small class="meta">Reclaim Tier ' + r.tier + ' · from ' + startsAt(r) + '</small></button>').join('')
       : '<p class="hint rc-sug-none">No red by that name can be reclaimed.</p>';
     box.hidden = false;
     const on = box.querySelector('.mk-sug.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -11129,12 +11135,12 @@ window.BOReclaim = function (ctx) {
   function result(R, list) {
     const red = list.find(r => r.id === S.red);
     if (!red) return '<div class="card rc-out"><p class="hint">Pick the red you want above.</p></div>';
-    const bar = red.bar, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, 100), kills = num(S.kills, 0, 1e6);
+    const bar = red.bar, rl = num(S.rl, 1, 200), rt = num(S.rt, 0, RT_TOP()), kills = num(S.kills, 0, 1e6);
     const have = bar * num(S.have, 0, 100) / 100, off = offerPts(R, list, red), left = Math.max(0, bar - have - off.all);
     const per = perClear(R, red, rl, rt, kills, S.boss), runs = per > 0 ? Math.ceil(left / per) : Infinity;
-    let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint"><b class="rc-tier">Reclaim Tier ' + red.tier + '</b> · bar ' + n0(bar) + ' points · clears count from Rupture Level ' + red.minRL + '</p></div></div>';
+    let h = '<div class="card rc-out"><div class="rc-head">' + art(red) + '<div><h2 class="notranslate">' + esc(red.name) + '</h2><p class="hint"><b class="rc-tier">Reclaim Tier ' + red.tier + '</b> · bar ' + n0(bar) + ' points · clears count from ' + startsAt(red) + '</p></div></div>';
     if (left <= 0) h += '<p class="rc-big">Your offers fill the bar: no runs needed.</p>';
-    else if (!per) h += '<p class="rc-big rc-warn">Clears below Rupture Level ' + red.minRL + ' do not fill this red\'s bar.</p>';
+    else if (!per) h += '<p class="rc-big rc-warn">Clears below ' + startsAt(red) + ' do not fill this red\'s bar.</p>';
     else {
       h += '<p class="rc-big">Reclaimed in <b>' + n0(runs) + '</b> run' + (runs === 1 ? '' : 's') + '</p>';
       const t = runSecs(); if (t) h += '<p class="rc-sub">About ' + timeText(runs * t) + ' at ' + mmss(t) + ' a run.</p>';
@@ -11142,7 +11148,7 @@ window.BOReclaim = function (ctx) {
     const pct = bar ? Math.min(100, (have + off.all) / bar * 100) : 0;
     h += '<div class="rc-bar" title="' + n1(pct) + '% filled before the runs"><span style="width:' + pct.toFixed(2) + '%"></span></div>';
     const rows = [['Points a run', per ? n1(per) + ' (' + (Math.round(per / bar * 1e4) / 100).toFixed(2) + '% of the bar)' : '0']];
-    if (R.ShardShare && red.ilvl) rows.push(['Item level', red.ilvl + (red.ilvl < 84 ? ' at any Rupture Level; one that drops takes its Rupture\'s, up to 84' : '')]);
+    if (R.ShardShare && red.ilvl) rows.push(['Item level', Math.max(red.ilvl, mlOf(rl)) + (red.ilvl < 84 ? ' with Rupture Level ' + rl + ' your deepest open one' : '')]);
     if (have) rows.push(['Already on the bar', n0(have)]);
     if (off.all) rows.push(['From offers', n0(off.all) + ' (' + [['Gold', off.gold], ['Land materials', off.land], ['Red Shards', off.shards], ['Spare reds', off.spare]].filter(x => x[1]).map(x => '<span>' + x[0] + '</span> ' + n0(x[1])).join(', ') + ')']);
     if (R.ShardShare && +S.shards) rows.push(['Red Shards', red.shards ? red.shards + ' fill this red\'s bar' : 'this red has none']);
@@ -11169,7 +11175,7 @@ window.BOReclaim = function (ctx) {
     h += '<div class="field rc-red"><label for="rcRed">Red</label><input type="text" id="rcRed" data-rc="redName" value="' + esc(cur ? cur.name : '') + '" placeholder="Type a red\'s name" autocomplete="off" spellcheck="false" role="combobox" aria-controls="rcSuggest" aria-autocomplete="list">' +
       '<div class="mk-suggest rc-suggest" id="rcSuggest" role="listbox" aria-label="Reds" hidden></div></div>';
     const f = (k, label, attrs, hint) => '<label class="field"><span>' + label + '</span><input type="number" data-rc="' + k + '" value="' + esc(String(S[k])) + '" ' + attrs + '>' + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
-    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + (!R.RTDiv ? '' : f('rt', 'Riven Tier', 'min="0" max="100" step="1"', 'The map\'s own, 0 to 100; Plays like, Sigils and Core Pressure do not count')) +
+    h += '<div class="rc-grid">' + f('rl', 'Rupture Level', 'min="1" max="200" step="1"') + (R.RTDiv ? f('rt', 'Riven Tier', 'min="0" max="100" step="1"', 'The map\'s own, 0 to 100; Plays like, Sigils and Core Pressure do not count') : list.some(r => r.minRL > 200) ? f('rt', 'Riven Tier', 'min="0" max="300" step="1"', 'At Rupture Level 200. It only opens the reds that start at a Riven Tier') : '') +
       f('kills', 'Monsters killed a run', 'min="0" step="50"', 'Your estimate') + f('have', 'Already on the bar (%)', 'min="0" max="100" step="0.1"') +
       '<div class="field rc-time"><span>Time per run</span><div class="rc-time-in">' +
         '<label><input type="number" data-rc="mins" value="' + esc(String(S.mins)) + '" min="0" step="1" placeholder="0" aria-label="Minutes per run"> min</label>' +
@@ -11201,7 +11207,7 @@ window.BOReclaim = function (ctx) {
       save(); refresh();
     });
 
-    el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.rc === 'rt' && +e.target.value > 100) { e.target.value = S.rt = 100; save(); } });
+    el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.rc === 'rt' && +e.target.value > RT_TOP()) { e.target.value = S.rt = RT_TOP(); save(); } });
     el.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.rc === 'redName') { const v = e.target.value, whole = reds().some(r => r.name.toLowerCase() === v.trim().toLowerCase()); if (whole) { e.target.select(); selOnUp = true; } sugIdx = 0; suggest(whole ? '' : v); } });
     el.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.rc === 'redName') setTimeout(() => { if (!el.contains(document.activeElement) || document.activeElement.dataset.rc !== 'redName') closeSug(); }, 150); });
 
@@ -11221,9 +11227,9 @@ window.BOReclaim = function (ctx) {
     });
   }
   return {
-    render() { wire(); render(); },
+    render() { wire(); render(); }, perClear, // perClear: for test-patch131.js
 
-    open(id) { if (id && RC() && (RC().reds || {})[id]) { S.red = id; const r = RC().reds[id]; if (num(S.rl, 1, 200) < r.minRL) S.rl = Math.min(200, r.minRL); save(); } },
+    open(id) { if (id && RC() && (RC().reds || {})[id]) { S.red = id; const r = RC().reds[id]; if (num(S.rl, 1, 200) < r.minRL) S.rl = Math.min(200, r.minRL); if (200 + num(S.rt, 0, 300) < r.minRL) S.rt = r.minRL - 200; save(); } },
   };
 };
 
@@ -12422,8 +12428,7 @@ window.BOItemSearch.tierOf = u => !u ? '' : u.Tier ? (u.Tier === 'chase' ? 'Chas
   function reclaimLine(g, u) {
     const r = reclaimOf(g, u); if (!r) return '';
 
-    if (r.minRL > 200) return 'Reclaim Tier ' + r.tier + ' · clears don\'t fill its bar (spare reds, gold, materials and Seals do)' + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
-    return 'Reclaim Tier ' + r.tier + ' · start reclaiming at Rupture Level ' + r.minRL + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
+    return 'Reclaim Tier ' + r.tier + ' · start reclaiming at ' + (r.minRL > 200 ? 'Riven Tier ' + (r.minRL - 200) : 'Rupture Level ' + r.minRL) + (r.bar ? ' · its bar takes ' + r.bar.toLocaleString('en-US') + ' points' : '');
   }
 
   function shardSources(g) {
@@ -18856,7 +18861,7 @@ window.BOFaq = function (ctx) {
       "A red's card names the home where it drops far more often. The <b>Collection</b>, the last stash tab, lists every red, found or not; it holds no items.",
       "After 2.5 hours without a red, the next Guardian drops one.",
       "The rarest reds come from the Core, the Pinnacle and the Catacombs: you see 3 and keep one.",
-      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear at or above its Rupture Level fills its bar, a Riven Lord, Pinnacle or Core clear 1.5 times as much. A higher Rupture Level or Riven Tier adds nothing, except a Seal: 5,100 points, once per hero. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
+      "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear at or above its Rupture Level fills its bar, a Riven Lord, Pinnacle or Core clear 1.5 times as much. The 28 rarest start at Riven Tier 50. A higher level adds no points, except a Seal: 5,100 points, once per hero. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
       "<b>Red Shards:</b> 4 to 12 fill the bar of their red. The Collection shows where to find them. Shards of the red you hunt: a Pinnacle drops one at 50%, a Riven Lord at 3.8%, Catacombs and Gate Guardians at 2.6%.",
       "<b>Red Forge</b> (Edda's Forge, CLASSIC, then Mastery): makes the red you name from a white item of its base and item level, for Forgehearts, Oathsteel and gold. Each one costs 50% more.",
     ]) + redHomes(GD));
@@ -35002,7 +35007,9 @@ window.BOStartApp = function () {
   const rfStone = () => ((GD.dropSources || {}).reclaim || {}).reds || {};
 
   const rfWorn = () => new Set(((st.ch && st.ch.items) || []).filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
-  const rfReds = () => { const R = rfStone(), worn = rfWorn(); return Object.keys(R).filter(id => GD.uniques[lc(id)] && R[id].minRL <= RF.set.rl && !worn.has(lc(id))).map(id => ({ id, ilvl: Math.max(15, GD.uniques[lc(id)].Level || 0) })); };
+  const rfDepth = () => RF.set.rl >= RL_TOP ? Math.max(RL_TOP, st.ch ? reachOf(st.ch) : 0) : RF.set.rl;
+  const rfReds = () => { const R = rfStone(), worn = rfWorn(); return Object.keys(R).filter(id => GD.uniques[lc(id)] && R[id].minRL <= rfDepth() && !worn.has(lc(id))).map(id => ({ id, ilvl: Math.max(15, GD.uniques[lc(id)].Level || 0, rlMonsterLevel(RF.set.rl)) })); };
+  const rfFrom = n => n > RL_TOP ? 'Riven Tier ' + (n - RL_TOP) : 'Rupture Level ' + n;
   function rfRun() {
     if (!st.ch || !st.skill || RF.running || !window.BOGearOpt) return;
     const job = ++RF.job, key = rfKey();
@@ -35072,7 +35079,7 @@ window.BOStartApp = function () {
     if (sk.blocked) notes.push(sk.blocked + ' reds are on your Blocked items list.');
     if (rfWorn().size) notes.push('Reds you wear now are not listed.');
     if (r.noDps) notes.push(r.noDps + ' reds stop this skill from dealing damage.');
-    const foot = '<p class="hint">Each red is simmed alone, with the rest of your gear as it is, so the gains of two reds do not simply add up. Its item level is the one the Reclaiming Stone hands over: the red\'s own level, not your Rupture\'s. ' +
+    const foot = '<p class="hint">Each red is simmed alone, with the rest of your gear as it is, so the gains of two reds do not simply add up. Its item level is the one the Reclaiming Stone hands over: the monster level of your highest Rupture, never under the red\'s own level. ' +
       (r.vowMax ? 'It carries up to ' + r.vowMax + ' Inlay' + (r.vowMax > 1 ? 's' : '') + ', the ones that add the most, on the best tier that item level allows. ' : 'No Inlays are counted. ') + 'Reds and Inlays are at their ' + RV_ROLLS[r.roll].toLowerCase() + '.' + (r.scored ? ' ' + gsDefNote() : '') + '</p>' + (notes.length ? '<p class="hint">' + notes.join(' ') + '</p>' : '');
     if (!plus.length) return h + '<p>No red the Stone can give beats what you wear' + (r.vowMax ? ' with ' + r.vowMax + ' Inlay' + (r.vowMax > 1 ? 's' : '') : ' without Inlays') + '.</p>' + foot + '</div>';
     const slots = [...new Set(plus.map(e => rfSlot(e.x)))], on = slots.includes(RF.slot) ? RF.slot : '', all = on ? plus.filter(e => rfSlot(e.x) === on) : plus, list = all.slice(0, RF_SHOWN);
@@ -35086,7 +35093,7 @@ window.BOStartApp = function () {
       list.map(({ x, i }, n) => {
         const c = R[x.id] || {}, m = rfMarks(x), have = inv && inv.has(lc(x.id)) ? 'You have one' : '';
         return '<tr class="gs-changed"><td>' + (n + 1) + '</td><td><span class="up">' + pct(x.gain) + '</span></td><td class="gs-hov" data-rf-tip="' + i + '">' + gsItemLabel(x.item, true) + (/_primal$/i.test(x.id) ? ' <span class="is-badge">Primal</span>' : '') + (have ? ' <span class="is-badge craft">' + have + '</span>' : '') +
-          '<div class="hint">Item level ' + x.item.level + ' · Reclaim Tier ' + c.tier + ' · from Rupture Level ' + c.minRL + (c.bar ? ' · bar ' + num(c.bar) + ' points' : '') + '</div>' +
+          '<div class="hint">Item level ' + x.item.level + ' · Reclaim Tier ' + c.tier + ' · from ' + rfFrom(c.minRL) + (c.bar ? ' · bar ' + num(c.bar) + ' points' : '') + '</div>' +
           '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' +
           (m.own ? '<div class="hint bad gs-req">Needs ' + m.own.need + ' ' + ATTR_NAME[m.own.attr] + ' and you would have ' + m.own.have + '.</div>' : '') +
           m.others.map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td>' +
@@ -35100,14 +35107,14 @@ window.BOStartApp = function () {
     const key = rfKey();
     if (RF.running && RF.key !== key) { RF.job++; RF.running = false; RF.msg = 'The character or a setting changed, so the search was stopped.'; }
     if (RF.res && RF.res.key !== key) RF.res = null;
-    const off = RF.running, dis = off ? ' disabled' : '', n = rfReds().length, never = Object.values(rfStone()).filter(r => r.minRL > 200).length;
+    const off = RF.running, dis = off ? ' disabled' : '', n = rfReds().length, late = Object.values(rfStone()).filter(r => r.minRL > Math.max(RL_TOP, rfDepth()));
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Reclaim Finder</h2><p class="hint">Which red to go for next at the Reclaiming Stone: every red it can give is simmed on your gear with the Inlays you set, and listed by what the finished red adds.</p></div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + dis + '>' + cmpSkillOptions() + '</select></label>' + (off ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() +
       '<div class="gs-controls rv-controls"><label class="field inline" title="How many Inlays you will put on the red (0 to 11). The search picks the ones that add the most"><span>Inlays on each red</span><input type="number" min="0" max="11" id="rfInlays" value="' + RF.set.n + '"' + dis + '></label>' +
       '<label class="field inline" title="A clear fills a red\'s bar only from that red\'s Rupture Level up. Reds that need a higher one are left out"><span>Highest Rupture Level you clear</span><input type="number" min="1" max="200" id="rfLevel" value="' + RF.set.rl + '"' + dis + '></label>' +
       '<div class="gs-tier rv-roll"><span class="meta">Rolls of the red and its Inlays</span><div class="cmp-modes gs-tiers" role="radiogroup" aria-label="Rolls of the red and its Inlays">' + Object.keys(RV_ROLLS).map(k => '<button type="button" class="cmp-mode' + (k === RF.set.roll ? ' on' : '') + '" role="radio" aria-checked="' + (k === RF.set.roll) + '" data-rf-roll="' + k + '"' + dis + '><span>' + RV_ROLLS[k] + '</span></button>').join('') + '</div></div>' +
       '<label class="check-row" title="Off: only reds your character\'s level can wear"><input type="checkbox" data-gs-set="ignoreLevel"' + (GS.set.ignoreLevel ? ' checked' : '') + dis + '><span>Ignore level requirements</span></label></div>' +
-      '<p class="hint">' + n + ' reds you do not wear can be reclaimed at that Rupture Level.' + (never ? ' ' + never + ' more ask for a Rupture Level above 200, which no Rupture has.' : '') + '</p>' + gsBlockHtml(off) +
+      '<p class="hint">' + n + ' reds you do not wear can be reclaimed at that Rupture Level.' + (late.length ? ' ' + late.length + ' more start at ' + rfFrom(Math.min(...late.map(r => r.minRL))) + '.' : '') + '</p>' + gsBlockHtml(off) +
       '<div class="gs-controls gs-goal">' + gsPrioHtml(off) + gsLayersHtml(off) + gsKindsHtml(off) + '</div>' +
       '<div class="cmp-actions">' + (off ? '<button class="btn ghost" type="button" data-rf="cancel">Stop</button>' :
         '<button class="btn" type="button" data-rf="run"' + (st.skill && n ? '' : ' disabled') + '>Find the best red to reclaim</button>') +

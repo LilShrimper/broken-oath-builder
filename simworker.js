@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '02a31fba116c';
+self.BO_SIM_STAMP = '666930211125';
 
 
 
@@ -1329,7 +1329,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const ruleOwn = new Set(tags); for (const { l, own, sup, roll } of lines) if ((own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)) ruleOwn.add(lc(l.To));
+    const ruleOwn = new Set(tags), turnedTo = lines.filter(({ l, own, sup, roll }) => (own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)).map(({ l }) => lc(l.To)), firstTurn = CORE.map(i => TYPES[i]).find(t => turnedTo.includes(t)); if (firstTurn) ruleOwn.add(firstTurn);
     for (const { l } of hero.lines) { if (l.mark) ctx.when.add('enemy_marked'); if (l.fx === 'woe') ctx.when.add('enemy_woe'); if (l.fx === 'sentence') ctx.when.add('enemy_sentenced'); }
 
 
@@ -2422,19 +2422,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const want = lc(a); for (const k of Object.keys(A)) if (lc(k) === want) return k;
     return a;
   }
-
-
-
-
   function aspectOf(GD, ch, id) {
     const A = ((GD.dragon || {}).aspects || {})[id]; if (!A) return null;
     const C = (((GD.dragon || {}).classAspects || {})[dragonClass(GD, ch)] || {})[id];
     return C ? Object.assign({}, A, { Mods: C.Mods, Text: C.Text || A.Text }) : A;
   }
-  function dragonClass(GD, ch) {
-    const C = (GD.dragon && GD.dragon.classes) || {}, l = lc(ch && ch.dragonLineage);
-    return l && C[l] && Object.keys(C[l]).length ? l : lc(ch && ch.classId);
-  }
+
+
+
+
+  const dragonClass = (GD, ch) => lc(ch && ch.classId);
   function dragonIds(GD, ch) {
     const cls = dragonClass(GD, ch), T = (GD.dragon.classes || {})[cls] || {}, moved = ((GD.dragon.moved || {})[cls]) || {};
     const out = [];
@@ -2907,9 +2904,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       tree: { asc2: true, d119: true, d121: true, version, crownKinds: ['WarCrown', 'WardCrown'], freeKinds: [], heartCrowns: 1, crownCost, crownSlots, milestones: [], hatch: 0, maxCrowns: 2,
         ruptures: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200], rivenRuptures: [25, 50, 75, 100] } };
   }
-
-
-  const lineageCost = (GD, ch) => PARTS.dragonClass(GD, ch) !== lc(ch && ch.classId) ? 3 : 0;
+  const lineageCost = () => 0; // no Lineage since Patch 125 (buildparts.js dragonClass); treeopt.js still asks, for the build 124 sim
 
   const freeCrowns = (GD, ch) => ((ch && ch.items) || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && arr(u.Mods).some(x => ((x && x.Line) || x || {}).Rule === 'free_crown'); });
 

@@ -1,4 +1,4 @@
-window.BO_APP_V = 1030;
+window.BO_APP_V = 1031;
 
 
 
@@ -2244,7 +2244,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const uncountedLine = (S, l) => !S.readLine(l);
 
 
-  const dragonTreeOf = (GD, ch) => { const C = (GD.dragon || {}).classes || {}, l = String(ch.dragonLineage || '').toLowerCase(); return (l && C[l] && Object.keys(C[l]).length ? C[l] : C[String(ch.classId).toLowerCase()]) || {}; };
+  const dragonTreeOf = (GD, ch) => { const C = (GD.dragon || {}).classes || {}, l = +((GD.dragon || {}).tree || {}).version >= 125 ? '' : String(ch.dragonLineage || '').toLowerCase(); return (l && C[l] && Object.keys(C[l]).length ? C[l] : C[String(ch.classId).toLowerCase()]) || {}; };
   const dragonOn = (GD, ch, cfg) => !!(cfg && cfg.dragon && ((GD.dragon || {}).tree || {}).asc2 && Object.keys(dragonTreeOf(GD, ch)).length);
   function* optimize(GD, S, ch, skill, simOpt, cfg) {
     const g = run(GD, S, ch, skill, simOpt, cfg), k = dragonOn(GD, ch, cfg) ? DRAGON_Q : 1, only = !!(cfg && cfg.dragonOnly) && k !== 1;
@@ -5794,10 +5794,7 @@ window.BOPlanner = function (ctx) {
 
 
 
-
   const dTree = ch => (GD.dragon.classes || {})[PARTS.dragonClass(GD, ch)] || {};
-  const dLineCost = ch => SIM.lineageCost(GD, ch);
-  const dLineage = ch => PARTS.dragonClass(GD, ch);
   const dRules = () => GD.dragon.tree || { milestones: [40, 45, 50, 55, 60, 70, 80, 90], hatch: 1, maxCrowns: 1, crownKinds: ['Keystone', 'Capstone'] };
   const dCore = T => Object.values(T).find(n => n.Kind === 'Core');
   const isCrown = n => (dRules().crownKinds || []).includes(n.Kind);
@@ -5864,7 +5861,7 @@ window.BOPlanner = function (ctx) {
   }
 
   const dTaken = ch => new Set(PARTS.dragonIds(GD, ch));
-  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : T[id] ? nCost(T[id]) : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - dFreeCrowns(ch)) * dCrownNeed(ch) : 0) + dLineCost(ch); };
+  const dUsed = ch => { const T = dTree(ch); let n = 0; for (const id of dTaken(ch)) n += asc2() && T[id] && isCrown(T[id]) ? 0 : T[id] ? nCost(T[id]) : 1; return n + (asc2() ? Math.max(0, dCrowns(ch) - dFreeCrowns(ch)) * dCrownNeed(ch) : 0); };
 
   function dConnected(T, set, drop) {
     const core = dCore(T); if (!core) return true;
@@ -5938,20 +5935,6 @@ window.BOPlanner = function (ctx) {
       (edit && asc2() ? '<button class="btn small ghost" type="button" data-act="dopt" title="Spend the Dragonling points where the selected skill gains the most (nodes may move, every Aspect is tried). The passive tree and Oaths stay as they are.">Optimize</button>' : '') + '</span></div>';
 
 
-
-
-    const lineCls = asc2() ? Object.keys(GD.dragon.classes || {}).filter(c => Object.keys(GD.dragon.classes[c] || {}).length) : [];
-    if (lineCls.length > 1) {
-      const own = lc(ch.classId), cur = dLineage(ch), nameOf = c => (classIds().find(x => lc(x) === c) || c);
-      h += '<div class="dl-asp-h">Lineage</div><div class="cmp-modes dl-asps dl-lines" role="group" aria-label="Lineage">' + lineCls.map(c => {
-        const on = c === cur, tip = c === own ? 'Your class: its own tree, no point cost.' : 'Grow the ' + nameOf(c) + ' Lineage: the Dragonling tree of that class, for ' + SIM.lineageCost(GD, { classId: own, dragonLineage: c }) + ' fewer points (and gold in the game). Every node is refunded.';
-        return '<button type="button" class="cmp-mode dl-asp' + (on ? ' on' : '') + '" aria-pressed="' + on + '" title="' + esc(tip) + '"' + (edit && !dis ? ' data-act="dlineage" data-cls="' + esc(c === own ? '' : nameOf(c)) + '"' : ' disabled') + '><span>' + esc(nameOf(c)) + '</span></button>';
-      }).join('') + '</div>';
-      if (cur !== own) h += '<p class="hint">' + esc(nameOf(cur)) + ' Lineage: ' + dLineCost(ch) + ' of the Dragonling points pay for it.</p>';
-
-
-      if (edit && asc2()) h += '<label class="check-row dl-linswap" title="On: Optimize (here and Plan Dragonling on the tree) also plans every other class&#39;s Dragonling tree and may propose growing its Lineage. Off: it stays on the Lineage you grow now."><input type="checkbox" data-f="dlinswap" checked autocomplete="off"><span>Allow Lineage swaps</span></label>';
-    }
     if (aspects.length) h += '<div class="dl-asp-h">Aspect</div><div class="cmp-modes dl-asps" role="group" aria-label="Aspect">' + [''].concat(aspects).map(a => {
       const A = a ? GD.dragon.aspects[a] : null, on = (ch.dragonAspect || '') === a;
       return '<button type="button" class="cmp-mode dl-asp' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-dasp="' + esc(a || '-') + '"' + (edit && !dis ? ' data-act="daspect" data-asp="' + esc(a) + '"' : ' disabled') + '>' +
@@ -6765,7 +6748,7 @@ window.BOPlanner = function (ctx) {
           (ch.dragonNodes.length ? ' The Dragonling nodes are cleared (each class has its own).' : '') + ' Skills and gear stay.')) return render();
         if (ch.name === ch.classId + ' plan') ch.name = v + ' plan';
         status = 'Class changed to ' + v + (pts ? ': the tree was kept and linked to the new start' + (rt.added ? ' (' + rt.added + ' more point' + (rt.added === 1 ? '' : 's') + ')' : '') + (rt.lost ? ', ' + rt.lost + ' node' + (rt.lost === 1 ? '' : 's') + ' could not be reached and were left out' : '') + '. Check it on the Passive tree tab.' : '.');
-        Object.assign(ch, { classId: v, passives: rt.list, dragonNodes: [], dragonLineage: '' });
+        Object.assign(ch, { classId: v, passives: rt.list, dragonNodes: [], dragonLineage: '' }); // dragonLineage: only plans from before 29 Dec 2026 hold one
         return done({ cls: true, tree: true });
       }
       case 'level': ch.level = Math.max(1, Math.min(100, +v || 1)); delete ch.levelBase; return done({ tree: true }); // a typed level is the new floor for the tree's level-follows-points
@@ -6929,7 +6912,6 @@ window.BOPlanner = function (ctx) {
       ch.dragonNodes = r.nodes; status = ''; return done();
     }
     if (act === 'dreset') { ch.dragonNodes = []; status = 'Dragonling points refunded.'; return done(); }
-    if (act === 'dlineage') { if ((b.dataset.cls || '') === (ch.dragonLineage || '')) return; ch.dragonLineage = b.dataset.cls || ''; ch.dragonNodes = []; status = 'Dragonling Lineage changed: every node refunded.'; return done(); }
     const row = b.closest('[data-skill]'), skill = row && row.dataset.skill;
     if (act === 'simbest') {
       if (b.disabled || !skill) return;
@@ -7641,19 +7623,8 @@ window.BOCreator = function (ctx) {
       const asc2 = !!(GD.dragon.tree && GD.dragon.tree.asc2);
 
 
-
-
-
-
-      const own = lc(S.ClassId), trees = GD.dragon.classes || {}, moved = GD.dragon.moved || {};
-      const holds = c => (ch.dragonNodes || []).some(id => (trees[c] || {})[id] || (moved[c] || {})[id]);
-      let lineage = asc2 ? lc(ch.dragonLineage) : '';
-      if (!trees[lineage]) lineage = !asc2 ? '' : holds(own) ? own : Object.keys(trees).find(holds) || '';
-      const was = String(val(rec, 'DragonLineage', '') || '');
-      if (lineage === own) { const i = rec.findIndex(p => p.name === 'DragonLineage'); if (i >= 0) rec.splice(i, 1); }
-      else if (lineage) setV(rec, 'DragonLineage', lineage[0].toUpperCase() + lineage.slice(1));
-      const now = String(val(rec, 'DragonLineage', '') || '');
-      const dIds = asc2 ? window.BOBuildParts.dragonIds(GD, Object.assign({}, ch, { classId: ch.classId || S.ClassId, dragonLineage: now })) : (ch.dragonNodes || []);
+      const lin = rec.findIndex(p => p.name === 'DragonLineage'); if (asc2 && lin >= 0) rec.splice(lin, 1);
+      const dIds = asc2 ? window.BOBuildParts.dragonIds(GD, Object.assign({}, ch, { classId: ch.classId || S.ClassId })) : (ch.dragonNodes || []);
       setArr(rec, 'DragonlingNodes', dIds);
 
 
@@ -7663,7 +7634,7 @@ window.BOCreator = function (ctx) {
 
       setV(rec, 'DragonlingTreeVersion', Math.max(asc2 ? GD.dragon.tree.version || 13 : 7, val(rec, 'DragonlingTreeVersion', 0)));
       const caged = getP(rec, 'bDragonlingCaged'); if (caged && caged.v && dIds.length) caged.v = false;
-      done.push('Dragonling (' + dIds.length + ' nodes' + (now ? ', ' + now + ' Lineage' : was ? ', back on your class\'s tree' : '') + ')');
+      done.push('Dragonling (' + dIds.length + ' nodes)');
     }
     if (parts.potions) {
       const n = copyPotions(ch); if (n) done.push(n + ' potions on the belt');
@@ -26101,7 +26072,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    const ruleOwn = new Set(tags); for (const { l, own, sup, roll } of lines) if ((own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)) ruleOwn.add(lc(l.To));
+    const ruleOwn = new Set(tags), turnedTo = lines.filter(({ l, own, sup, roll }) => (own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)).map(({ l }) => lc(l.To)), firstTurn = CORE.map(i => TYPES[i]).find(t => turnedTo.includes(t)); if (firstTurn) ruleOwn.add(firstTurn);
     for (const { l } of hero.lines) { if (l.mark) ctx.when.add('enemy_marked'); if (l.fx === 'woe') ctx.when.add('enemy_woe'); if (l.fx === 'sentence') ctx.when.add('enemy_sentenced'); }
 
 
@@ -27194,19 +27165,16 @@ window.BOCloud = function (ctx) {
     const want = lc(a); for (const k of Object.keys(A)) if (lc(k) === want) return k;
     return a;
   }
-
-
-
-
   function aspectOf(GD, ch, id) {
     const A = ((GD.dragon || {}).aspects || {})[id]; if (!A) return null;
     const C = (((GD.dragon || {}).classAspects || {})[dragonClass(GD, ch)] || {})[id];
     return C ? Object.assign({}, A, { Mods: C.Mods, Text: C.Text || A.Text }) : A;
   }
-  function dragonClass(GD, ch) {
-    const C = (GD.dragon && GD.dragon.classes) || {}, l = lc(ch && ch.dragonLineage);
-    return l && C[l] && Object.keys(C[l]).length ? l : lc(ch && ch.classId);
-  }
+
+
+
+
+  const dragonClass = (GD, ch) => lc(ch && ch.classId);
   function dragonIds(GD, ch) {
     const cls = dragonClass(GD, ch), T = (GD.dragon.classes || {})[cls] || {}, moved = ((GD.dragon.moved || {})[cls]) || {};
     const out = [];
@@ -27902,9 +27870,7 @@ window.BOCloud = function (ctx) {
       tree: { asc2: true, d119: true, d121: true, version, crownKinds: ['WarCrown', 'WardCrown'], freeKinds: [], heartCrowns: 1, crownCost, crownSlots, milestones: [], hatch: 0, maxCrowns: 2,
         ruptures: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200], rivenRuptures: [25, 50, 75, 100] } };
   }
-
-
-  const lineageCost = (GD, ch) => PARTS.dragonClass(GD, ch) !== lc(ch && ch.classId) ? 3 : 0;
+  const lineageCost = () => 0; // no Lineage since Patch 125 (buildparts.js dragonClass); treeopt.js still asks, for the build 124 sim
 
   const freeCrowns = (GD, ch) => ((ch && ch.items) || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && arr(u.Mods).some(x => ((x && x.Line) || x || {}).Rule === 'free_crown'); });
 
@@ -32044,21 +32010,19 @@ window.BOStartApp = function () {
 
 
 
-  const treeSnap = () => Object.assign(st.ch.passives.slice(), { oaths: Object.assign({}, st.ch.oaths || {}), dragonNodes: (st.ch.dragonNodes || []).slice(), dragonAspect: st.ch.dragonAspect || '', dragonLineage: st.ch.dragonLineage || '' });
+  const treeSnap = () => Object.assign(st.ch.passives.slice(), { oaths: Object.assign({}, st.ch.oaths || {}), dragonNodes: (st.ch.dragonNodes || []).slice(), dragonAspect: st.ch.dragonAspect || '' });
   function treeStep(from, to) {
     if (!from.length || !st.ch || viewOnly()) return;
     const u = from.pop(); to.push(treeSnap()); clearOpt();
-    setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect, u.dragonLineage);
+    setPassives(u, false, u.oaths, u.dragonNodes, u.dragonAspect);
     $('#treeStatus').textContent = (to === T.redo ? 'Undone' : 'Redone') + ': ' + pointsIn(st.ch.passives) + ' points taken.' + (from.length ? ' ' + from.length + ' more step' + (from.length > 1 ? 's' : '') + ' to ' + (to === T.redo ? 'undo' : 'redo') + '.' : '');
   }
-
-  function setPassives(list, undo, oaths, dragonNodes, dragonAspect, dragonLineage) {
+  function setPassives(list, undo, oaths, dragonNodes, dragonAspect) {
     if (viewOnly()) { liveLock(); return render(); } // a live link's copy: read only
     const aspOn = dragonAspect != null && dragonAspect !== (st.ch.dragonAspect || '');
-    const linOn = dragonLineage != null && dragonLineage !== (st.ch.dragonLineage || '');
     if (undo !== false) T.redo = [];
-    if (undo !== false) { const u = st.ch.passives.slice(); if (oaths) u.oaths = Object.assign({}, st.ch.oaths || {}); if (dragonNodes) u.dragonNodes = (st.ch.dragonNodes || []).slice(); if (aspOn) u.dragonAspect = st.ch.dragonAspect || ''; if (linOn) u.dragonLineage = st.ch.dragonLineage || ''; T.undo.push(u); }
-    const lv = Object.assign(levelFor(dragonNodes ? Object.assign({}, st.ch, { dragonNodes }, linOn ? { dragonLineage } : null) : st.ch, list), oaths ? { oaths: Object.assign({}, oaths) } : null, dragonNodes ? { dragonNodes: dragonNodes.slice() } : null, aspOn ? { dragonAspect } : null, linOn ? { dragonLineage } : null);
+    if (undo !== false) { const u = st.ch.passives.slice(); if (oaths) u.oaths = Object.assign({}, st.ch.oaths || {}); if (dragonNodes) u.dragonNodes = (st.ch.dragonNodes || []).slice(); if (aspOn) u.dragonAspect = st.ch.dragonAspect || ''; T.undo.push(u); }
+    const lv = Object.assign(levelFor(dragonNodes ? Object.assign({}, st.ch, { dragonNodes }) : st.ch, list), oaths ? { oaths: Object.assign({}, oaths) } : null, dragonNodes ? { dragonNodes: dragonNodes.slice() } : null, aspOn ? { dragonAspect } : null);
     if (st.chOrig && st.chOrig.plan) { Object.assign(st.chOrig, lv, { passives: list }); st.ch = st.chOrig; keepChars(); }
     else st.ch = Object.assign({}, st.ch, lv, { passives: list }); // keeps Dragonling edits made on this tab
     st.pinned = null; stopSearch(); st.opt = null;
@@ -32298,6 +32262,9 @@ window.BOStartApp = function () {
       : d.name + ' has no mark now.');
   }
 
+
+  const dropSlash = (x, y, o) => { const d = 'M' + -o + ' ' + o + 'L' + o + ' ' + -o; return '<g transform="translate(' + x + ' ' + y + ')"><path class="tdrop-edge" d="' + d + '"/><path class="tdrop" d="' + d + '"/></g>'; };
+
   function paintDragonMarks() {
     const svg = $('#dragonBody').querySelector('.dl-tree'); if (!svg || !st.ch) return;
     let g = svg.querySelector('.dl-marks'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'dl-marks'); svg.appendChild(g); }
@@ -32334,7 +32301,7 @@ window.BOStartApp = function () {
     badge.classList.toggle('over', free < 0);
     btn.title = 'Dragonling tree: ' + p.used + ' of ' + p.total + ' points' + (free > 0 ? ', ' + free + ' to spend' : free < 0 ? ' (' + -free + ' over)' : '');
     const tipEl = $('#dragonTip'); tipEl.hidden = true; tipEl.dataset.id = '';
-    if (!panel.hidden) { $('#dragonBody').innerHTML = planner.dragon.html(st.ch, dFind) + '<p class="hint dl-markbox" data-dl-marks hidden></p><p class="hint dragon-status" id="dragonStatus"></p>'; const ls = $('#dragonBody').querySelector('[data-f="dlinswap"]'); if (ls) ls.checked = linSwapOn(); paintDragonMarks(); paintDragonFind(); paintDragonOpt(); dragonScore(); }
+    if (!panel.hidden) { $('#dragonBody').innerHTML = planner.dragon.html(st.ch, dFind) + '<p class="hint dl-markbox" data-dl-marks hidden></p><p class="hint dragon-status" id="dragonStatus"></p>'; paintDragonMarks(); paintDragonFind(); paintDragonOpt(); dragonScore(); }
   }
 
 
@@ -32444,7 +32411,6 @@ window.BOStartApp = function () {
     const c = body.querySelector('[data-dl-count]');
     if (c) { c.hidden = !q; c.textContent = n ? n + ' found' : 'none found'; c.classList.toggle('none', !n); }
   }
-  $('#dragonBody').addEventListener('change', e => { if (e.target.dataset.f === 'dlinswap') setLinSwap(e.target.checked); });
   $('#dragonBody').addEventListener('input', e => { if (e.target.dataset.f === 'dsearch') { dFind = e.target.value; paintDragonFind(); } });
   $('#dragonBtn').onclick = () => { const p = $('#dragonPanel'); p.hidden = !p.hidden; $('#dragonBtn').setAttribute('aria-expanded', String(!p.hidden)); renderDragon(); };
   $('#dragonClose').onclick = () => { $('#dragonPanel').hidden = true; $('#dragonBtn').setAttribute('aria-expanded', 'false'); };
@@ -32458,8 +32424,6 @@ window.BOStartApp = function () {
     if (b.dataset.act === 'dkeepclear') { st.dkeep = new Set(); store.set(dMarkKey('dkeep'), []); clearOpt(); renderDragon(); return dSay('No Dragonling node is marked keep any more.'); }
     if (b.dataset.act === 'dopt') return runDragonOptimize();
     if (b.dataset.act === 'daspect') return setDragon({ dragonAspect: b.dataset.asp || '' });
-
-    if (b.dataset.act === 'dlineage') { if ((b.dataset.cls || '') === (st.ch.dragonLineage || '')) return; return setDragon({ dragonLineage: b.dataset.cls || '', dragonNodes: [] }); }
     if (b.dataset.act !== 'dnode') return;
     if (dBanned(b.dataset.id) && !dTaken(b.dataset.id)) return dSay(planner.dragon.info(st.ch, b.dataset.id).name + ' is marked never take. Right-click it to allow it again.');
     const r = planner.dragon.toggle(st.ch, b.dataset.id);
@@ -32685,7 +32649,7 @@ window.BOStartApp = function () {
     if (!T.built || !T.labels || !T.vb) return;
     const box = view.getBoundingClientRect(); if (!box.width) return;
     const [vx, vy, vw, vh] = T.vb, k = Math.max(vw / box.width, vh / box.height); // tree units per screen pixel
-    svg.style.setProperty('--lk', k + 'px');
+    svg.style.setProperty('--lk', k + 'px'); svg.style.setProperty('--dk', Math.max(1, k * 3.6 / 44).toFixed(3)); // --dk: a drop's slash reaches 3.6 screen pixels from its middle at least
     const zoomed = view.classList.contains('zoomed'), names = !view.classList.contains('no-names');
     const fam = getComputedStyle(svg).fontFamily || 'sans-serif', font = '600 100px ' + fam;
     const rank = L => { const c = L.el.classList;
@@ -32774,9 +32738,9 @@ window.BOStartApp = function () {
       const id = c.dataset.id, n = GD.nodes[id], on = have.has(id) || id === s0;
       c.classList.toggle('alloc', on); c.classList.toggle('next', !on && next.has(id)); c.classList.toggle('ban', banned(id)); c.classList.toggle('keep', keepMarked(id));
       const ic = T.icons && T.icons.get(id);
-      if (ic) { const want = on || oa.has(id) ? ic.key : dimKey(ic.key); if (ic.cur !== want) { ic.el.setAttribute('viewBox', iconBox(want)); ic.cur = want; } ic.el.style.opacity = !on && !oa.has(id) && want === ic.key ? 0.55 : ''; } // no dimmed copy in the sheet: faded instead
+      if (ic) { const want = (on && !orm.has(id)) || oa.has(id) ? ic.key : dimKey(ic.key); if (ic.cur !== want) { ic.el.setAttribute('viewBox', iconBox(want)); ic.cur = want; } ic.el.style.opacity = !on && !oa.has(id) && want === ic.key ? 0.55 : ''; } // no dimmed copy in the sheet: faded instead
       const gl = T.glyphs && T.glyphs.get(id);
-      if (gl) { gl.classList.toggle('on', on || oa.has(id)); gl.classList.toggle('has', on && !!seats && seats.seat.has(id)); }
+      if (gl) { gl.classList.toggle('on', (on && !orm.has(id)) || oa.has(id)); gl.classList.toggle('has', on && !!seats && seats.seat.has(id)); }
       c.classList.toggle('opt-add', oa.has(id)); c.classList.toggle('opt-rem', orm.has(id));
       let found = false;
       if (q) { const txt = (n.Name + ' ' + (n.Text || '') + ' ' + (n.Mods || []).map(m => lineSay(m)).join(' ')).toLowerCase(); found = txt.includes(q); }
@@ -32843,7 +32807,7 @@ window.BOStartApp = function () {
     heatLegend(heat, vals, nLoss, nDead, nUnc);
     labelsSoon();
     const order = pickOrder();
-    for (const b of $('#treeSvg').querySelectorAll('text.tnum')) { const k = order.get(b.dataset.id); b.textContent = k || ''; b.style.display = k ? 'block' : 'none'; }
+    for (const b of $('#treeSvg').querySelectorAll('text.tnum')) { const k = !orm.has(b.dataset.id) && order.get(b.dataset.id); b.textContent = k || ''; b.style.display = k ? 'block' : 'none'; }
     const bc = $('#treeBanClear'), nb = st.ban ? st.ban.size : 0; bc.hidden = !nb; bc.textContent = 'Never take: ' + nb + ' · clear';
     const kc = $('#treeKeepClear'), nk = st.keep ? st.keep.size : 0; kc.hidden = !nk; kc.textContent = 'Keep: ' + nk + ' · clear';
 
@@ -32863,6 +32827,9 @@ window.BOStartApp = function () {
       const bx = x + R * 0.71, by = y - R * 0.71, top = by - R * 1.25, w = R * 0.85, h = R * 0.55;
       return ring + '<path class="tkeep-pole" d="M' + bx + ' ' + by + 'L' + bx + ' ' + top + '"/>' +
         '<path class="tkeep-flag" d="M' + bx + ' ' + top + 'L' + (bx + w) + ' ' + (top + h / 2) + 'L' + bx + ' ' + (top + h) + 'Z"/>';
+    }).join('') + [...orm].filter(id => !banned(id)).map(id => {
+      const c = $('#treeSvg').querySelector('circle.tn[data-id="' + id + '"]'); if (!c) return '';
+      return dropSlash(+c.getAttribute('cx'), +c.getAttribute('cy'), Math.max(44, (+c.getAttribute('r') || 20) * 1.1));
     }).join('') + (q ? [...$('#treeSvg').querySelectorAll('circle.tn.found')].map(c =>
 
       '<circle class="tfound" cx="' + c.getAttribute('cx') + '" cy="' + c.getAttribute('cy') + '" r="' + Math.max(85, (+c.getAttribute('r') || 20) * 2.2) + '"/>').join('') +
@@ -33373,22 +33340,11 @@ window.BOStartApp = function () {
 
 
   const optDragonOn = () => !!(st.ch && $('#optDragon').checked && (GD.dragon.tree || {}).asc2 && Object.keys(dTreeNow()).length);
+  const dNodePoints = () => Math.max(0, planner.dragon.points(st.ch).total); // the points the optimizer may spend on nodes
 
-  const dNodePoints = () => Math.max(0, planner.dragon.points(st.ch).total - SIM.lineageCost(GD, st.ch));
-
-
-
-
-  function linSwapOn() { return store.get('linswap', true) !== false; }
-  function setLinSwap(on) {
-    store.set('linswap', !!on); $('#optLinSwap').checked = !!on;
-    const b = document.querySelector('#dragonBody [data-f="dlinswap"]'); if (b) b.checked = !!on;
-    if (T.opt) { clearOpt(); paintTree(); renderDragon(); }
-  }
-  const optDragon = () => optDragonOn() ? Object.assign({ points: dNodePoints(), total: planner.dragon.points(st.ch).total, aspects: true, lineages: linSwapOn() }, dMarksArg()) : null;
-  const optDragonKey = () => optDragonOn() ? (linSwapOn() ? '' : 'nolin|') + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', st.ch.dragonLineage || '', planner.dragon.points(st.ch).total, dMarksArg()]) : '';
-
-  const dNode = id => (dTreeNow())[id] || Object.values(GD.dragon.classes || {}).map(t => t[id]).find(Boolean);
+  const optDragon = () => optDragonOn() ? Object.assign({ points: dNodePoints(), total: planner.dragon.points(st.ch).total, aspects: true }, dMarksArg()) : null;
+  const optDragonKey = () => optDragonOn() ? JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total, dMarksArg()]) : '';
+  const dNode = id => (dTreeNow())[id]; // a node of the tree on screen
   const D_KIND = { WarCrown: 'War crown', WardCrown: 'Ward crown' };
 
   function optDragonRows(list, sign) {
@@ -33402,20 +33358,7 @@ window.BOStartApp = function () {
     return rows.join('') || '<li><span class="c">nothing</span></li>';
   }
   const optAspectMove = o => !!(o.dragon && o.dragon.aspect && o.dragon.aspect.to !== o.dragon.aspect.from);
-  const optLineageMove = o => !!(o.dragon && o.dragon.lineage && o.dragon.lineage.to !== o.dragon.lineage.from);
-  const optDragonMoves = o => !!(o.dragon && (o.dragon.add.length || o.dragon.remove.length || optAspectMove(o) || optLineageMove(o)));
-
-  const optLineageTo = o => { if (!optLineageMove(o)) return null; const x = o.dragon.lineage; if (x.to === x.own) return ''; const C = Object.values(GD.classes || {}).find(c => String(c.Id).toLowerCase() === x.to); return C ? C.Id : x.to; };
-  const linName = c => { const C = Object.values(GD.classes || {}).find(k => String(k.Id).toLowerCase() === c); return C ? (C.Name || C.Id) : c; };
-
-  function optLineageHtml(o) {
-    const x = o.dragon && o.dragon.lineage; if (!x) return '';
-    const mv = optLineageMove(o);
-    const head = mv ? 'Lineage: grow <b>' + esc(linName(x.to)) + '</b> in place of <b>' + esc(linName(x.from)) + '</b>' : 'Lineage: keep <b>' + esc(linName(x.from)) + '</b>';
-    const rows = x.rows.map(r => '<li' + (r.c === x.to ? ' class="on"' : '') + '><span>' + esc(linName(r.c)) + ' <span class="c">' + (r.c === x.from ? 'now · ' : '') + r.points + ' points</span></span><span class="v">' + (r.c === x.from ? '' : pct(r.gain)) + '</span></li>').join('');
-    return '<details class="opt-aspect"><summary>' + head + (mv ? ' <span class="g">' + pct((x.rows.find(r => r.c === x.to) || {}).gain || 0) + '</span>' : '') + '</summary>' +
-      '<ul class="best-list">' + rows + '</ul><p class="hint">Each class&#39;s Dragonling tree with its own best picks, against the best picks on the tree you grow now. Another class&#39;s tree costs ' + SIM.lineageCost(GD, { classId: st.ch.classId, dragonLineage: (x.rows.find(r => r.c !== x.own) || {}).c }) + ' Dragonling points (and gold in the game); growing a Lineage refunds every node.</p></details>';
-  }
+  const optDragonMoves = o => !!(o.dragon && (o.dragon.add.length || o.dragon.remove.length || optAspectMove(o)));
   const aspName = a => { const A = a ? (GD.dragon.aspects || {})[a] : null; return A ? (A.Name || a) : a ? a : 'No Aspect'; };
 
   function optAspectHtml(o) {
@@ -33438,12 +33381,12 @@ window.BOStartApp = function () {
         const nm = s.nodes.map(id => { const x = dNode(id); return x ? (['Small', 'Shared', 'Entry'].includes(x.Kind) ? esc(x.Name) : '<b>' + esc(x.Name) + '</b>') : ''; }).join(' › ');
         return '<li data-dfocus="' + esc(s.nodes[s.nodes.length - 1]) + '"><span><span class="c">' + (s.cost === 0 ? 'Free crown' : s.cost > 1 ? 'Points ' + from + '–' + n : 'Point ' + from) + '</span> ' + nm + '</span><span class="v">' + pct(s.gain) + '</span></li>'; }).join('');
       const left = d.points - d.used;
-      return '<h3>Dragonling <span class="hint">' + d.used + ' / ' + d.points + ' points</span></h3>' + optLineageHtml(o) + optAspectHtml(o) +
+      return '<h3>Dragonling <span class="hint">' + d.used + ' / ' + d.points + ' points</span></h3>' + optAspectHtml(o) +
         (rows ? '<ul class="best-list plan-list">' + rows + '</ul>' : '<p class="hint">' + (d.points - d.before > 0 ? 'No Dragonling node within reach adds ' + (o.scored ? 'anything at this setting' : 'DPS to this skill') + '.' : 'No free Dragonling points (one for each Dragon Rupture cleared).') + '</p>') +
         (left > 0 && rows ? '<p class="hint">' + left + ' Dragonling point' + (left > 1 ? 's' : '') + ' left over: nothing else within reach adds DPS.</p>' : '') + (rows ? note : '');
     }
-    if (!optDragonMoves(o)) return '<p class="hint">Dragonling: your ' + d.used + ' of ' + d.points + ' points already look right.' + kept + '</p>' + optLineageHtml(o) + optAspectHtml(o);
-    return '<h3>Dragonling <span class="hint">' + d.before + ' → ' + d.used + ' of ' + d.points + ' points · ' + pct(d.gain) + '</span></h3>' + optLineageHtml(o) + optAspectHtml(o) +
+    if (!optDragonMoves(o)) return '<p class="hint">Dragonling: your ' + d.used + ' of ' + d.points + ' points already look right.' + kept + '</p>' + optAspectHtml(o);
+    return '<h3>Dragonling <span class="hint">' + d.before + ' → ' + d.used + ' of ' + d.points + ' points · ' + pct(d.gain) + '</span></h3>' + optAspectHtml(o) +
       (d.add.length || d.remove.length ? '<div class="opt-cols"><div><h3 class="rem">Refund</h3><ul>' + optDragonRows(d.remove, -1) + '</ul></div><div><h3 class="add">Take</h3><ul>' + optDragonRows(d.add, 1) + '</ul></div></div>' : '') +
       (kept ? '<p class="hint">' + kept.trim() + '</p>' : '') + note;
   }
@@ -33451,6 +33394,9 @@ window.BOStartApp = function () {
   function paintDragonOpt() {
     const o = T.opt, a = o && o.dAddSet || new Set(), r = o && o.dRemSet || new Set();
     document.querySelectorAll('#dragonBody [data-dn]').forEach(g => { g.classList.toggle('dl-opt-add', a.has(g.dataset.dn)); g.classList.toggle('dl-opt-rem', r.has(g.dataset.dn)); });
+    const svg = $('#dragonBody').querySelector('.dl-tree'); if (!svg) return;
+    let g = svg.querySelector('.dl-drops'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'dl-drops'); svg.appendChild(g); }
+    g.innerHTML = [...r].filter(id => !dBanned(id)).map(id => { const c = svg.querySelector('[data-dn="' + CSS.escape(id) + '"] circle:not(.dl-find)'); return c ? dropSlash(+c.getAttribute('cx'), +c.getAttribute('cy'), (+c.getAttribute('r') || 9) * 1.05) : ''; }).join('');
   }
   const optKey = () => ($('#optNoLimit').checked ? 'nolimit|' : '') + GS.set.prio + JSON.stringify(GS.set.layers) + JSON.stringify(GS.set.dmgKinds || {}) + '|' + ($('#optOaths').checked ? JSON.stringify(st.ch.oaths || {}) : '') + '|' + optDragonKey() + '|s' + optSockets() + '|' + st.skill + '|' + JSON.stringify(optExtra()) + '|' + [...allocSet()].sort().join(',') + '|' + [...(st.ban || [])].sort().join(',') + '|' + [...(st.keep || [])].sort().join(',') + '|' + JSON.stringify(opts(), (k, v) => v instanceof Set ? [...v].sort() : v);
   function clearOpt() {
@@ -33492,7 +33438,7 @@ window.BOStartApp = function () {
 
     const pool = treePool();
     const gen = BOTreeOpt.optimize(GD, SIM, st.ch, optGoals(), opts(), { pool: pool ? { threads: pool.threads } : null, keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, anchors: window.BO_ANCHORS !== false, addOnly: !!plan, extraPoints: extra, ban: [...(st.ban || [])], keep: [...(st.keep || [])], oaths: $('#optOaths').checked, dragon: optDragon(), sockets: optSockets(), lineOk: gsLineOk(), maxMs: $('#optNoLimit').checked ? 0 : OPT_MAX_MS,
-      defWeight: GS.set.prio / 100, defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
+      defWeight: GS.set.prio / 100, defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
 
     let phase = 'Starting', q = 0;
     const busy = on => { btn.classList.toggle('opt-busy', on); btn.style.setProperty('--q', on ? q : 0); btn.setAttribute('aria-busy', on ? 'true' : 'false'); };
@@ -33569,7 +33515,7 @@ window.BOStartApp = function () {
 
 
 
-  const dOptKey = () => optKey() + '|dOnly|' + (linSwapOn() ? '' : 'nolin|') + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', st.ch.dragonLineage || '', planner.dragon.points(st.ch).total, dMarksArg()]);
+  const dOptKey = () => optKey() + '|dOnly|' + JSON.stringify([st.ch.dragonNodes || [], st.ch.dragonAspect || '', planner.dragon.points(st.ch).total, dMarksArg()]);
   const dOptBtn = () => document.querySelector('#dragonBody [data-act="dopt"]');
   function runDragonOptimize() {
     if (!st.ch) return;
@@ -33578,8 +33524,8 @@ window.BOStartApp = function () {
     clearOpt();
     const job = T.optJob, key = dOptKey(), skillName = optLabel(), points = dNodePoints();
     card.hidden = false; card.innerHTML = '<p class="hint">Optimizing the Dragonling tree for ' + esc(skillName) + '…</p>';
-    const gen = BOTreeOpt.optimize(GD, SIM, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, total: planner.dragon.points(st.ch).total, aspects: true, lineages: linSwapOn() }, dMarksArg()),
-      defWeight: GS.set.prio / 100, defence: (list, oaths, dragonNodes, dragonAspect, dragonLineage) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null, dragonLineage != null ? { dragonLineage } : null)) });
+    const gen = BOTreeOpt.optimize(GD, SIM, st.ch, optGoals(), opts(), { dragonOnly: true, keepDefence: $('#optKeepDef').checked, dragon: Object.assign({ points, total: planner.dragon.points(st.ch).total, aspects: true }, dMarksArg()),
+      defWeight: GS.set.prio / 100, defence: (list, oaths, dragonNodes, dragonAspect) => gsDefence(Object.assign({}, st.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) });
     let q = 0;
     const busy = on => { $('#treeOptStop').hidden = !on; const b = dOptBtn(); if (!b) return; b.disabled = on; b.textContent = on ? 'Optimizing · ' + Math.round(q * 100) + '%' : 'Optimize'; };
     busy(true);
@@ -33606,13 +33552,13 @@ window.BOStartApp = function () {
     if (!d || !(d.points || d.before)) {
       card.innerHTML = '<p class="hint">No Dragonling points to spend: set Dragon Ruptures (one point for each cleared) on the Dragonling panel first.</p><div class="opt-actions"><button class="btn small ghost" type="button" id="optDismiss">Close</button></div>';
     } else if (!(o.gain > 0.001) || !optDragonMoves(o)) {
-      card.innerHTML = '<h2>Your Dragonling tree already looks right for ' + esc(o.skillName) + '</h2>' + optDragonHtml(Object.assign({}, o, { dragon: Object.assign({}, d, { add: [], remove: [], aspect: d.aspect && Object.assign({}, d.aspect, { to: d.aspect.from }), lineage: d.lineage && Object.assign({}, d.lineage, { to: d.lineage.from }) }) })) +
+      card.innerHTML = '<h2>Your Dragonling tree already looks right for ' + esc(o.skillName) + '</h2>' + optDragonHtml(Object.assign({}, o, { dragon: Object.assign({}, d, { add: [], remove: [], aspect: d.aspect && Object.assign({}, d.aspect, { to: d.aspect.from }) }) })) +
         '<div class="opt-actions"><button class="btn small ghost" type="button" id="optDismiss">Close</button></div>';
     } else {
       card.innerHTML = '<h2>Dragonling optimized for ' + esc(o.skillName) + ': <span class="g">' + pct(o.gain) + ' ' + (o.scored ? 'score' : o.multi ? 'weighted DPS' : 'DPS') + '</span>' + (o.multi || o.scored ? '' : ' <span class="hint">' + num(o.base) + ' → ' + num(o.value) + '</span>') + '</h2>' +
         '<p class="hint">Your passive tree and Oaths stay as they are.</p>' + optDragonHtml(o) +
         '<div class="opt-actions"><button class="btn small" type="button" id="optApply">Apply to my Dragonling</button><button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-      $('#optApply').onclick = () => { clearOpt(); setPassives(st.ch.passives.slice(), true, null, d.list, optAspectMove(o) ? d.aspect.to : null, optLineageTo(o)); $('#treeStatus').textContent = 'Optimized Dragonling tree applied. Undo goes back.'; };
+      $('#optApply').onclick = () => { clearOpt(); setPassives(st.ch.passives.slice(), true, null, d.list, optAspectMove(o) ? d.aspect.to : null); $('#treeStatus').textContent = 'Optimized Dragonling tree applied. Undo goes back.'; };
     }
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
@@ -33664,7 +33610,7 @@ window.BOStartApp = function () {
         kept +
         '<p class="hint">Each value is that node\'s share of the ' + (o.scored ? 'score (DPS and defence, weighed as set)' : 'DPS') + '. The sim cannot weigh lines it does not count (see a node\'s tooltip), so check the picks fit how you play. Click a row to find it on the tree.</p>' +
         '<div class="opt-actions"><button class="btn small" type="button" id="optApply">Apply to my tree</button><button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-      $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling nodes moved.' : ''); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null, optLineageTo(o)); $('#treeStatus').textContent = 'Optimized tree applied.' + msg + ' Undo goes back; Copy build code gives it to the game.'; };
+      $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling nodes moved.' : ''); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null); $('#treeStatus').textContent = 'Optimized tree applied.' + msg + ' Undo goes back; Copy build code gives it to the game.'; };
     }
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
@@ -33743,7 +33689,7 @@ window.BOStartApp = function () {
       (left > 0 && rows ? '<p class="hint">' + left + ' point' + (left > 1 ? 's' : '') + ' left over: nothing else within reach adds DPS.</p>' : '') +
       '<p class="hint">Take them top to bottom: each row is worth most per point at that moment, its path included (gains are on top of the rows above). Keystones and skill-changing nodes are left out; Channel Conduit builds keep their channel 1% slower than the cast interval. Green on the tree. Click a row to find it.</p>' +
       '<div class="opt-actions">' + (rows || (o.oaths || []).length || optDragonMoves(o) ? '<button class="btn small" type="button" id="optApply">Add to my tree</button>' : '') + '<button class="btn small ghost" type="button" id="optDismiss">Dismiss</button></div>';
-    if (rows || (o.oaths || []).length || optDragonMoves(o)) $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling points spent.' : ''), mid = planSteps(o); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null, optLineageTo(o)); T.undo.push(...mid); paintTree(); $('#treeStatus').textContent = 'Planned points added.' + msg + ' Copy build code gives the game a code to follow; Undo goes back one pick at a time.'; };
+    if (rows || (o.oaths || []).length || optDragonMoves(o)) $('#optApply').onclick = () => { const list = o.list, msg = optOathMsg(o) + (optDragonMoves(o) ? ' Dragonling points spent.' : ''), mid = planSteps(o); clearOpt(); setPassives(list, true, (o.oaths || []).length ? o.oathMap : null, optDragonMoves(o) ? o.dragon.list : null, optAspectMove(o) ? o.dragon.aspect.to : null); T.undo.push(...mid); paintTree(); $('#treeStatus').textContent = 'Planned points added.' + msg + ' Copy build code gives the game a code to follow; Undo goes back one pick at a time.'; };
     $('#optDismiss').onclick = () => { clearOpt(); paintTree(); };
     optCardClicks(card);
   }
@@ -33763,8 +33709,6 @@ window.BOStartApp = function () {
       .then(ok => { if (ok) t.checked = true; });
   };
   $('#optSockets').oninput = () => { if (T.opt) { clearOpt(); paintTree(); } };
-  $('#optLinSwap').checked = linSwapOn();
-  $('#optLinSwap').onchange = e => setLinSwap(e.target.checked);
   $('#optDragon').onchange = () => { if (T.opt) { clearOpt(); paintTree(); renderDragon(); } };
   $('#treeOptimize').onclick = () => runOptimize(false);
   $('#treePlan').onclick = () => runOptimize(true);
@@ -36795,4 +36739,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '02a31fba116c';
+;window.BO_SIM_STAMP = '666930211125';

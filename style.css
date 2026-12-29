@@ -638,6 +638,10 @@ body.needs-data main.layout, body.needs-data .top-controls, body.needs-data .dro
 .tn.opt-add { fill: var(--good); stroke: var(--good); stroke-width: 16; }
 .tm.opt-add { fill: var(--good); stroke: var(--good); stroke-width: 16; opacity: 1; }
 .tn.opt-rem { fill: var(--panel-2); stroke: var(--bad); stroke-width: 16; }
+/* A drop: red ring and one slash (app.js dropSlash); at least 2.2 screen pixels wide, so it reads with the whole tree in view. */
+.tdrop, .tdrop-edge { fill: none; stroke-linecap: round; pointer-events: none; transform: scale(var(--dk, 1)); transform-origin: 0 0; }
+.tdrop { stroke: var(--bad); stroke-width: calc(max(12px, var(--lk, 4.6px) * 2.2) / var(--dk, 1)); }
+.tdrop-edge { stroke: #14120f; stroke-width: calc(max(23px, var(--lk, 4.6px) * 4.2) / var(--dk, 1)); }
 .tn.ban { stroke: var(--bad); stroke-width: 14; }
 .tban { stroke: var(--bad); stroke-width: 13; stroke-linecap: round; fill: none; pointer-events: none; }
 .tk-ban { margin-top: 5px; opacity: .75; }
@@ -665,7 +669,7 @@ body.needs-data main.layout, body.needs-data .top-controls, body.needs-data .dro
 :root[data-theme="light"] .gain.keep.want { color: var(--good); }
 .tree-sheet-body .tk-ban { display: none; }
 .tl.opt-add { stroke: var(--good); stroke-width: 12; stroke-dasharray: 30 18; }
-.tl.opt-rem { stroke: var(--bad); stroke-width: 10; stroke-dasharray: 20 20; }
+#treeSvg .tl.opt-rem { stroke: var(--bad); stroke-width: 12; stroke-dasharray: 20 20; opacity: 1; } /* the id: no theme's .tl.alloc gold may win over it */
 /* Old game data reminder */
 .data-old { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 10px 16px 0; padding: 9px 12px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
 .data-old[hidden] { display: none; }
@@ -878,7 +882,8 @@ tr.cmp-counted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .tsock.has .tsock-disc { fill: #6b6258; }
 .tsock-rune { fill: none; stroke: #e9b552; stroke-linecap: round; stroke-linejoin: round; }
 .tn.ic.opt-add { fill: var(--good); fill-opacity: .35; }
-.tn.ic.opt-rem { fill: var(--bad); fill-opacity: .35; }
+.tn.ic.opt-rem { fill: var(--bad); fill-opacity: .3; }
+#treeSvg .tn.opt-rem { stroke: var(--bad); stroke-width: 9; }
 .tn.ic.k-Small, .tn.ic.k-Notable, .tn.ic.k-Choice, .tn.ic.k-Socket { stroke-width: 4; }
 .tn.ic.alloc.k-Small { stroke-width: 6; }
 .tn.ic.alloc.k-Notable, .tn.ic.alloc.k-Keystone, .tn.ic.alloc.k-Choice, .tn.ic.alloc.k-Socket { stroke-width: 9; }
@@ -904,7 +909,6 @@ tr.cmp-counted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .dl-tree.searching .dl-n:not(.found) { opacity: .4; }
 .dragon-tip { z-index: 7; }
 /* Dragonling Aspects as buttons (25 Nov 2026): the segmented .cmp-modes look, made small for the panel's side column. */
-.dl-linswap { margin: 6px 0 2px; font-size: 13px; }
 .dl-asp-h { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
 .cmp-modes.dl-asps { flex-wrap: wrap; width: auto; margin: 0 0 6px; gap: 4px; padding: 3px; }
 .cmp-modes.dl-asps .cmp-mode { flex: 1 1 auto; min-width: 0; min-height: 30px; padding: 4px 9px; gap: 5px; font-size: 12.5px; white-space: nowrap; }
@@ -4260,6 +4264,8 @@ body.live-view .ch-item-lock:not(.on) { display: none; }
 body.live-view .ch-item-lock { pointer-events: none; }
 /* Dragonling marks (app.js paintDragonMarks, 5 Dec 2026): the passive tree's cross and keep ring, sized for the smaller tree. */
 .dl-tree .tban { stroke-width: 2.6; }
+.dl-tree .tdrop { stroke-width: 2.8; }
+.dl-tree .tdrop-edge { stroke-width: 5.4; }
 .dl-tree .tkeep { stroke-width: 1.8; }
 .dl-tree .tkeep.want { stroke-dasharray: 4 3; }
 .dl-tree .tkeep-pole { stroke-width: 1.4; }
@@ -4408,7 +4414,8 @@ body.live-view .ch-item-lock { pointer-events: none; }
 .tl { fill: none; }
 #treeSvg.look .tl:not(.alloc):not(.opt-add):not(.opt-rem):not(.way) { stroke: #9c875c; stroke-width: 8; }
 #treeSvg.look .tl.in:not(.alloc):not(.opt-add):not(.opt-rem) { stroke: var(--tc); stroke-width: 6; opacity: .7; }
-#treeSvg.look .tl.alloc { stroke: #ffe09a; stroke-width: 14; opacity: 1; }
+#treeSvg.look { --good: #34d399; --bad: #ff5a52; } /* the ground is dark in light mode too */
+#treeSvg.look .tl.alloc:not(.opt-rem) { stroke: #ffe09a; stroke-width: 14; opacity: 1; }
 .tlook-disc { fill-opacity: .2; }
 .tlook-disc.big { fill-opacity: .3; }
 .tlook-disc.loose { fill-opacity: .1; }

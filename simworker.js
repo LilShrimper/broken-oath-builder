@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'cf0ca27e4df0';
+self.BO_SIM_STAMP = '42733b4d6410';
 
 
 
@@ -1443,12 +1443,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
     const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem' };
     const pairs = hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, isMinion ? Object.assign({}, ctx, { tags: new Set() }) : ctx)).map(e => ({ src: e.src, a: lc(e.l.Args.a), b: lc(e.l.Args.b), v: +e.l.Args.v || 0 }));
     const copied = (from, x, how) => from.map(e => Object.assign({}, e, { l: Object.assign({}, e.l, how(e)), roll: undefined, src: e.src + ' (' + x.src + ')' })), at = (e, x) => num(e.l, e.roll) * x.v / 100, incLine = l => l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc';
     const all = pairs.length ? lines.concat(...pairs.map(x => {
       const a = AS[x.a], b = x.b === 'minions' ? 'minion' : AS[x.b];
-      if (a && b) return tags.has(b) && isMinion === (b === 'minion') ? copied(hero.lines.filter(({ l }) => incLine(l) && arr(l.Tags).map(lc).includes(a) && (isMinion ? !forMinions(l) : !tags.has(a))), x, e => ({ V: at(e, x), Tags: arr(e.l.Tags).filter(t => lc(t) !== a).concat(b) })) : [];
+      if (a && b) return tags.has(b) && isMinion === (b === 'minion') ? copied(hero.lines.filter(({ l }) => incLine(l) && (arr(l.Tags).map(lc).includes(a) || (a === 'minion' && l.minionsToo)) && (isMinion ? !forMinions(l) : !tags.has(a))), x, e => ({ V: at(e, x), Tags: arr(e.l.Tags).filter(t => lc(t) !== a).concat(b), minionsToo: undefined })) : [];
       if (x.a === 'your engines') return isMinion && b === 'minion' ? copied(hero.lines.filter(({ l }) => l.Stat === 'engine' && !forMinions(l)), x, e => ({ Part: (e.l.Part || 1) * x.v / 100, Tags: arr(e.l.Tags).concat(b) })) : [];
       if (isMinion) return [];
       if (x.a === 'fire damage' && x.b === 'bleeding') return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && arr(l.Types).map(lc).includes('fire')), x, e => ({ Stat: 'ailment_damage_inc', Of: 'bleed', Types: undefined, V: at(e, x) }));
@@ -1473,13 +1476,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+    let onHallow = false; const hallowCrit = opts.hallowCrit && opts.hallowCrit.id === id ? opts.hallowCrit.rate : null;
     const planned = w => {
       if (w === 'enemy_low_life') return 0.5;
       if (w === 'you_not_hit') return 0.582;
       if (w === 'you_blocked') return 1 - Math.exp(-4 * EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100);
       let off = 1; // enemy_hallowed
       for (const { l } of lines) if (l.Rule === 'hallow' && ruleTags(l).every(t => ctx.tags.has(t))) {
-        const A = l.Args || {}, ev = lc(A.event), r = ev === 'block' ? EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100 : eventRate(ev);
+        const A = l.Args || {}, ev = lc(A.event), r = ev === 'block' ? EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100 : ev === 'crit' && hallowCrit != null ? hallowCrit : eventRate(ev);
+        if (ev === 'crit') onHallow = true;
         off *= Math.exp(-r / Math.max(1, +A.n || EVENT_N[ev] || 1) * (+A.s || 0));
       }
       return 1 - off;
@@ -2032,7 +2040,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-        const many = owner && owner.Group !== 'Army' && !totems && laying > 1 ? laying : 1;
+
+
+        const many = owner && owner.Group !== 'Army' && laying > 1 ? laying : 1;
 
         const n = lays * many * secs, top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
         dps = one / secs * igniteWorth(R, null, igniteCounts(n, chance), top) / many; igniteAt = { n, chance, top };
@@ -2103,6 +2113,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     let freeze = null;
     {
       const A = GD.ailments || {}, F = Object.values(A).find(a => a.Id === 'freeze'), B = Object.values(A).find(a => a.Id === 'brittle'), c = TYPES.indexOf('cold');
+
+
+
       if (F && B && F.BarPctOfLife > 0 && E.life > 0 && !noAil && (hitMax[c] > 0 || asCold > 0)) {
         const free = l => !l.state && !arr(l.When).some(w => AILING.has(w)), gated = fit.filter(({ l }) => l.Stat === 'damage_more' && !free(l));
         const crit = neverCrit ? 0 : Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base', free)) * (1 + tot('crit_chance_inc', free) / 100)), chance = neverCrit ? 0 : crit + (100 - crit) * sureShare;
@@ -2111,7 +2124,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const meets = (100 - (E.resistBy[c] - tot('penetration', l => typed(l, c) && free(l)) - tot('enemy_resist_lowered', l => typed(l, c) && free(l)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, c) && free(l))) / 100;
         const left = Math.max(0, 1 - entShare), rate = Math.max(0, meets) * bodyK * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'freeze') / 100)
           * (plain[c] * (Math.max(0, left - intoK[c]) * hitsK + left * noBomb[c] * coldStrikes) + left * sum(plain.map((p, t) => p * noBomb[t])) * asCold);
-        if (rate > 0) { const round = E.life * F.BarPctOfLife / 100 / rate + F.Seconds + B.Seconds; freeze = { cold: rate, round, frozen: F.Seconds / round, brittle: B.Seconds / round }; }
+        if (rate > 0) { const round = E.life * F.BarPctOfLife / 100 / rate + F.Seconds + B.Seconds; freeze = { cold: rate, round, frozen: F.Seconds / round, brittle: totems && +GD.apiBuild >= 130 ? 0 : B.Seconds / round }; }
       }
     }
     const standing2 = {}; // the second pass, with the share of time each state stands
@@ -2121,6 +2134,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const sh2 = { id }; let any = false;
       for (const x of held) { const a = Object.values(GD.ailments || {}).find(y => y.Id === x.id); if (!a || !(a.Seconds > 0)) continue; const s = 1 - (1 - standsAll(x.id, layChance(x.id), a.Seconds)) * helpers.reduce((v, h) => h.of === x.id ? v * (1 - h.stands) : v, 1); if (s > 0 && s < 0.99995) { sh2[x.id] = s; any = true; } }
       if (any) standing2.ailShare = sh2;
+    }
+    if (onHallow && opts.hallowCrit === undefined) {
+      const free = l => !arr(l.When).some(w => /^enemy_/.test(w));
+      standing2.hallowCrit = { id, rate: neverCrit ? 0 : usesK * Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base', free)) * (1 + tot('crit_chance_inc', free) / 100)) / 100 };
     }
     if (onShock && shock && shock.stands > 0 && opts.shockShare === undefined) standing2.shockShare = shock.stands;
     if (onFreeze && freeze && !frozen) standing2.freezeShare = { id, frozen: freeze.frozen, brittle: freeze.brittle };
@@ -2177,7 +2194,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const bodySkills = (GD, ch, opts) => [...new Set([lc(opts.main || ch.main)].concat((ch.bar || []).map(lc)))].filter(x => x && GD.skills[x] && dealsDamage(GD, x) && (lasting(GD, x) || placedBy((ch.skills || []).find(g => g.id === x))));
-  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined, ailShare: undefined, laysElse: undefined });
+  const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, hallowCrit: undefined, sameHand: undefined, ailShare: undefined, laysElse: undefined });
 
 
 

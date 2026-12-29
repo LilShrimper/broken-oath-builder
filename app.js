@@ -1,4 +1,4 @@
-window.BO_APP_V = 1026;
+window.BO_APP_V = 1027;
 
 
 
@@ -34421,7 +34421,7 @@ window.BOStartApp = function () {
     const b = GD.bases[lc(it.base)], bn = b ? b.Name : it.base, word = planner.oathwordForItem(it, it.slot);
     if (it.rarity === 'Unique') {
       const u = GD.uniques[lc(it.unique)], v = it.affixes.filter(a => !a.id.startsWith('unique:')).length;
-      return '<b class="gs-unique">' + esc(u ? u.Name : it.name) + '</b> <span class="meta">' + esc(bn) + (it.forged ? ' · forged' : '') + (v ? ' · ' + v + ' Inlay' + (v > 1 ? 's' : '') : '') + '</span>';
+      return '<b class="gs-unique">' + esc(u ? u.Name : it.name) + '</b> <span class="meta">' + esc(bn) + (it.forged ? ' · forged' : '') + (it.redStep > 0 ? ' · Forge step ' + it.redStep : '') + (v ? ' · ' + v + ' Inlay' + (v > 1 ? 's' : '') : '') + '</span>';
     }
     if (word) {
       const head = '<b>' + esc(word.Name) + '</b>' + planner.wordRunes(it);

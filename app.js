@@ -1,4 +1,4 @@
-window.BO_APP_V = 1036;
+window.BO_APP_V = 1037;
 
 
 
@@ -11054,6 +11054,8 @@ window.BOLootFilter = function (ctx) {
 
 
 
+
+
 window.BOReclaim = function (ctx) {
   'use strict';
   const { $, esc } = ctx;
@@ -11073,7 +11075,7 @@ window.BOReclaim = function (ctx) {
     const R = RC(), U = (ctx.gd() || {}).uniques || {}; if (!R) return [];
     return Object.keys(R.reds || {}).map(id => {
       const u = U[id.toLowerCase()], r = R.reds[id], primal = /_primal$/i.test(id);
-      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, bar: r.bar || (R.rules.Bar || [])[r.tier - 1] || 0, shards: r.shards || 0, base: u && u.BaseId, ilvl: u && u.Level ? Math.max(15, u.Level) : 0 };
+      return { id, name: ((u && u.Name) || id) + (primal ? ' (Primal)' : ''), tier: r.tier, minRL: r.minRL, bar: r.bar || (R.rules.Bar || [])[r.tier - 1] || 0, shards: r.shards || (R.rules.ShardShare ? (r.tier >= 3 ? 24 : 6) : 0), base: u && u.BaseId, ilvl: u && u.Level ? Math.max(15, u.Level) : 0 };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   const num = (v, lo, hi) => { const x = parseFloat(v); return isFinite(x) ? Math.min(hi, Math.max(lo, x)) : 0; };
@@ -11227,7 +11229,7 @@ window.BOReclaim = function (ctx) {
     });
   }
   return {
-    render() { wire(); render(); }, perClear, // perClear: for test-patch131.js
+    render() { wire(); render(); }, perClear, reds, shardPts, // the last three: for test-patch131.js
 
     open(id) { if (id && RC() && (RC().reds || {})[id]) { S.red = id; const r = RC().reds[id]; if (num(S.rl, 1, 200) < r.minRL) S.rl = Math.min(200, r.minRL); if (200 + num(S.rt, 0, 300) < r.minRL) S.rt = r.minRL - 200; save(); } },
   };
@@ -18862,7 +18864,7 @@ window.BOFaq = function (ctx) {
       "After 2.5 hours without a red, the next Guardian drops one.",
       "The rarest reds come from the Core, the Pinnacle and the Catacombs: you see 3 and keep one.",
       "<b>The Reclaiming:</b> at the Stone in your Oathhold, click a red. Every clear at or above its Rupture Level fills its bar, a Riven Lord, Pinnacle or Core clear 1.5 times as much. The 28 rarest start at Riven Tier 50. A higher level adds no points, except a Seal: 5,100 points, once per hero. Red Shards, gold, materials or a spare red fill it too. A full bar drops the red.",
-      "<b>Red Shards:</b> 4 to 12 fill the bar of their red. The Collection shows where to find them. Shards of the red you hunt: a Pinnacle drops one at 50%, a Riven Lord at 3.8%, Catacombs and Gate Guardians at 2.6%.",
+      "<b>Red Shards:</b> 4 to 24 fill the bar of their red. The Collection shows where to find them. Shards of the red you hunt: a Pinnacle drops one at 50%, a Riven Lord at 3.8%, Catacombs and Gate Guardians at 2.6%.",
       "<b>Red Forge</b> (Edda's Forge, CLASSIC, then Mastery): makes the red you name from a white item of its base and item level, for Forgehearts, Oathsteel and gold. Each one costs 50% more.",
     ]) + redHomes(GD));
     h += card("How a red grows", list([

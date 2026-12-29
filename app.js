@@ -1,4 +1,4 @@
-window.BO_APP_V = 1022;
+window.BO_APP_V = 1023;
 
 
 
@@ -11617,6 +11617,14 @@ window.BOItemSearch = function (ctx) {
         tiers: a.Kind ? [a.Kind] : tiers.map((_, i) => 'T' + (i + 1)), tierSort: 0, icon: 'mod', a, affixType: a.Type,
         text: [line, tagWords([a]), a.Type, a.Group, a.Kind || '', ...tiers.map(t => t.Name)].join(' ') }); // Kind: Riven mod or Mythic line (gamedata.js)
     }
+
+    for (const m of GD.mythicLines || []) {
+      const t0 = (m.Tiers || [])[0]; if (!t0 || !m.Line) continue;
+      const a = Object.assign({}, m, { Kind: 'Mythic', Type: 'Mythic', Tiers: m.Tiers.map(t => Object.assign({}, t, { ILvl: window.BOItemSearch.MYTHIC.ilvl })) });
+      const line = rangeText(GD, a.Line, t0.Min, t0.Max, t0.Min2, t0.Max2);
+      ALL.push({ cat: 'mod', id: a.Id, name: line, level: window.BOItemSearch.MYTHIC.ilvl, slots: [], types: [], tiers: ['Mythic'], tierSort: 1, icon: 'mod', a, affixType: 'Mythic',
+        text: [line, tagWords([a]), 'Mythic', ...a.Tiers.map(t => t.Name)].join(' ') });
+    }
     for (const r of Object.values(GD.runes || {})) {
       const jewel = r.Kind === 'jewel' || /^jw_/.test(r.Id);
       const lines = [...(r.Weapon || []).map(m => plain(GD, m)), ...(r.Armour || []).map(m => plain(GD, m))];
@@ -11873,7 +11881,7 @@ window.BOItemSearch = function (ctx) {
       const a = e.a, on = tierIdx(e);
       ico = icon('mod', lc(a.Type));
       sub = a.Kind === 'Riven' ? 'Riven ' + lc(a.Type) : a.Kind === 'Mythic' ? 'Mythic line' : a.Type;
-      body = '<p class="is-into">' + (a.Kind === 'Mythic' ? 'A Mythic line. The game data does not say which items it rolls on.' : 'Rolls on: ' + esc(e.slots.join(', ') || 'nothing') + (a.Kind === 'Riven' ? '. A Riven mod: one tier above the normal mod of the same kind.' : '')) + '</p>' +
+      body = '<p class="is-into">' + (a.Kind === 'Mythic' ? mythicBody() : 'Rolls on: ' + esc(e.slots.join(', ') || 'nothing') + (a.Kind === 'Riven' ? '. A Riven mod: one tier above the normal mod of the same kind.' : '')) + '</p>' +
         '<table class="is-tiers"><thead><tr><th>Tier</th><th>Name</th><th>Item level</th><th>Roll</th></tr></thead><tbody>' +
         a.Tiers.map((t, i) => '<tr' + (i === on ? ' class="on"' : '') + '><td>' + (a.Kind || 'T' + (i + 1)) + '</td><td>' + esc(t.Name || '') + '</td><td>' + (t.ILvl || 1) + '</td><td>' + rng(t.Min, t.Max) + (t.Min2 != null ? ' / ' + rng(t.Min2, t.Max2) : '') + '</td></tr>').join('') + '</tbody></table>';
       badges.push(a.Kind ? badge(a.Kind, 'tier ' + lc(a.Kind)) : badge(a.Tiers.length + ' tiers', 'muted'));
@@ -11927,6 +11935,8 @@ window.BOItemSearch = function (ctx) {
 
 
   const TAG_CLS = { physical: 'phys', fire: 'fire', cold: 'cold', lightning: 'light', chaos: 'chaos', elemental: 'elem' };
+
+  const mythicBody = () => 'Comes only with an item that turns Mythic. ' + window.BOItemSearch.mythicWays().map(w => esc(w[0]) + ': ' + esc(w[1])).join('. ') + '. ' + esc(window.BOItemSearch.mythicQuality());
   function modRow(e) {
     const GD = ctx.gd(), a = e.a, on = tierIdx(e), t = on >= 0 ? a.Tiers[on] : null;
     const text = t ? rangeText(GD, a.Line, t.Min, t.Max, t.Min2, t.Max2) : e.name;
@@ -11952,13 +11962,13 @@ window.BOItemSearch = function (ctx) {
     const wLine = rc && many ? '<p class="is-into">Line weight: ' + pctRange(rc.w / rc.hi, rc.w / rc.lo) + ' (' + num(rc.w) + '/' + den + ' ' + kind + ' weight)</p>' : '';
     return '<details class="is-mrow ' + lc(a.Type) + '"><summary>' +
       '<span class="is-aff ' + lc(a.Type) + '">' + esc(a.Type) + '</span>' +
-      '<span class="is-mtext"><span class="is-mline">' + esc(text) + '</span>' + addedBadge(e, true) + tags + '<small class="is-mslots">' + esc(e.slots.join(', ')) + '</small></span>' +
+      '<span class="is-mtext"><span class="is-mline">' + esc(text) + '</span>' + addedBadge(e, true) + tags + '<small class="is-mslots">' + esc(a.Kind === 'Mythic' ? a.Tiers[0].Name : e.slots.join(', ')) + '</small></span>' +
       '<span class="is-nums"><span class="n tiers" title="' + (t ? 'Tier ' + (on + 1) + ' of ' + a.Tiers.length : a.Tiers.length + ' tiers') + '">' + (t ? 'T' + (on + 1) : a.Tiers.length) + '</span>' +
       (L && rc ? '<span class="n chance" title="Chance this line is picked when the item rolls a ' + kind + ' at item level ' + L + '">' + pctRange(rc.w / rc.hi, rc.w / rc.lo) + '</span>' : '') +
       '<span class="n ilvl" title="Item level ' + (t ? 'tier ' + (on + 1) + ' needs' : 'the lowest and highest tiers need') + '">' + (t ? t.ILvl || 1 : lo === hi ? lo : lo + '–' + hi) + '</span></span>' +
-      '</summary><div class="is-mbody"><p class="is-into">Rolls on: ' + esc(e.slots.join(', ') || 'nothing') + (e.types.length ? ' (' + esc(e.types.join(', ')) + ')' : '') + '</p>' + wLine +
+      '</summary><div class="is-mbody"><p class="is-into">' + (a.Kind === 'Mythic' ? mythicBody() : 'Rolls on: ' + esc(e.slots.join(', ') || 'nothing') + (e.types.length ? ' (' + esc(e.types.join(', ')) + ')' : '')) + '</p>' + wLine +
       '<table class="is-tiers"><thead><tr><th>Tier</th><th>Name</th><th>Item level</th><th title="The values this tier can give: the game picks a number in this range when the line rolls. Two ranges (a / b) are the low and high end of added damage.">Range</th>' + wHead + '</tr></thead><tbody>' +
-      a.Tiers.map((x, i) => '<tr' + (i === on ? ' class="on"' : L && !inReach.has(i) ? ' class="off" title="Not rolled at item level ' + L + '"' : '') + '><td>T' + (i + 1) + '</td><td>' + esc(x.Name || '') + '</td><td>' + (x.ILvl || 1) + '</td><td>' + rng(x.Min, x.Max) + (x.Min2 != null ? ' / ' + rng(x.Min2, x.Max2) : '') + '</td>' + wCell(x, i) + '</tr>').join('') + '</tbody></table>' + histBox(e) + '</div></details>';
+      a.Tiers.map((x, i) => '<tr' + (i === on ? ' class="on"' : L && !inReach.has(i) ? ' class="off" title="Not rolled at item level ' + L + '"' : '') + '><td>' + (a.Kind === 'Mythic' ? 'Mythic' : 'T' + (i + 1)) + '</td><td>' + esc(x.Name || '') + '</td><td>' + (x.ILvl || 1) + '</td><td>' + rng(x.Min, x.Max) + (x.Min2 != null ? ' / ' + rng(x.Min2, x.Max2) : '') + '</td>' + wCell(x, i) + '</tr>').join('') + '</tbody></table>' + histBox(e) + '</div></details>';
   }
 
 
@@ -12034,7 +12044,7 @@ window.BOItemSearch = function (ctx) {
     let body;
     if (F.cat !== 'mod') body = '<div class="is-grid">' + page.map(card).join('') + '</div>';
     else if (F.sort !== 'affix') body = '<div class="is-modlist">' + page.map(modRow).join('') + '</div>';
-    else body = ['Prefix', 'Suffix'].map(t => { const g = page.filter(e => e.affixType === t); return g.length ? '<div class="is-modlist"><h3 class="is-modhead ' + lc(t) + '">' + t + 'es <small>' + list.filter(e => e.affixType === t).length + '</small></h3>' + g.map(modRow).join('') + '</div>' : ''; }).join('');
+    else body = ['Prefix', 'Suffix', 'Mythic'].map(t => { const g = page.filter(e => e.affixType === t); return g.length ? '<div class="is-modlist"><h3 class="is-modhead ' + lc(t) + '">' + (t === 'Mythic' ? 'Mythic lines' : t + 'es') + ' <small>' + list.filter(e => e.affixType === t).length + '</small></h3>' + g.map(modRow).join('') + '</div>' : ''; }).join('');
     return head + body + (list.length > n ? '<div class="is-more"><button type="button" class="btn ghost" id="isMore">Show more (' + (list.length - n) + ' left)</button></div>' : '');
   }
 
@@ -12148,6 +12158,17 @@ window.BOItemSearch.lineTags = m => {
 };
 
 
+
+
+
+
+window.BOItemSearch.MYTHIC = { ilvl: 75, drop: 100000, craft: 20000, word: 250, wordRuneTier: 6 };
+window.BOItemSearch.mythicWays = () => { const M = window.BOItemSearch.MYTHIC, n = v => v.toLocaleString('en-US'); return [
+  ['A rare or red drops', '1 in ' + n(M.drop)],
+  ['A Cube craft makes a rare or red', '1 in ' + n(M.craft)],
+  ['An Oathword with a Tier ' + M.wordRuneTier + ' rune forms', '1 in ' + n(M.word)],
+]; };
+window.BOItemSearch.mythicQuality = () => 'Quality raises the Oathword\'s chance: 1 in ' + window.BOItemSearch.MYTHIC.word / 2 + ' at 20%.';
 window.BOItemSearch.TIERS = ['Standard', 'Signature', 'Core', 'Primal', 'Chase'];
 
 
@@ -18485,6 +18506,13 @@ window.BOFaq = function (ctx) {
     ]) + hint('What Quality raises on each kind of item is not stated in the Patch 125 data.'));
     if (riv.length) { const il = [...new Set(riv.map(a => ((a.Tiers || [])[0] || {}).ILvl))].filter(Boolean);
       h += card('Riven lines', list([riv.length + ' lines have a Riven tier above their best ordinary tier' + (il.length === 1 ? ', at item level ' + il[0] : '') + '.', 'Item Search shows each one with its range.'])); }
+
+    if (my.length) h += card('How to get a Mythic item', table(['When', 'Chance'], window.BOItemSearch.mythicWays().map(w => w.map(esc))) + list([
+      esc(window.BOItemSearch.mythicQuality()),
+      'The item needs item level ' + window.BOItemSearch.MYTHIC.ilvl + ' or higher, whichever way it turns Mythic. Crafting never raises the item level.',
+      'Every line goes to its best tier and value, and the item gets one of the Mythic lines below. That line takes no prefix or suffix slot.',
+      'A loot filter never hides a Mythic.',
+    ]) + hint('The chances are from the game\'s own log, Patch 130.'));
     if (my.length) h += card('Mythic lines', table(['Name', 'Line'], my.map(m => ['<b>' + esc(((m.Tiers || [])[0] || {}).Name || m.Id) + '</b>', esc(lineText125(GD, Object.assign({}, m.Line, { V: ((m.Tiers || [])[0] || {}).Min })))])));
     return h + hint('Data: Broken Oath public API. Numbers change with every patch.');
   }

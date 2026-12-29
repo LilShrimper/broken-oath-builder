@@ -2794,6 +2794,7 @@ input.io-add::placeholder { color: var(--faint); }
 .is-modhead.suffix, .is-mrow.suffix, .is-aff.suffix { --aff: #b58cff; }
 :root[data-theme="light"] .is-modhead.prefix, :root[data-theme="light"] .is-mrow.prefix, :root[data-theme="light"] .is-aff.prefix { --aff: #2459c4; }
 :root[data-theme="light"] .is-modhead.suffix, :root[data-theme="light"] .is-mrow.suffix, :root[data-theme="light"] .is-aff.suffix { --aff: #7a3fd6; }
+.is-modhead.mythic, .is-mrow.mythic, .is-aff.mythic { --aff: #a8741a; }
 .is-mrow { border-bottom: 1px solid var(--line); border-left: 3px solid var(--aff); }
 .is-mrow:last-child { border-bottom: 0; }
 .is-mrow:nth-child(even) > summary { background: color-mix(in srgb, var(--panel-2) 55%, transparent); }

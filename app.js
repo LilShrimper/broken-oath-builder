@@ -1,4 +1,4 @@
-window.BO_APP_V = 1023;
+window.BO_APP_V = 1024;
 
 
 
@@ -25225,6 +25225,12 @@ window.BOCloud = function (ctx) {
 
 
 
+    { const k = 1 + out.reduce((v, { l, roll }) => l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune' ? v + num(l, roll) : v, 0) / 100;
+      if (k !== 1) for (const [it, own] of worn) if (it.slot === 'DwarvenRune') for (const e of own) { if (e.l.Stat) e.l = scaleLine(e.l, k); else if (e.l.Args && +e.l.Args.v) e.l = Object.assign({}, e.l, { Args: Object.assign({}, e.l.Args, { v: e.l.Args.v * k }) }); if (e.roll != null) e.roll *= k; } }
+
+
+
+
 
 
     for (const id of new Set(ch.bar || [])) { const S = GD.skills[id]; if (S && S.Role === 'helper' && +(S.Minion || {}).AttackEvery > 0) for (const l0 of S.Lines || []) { const l = lineOf(l0); if (l && l.Stat && !arr(l.Tags).length) push(l.Stat === 'enemy_resist_lowered' ? Object.assign({ foe: true }, l) : l, S.Name); } }
@@ -25501,7 +25507,11 @@ window.BOCloud = function (ctx) {
       for (const l0 of S.Lines || []) {
         const l = lineOf(l0); if (!l || l.Rule !== 'lay_on_hit') continue;
         const a = Object.values(GD.ailments || {}).find(x => x.Id === lc((l.Args || {}).of)); if (!a) continue;
-        const rate = b.n * Math.max(0, 1 + b.speed / 100) / every, chance = Math.min(100, l.Args.chance != null ? +l.Args.chance : 100);
+
+
+
+        const mine = supportSet(GD, ((ch.skills || []).find(g => g.id === b.id) || {}).supports).reduce((v, sid) => v + arr((GD.supports[sid] || {}).Mods).map(lineOf).reduce((n, x) => x && x.Stat === 'ailment_chance' && lc(x.Of) === a.Id && !scaled(x) && !arr(x.When).length ? n + num(x) : n, 0), 0);
+        const rate = b.n * Math.max(0, 1 + b.speed / 100) / every, chance = Math.min(100, (l.Args.chance != null ? +l.Args.chance : 100) + mine);
         out.push({ skill: b.id, name: S.Name, of: a.Id, chance, rate, stands: standsOf(chance / 100, rate * (+a.Seconds || 0)) });
       }
     }
@@ -25753,12 +25763,14 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
   function blessingLines(GD, id, level, stacks) {
     const b = (GD.blessings || {})[lc(id)]; if (!b) return [];
     const out = [], n = +stacks || 0, lv = Math.max(1, +level || 1), both = arr(b.Reach).map(lc).includes('minions');
     for (const l of b.Mods || []) {
       const st = l.PerStack || l.Per != null; if (st && (!(n > 0) || (l.Per != null && lc(l.Per) !== lc(id)))) continue;
-      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, both ? { minionsToo: true } : {}, /^vow_/.test(lc(id)) ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : lc(id) === 'war_banner' ? { fx: 'banner', by: 'war_banner_skill' } : {}));
+      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, both ? { minionsToo: true } : {}, /^vow_/.test(lc(id)) || lc(id) === 'ns103_oath_fallen' ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : lc(id) === 'war_banner' ? { fx: 'banner', by: 'war_banner_skill' } : {}));
     }
     return out;
   }
@@ -26145,6 +26157,11 @@ window.BOCloud = function (ctx) {
       if (x.a === 'chill effect' && x.b === 'shock') return copied(lines.filter(({ l }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill'), x, e => ({ Of: 'shock', V: at(e, x) }));
       return [];
     })) : lines;
+
+
+
+
+    const raises = !isMinion && S.Minion && arr(S.Lines).some(l => l.Rule === 'call_on' && lc((l.Args || {}).event) === 'kill') ? Object.assign({}, ctx, { tags: new Set([...ctx.tags, 'minion']) }) : null;
     let neverCrit = 0, onShock = false, onFreeze = false, comeBack = 0; const frozen = opts.freezeShare && opts.freezeShare.id === id ? opts.freezeShare : null; const hitMore = [], nexts = [];
     if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
 
@@ -26201,7 +26218,7 @@ window.BOCloud = function (ctx) {
         onFreeze = true; if (!(frozen && frozen[k] > 0)) continue;
         l = Object.assign(l2, { V: num(l, e.roll) * frozen[k], state: true }); e = { l, src: e.src, own: e.own, sup: e.sup };
       }
-      if (!reaches(l, ctx)) continue;
+      if (!reaches(l, ctx) && !(e.sup && raises && l.Stat === 'damage_more' && reaches(l, raises))) continue;
 
 
 
@@ -26237,6 +26254,7 @@ window.BOCloud = function (ctx) {
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
       if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { fit.push(e); jumpHits += +(l.Args || {}).max || 1; } continue; } // the parts step below
       if (['shock', 'chill', 'freeze'].includes(lc(l.Of)) && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below, chillK, the Freeze bar
+      if (l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune') { if (arr(ch.items).some(x => x.slot === 'DwarvenRune')) fit.push(e); continue; } // in the runes' lines already (collectLines)
       if (l.Stat === 'effect_inc' && !scaled(l) && Object.values(FX).some(k => k.includes(lc(l.Of)))) { if (hero.lines.some(({ l: x }) => x.fx && FX[x.fx].includes(lc(l.Of)))) fit.push(e); continue; } // in the lines already (effects)
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
       if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l, roll: e.roll }); continue; }
@@ -26291,7 +26309,9 @@ window.BOCloud = function (ctx) {
 
 
 
-    const curve = ((GD.gemGrowth || {}).Curves || {})[S.Curve] || [], growth = curve[Math.min(level, curve.length) - 1] || 1;
+
+
+    const curve = ((GD.gemGrowth || {}).Curves || {})[S.Curve] || [], growth = (curve[Math.min(level, curve.length) - 1] || 1) * (curve.length > 1 && level > curve.length ? Math.pow(curve[curve.length - 1] / curve[curve.length - 2], level - curve.length) : 1);
     let min = zero(), max = zero();
     const own = Math.max(0, TYPES.indexOf(lc(S.DamageType || 'physical')));
     if (isAttack) for (let t = 0; t < TYPES.length; t++) { min[t] = W.min[t] * S.WeaponPct / 100 * growth; max[t] = W.max[t] * S.WeaponPct / 100 * growth; }
@@ -26510,14 +26530,16 @@ window.BOCloud = function (ctx) {
       const c0 = noAil || !(hitMax[TYPES.indexOf('lightning')] > 0) ? 0 : Math.min(100, tot('ailment_chance', l => lc(l.Of) === 'shock') + sure) / 100, critLay = critLays.has('shock') && hitMax[TYPES.indexOf('lightning')] > 0 ? critChance / 100 : 0, c = 1 - (1 - c0) * (1 - critLay), size = sl ? sl.V * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'shock') / 100) : 0, n = ownN(sh ? sh.Seconds : 0);
 
 
+
+
       const by = sl ? helpers.filter(h => h.of === 'shock' && h.stands > 0) : [], own = sl && sh ? standsAll('shock', c, sh.Seconds) : 0; shockC = c;
       if (own > 0 || by.length) {
         const rest = 1 - by.reduce((v, h) => v * (1 - h.stands), 1), any = by.length ? 1 - (1 - own) * (1 - rest) : own;
-        const avg = !by.length ? size * own : size >= sl.V ? size * own + sl.V * (any - own) : sl.V * rest + size * (any - rest);
+        const avg = size * any;
 
 
         enemyK = resistK.map((k, t) => k * (100 + takes[t] + avg) / 100); meetEnemy();
-        shock = { chance: own > 0 ? c * 100 : 0, size: by.length ? avg / any : size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
+        shock = { chance: own > 0 ? c * 100 : 0, size, stands: any, seconds: sh.Seconds, rate: (own > 0 ? n / sh.Seconds * c : 0) + by.reduce((v, h) => v + h.rate * h.chance / 100, 0), by: by.map(h => ({ name: h.name, stands: h.stands })) };
       }
     }
 
@@ -27482,6 +27504,9 @@ window.BOCloud = function (ctx) {
 
 
 
+
+  const kindles = (GD, ch, ids) => ids.some(id => { const S = GD.skills[id]; if (!S || S.Role === 'helper' || !S5.dealsDamage(GD, id)) return false; const T = arr(S.Tags).map(lc);
+    return T.includes('spell') || T.includes('minion') || arr((arr(ch.sockets).find(x => lc(x.skill) === id) || {}).supports).map(lc).includes('totem_support'); });
   function blessingsUp(GD, ch, o) {
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {}, out = [];
 
@@ -27492,13 +27517,21 @@ window.BOCloud = function (ctx) {
       const B = (GD.blessings || {}).war_banner; if (B && bar.includes('war_banner_skill') && !off.has('vow:war_banner')) out.push({ id: 'war_banner', stacks: B.Max || 0 });
       for (const [id, n] of Object.entries(o.tryHeralds || {})) if (+n > 0 && (GD.blessings || {})[lc(id)] && !out.some(b => lc(b.id) === lc(id)) && !bar.includes(lc(id))) out.push({ id, level: +n, tried: true });
     }
+
+
+
+
+    { const K = (GD.blessings || {}).kindling; if (K && o.vowTicks && !off.has('vow:kindling') && arr(K.OpensFor).map(lc).includes(lc(ch.classId))) {
+      const typed = Math.min(K.Max || 0, +((o.charges || {}).kindling) || 0), n = typed > 0 ? typed : kindles(GD, ch, bar.concat(lc(o.mainSkill))) ? K.Max || 0 : 0;
+      if (n > 0) out.push({ id: 'kindling', stacks: n });
+    } }
     for (const k of ['fury', 'insight', 'resolve']) { const n = +((o.charges || {})[k]) || 0; if (n > 0 && !off.has('charge:' + k)) out.push({ id: k, stacks: n }); }
     return out;
   }
 
   function sourceRows(GD, ch, o) {
     const all = Object.assign({}, o, { off: new Set() }), out = [];
-    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && !b.tried && (B.Kind === 'Vow' || lc(B.Id) === 'war_banner')) out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
+    for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && !b.tried && (B.Kind === 'Vow' || lc(B.Id) === 'war_banner' || lc(B.Id) === 'kindling')) out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
     for (const p of (o || {}).potions || []) if (p && p.key) out.push({ key: p.key, label: p.label || p.name || p.src || p.key, group: 'Potions' });
     return out;
   }
@@ -36667,4 +36700,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '7bb42894239e';
+;window.BO_SIM_STAMP = 'e059e85b33ae';

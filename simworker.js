@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '666930211125';
+self.BO_SIM_STAMP = 'cf0ca27e4df0';
 
 
 
@@ -1052,12 +1052,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
   function blessingLines(GD, id, level, stacks) {
     const b = (GD.blessings || {})[lc(id)]; if (!b) return [];
     const out = [], n = +stacks || 0, lv = Math.max(1, +level || 1), both = arr(b.Reach).map(lc).includes('minions');
     for (const l of b.Mods || []) {
       const st = l.PerStack || l.Per != null; if (st && (!(n > 0) || (l.Per != null && lc(l.Per) !== lc(id)))) continue;
-      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, both ? { minionsToo: true } : {}, /^vow_/.test(lc(id)) || lc(id) === 'ns103_oath_fallen' ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : lc(id) === 'war_banner' ? { fx: 'banner', by: 'war_banner_skill' } : {}));
+      out.push(Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (lv - 1)) * (st ? n : 1) * 100) / 100, PerLevel: undefined, PerStack: undefined, Per: undefined, src: b.Name }, both ? { minionsToo: true } : {}, /^vow_/.test(lc(id)) || lc(id) === 'ns103_oath_fallen' || lc(id) === 'ns103_elemental_echo' ? { fx: 'vow', by: lc(id) } : /^herald_of_/.test(lc(id)) ? { fx: 'herald', by: lc(id) } : lc(id) === 'war_banner' ? { fx: 'banner', by: 'war_banner_skill' } : {}));
     }
     return out;
   }
@@ -2022,7 +2024,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const k = (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * ailMoreK[t] * (1 + tot('ailment_multi', l => !l.Of || [a.Id, 'all_dot'].includes(lc(l.Of))) / 100) * enemyK[t];
       const one = part * a.PctOfHit / 100 * k, laid = lays * chance + more;
       const secs = Math.max(0.5, Math.min(7.5, a.Seconds / Math.max(0.01, 1 + tot('ailment_faster', l => !l.Of || lc(l.Of) === a.Id) / 100)));
-      let dps;
+      let dps, igniteAt = null;
       if (a.Id === 'ignite') {
 
 
@@ -2031,18 +2033,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
         const many = owner && owner.Group !== 'Army' && !totems && laying > 1 ? laying : 1;
-        const n = lays * many * secs, lit = 1 - Math.pow(1 - chance, Math.floor(n)) * (1 - (n - Math.floor(n)) * chance), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
-        dps = one / secs * (lit + Math.min(top - 1, Math.max(0, n * chance - lit)) * (R.IgniteAboveFirstPct || 35) / 100) / many;
+
+        const n = lays * many * secs, top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
+        dps = one / secs * igniteWorth(R, null, igniteCounts(n, chance), top) / many; igniteAt = { n, chance, top };
 
 
 
 
-        if (tags.has('channelling')) dps *= chance * lays;
+        dps *= Math.max(1, chance * lays);
       }
       else dps = one * laid;
 
-      const inLen = laid * secs; ail += dps; ailRows.push({ id: a.Id, chance: chance0 * 100, one, dps, seconds: secs, rate: laid, inc: ailInc(t, [a.Id, 'all_dot']), stands: 1 - Math.pow(1 - chance, Math.floor(lays * secs)) * (1 - (lays * secs - Math.floor(lays * secs)) * chance) * (sureBleeds ? Math.max(0, 1 - more * secs) : 1), held: inLen });
+      const inLen = laid * secs; ail += dps; ailRows.push({ id: a.Id, chance: chance0 * 100, one, dps, seconds: secs, rate: laid, inc: ailInc(t, [a.Id, 'all_dot']), stands: 1 - Math.pow(1 - chance, Math.floor(lays * secs)) * (1 - (lays * secs - Math.floor(lays * secs)) * chance) * (sureBleeds ? Math.max(0, 1 - more * secs) : 1), held: inLen, at: igniteAt && Object.assign(igniteAt, { dps }) });
     }
+
 
 
 
@@ -2054,8 +2058,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       let one = 0; for (let t = 0; t < TYPES.length; t++) { const v = intoOf(t, a.Id); if (v > 0) one += mid[t] * part0 * v / Math.max(1, entShare + intoOf(t)) * (1 + ailInc(t, [a.Id, 'all_dot']) / 100) * ailMoreK[t]; }
       one *= multi * enemyK[own]; if (!(one > 0)) continue;
       const row = ailRows.find(r => r.id === a.Id), secs = Math.max(0.5, Math.min(7.5, a.Seconds / Math.max(0.01, 1 + tot('ailment_faster', l => !l.Of || lc(l.Of) === a.Id) / 100))), n = lays * secs;
-      const lit = Math.min(1, n), top = Math.min(R.IgnitesTop || 3, 1 + Math.max(0, tot('extra_ignite')));
-      const dps = a.Id !== 'ignite' ? one * lays : one / secs * (lit + Math.min(top - 1, Math.max(0, n - lit)) * (R.IgniteAboveFirstPct || 35) / 100); ail += dps;
+      const lit = Math.min(1, n), dps = one * lays; ail += dps;
       if (row) { row.dps += dps; row.into = dps; } else ailRows.push({ id: a.Id, chance: 100, one, dps, into: dps, seconds: secs, rate: lays, inc: ailInc(own, [a.Id, 'all_dot']), stands: lit, held: n });
     }
     if (entShare > 0) {
@@ -2148,6 +2151,31 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
 
+  function igniteCounts(n, chance) {
+    const top = 16, whole = Math.min(400, Math.floor(n + 1e-9)), rest = Math.max(0, n - Math.floor(n + 1e-9)); let p = [1];
+    for (let i = 0; i <= whole; i++) { const c = i < whole ? chance : rest * chance; if (!(c > 0)) continue; const q = []; p.forEach((v, k) => { q[k] = (q[k] || 0) + v * (1 - c); const up = Math.min(top, k + 1); q[up] = (q[up] || 0) + v * c; }); p = q; }
+    return p;
+  }
+
+  function igniteWorth(R, before, counts, top) {
+    const part = (R.IgniteAboveFirstPct || 35) / 100, w = k => k === 0 ? 1 : part * Math.max(0, Math.min(1, top - k)); let v = 0;
+    (before || [1]).forEach((pa, a) => counts.forEach((pb, b) => { for (let j = 0; j < b; j++) v += pa * pb * w(a + j); }));
+    return v;
+  }
+
+
+
+  function ignitesLost(R, list) {
+    const rows = list.map(s => ({ s, a: ((s.ailments || []).find(x => x.id === 'ignite') || {}) })).filter(x => x.a.at && x.a.at.dps > 0).sort((x, y) => y.a.one / y.a.seconds - x.a.one / x.a.seconds), out = {}; let before = [1];
+    for (const { s, a } of rows) {
+      const own = igniteCounts(a.at.n, a.at.chance), alone = igniteWorth(R, null, own, a.at.top), k = alone > 0 ? igniteWorth(R, before, own, a.at.top) / alone : 1;
+      out[s.skill] = a.at.dps * (1 + (a.payOut || 0)) * (1 - k) * (s.steps.ailments > 0 ? s.steps.placed / s.steps.ailments : 1);
+      const next = []; before.forEach((pa, i) => own.forEach((pb, j) => { const t = Math.min(16, i + j); next[t] = (next[t] || 0) + pa * pb; })); before = next;
+    }
+    return out;
+  }
+
+
   const bodySkills = (GD, ch, opts) => [...new Set([lc(opts.main || ch.main)].concat((ch.bar || []).map(lc)))].filter(x => x && GD.skills[x] && dealsDamage(GD, x) && (lasting(GD, x) || placedBy((ch.skills || []).find(g => g.id === x))));
   const plainOf = opts => Object.assign({}, opts, { whole: true, hand: true, fired: null, besideK: 0, hitsPerSec: 0, projOnTarget: 0, totemCount: 0, shockShare: undefined, freezeShare: undefined, sameHand: undefined, ailShare: undefined, laysElse: undefined });
 
@@ -2200,7 +2228,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const bar = new Set((ch.bar || []).map(lc)), stays = id => { const o = ownerOf(GD, id); return (!!o && !o.LinkedSkill) || placedBy((ch.skills || []).find(g => g.id === id)); };
     const inSum = main ? [main].concat(skills.filter(s => s !== main && ((s.fired && s.fired.source === main.skill) || (bar.has(s.skill) && stays(s.skill))))) : [];
 
-    return { hero, skills, main, total: inSum.reduce((a, s) => a + s.dps, 0), shares: Object.fromEntries(inSum.map(s => [s.skill, s.besideK])) };
+    const lost = ignitesLost(GD.ailmentRules || {}, inSum);
+    return { hero, skills, main, ignitesLost: lost, total: inSum.reduce((a, s) => a + s.dps - (lost[s.skill] || 0), 0), shares: Object.fromEntries(inSum.map(s => [s.skill, s.besideK])) };
   }
 
 
@@ -2283,6 +2312,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       rivenTier: +((R.RiftMap || {}).RTOpen102) || 0,
+
+
+      rivenBest: +((R.RiftMap || {}).RTBest102) || 0,
+      dragonWorn: (R.DragonlingNodes || []).slice(), // the nodes as saved, kept beside a changed tree (build125.js awakeNodes)
 
 
       rivenReach: Math.max(+((R.RiftMap || {}).InfOpen124) || 0, +((R.RiftMap || {}).RTOpen102) || 0),
@@ -2563,7 +2596,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
-      dragon: { aspect: ch.dragonAspect || '', nodes: ch.dragonNodes || [], cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
+      dragon: { aspect: ch.dragonAspect || '', nodes: awakeNodes(GD, ch), cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
 
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
         unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), tier: a.tier || 0, v: a.v, v2: a.v2, ...(a.crafted || a.oath ? { whole: true } : {}) })),
@@ -2904,6 +2937,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       tree: { asc2: true, d119: true, d121: true, version, crownKinds: ['WarCrown', 'WardCrown'], freeKinds: [], heartCrowns: 1, crownCost, crownSlots, milestones: [], hatch: 0, maxCrowns: 2,
         ruptures: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200], rivenRuptures: [25, 50, 75, 100] } };
   }
+
+
+
+
+
+  function awakeNodes(GD, ch) {
+    const all = ch.dragonNodes || [], R = (GD.dragon || {}).tree || {}; if (ch.rivenBest == null || !ch.dragonWorn || ch.dragonExtra != null || !(+GD.apiBuild >= 131) || !R.crownKinds) return all;
+    const T = (GD.dragon.classes || {})[PARTS.dragonClass(GD, ch)] || {}, ids = PARTS.dragonIds(GD, ch), crownsOf = l => l.filter(id => T[id] && R.crownKinds.includes(T[id].Kind)), crowns = crownsOf(ids); if (!crowns.length) return all;
+    const free = 1 + (freeCrowns(GD, ch) ? R.heartCrowns || 1 : 0), usedBy = l => { const c = crownsOf(l); return l.reduce((n, id) => n + (c.includes(id) || !T[id] ? 0 : +T[id].Cost || 0), 0) + Math.max(0, c.length - free) * R.crownCost; };
+    const rl = +ch.rupture || 0, held = R.ruptures.filter(l => rl >= l).length + R.rivenRuptures.filter(t => ch.rivenBest >= t).length + (rl >= 80 ? 1 : 0); // + 1: the Seal of 80 (planner.js dSeal80)
+    if (usedBy(PARTS.dragonIds(GD, Object.assign({}, ch, { dragonNodes: ch.dragonWorn }))) <= held) return all;
+    const short = Math.ceil(Math.max(0, usedBy(ids) - held) / R.crownCost), asleep = short > 0 ? new Set(crowns.slice(-Math.min(short, Math.max(1, crowns.length - 1)))) : null;
+    return asleep ? ids.filter(id => !asleep.has(id)) : all;
+  }
   const lineageCost = () => 0; // no Lineage since Patch 125 (buildparts.js dragonClass); treeopt.js still asks, for the build 124 sim
 
   const freeCrowns = (GD, ch) => ((ch && ch.items) || []).some(it => { const u = it && it.unique && GD.uniques[lc(it.unique)]; return !!u && arr(u.Mods).some(x => ((x && x.Line) || x || {}).Rule === 'free_crown'); });
@@ -2922,7 +2969,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, growthAt, addedShare, readLine, damageLine };
+  const api = { supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

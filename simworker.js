@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'db2dff4214c5';
+self.BO_SIM_STAMP = '923741f2d692';
 
 
 
@@ -3163,6 +3163,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
 
@@ -3425,6 +3432,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const x = lo + (hi - lo) * roll;
       return Number.isInteger(lo) && Number.isInteger(hi) ? Math.round(x) : Math.round(x * 100) / 100;
     };
+    const dwTier = +cfg.dwarvenTier > 0 ? Math.min(5, Math.round(+cfg.dwarvenTier)) : 0;
+    const dwTierOf = af => { const n = (af.Tiers || []).length; return !n ? -1 : Math.min(n - 1, (/_Might$/.test(af.Group) ? dwTier : 5) - 1); };
     const gearLevel = { lineRoll, topLines: topMax, rareLines: lineMax, runeTier: runeTierMax, uniquePool: uPool, uniqueRoll: uRoll, forged, quality: newQuality, grade: newGrade, oathsworn: !!cfg.oathsworn };
     const TOP = new WeakSet(); // rare lines / Vows on the best tier for the item level (cfg.topLines counts them)
     const isRiven = id => (GD.affixes[lc(id)] || {}).Kind === 'Riven';
@@ -3702,7 +3711,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return { af, g: af.Group, type: af.Type, top, a };
       };
       for (const af of lines) {
-        const ti = tierFor(af, L.ilvl); if (ti < 0) continue;
+        const ti = L.tierOf ? L.tierOf(af) : tierFor(af, L.ilvl); if (ti < 0) continue;
+        if (L.tierOf) { pool.push(entry(af, ti, false)); continue; }
         if (topMax > 0) pool.push(entry(af, ti, true));
         if (topMax < cap && af.Tiers[ti + 1]) pool.push(entry(af, ti + 1, false));
       }
@@ -3918,7 +3928,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       let best = { item: keepIt, v: keepIt && okBase(baseOf(keepIt)) && !coreBan(keepIt) ? V(items) : 0 };
       const offer = (it, v, kind) => { if (collect && it && v > 0) collect.push({ item: it, v, kind }); if (v > best.v * (1 + MIN_GAIN)) best = { item: it, v }; };
 
-      if (!cfg.onlySlot && keepIt && worn0.has(keepIt) && !refilled.has(slot) && gearRefill(keepIt) && okBase(baseOf(keepIt)) && !coreBan(keepIt) && !late()) {
+      if (!cfg.onlySlot && !cfg.listAll && keepIt && worn0.has(keepIt) && !refilled.has(slot) && gearRefill(keepIt) && okBase(baseOf(keepIt)) && !coreBan(keepIt) && !late()) {
         refilled.add(slot);
         curPhase = phaseName(slot) + ': your item';
         const it = yield* refillItem(items, slot, keepIt);
@@ -3943,6 +3953,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const b = GD.bases[lc(u.BaseId)];
         return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b) && !blkU(u.Id);
       });
+      if (cfg.listAll) {
+        const red = (u, b) => { const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name }); rollUnique(it, uRoll); return it; };
+        const list = uniq.map(u => ({ slot, kind: 'unique', item: red(u, GD.bases[lc(u.BaseId)]) }))
+          .concat((GD.runewords || []).filter(w => wordOk(w) && w.Runes.every(r => runeTier(r) <= runeTierMax)).flatMap(w => distinct(oathBases(slot, w).filter(okBase)).map(b => ({ slot, kind: 'oathword', item: mk(b, { rarity: 'Normal', runes: w.Runes.slice() }) }))));
+        return list.map(c => Object.assign(c, { items: trial(c.item) }));
+      }
       curPhase = phaseName(slot) + ': uniques';
       const scored = [];
       if (poolOn) { // every red on its own base and on the first Marked base of each group
@@ -4012,6 +4028,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           return item;
         })()));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
+      } else if (dwTier && !late()) { // a crafted Dwarven rune (cfg.dwarvenTier, see the header)
+        for (const it of cfg.runesHave || []) if (!others.includes(it) && !(it.rarity === 'Unique' && taken.has(lc(it.unique)))) offer(it, V(trial(it)), 'own'); // the character's own runes
+        curPhase = phaseName(slot) + ': crafted runes';
+        for (const b of distinct(bases)) {
+          const f = yield* fillAffixes(items, slot, mk(b), false, { type: LIMIT, total: 4, tierOf: dwTierOf });
+          if (f.item.affixes.length) offer(f.item, V(trial(f.item)), 'rare');
+        }
       }
 
 
@@ -4034,7 +4057,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       return { item: best.item, v: best.v, kept: best.item === keepIt };
     }
-    const phaseName = slot => ({ MainHand: 'Weapon', OffHand: 'Off hand', Ring1: 'Ring 1', Ring2: 'Ring 2', DwarvenRune: 'Dwarven rune', DwarvenRune2: 'Dwarven rune 2' }[slot] || slot);
+    const phaseName = slot => ({ MainHand: 'Weapon', OffHand: 'Off hand', Ring1: 'Ring 1', Ring2: 'Ring 2', DwarvenRune: 'Dwarven rune', DwarvenRune2: 'Dwarven rune 2' }[slot] || String(slot).replace(/^DwarvenRune/, 'Dwarven rune '));
 
 
 
@@ -4519,7 +4542,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const short = rm ? withIt.filter(i => i !== item && !missed0.has(i)).map(i => { const s = wearShort(GD, ch, rm, i); return s && Object.assign({ item: i }, s); }).filter(Boolean) : [];
       return { onlyItem: key, item, v, v0: base0, gain: v / base0 - 1, better: v > base0 * (1 + MIN_GAIN), dps0: goals[0].base, dps: dpsOf(goals[0], withIt), short, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, scored, defWeight: defW, multi: multi && goals.length > 1 };
     }
-    const SLOTS = SINGLE.concat(items.filter(i => i.slot === 'DwarvenRune').length > 1 ? ['DwarvenRune2'] : []);
+    const runesOn = items.filter(i => i.slot === 'DwarvenRune').length;
+    if (cfg.runesOnly > 0) {
+      for (let k = 1; k <= cfg.runesOnly && !late(); k++) {
+        const key = k > 1 ? 'DwarvenRune' + k : 'DwarvenRune', r = yield* bestFor(key, items, null, 3);
+        if (!r.item || !(r.v > V(items) * (1 + MIN_GAIN))) break;
+        items = put(items, key, r.item);
+      }
+      return { runesOnly: true, items, runes: items.filter(i => i.slot === 'DwarvenRune'), base: base0, value: V(items), calcs, pooled, ms: Date.now() - t0 };
+    }
+    if (cfg.listAll) {
+      const list = []; for (const slot of ['MainHand', 'OffHand', ...SINGLE]) if (!locks[slot] && slot !== 'DwarvenRune') list.push(...(yield* bestFor(slot, items, slot === 'OffHand' ? b => offOk(baseOf(at(items, 'MainHand')), b) : null, 1)));
+      return { listAll: true, list, base: base0 };
+    }
+    const SLOTS = SINGLE.concat(dwTier ? Array.from({ length: Math.max(0, runesOn - 1) }, (_, i) => 'DwarvenRune' + (i + 2)) : runesOn > 1 ? ['DwarvenRune2'] : []);
     const total = 1 + SLOTS.length + (idolN ? 1 : 0);
     let done = 0;
     const apply = (slot, r, tag) => { if (r.item !== at(items, slot)) items = put(items, slot, r.item); };

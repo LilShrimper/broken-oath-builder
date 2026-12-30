@@ -1,4 +1,4 @@
-window.BO_APP_V = 1043;
+window.BO_APP_V = 1044;
 
 
 
@@ -2235,6 +2235,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
 (function (root) {
   'use strict';
 
@@ -2441,7 +2442,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       if (n.Kind === 'Keystone') { if (!(mods.length && mods.every(dmgish) && V(new Set([...have].filter(x => x !== id))) >= base * (1 - 1e-9))) why[id] = 'keystone'; }
-      else if (n.Kind === 'Socket' && sockWant == null) why[id] = 'never refunded';
+      else if (n.Kind === 'Socket' && sockWant == null && !cfg.freeSockets) why[id] = 'never refunded';
 
       else if (big(n) && mods.some(isUncounted)) why[id] = 'has lines the sim does not count';
       else if (cfg.keepDefence && big(n) && mods.length && !mods.some(dmgish)) why[id] = 'no damage lines';
@@ -3450,6 +3451,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
+
+
+
 (function (root) {
   'use strict';
 
@@ -3712,6 +3720,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const x = lo + (hi - lo) * roll;
       return Number.isInteger(lo) && Number.isInteger(hi) ? Math.round(x) : Math.round(x * 100) / 100;
     };
+    const dwTier = +cfg.dwarvenTier > 0 ? Math.min(5, Math.round(+cfg.dwarvenTier)) : 0;
+    const dwTierOf = af => { const n = (af.Tiers || []).length; return !n ? -1 : Math.min(n - 1, (/_Might$/.test(af.Group) ? dwTier : 5) - 1); };
     const gearLevel = { lineRoll, topLines: topMax, rareLines: lineMax, runeTier: runeTierMax, uniquePool: uPool, uniqueRoll: uRoll, forged, quality: newQuality, grade: newGrade, oathsworn: !!cfg.oathsworn };
     const TOP = new WeakSet(); // rare lines / Vows on the best tier for the item level (cfg.topLines counts them)
     const isRiven = id => (GD.affixes[lc(id)] || {}).Kind === 'Riven';
@@ -3989,7 +3999,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return { af, g: af.Group, type: af.Type, top, a };
       };
       for (const af of lines) {
-        const ti = tierFor(af, L.ilvl); if (ti < 0) continue;
+        const ti = L.tierOf ? L.tierOf(af) : tierFor(af, L.ilvl); if (ti < 0) continue;
+        if (L.tierOf) { pool.push(entry(af, ti, false)); continue; }
         if (topMax > 0) pool.push(entry(af, ti, true));
         if (topMax < cap && af.Tiers[ti + 1]) pool.push(entry(af, ti + 1, false));
       }
@@ -4205,7 +4216,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       let best = { item: keepIt, v: keepIt && okBase(baseOf(keepIt)) && !coreBan(keepIt) ? V(items) : 0 };
       const offer = (it, v, kind) => { if (collect && it && v > 0) collect.push({ item: it, v, kind }); if (v > best.v * (1 + MIN_GAIN)) best = { item: it, v }; };
 
-      if (!cfg.onlySlot && keepIt && worn0.has(keepIt) && !refilled.has(slot) && gearRefill(keepIt) && okBase(baseOf(keepIt)) && !coreBan(keepIt) && !late()) {
+      if (!cfg.onlySlot && !cfg.listAll && keepIt && worn0.has(keepIt) && !refilled.has(slot) && gearRefill(keepIt) && okBase(baseOf(keepIt)) && !coreBan(keepIt) && !late()) {
         refilled.add(slot);
         curPhase = phaseName(slot) + ': your item';
         const it = yield* refillItem(items, slot, keepIt);
@@ -4230,6 +4241,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const b = GD.bases[lc(u.BaseId)];
         return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b) && !blkU(u.Id);
       });
+      if (cfg.listAll) {
+        const red = (u, b) => { const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name }); rollUnique(it, uRoll); return it; };
+        const list = uniq.map(u => ({ slot, kind: 'unique', item: red(u, GD.bases[lc(u.BaseId)]) }))
+          .concat((GD.runewords || []).filter(w => wordOk(w) && w.Runes.every(r => runeTier(r) <= runeTierMax)).flatMap(w => distinct(oathBases(slot, w).filter(okBase)).map(b => ({ slot, kind: 'oathword', item: mk(b, { rarity: 'Normal', runes: w.Runes.slice() }) }))));
+        return list.map(c => Object.assign(c, { items: trial(c.item) }));
+      }
       curPhase = phaseName(slot) + ': uniques';
       const scored = [];
       if (poolOn) { // every red on its own base and on the first Marked base of each group
@@ -4299,6 +4316,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           return item;
         })()));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
+      } else if (dwTier && !late()) { // a crafted Dwarven rune (cfg.dwarvenTier, see the header)
+        for (const it of cfg.runesHave || []) if (!others.includes(it) && !(it.rarity === 'Unique' && taken.has(lc(it.unique)))) offer(it, V(trial(it)), 'own'); // the character's own runes
+        curPhase = phaseName(slot) + ': crafted runes';
+        for (const b of distinct(bases)) {
+          const f = yield* fillAffixes(items, slot, mk(b), false, { type: LIMIT, total: 4, tierOf: dwTierOf });
+          if (f.item.affixes.length) offer(f.item, V(trial(f.item)), 'rare');
+        }
       }
 
 
@@ -4321,7 +4345,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       return { item: best.item, v: best.v, kept: best.item === keepIt };
     }
-    const phaseName = slot => ({ MainHand: 'Weapon', OffHand: 'Off hand', Ring1: 'Ring 1', Ring2: 'Ring 2', DwarvenRune: 'Dwarven rune', DwarvenRune2: 'Dwarven rune 2' }[slot] || slot);
+    const phaseName = slot => ({ MainHand: 'Weapon', OffHand: 'Off hand', Ring1: 'Ring 1', Ring2: 'Ring 2', DwarvenRune: 'Dwarven rune', DwarvenRune2: 'Dwarven rune 2' }[slot] || String(slot).replace(/^DwarvenRune/, 'Dwarven rune '));
 
 
 
@@ -4806,7 +4830,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const short = rm ? withIt.filter(i => i !== item && !missed0.has(i)).map(i => { const s = wearShort(GD, ch, rm, i); return s && Object.assign({ item: i }, s); }).filter(Boolean) : [];
       return { onlyItem: key, item, v, v0: base0, gain: v / base0 - 1, better: v > base0 * (1 + MIN_GAIN), dps0: goals[0].base, dps: dpsOf(goals[0], withIt), short, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, scored, defWeight: defW, multi: multi && goals.length > 1 };
     }
-    const SLOTS = SINGLE.concat(items.filter(i => i.slot === 'DwarvenRune').length > 1 ? ['DwarvenRune2'] : []);
+    const runesOn = items.filter(i => i.slot === 'DwarvenRune').length;
+    if (cfg.runesOnly > 0) {
+      for (let k = 1; k <= cfg.runesOnly && !late(); k++) {
+        const key = k > 1 ? 'DwarvenRune' + k : 'DwarvenRune', r = yield* bestFor(key, items, null, 3);
+        if (!r.item || !(r.v > V(items) * (1 + MIN_GAIN))) break;
+        items = put(items, key, r.item);
+      }
+      return { runesOnly: true, items, runes: items.filter(i => i.slot === 'DwarvenRune'), base: base0, value: V(items), calcs, pooled, ms: Date.now() - t0 };
+    }
+    if (cfg.listAll) {
+      const list = []; for (const slot of ['MainHand', 'OffHand', ...SINGLE]) if (!locks[slot] && slot !== 'DwarvenRune') list.push(...(yield* bestFor(slot, items, slot === 'OffHand' ? b => offOk(baseOf(at(items, 'MainHand')), b) : null, 1)));
+      return { listAll: true, list, base: base0 };
+    }
+    const SLOTS = SINGLE.concat(dwTier ? Array.from({ length: Math.max(0, runesOn - 1) }, (_, i) => 'DwarvenRune' + (i + 2)) : runesOn > 1 ? ['DwarvenRune2'] : []);
     const total = 1 + SLOTS.length + (idolN ? 1 : 0);
     let done = 0;
     const apply = (slot, r, tag) => { if (r.item !== at(items, slot)) items = put(items, slot, r.item); };
@@ -4940,6 +4977,227 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter, kindsWith };
   root.BOGearOpt = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (root) {
+  'use strict';
+  const lc = s => String(s == null ? '' : s).toLowerCase();
+  const lib = (name, file) => root[name] || require(file);
+  const MIN = 0.002;       // a round that gains less ends settle
+  const QUICK = 10;        // items that get a quick tree
+  const PER_SLOT = 3;      // of those, at most this many for one slot
+  const THEME = 20;        // nodes of one damage kind an item is tried with (step 2)
+
+  function* optimize(GD, S, ch0, skill, simOpt, cfg) {
+    cfg = cfg || {};
+    const GEAR = lib('BOGearOpt', './gearopt.js'), TREE = lib('BOTreeOpt', './treeopt.js'), PARTS = lib('BOBuildParts', './buildparts.js');
+    const t0 = Date.now(), endAt = cfg.seconds > 0 ? t0 + cfg.seconds * 1000 : Infinity, left = () => endAt - Date.now(), late = () => left() <= 0;
+    const tries = Math.max(0, cfg.tries == null ? 4 : Math.round(+cfg.tries) || 0), maxSock = Math.max(0, Math.min(9, Math.round(+cfg.sockets) || 0));
+    const goals = (Array.isArray(skill) ? skill : [{ id: skill, w: 1 }]).filter(g => g && g.id && g.w > 0).map(g => ({ id: g.id, w: +g.w, withMain: !!g.withMain, opt: g.opt || simOpt }));
+    const rid = id => GD.nodes[id] ? id : ((GD.moved || {})[id] || id);
+    const isSock = id => (GD.nodes[rid(id)] || {}).Kind === 'Socket', allSocks = Object.values(GD.nodes).filter(n => n.Kind === 'Socket').map(n => n.Id);
+    const locks = (cfg.gear || {}).locks || {}, runesLocked = Object.keys(locks).some(k => /^DwarvenRune/.test(k)), moveRunes = maxSock > 0 && !runesLocked;
+    const nodesIn = ch => [...new Set((ch.passives || []).map(rid))].filter(id => GD.nodes[id] && GD.nodes[id].Kind !== 'Start' && !/^om103_/.test(id)); // as treeopt.js counts points
+    const isRune = it => it.slot === 'DwarvenRune', ownRunes = (ch0.items || []).filter(isRune);
+    const all = cfg.seconds > 0 ? cfg.seconds : Infinity, gearMax = Math.min(cfg.gearSeconds || 600, all / 10), treeMax = Math.min(cfg.treeMs || 240000, all * 50), quickMax = Math.min(cfg.treeMs || 15000, 15000, all * 11), quickN = cfg.quick || QUICK;
+    let calcs = 0;
+
+
+    const sheets = ch => goals.map(g => { calcs++; const r = S.sheetOf(GD, ch, g.id, g.opt); return { d: r && !r.error && !r.unsupported && isFinite(r.dps) && r.dps > 0 ? r.dps : 0, r }; });
+    const now = sheets(ch0), base = now.map(x => x.d);
+    if (!goals.length || !(base[0] > 0)) return { error: 'This skill has no DPS to optimize.' };
+    const mix = d => {
+      let ws = goals[0].w, na = base[0], nb = d[0], v = 0;
+      goals.forEach((g, i) => { if (!i || !(base[i] > 0)) return; if (g.withMain) { na += base[i]; nb += d[i]; } else { ws += g.w; v += g.w * d[i] / base[i]; } });
+      return (v + goals[0].w * nb / na) / ws;
+    };
+    const defW = typeof cfg.defence === 'function' ? Math.max(0, Math.min(1, +cfg.defWeight || 0)) : 0, wantRes = typeof cfg.defence === 'function' && !!cfg.maxRes;
+    const scored = defW > 0 || wantRes, target = Math.max(1, +cfg.resTarget || 75), def0 = scored ? cfg.defence(ch0) : null;
+    const withDef = (d, ch) => {
+      if (!scored || !(d > 0)) return d;
+      const D = cfg.defence(ch); let s = defW > 0 ? Math.pow(d, 1 - defW) * Math.pow(Math.max(1, D.ehp) / Math.max(1, def0.ehp), defW) : d;
+      if (wantRes) s /= 1 + 4 * Math.max(0, D.miss) / target;
+      return s;
+    };
+    const bare = it => { const c = Object.assign({}, it); delete c.socket; return JSON.stringify(c); };
+    const linesOf = r => (r && r.hero && r.hero.lines) || null, needCheck = !(cfg.gear || {}).ignoreAttr;
+    const shortOf = (ch, r) => { const L = linesOf(r); return !needCheck || !L ? [] : (ch.items || []).filter(it => !missed.has(bare(it)) && GEAR.wearShort(GD, ch, L, it)); };
+    const missed = new Set(); for (const it of shortOf(ch0, now[0].r)) missed.add(bare(it)); // the hero wears it already: allowed
+
+    const judge = ch => { const s = sheets(ch), d = s.map(x => x.d), short = shortOf(ch, s[0].r); return { ch, d, short, raw: withDef(mix(d), ch), v: short.length ? 0 : withDef(mix(d), ch) }; };
+    const start = judge(ch0);
+    let best = start;
+    const take = b => { if (b && b.v > best.v * (1 + 1e-6)) best = b; return b; };
+
+
+
+    function* sub(gen, label, lo, hi) {
+      let top = lo;
+      for (;;) {
+        const r = gen.next(); if (r.done) return r.value;
+        const v = r.value;
+        if (v && v.need) { yield v; continue; }
+        const q = v ? (v.q != null ? v.q : v.p) : null; if (q > 0) top = Math.max(top, lo + (hi - lo) * Math.min(1, q));
+        yield v && v.phase ? { phase: label + ': ' + v.phase.replace(/^Pass \d+ · /, ''), p: top } : null;
+      }
+    }
+    const gearCfg = o => Object.assign({}, cfg.gear, { pool: cfg.pool || null, dwarvenTier: moveRunes ? cfg.dwarvenTier : 0, defWeight: cfg.defWeight, maxRes: cfg.maxRes, resTarget: cfg.resTarget, noLimit: false, seconds: Math.max(1, Math.min(gearMax, left() / 1000)) }, o);
+    function* gearStep(b, label, lo, hi, more) {
+
+      const off = new Set(b.short.filter(it => !locks[it.slot])), ch = off.size ? Object.assign({}, b.ch, { items: b.ch.items.filter(i => !off.has(i)) }) : b.ch;
+      const r = yield* sub(GEAR.optimize(GD, S, ch, goals, simOpt, gearCfg(Object.assign({ defence: items => cfg.defence(Object.assign({}, ch, { items })) }, more))), label, lo, hi);
+      return !r || r.error || !r.items ? b : take(judge(seated(Object.assign({}, ch, { items: r.items }))));
+    }
+
+    function* spareRunes(b, label, lo) {
+      if (!moveRunes) return b.ch;
+      const ch = Object.assign({}, b.ch, { items: b.ch.items.filter(i => !isRune(i)), passives: [...new Set(b.ch.passives.map(rid).concat(allSocks))] });
+      const own = [...new Map(b.ch.items.filter(isRune).concat(ownRunes).map(it => [bare(it), it])).values()];
+      const r = yield* sub(GEAR.optimize(GD, S, ch, goals, simOpt, gearCfg({ runesOnly: maxSock + PARTS.gearRuneRoom(GD, ch.items), runesHave: own, seconds: 60, defence: items => cfg.defence(Object.assign({}, ch, { items })) })), label, lo, lo);
+      if (!r || r.error) return b.ch;
+      return Object.assign({}, b.ch, { items: ch.items.concat(r.runes.map(it => { const c = Object.assign({}, it); delete c.socket; return c; })) });
+    }
+
+
+    const seated = ch => {
+      if (!moveRunes) return ch;
+      const s = PARTS.runeSeats(GD, ch), at = new Map([...s.seat].map(([id, it]) => [it, id]));
+      return Object.assign({}, ch, { items: ch.items.filter(i => !s.out.includes(i)).map(i => { if (!isRune(i)) return i; const c = Object.assign({}, i); delete c.socket; if (at.has(i)) c.socket = at.get(i); return c; }) });
+    };
+    function* treeStep(b, label, lo, hi, quick) {
+      const ch = yield* spareRunes(b, label, lo);
+      const c = Object.assign({}, cfg.tree, { pool: cfg.pool || null, addOnly: false, extraPoints: Math.max(0, (Math.round(+cfg.points) || 0) - nodesIn(ch).length), dragon: null, dragonOnly: false, freeSockets: moveRunes, defWeight: cfg.defWeight,
+        defence: cfg.defence ? (list, oaths) => cfg.defence(Object.assign({}, ch, { passives: list }, oaths ? { oaths } : null)) : undefined,
+        maxMs: Math.max(1, Math.min(quick ? quickMax : treeMax, left())) }, quick ? { anchors: false } : null);
+      const r = yield* sub(TREE.optimize(GD, S, ch, goals, simOpt, c), label, lo, hi);
+      if (!r || r.error) return b;
+      return take(judge(seated(Object.assign({}, ch, { passives: r.list }, r.oathMap ? { oaths: r.oathMap } : null))));
+    }
+
+    function* settle(b, label, lo, hi, rounds, gearDone) {
+      let v = b.v;
+      for (let i = 0; i < rounds && !late(); i++) {
+        const a = lo + (hi - lo) * i / rounds, z = lo + (hi - lo) * (i + 1) / rounds, m = (a + z) / 2;
+        if (i || !gearDone) b = yield* gearStep(b, label + ', gear', a, m); if (late()) break;
+        const t = yield* treeStep(b, label + ', tree', m, z);
+        if (t.raw < b.raw * (1 + 1e-6)) break; // nothing left to move
+        b = t; if (!b.short.length && b.v < v * (1 + MIN)) break;
+        v = Math.max(v, b.v);
+      }
+      if (b.short.length && !late()) b = yield* gearStep(b, label + ', gear', hi, hi);
+      return b;
+    }
+
+
+    const treeAlone = yield* treeStep(start, 'Tree alone', 0, 0.06);
+    const gearAlone = late() ? start : yield* gearStep(start, 'Gear alone', 0.06, 0.16);
+    const first = late() ? best : yield* settle(gearAlone, 'In turns', 0.16, 0.4, 3, true);
+    const plain = best, trail = [];
+
+
+    const SIM = cfg.pool || null;
+
+    function* scores(ch, lists) {
+      const req = { need: lists.map(passives => ({ passives })), oaths: ch.oaths || {}, dragon: null, ctx: { ch, goals: goals.map(g => ({ id: g.id, opt: g.opt })) }, got: null };
+      if (SIM && lists.length > 1) yield req;
+      return lists.map((passives, i) => { const g = req.got && req.got[i]; return mix(g ? g.d : sheets(Object.assign({}, ch, { passives })).map(x => x.d)); });
+    }
+
+
+    const themes = new Map(), banned = new Set(((cfg.tree || {}).ban || []).map(rid)), order = { Notable: 0, Small: 1 };
+    for (const n of Object.values(GD.nodes).filter(n => n.Kind in order && !banned.has(n.Id) && !/^om103_/.test(n.Id)).sort((a, b) => order[a.Kind] - order[b.Kind] || (a.Id < b.Id ? -1 : 1))) {
+      for (const k of new Set((n.Mods || []).flatMap(m => GEAR.kindGroups(m)).flatMap(g => g))) { if (!themes.has(k)) themes.set(k, []); if (themes.get(k).length < THEME) themes.get(k).push(n.Id); }
+    }
+
+    function* promise(ch) {
+      const have = new Set(ch.passives.map(rid)), G = [...themes.values()].map(ids => ids.filter(id => !have.has(id))).filter(ids => ids.length);
+      const v = yield* scores(ch, [ch.passives].concat(G.map(ids => ch.passives.concat(ids))));
+      if (!(v[0] > 0)) return null;
+      const g = G.map((_, i) => Math.log(Math.max(1e-9, v[i + 1]) / v[0])).sort((a, b) => b - a);
+      const up = Math.max(0, g[0] || 0) + Math.max(0, g[1] || 0);
+      return { p: Math.log(v[0]) + up, up };
+    }
+    if (tries > 0 && !late()) {
+      const listed = yield* sub(GEAR.optimize(GD, S, best.ch, goals, simOpt, gearCfg({ listAll: true, defence: items => cfg.defence(Object.assign({}, best.ch, { items })) })), 'Items to build around', 0.4, 0.4);
+      const from = best, worn = new Set(from.ch.items.map(i => i.rarity === 'Unique' ? 'u:' + lc(i.unique) : '')), rows = [], p0 = yield* promise(from.ch);
+      const list = ((listed && listed.list) || []).filter(c => !(c.kind === 'unique' && worn.has('u:' + lc(c.item.unique))));
+      for (let i = 0; i < list.length && !late(); i++) {
+        const c = list[i], p = yield* promise(Object.assign({}, from.ch, { items: c.items }));
+        if (p && p0) rows.push(Object.assign({ p: p.p - p0.p, up: p.up - p0.up }, c));
+        yield { phase: 'Items to build around: ' + (i + 1) + ' of ' + list.length, p: 0.4 + 0.12 * (i + 1) / list.length };
+      }
+
+
+      rows.sort((a, b) => b.p - a.p);
+      const odd = rows.filter(c => c.up > 0.01 && c.p > -Math.log(3)).sort((a, b) => b.up - a.up);
+      const perSlot = {}, names = new Set(), quick = [];
+      const pickFrom = (from, max) => { for (const c of from) {
+        if (quick.length >= max) break;
+        const k = c.kind === 'unique' ? 'u:' + lc(c.item.unique) : 'o:' + c.item.runes.join('+');
+        if (names.has(k) || (perSlot[c.slot] || 0) >= PER_SLOT) continue;
+        names.add(k); perSlot[c.slot] = (perSlot[c.slot] || 0) + 1; quick.push(c);
+      } };
+      pickFrom(rows, Math.ceil(quickN / 2)); pickFrom(odd, quickN); pickFrom(rows, quickN);
+
+      for (let i = 0; i < quick.length && !late(); i++) {
+        const c = quick[i]; c.b = yield* treeStep(judge(Object.assign({}, from.ch, { items: c.items })), 'A tree for ' + nameOf(GD, c.item), 0.52 + 0.13 * i / quick.length, 0.52 + 0.13 * (i + 1) / quick.length, true);
+      }
+      const go = quick.filter(c => c.b).sort((a, b) => b.b.raw - a.b.raw).slice(0, tries);
+      for (let i = 0; i < go.length && !late(); i++) {
+        const c = go[i], lo = 0.65 + 0.35 * i / go.length, hi = 0.65 + 0.35 * (i + 1) / go.length, nm = 'Around ' + nameOf(GD, c.item);
+        let b = yield* gearStep(c.b, nm + ', gear', lo, lo + (hi - lo) * 0.35, { locks: Object.assign({}, locks, { [c.slot]: 'refill' }) });
+        if (!late()) b = yield* treeStep(b, nm + ', tree', lo + (hi - lo) * 0.35, lo + (hi - lo) * 0.5);
+        trail.push({ slot: c.slot, item: c.item, value: b.v, gain: b.v / start.raw - 1 }); // with the item worn: the rounds below may take it off again
+        if (!late() && (b.short.length || b.v > plain.v * 0.9)) yield* settle(b, nm, lo + (hi - lo) * 0.5, hi, 2);
+      }
+    }
+
+
+    const A = new Set((ch0.passives || []).map(rid)), B = new Set((best.ch.passives || []).map(rid)), out = [], left0 = (ch0.items || []).slice(), left1 = [];
+    for (const it of best.ch.items) { const j = left0.findIndex(o => o.slot === it.slot && bare(o) === bare(it)); if (j >= 0) left0.splice(j, 1); else left1.push(it); }
+    for (const it of left1) { const j = left0.findIndex(o => o.slot === it.slot); out.push({ slot: it.slot, item: it, was: j >= 0 ? left0.splice(j, 1)[0] : null }); }
+    for (const it of left0) out.push({ slot: it.slot, item: null, was: it });
+    const gain = b => b.raw / start.raw - 1;
+    return {
+      gain: gain(best), treeAlone: gain(treeAlone.v > 0 ? treeAlone : start), gearAlone: gain(gearAlone), inTurns: gain(plain), better: best.v > start.raw * (1 + 1e-6),
+      ch: best.ch, items: best.ch.items, passives: best.ch.passives, oaths: best.ch.oaths || {},
+      slots: out, add: [...B].filter(id => !A.has(id)), remove: [...A].filter(id => !B.has(id)),
+      sockets: { before: [...A].filter(isSock).length, after: [...B].filter(isSock).length }, runes: best.ch.items.filter(isRune),
+      skills: goals.map((g, i) => ({ id: g.id, w: g.w, base: base[i], value: best.d[i], gain: base[i] > 0 ? best.d[i] / base[i] - 1 : 0 })), multi: goals.length > 1,
+      tried: trail.sort((a, b) => b.value - a.value), scored, defWeight: defW, maxRes: wantRes, resTarget: target, def: scored ? { before: def0, after: cfg.defence(best.ch) } : null,
+      calcs, ms: Date.now() - t0, timedOut: late(),
+    };
+  }
+  function nameOf(GD, it) {
+    const w = it.rarity === 'Unique' ? null : (GD.runewords || []).find(r => r.Runes.length === (it.runes || []).length && r.Runes.every((x, i) => lc(x) === lc(it.runes[i])));
+    return (it.rarity === 'Unique' && (GD.uniques[lc(it.unique)] || {}).Name) || (w && w.Name) || (GD.bases[lc(it.base)] || {}).Name || it.base;
+  }
+  const api = { optimize, nameOf };
+  root.BOBuildOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -19953,6 +20211,7 @@ window.BOFaq = function (ctx) {
       '<b>Item Compare</b> (Item Simulator tab): pick one of your items, then fill in the item you found or paste a screenshot of it, to see what swapping does to your damage and defence.',
       '<b>Gear Set Sim</b> looks through every unique, Oathword and rare for the best gear for a skill. <b>Sim by Slot</b> ranks everything that fits one slot, with the rest of your gear as it is.',
       '<b>Best Rivenstone</b> shows which line on your gear is worth a Rivenstone. <b>Reclaim Finder</b> lists the reds the Reclaiming Stone can give by what each would add to your build.',
+      '<b>Gear + Tree Sim</b> changes your gear, passive tree and Dwarven rune sockets together, so it can find a red that only pays off with other nodes. It takes several minutes.',
       'The <b>Market</b> tab shows "+x% DPS" on each listing for the character on screen, and <b>Only upgrades</b> keeps just those. Nothing is bought on the site: listings are a snapshot, you buy in the game.',
     ]));
     h += card('Checking and sharing', list([
@@ -33904,6 +34163,8 @@ window.BOStartApp = function () {
     return { runes, deep: Math.min(deep, runes), need: Math.max(0, runes - deep) };
   }
   const optSockets = () => { const v = $('#optSockets').value.trim(); return v === '' || !(+v >= 0) ? '' : Math.min(9, Math.floor(+v)); };
+
+  const sockFrom = () => { const n = Object.values(GD.nodes).find(x => x.Kind === 'Socket'), m = /Rupture Level (\d+)/.exec((n && n.Text) || ''); return m ? +m[1] : 100; };
   function runeSocketHtml(o) {
     const { runes, deep, need } = runeNeed(), sk = o.sockets;
     const onTree = (o.list || []).filter(id => GD.nodes[id] && GD.nodes[id].Kind === 'Socket').length;
@@ -33914,7 +34175,7 @@ window.BOStartApp = function () {
     else t += ' (all kept; one more is taken only when the rune it would hold adds enough: set Dwarven Sockets to path to more or refund spares).';
     t += ' You wear ' + runes + ' Dwarven rune' + s(runes) + (deep ? ', ' + deep + ' held by your gear (Deep-Forged or Rivenhold)' : '') + ', so you need ' + need + '.';
     if (onTree < need) t += ' ' + (need - onTree) + ' of your runes count for nothing until the tree has ' + (need - onTree === 1 ? 'its socket' : 'their sockets') + '.';
-    return '<p class="hint' + (onTree < need || (sk && onTree < sk.want) ? ' gain down' : '') + '">' + esc(t) + ' Sockets take a rune from Rupture Level 110.</p>';
+    return '<p class="hint' + (onTree < need || (sk && onTree < sk.want) ? ' gain down' : '') + '">' + esc(t) + ' Sockets take a rune from Rupture Level ' + sockFrom() + '.</p>';
   }
 
 
@@ -34564,7 +34825,7 @@ window.BOStartApp = function () {
   }
   const gsPrioText = p => p <= 0 ? 'DPS only' : p >= 100 ? 'Defence only' : (100 - p) + '% DPS · ' + p + '% defence';
   const cmpModesHtml = () => '<div class="cmp-modes" role="tablist" aria-label="Item Simulator tools">' +
-    [['item', 'Item Compare', 'M3 7h13M12 3l4 4-4 4M21 17H8M12 13l-4 4 4 4'], ['gear', 'Gear Set Sim', 'M12 3 4 6v6c0 4.5 3.4 7.8 8 9 4.6-1.2 8-4.5 8-9V6z'], ['slot', 'Sim by Slot', 'M4 6h10M4 12h16M4 18h7M17 4v4M14 18h6'], ['riven', 'Best Rivenstone', 'M12 3 5 9l7 12 7-12zM5 9h14M9.5 9 12 21l2.5-12'], ['idol', 'Idol Sim', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], ['reclaim', 'Reclaim Finder', 'M12 3a9 9 0 1 0 9 9M21 4v5h-5M12 8v4l3 2']].map(([k, n, d]) => '<button type="button" class="cmp-mode' + (CMP.mode === k ? ' on' : '') + '" role="tab" aria-selected="' + (CMP.mode === k) + '" data-cmpmode="' + k + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><span>' + n + '</span></button>').join('') + '</div>';
+    [['item', 'Item Compare', 'M3 7h13M12 3l4 4-4 4M21 17H8M12 13l-4 4 4 4'], ['gear', 'Gear Set Sim', 'M12 3 4 6v6c0 4.5 3.4 7.8 8 9 4.6-1.2 8-4.5 8-9V6z'], ['slot', 'Sim by Slot', 'M4 6h10M4 12h16M4 18h7M17 4v4M14 18h6'], ['riven', 'Best Rivenstone', 'M12 3 5 9l7 12 7-12zM5 9h14M9.5 9 12 21l2.5-12'], ['idol', 'Idol Sim', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], ['reclaim', 'Reclaim Finder', 'M12 3a9 9 0 1 0 9 9M21 4v5h-5M12 8v4l3 2'], ['both', 'Gear + Tree Sim', 'M12 21V11M12 11 6 5M12 11l6-6M4 3h4v4H4zM16 3h4v4h-4zM10 9h4v4h-4zM7 21h10']].map(([k, n, d]) => '<button type="button" class="cmp-mode' + (CMP.mode === k ? ' on' : '') + '" role="tab" aria-selected="' + (CMP.mode === k) + '" data-cmpmode="' + k + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><span>' + n + '</span></button>').join('') + '</div>';
 
   function gsKey() {
     if (!st.ch) return '';
@@ -34872,6 +35133,95 @@ window.BOStartApp = function () {
       (GS.running ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="gs" style="width:' + Math.max(2, Math.round(GS.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(GS.phase) + '</div></div>' : '') +
       (GS.msg ? '<p class="hint pl-status">' + esc(GS.msg) + '</p>' : '') + '</div>';
     if (GS.res) h += gsResultHtml(GS.res);
+    return h;
+  }
+
+
+
+  const GT = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', prev: null, points: '' };
+  if (!(+GS.set.gtSockets >= 0)) GS.set.gtSockets = 3;
+  if (!(+GS.set.gtRuneTier >= 1)) GS.set.gtRuneTier = 1;
+  const gtTree = () => ({ keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, oaths: $('#optOaths').checked, ban: [...(st.ban || [])], keep: [...(st.keep || [])] });
+
+  const gtNow = () => st.ch ? pointsIn(st.ch.passives) : 0, gtPoints = () => { const now = gtNow(), v = Math.round(+GT.points) || 0; return v > 0 ? Math.max(now, Math.min(pointsCap(), v)) : now || pointsCap(); };
+  const gtKey = () => gsKey() + '|' + JSON.stringify([gtTree(), st.ch && st.ch.oaths, gtPoints()]);
+  const GT_SECONDS = 900; // the whole run, unless "No time limit" is ticked
+  function gtRun() {
+    if (!st.ch || !st.skill || GT.running || !window.BOBuildOpt) return;
+    const job = ++GT.job, key = gtKey();
+    Object.assign(GT, { running: true, res: null, msg: '', phase: 'Starting', p: 0, t0: performance.now(), key, prev: null });
+    const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) }), co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
+    const goals = [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)), tree = Object.assign(gtTree(), { lineOk: gsLineOk() });
+    const gen = BOBuildOpt.optimize(GD, SIM, JSON.parse(JSON.stringify(st.ch)), goals, o, { pool: gearPool(), seconds: GS.set.noLimit ? 0 : GT_SECONDS, points: gtPoints(), tree, sockets: GS.set.gtSockets, dwarvenTier: GS.set.gtRuneTier,
+      gear: Object.assign({}, GS.set, { idolAffixes: '', dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, locks: gsLocks(), block: gsBlocked() }), defence: gsDefence, defWeight: GS.set.prio / 100 });
+    renderCompare();
+    const step = () => {
+      if (job !== GT.job) return;
+      const t = performance.now(); let r;
+      try { do { r = gen.next(); if (r.value && r.value.phase) { GT.phase = r.value.phase; GT.p = Math.max(GT.p, r.value.p || 0); } } while (!r.done && !(r.value && r.value.need) && performance.now() - t < 30); }
+      catch (err) { GT.running = false; GT.msg = 'The search failed: ' + err.message; return renderCompare(); }
+      if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return gsProgress(GT, 'gt');
+      if (!r.done) { gsProgress(GT, 'gt'); soon(step); return; }
+      GT.running = false;
+      if (r.value.error) GT.msg = r.value.error; else GT.res = Object.assign(r.value, { key, skill: st.skill });
+      renderCompare();
+    };
+    soon(step);
+  }
+  function gtCancel() { GT.job++; GT.running = false; GT.msg = 'Search stopped.'; renderCompare(); }
+
+  function gtPut(b, msg) {
+    const ch = buildEditable(); Object.assign(ch, JSON.parse(JSON.stringify(b)));
+    CMP.aEdited = false; CMP.a = null; CMP.b = null; CMP.read = null; clearOpt(); GT.res = null; GT.msg = msg;
+    if (ch.plan) planChanged(ch, {}); else buildEdited(ch, {});
+  }
+  function gtEquip() {
+    const r = GT.res; if (!r || !st.ch || r.key !== gtKey()) return;
+    if (viewOnly()) { liveLock(); return; }
+    GT.prev = { who: gsLockKey(), b: JSON.parse(JSON.stringify({ items: st.ch.items, passives: st.ch.passives, oaths: st.ch.oaths || {} })) };
+    gtPut({ items: r.items, passives: r.passives, oaths: r.oaths }, 'The gear and tree found are on ' + st.ch.name + ' in this page.' + (st.ch.plan ? '' : ' Your save is never changed.'));
+  }
+  function gtBack() { const p = GT.prev; if (!p || !st.ch || p.who !== gsLockKey()) return; GT.prev = null; gtPut(p.b, 'Your gear and tree from before are back.'); }
+  function gtResultHtml(r) {
+    const names = r.skills.map(x => (GD.skills[lc(x.id)] || {}).Name || x.id), what = r.scored ? 'score' : 'DPS', g = planner.gear;
+    let h = '<div class="card cmp-result"><h2>Best gear and tree <span class="hint">' + esc(names.join(' + ')) + ', vs the configured enemy</span></h2>';
+    if (r.scored) h += gsScoredHtml(r, names);
+    else {
+      const sa = r.skills.reduce((a, x) => a + x.base, 0), sb = r.skills.reduce((a, x) => a + x.value, 0), label = esc(names.join(' + ')) + ', total DPS' + (names.length > 1 ? ' added up' : '');
+      h += '<div class="headline small">' + stat('Your build', num(sa), '', '', label) + stat('Best build', num(sb), '', 'main', label) +
+        stat('Change', (sb >= sa ? '+' : '') + num(sb - sa) + ' DPS', '<div class="delta ' + (r.gain >= 0 ? 'up' : 'down') + '">' + pct(r.gain) + (names.length > 1 ? ' weighted' : '') + '</div>', '', 'found in ' + (r.ms / 1000).toFixed(0) + ' s' + (r.timedOut ? ' (stopped at the time limit)' : '')) + '</div>';
+    }
+    if (!r.better) return h + '<p class="hint">Nothing better was found: your gear and tree stay.</p></div>';
+    h += '<ul class="opt-skills">' + [['Tree changed alone', r.treeAlone], ['Gear changed alone', r.gearAlone], ['Gear and tree together', r.gain]].map(([n, v]) => '<li><span>' + n + '</span><span class="v">' + pct(v) + ' ' + what + '</span></li>').join('') + '</ul>';
+    h += '<div class="cmp-actions"><button class="btn" type="button" data-gt="equip">Use this gear and tree</button><span class="hint">Changes ' + esc(st.ch.name) + ' in this page only' + (st.ch.plan ? '.' : '; your save is never changed.') + ' You can put the old build back.</span></div>';
+    h += '<div class="table-wrap"><table class="tbl gs-table gt-table"><thead><tr><th>Slot</th><th>Your item</th><th>New item</th></tr></thead><tbody>' + r.slots.map(s => '<tr class="gs-changed"><td>' + esc(gsSlotName(s.slot)) + '</td><td>' + gsItemLabel(s.was) + '</td><td>' + gsItemLabel(s.item, true) +
+      (s.item && s.item.slot === 'DwarvenRune' ? ' <span class="meta">' + (s.item.socket ? 'in the tree' : 'in your gear') + '</span>' : '') + (s.item ? '<details class="gs-lines"' + (s.item.slot === 'DwarvenRune' ? ' open' : '') + '><summary>Lines</summary><div class="cmp-tip pl-tip">' + g.tip(s.item, s.item.slot) + '</div></details>' : '') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.slots.map(s => s.item));
+    const say = ids => { const big = ids.filter(id => /^(Notable|Keystone|Socket|Choice)$/.test((GD.nodes[id] || {}).Kind)).map(id => '<b>' + esc(GD.nodes[id].Name) + '</b>'), n = ids.length - big.length; return big.concat(n ? [n + ' small node' + (n === 1 ? '' : 's')] : []).join(', ') || 'none'; };
+    h += '<p><span class="gain up">Take ' + r.add.length + ':</span> ' + say(r.add) + '</p><p><span class="gain down">Refund ' + r.remove.length + ':</span> ' + say(r.remove) + '</p>';
+    h += '<p class="hint">Dwarven Rune Sockets on the tree: ' + r.sockets.before + ' now, ' + r.sockets.after + ' in this build. Sockets take a rune from Rupture Level ' + sockFrom() + '.</p>';
+    if (r.tried.length) h += '<details class="gs-lines"><summary>Items a whole build was tried around</summary><ul class="opt-skills">' + r.tried.map(x => '<li><span>' + esc(BOBuildOpt.nameOf(GD, x.item)) + '</span><span class="v">' + pct(x.gain) + ' ' + what + '</span></li>').join('') + '</ul></details>';
+    return h + '<p class="hint">Not every combination can be tried, so a better build may exist. Costs of items, refunds and crafts are ignored.</p></div>';
+  }
+  function gtHtml() {
+    const S_ = GS.set, key = gtKey(), dis = GT.running ? ' disabled' : '';
+    if (GT.running && GT.key !== key) { GT.job++; GT.running = false; GT.msg = 'The character or a setting changed, so the search was stopped.'; }
+    if (GT.res && GT.res.key !== key) GT.res = null;
+    const pick = (id, list, v) => '<select id="' + id + '"' + dis + '>' + list.map(([k, t]) => '<option value="' + k + '"' + (+v === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+    let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Gear + Tree Sim</h2><p class="hint">Gear Set Sim keeps your tree and Optimize tree keeps your gear. This search changes both, so it can find an item that is only worth it with other nodes. Your supports, idols and Dragonling stay as they are.</p></div>' +
+      '<span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + dis + '>' + cmpSkillOptions() + '</select></label>' + (GT.running ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
+      bareItemsNote() + gsTopHtml(GT.running, true) + gsLocksHtml(GT.running) +
+      '<div class="gs-controls"><label class="field inline" title="How many passive points the new tree may use. Empty: as many as you have taken, or all of them when none is taken"><span>Passive points</span><input type="number" min="1" max="' + pointsCap() + '" id="gtPoints" placeholder="' + (gtNow() || pointsCap()) + '" value="' + esc(GT.points) + '"' + dis + '></label>' +
+      '<label class="field inline" title="The most Dwarven Rune Sockets the tree may hold. One is only taken when its rune beats what the points give elsewhere"><span>Dwarven sockets on the tree</span>' + pick('gtSock', [[0, 'Leave as they are']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, 'Up to ' + n])), S_.gtSockets) + '</label>' +
+      '<label class="field inline" title="Rare Dwarven runes are planned with one Damage line on this tier and up to three other lines on tier 5"><span>Damage line on rare runes</span>' + pick('gtRune', [[1, 'Tier 1'], [2, 'Tier 2'], [3, 'Tier 3'], [4, 'Tier 4'], [5, 'Tier 5']], S_.gtRuneTier) + '</label></div>' +
+      '<p class="hint">Dwarven runes drop with tiers 3 to 5. The Dwarven Forge (Rupture Level 200) raises a line up to tier 1.</p>' +
+      '<div class="gs-controls gs-goal">' + gsPrioHtml(GT.running) + gsLayersHtml(GT.running) + gsKindsHtml(GT.running) + '</div>' +
+      '<p class="hint">New keystones, Oaths, defence notables and your Keep and Never take marks follow the Passive tree tab.</p>' +
+      '<div class="cmp-actions">' + (GT.running ? '<button class="btn ghost" type="button" data-gt="cancel">Stop</button>' : '<button class="btn" type="button" data-gt="run"' + (st.skill ? '' : ' disabled') + '>' + (GT.res ? 'Search again' : 'Find the best gear and tree') + '</button>') +
+      (!GT.running && GT.prev && GT.prev.who === gsLockKey() ? '<button class="btn ghost" type="button" data-gt="back">Put my old build back</button>' : '') +
+      '<span class="hint">' + (!st.skill ? 'This plan has no damage skill yet: add one on the Build tab.' : S_.noLimit ? 'Runs until everything is tried, which can take a long time. The page stays usable.' : 'Takes up to ' + GT_SECONDS / 60 + ' minutes. The page stays usable.') + '</span></div>' +
+      (GT.running ? '<div class="gs-prog" role="progressbar" aria-label="Search progress"><div class="gs-bar"><div id="gsBar" data-run="gt" style="width:' + Math.max(2, Math.round(GT.p * 100)) + '%"></div></div><div class="hint" id="gsPhase">' + esc(GT.phase) + '</div></div>' : '') +
+      (GT.msg ? '<p class="hint pl-status">' + esc(GT.msg) + '</p>' : '') + '</div>';
+    if (GT.res) h += gtResultHtml(GT.res);
     return h;
   }
 
@@ -35492,13 +35842,14 @@ window.BOStartApp = function () {
   function renderCompare() {
     renderIdoWin();
     const el = $('#comparePane'); if (!el || el.hidden) return;
-    let h = cmpModesHtml() + '<div class="cmp-intro"><div class="eyebrow">BUILD TOOLS</div><h2>Item Simulator</h2><p>' + (CMP.mode === 'reclaim' ? 'See which red is the best one to reclaim next for your build.' : CMP.mode === 'gear' ? 'Find the best gear for a skill from every unique, Oathword and rare, for damage, defence or both, and see what it would do.' : CMP.mode === 'riven' ? 'See which line on your gear is worth a Rivenstone, or the best lines for all the stones you have.' : CMP.mode === 'idol' ? 'Find the best idols for a skill, with the best lines, in a Fossil layout that fits; the rest of your gear stays as it is.' : CMP.mode === 'slot' ? 'Pick one slot and see every unique, Oathword and rare that fits it, ranked by what it does for your skill with the rest of your gear as it is.' : 'Pick one of your items, then fill in the item you found or paste a screenshot of it, to see what swapping does to your damage and defence, and which one to wear.') + '</p></div>';
+    let h = cmpModesHtml() + '<div class="cmp-intro"><div class="eyebrow">BUILD TOOLS</div><h2>Item Simulator</h2><p>' + (CMP.mode === 'both' ? 'Change gear, passive tree and Dwarven rune sockets together and see the best whole build found.' : CMP.mode === 'reclaim' ? 'See which red is the best one to reclaim next for your build.' : CMP.mode === 'gear' ? 'Find the best gear for a skill from every unique, Oathword and rare, for damage, defence or both, and see what it would do.' : CMP.mode === 'riven' ? 'See which line on your gear is worth a Rivenstone, or the best lines for all the stones you have.' : CMP.mode === 'idol' ? 'Find the best idols for a skill, with the best lines, in a Fossil layout that fits; the rest of your gear stays as it is.' : CMP.mode === 'slot' ? 'Pick one slot and see every unique, Oathword and rare that fits it, ranked by what it does for your skill with the rest of your gear as it is.' : 'Pick one of your items, then fill in the item you found or paste a screenshot of it, to see what swapping does to your damage and defence, and which one to wear.') + '</p></div>';
     if (!st.ch) { el.innerHTML = h + '<div class="empty">Load a character or start a plan first.</div>'; return; }
     if (CMP.mode === 'gear') { el.innerHTML = h + gsHtml(); return; }
     if (CMP.mode === 'slot') { el.innerHTML = h + sbsHtml(); return; }
     if (CMP.mode === 'riven') { el.innerHTML = h + rvHtml(); return; }
     if (CMP.mode === 'idol') { el.innerHTML = h + idoHtml(); return; }
     if (CMP.mode === 'reclaim') { el.innerHTML = h + rfHtml(); return; }
+    if (CMP.mode === 'both') { el.innerHTML = h + gtHtml(); return; }
     cmpSync();
     const g = planner.gear, slot = cmpSlot(), ia = CMP.a.items[0] || null, ib = CMP.b.items[0] || null;
     h += '<div class="card cmp-pick"><div class="cmp-pick-head"><h2>Item slot</h2>' +
@@ -35616,6 +35967,7 @@ window.BOStartApp = function () {
       if (e.target.id === 'gsPrio') { const x = $('#gsPrioText'); if (x) x.textContent = gsPrioText(+e.target.value); }
       if (e.target.id === 'gsBlockFind') { const x = $('#gsBlockSug'); if (x) x.innerHTML = gsBlockSug(e.target.value); }
     });
+    el.addEventListener('change', e => { if (e.target.id === 'gtPoints') { GT.points = e.target.value === '' ? '' : String(Math.max(1, Math.min(pointsCap(), Math.round(+e.target.value) || 1))); return renderCompare(); } const k = { gtSock: 'gtSockets', gtRune: 'gtRuneTier' }[e.target.id]; if (k) { GS.set[k] = +e.target.value; store.set('gearSim', GS.set); renderCompare(); } });
     el.addEventListener('keydown', e => {
       if (e.target.id !== 'gsBlockFind' || e.key !== 'Enter') return;
       e.preventDefault(); const first = $('#gsBlockSug [data-gs-block]'); if (first) first.click();
@@ -35624,7 +35976,9 @@ window.BOStartApp = function () {
       const mb = e.target.closest('[data-cmpmode]');
       if (mb) { if (mb.dataset.cmpmode !== CMP.mode) { CMP.mode = mb.dataset.cmpmode; renderCompare(); } return; }
       const tb = e.target.closest('[data-gs-tier]');
-      if (tb) { if (!GS.running && !SBS.running && !tb.disabled) { setGearTier(tb.dataset.gsTier); store.set('gearSim', GS.set); GS.msg = ''; SBS.msg = ''; renderCompare(); } return; }
+      if (tb) { if (!GS.running && !SBS.running && !GT.running && !tb.disabled) { setGearTier(tb.dataset.gsTier); store.set('gearSim', GS.set); GS.msg = ''; SBS.msg = ''; renderCompare(); } return; }
+      const gt = e.target.closest('[data-gt]');
+      if (gt) { const a = gt.dataset.gt; if (a === 'run') gtRun(); else if (a === 'cancel') gtCancel(); else if (a === 'equip') gtEquip(); else if (a === 'back') gtBack(); return; }
       const gb = e.target.closest('[data-gs]');
       if (gb) { const a = gb.dataset.gs; if (a === 'run') gsRun(); else if (a === 'cancel') gsCancel(); else if (a === 'equip') gsEquip(); return; }
       const g1 = e.target.closest('[data-gs-one]');
@@ -36992,4 +37346,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'db2dff4214c5';
+;window.BO_SIM_STAMP = '923741f2d692';

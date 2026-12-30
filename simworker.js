@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '923741f2d692';
+self.BO_SIM_STAMP = 'cfe480de656e';
 
 
 
@@ -1579,7 +1579,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (w === 'enemy_low_life') return 0.5;
       if (w === 'you_not_hit') return 0.582;
       if (w === 'you_blocked') return 1 - Math.exp(-4 * EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100);
-      if (hallowSteady(GD, ch, hero)) return 1; // enemy_hallowed
+
+
+      if (hallowSteady(GD, ch, hero) || opts.hallowed) return 1;
       let off = 1;
       for (const { l } of lines) if (l.Rule === 'hallow' && ruleTags(l).every(t => ctx.tags.has(t))) {
         const A = l.Args || {}, ev = lc(A.event), r = ev === 'block' ? EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100 : ev === 'crit' && hallowCrit != null ? hallowCrit : eventRate(ev);
@@ -2882,6 +2884,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const own = ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '', pin = o.mainSkill || own;
     if (pin) out.main = lc(pin);
     out.pin = lc(own);
+    if (o.enemyHallowedGround) out.hallowed = true; // the tick in Configure Enemy (sim125 planned)
     if (+o.totemCount > 0) out.totemCount = +o.totemCount;
     if (+o.projOnTarget > 0) out.projOnTarget = +o.projOnTarget;
     if (+o.hitsPerSecOverride > 0) out.hitsPerSec = +o.hitsPerSecOverride;

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '8cfb3db4eb60';
+self.BO_SIM_STAMP = '571bd85790f8';
 
 
 
@@ -531,6 +531,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     for (const id of new Set(ch.bar || [])) { const S = GD.skills[id]; if (S && S.Role === 'helper' && +(S.Minion || {}).AttackEvery > 0) for (const l0 of S.Lines || []) { const l = lineOf(l0); if (l && l.Stat && !arr(l.Tags).length) push(l.Stat === 'enemy_resist_lowered' ? Object.assign({ foe: true }, l) : l, S.Name); } }
+
+
+
+
+
+
+
+    for (const id of new Set((ch.bar || []).map(lc))) { const S = GD.skills[id]; if (S && S.Role === 'summon' && arr((GD.minions || {}).Owners).some(o => lc(o.Id) === id && o.Group === 'Army')) for (const l0 of S.Lines || []) { const l = lineOf(l0); if (l && l.Stat && !['life_inc', 'copy_share'].includes(l.Stat) && arr(l.Tags).length) push(Object.assign({ gemOf: id }, l), S.Name); } }
     return effects(GD, ch, layMarks(GD, ch, out));
   }
 
@@ -746,16 +754,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
   function golemLife(GD, ch, lines) {
     const w = wield(GD, ch), when = atRest(), M = GD.minions || {}; let top = 0;
     for (const id of new Set((ch.bar || []).map(lc))) {
       const o = arr(M.Owners).find(x => lc(x.Id) === id && x.LifeCurve), g = (ch.skills || []).find(x => x.id === id) || { level: 1 }, ctx = { tags: tagsOf(GD, id, g.supports), wield: w, when };
       if (!o || !(o.Life > 0) || !ctx.tags.has('golem')) continue;
-      let level = g.level || 1, inc = 0;
-      const add = (l, roll, sup) => { if (scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'life_inc' && (sup || forMinions(l))) inc += num(l, roll); };
+      let level = g.level || 1, inc = 0, each = 0;
+      const add = (l, roll, sup) => { if (scaled(l) || !reaches(l, ctx)) return; if (l.Stat === 'extra_minions' && lc(l.Of) === 'minion') each += num(l, roll); if (l.Stat === 'gem_level') level += num(l, roll); if (l.Stat === 'life_inc' && (sup || forMinions(l))) inc += num(l, roll); };
       for (const e of lines) add(e.l, e.roll);
       for (const sid of supportSet(GD, g.supports)) for (const l of (GD.supports[sid] || {}).Mods || []) add(lineOf(l) || {}, undefined, true);
-      const C = arr(M.LifeCurve); top = Math.max(top, o.Life * (C[Math.max(1, Math.min(C.length, Math.round(level))) - 1] || 1) * Math.max(0, 1 + inc / 100));
+      const S = GD.skills[id] || {}, own = l0 => { const l = lineOf(l0); if (l && l.Stat === 'life_inc') add(l, undefined, true); }; arr(S.Lines).forEach(own); for (const r of S.AtLevel || []) if (level >= r.Level) arr(r.Lines).forEach(own);
+      const C = arr(M.LifeCurve); top = Math.max(top, o.Life * (C[Math.max(1, Math.min(C.length, Math.round(level))) - 1] || 1) * Math.max(0, 1 + inc / 100) * (1 + (+o.GrowInstead || 0) / 100 * Math.floor(each + 1e-9)));
     }
     return top;
   }
@@ -834,12 +845,35 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   function layMarks(GD, ch, out) {
     const rules = out.filter(({ l }) => l.Rule === 'lay_on_hit');
     const ids = gemIds(ch), lays = re => rules.some(({ l }) => re.test((l.Args || {}).of) && ids.some(id => { const t = tagsOf(GD, id, ((ch.skills || []).find(g => g.id === id) || {}).supports); return ruleTags(l).every(x => t.has(x)); }))
-      || (ch.skills || []).some(g => (g.supports || []).some(sid => ((GD.supports[sid] || {}).Mods || []).some(l => l.Rule === 'lay_on_hit' && re.test((l.Args || {}).of))));
+      || (ch.skills || []).some(g => (!arr(ch.bar).length || g.id === lc(ch.main) || ch.bar.some(b => lc(b) === g.id)) && (g.supports || []).some(sid => ((GD.supports[sid] || {}).Mods || []).some(l => l.Rule === 'lay_on_hit' && re.test((l.Args || {}).of))));
     if (!out.some(({ l }) => l.mark) && lays(/mark/i)) for (const l of curseLines(GD, 'hunters_mark', 1)) out.push({ l, src: l.src });
-    if (!out.some(({ l }) => l.fx === 'unravel') && lays(/unravel/i)) {
-      const S = GD.skills[lc(ch.main) || ids[0]] || {}, t = lc(S.DamageType), u = (GD.curses || {})['unravel_' + t]; if (u) for (const l of curseLines(GD, u.Id, 1)) out.push({ l, src: l.src });
+    if (!ch.noUnravel && !out.some(({ l }) => l.fx === 'unravel') && lays(/unravel/i)) {
+      const u = (GD.curses || {})['unravel_' + unravelType(GD, ch, lc(ch.main) || ids[0])]; if (u) for (const l of curseLines(GD, u.Id, 1)) out.push({ l, src: l.src });
     }
     return out;
+  }
+
+
+
+
+
+  function unravelType(GD, ch, main) {
+    if (!GD.skills[main]) return '';
+    const r = calcSkill(GD, Object.assign({}, ch, { noUnravel: true }), main, { hand: true, noCalls: true, whole: true, main }); if (!r || !r.min) return lc(GD.skills[main].DamageType);
+    const v = r.min.map((x, i) => x + r.max[i]), at = CORE.filter(i => i < 5).reduce((a, i) => v[i] > v[a] ? i : a, 0);
+    return v[5] > v[at] ? '' : TYPES[at];
+  }
+
+
+
+
+
+  function hallowSteady(GD, ch, hero) {
+    if (hero.hallowSteady != null) return hero.hallowSteady;
+    const bar = arr(ch.bar).length ? ch.bar.map(lc) : gemIds(ch), gem = id => (ch.skills || []).find(g => g.id === id) || {}, rules = hero.lines.map(e => e.l);
+    for (const id of new Set(bar.concat(lc(ch.main) || []))) if (GD.skills[id]) rules.push(...arr(GD.skills[id].Lines).map(lineOf), ...supportSet(GD, gem(id).supports).filter(s => supportMet(GD, s, hero.attributes)).flatMap(s => arr((GD.supports[s] || {}).Mods).map(lineOf)));
+    const sky = () => bar.some(id => tagsOf(GD, id, gem(id).supports).has('skyfall'));
+    return hero.hallowSteady = rules.some(l => { if (!l || l.Rule !== 'hallow') return false; const ev = lc((l.Args || {}).event); return ['use', 'hit', 'nth use', 'nth hit', 'minion hit'].includes(ev) || /skyfall/.test(ev) && sky(); });
   }
 
 
@@ -1328,7 +1362,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     level = Math.max(1, Math.min(40, Math.round(level)));
 
 
-    const lines = hero.lines.slice(), add = (l, src, own, sup) => { l = lineOf(l); if (l && (l.Stat || l.Rule)) lines.push({ l, src, own: !!own, sup: !!sup }); };
+    const lines = hero.lines.filter(e => e.l.gemOf !== id), add = (l, src, own, sup) => { l = lineOf(l); if (l && (l.Stat || l.Rule)) lines.push({ l, src, own: !!own, sup: !!sup }); };
     for (const l of S.Lines || []) add(l, S.Name, true);
     for (const r of S.AtLevel || []) if (level >= r.Level) for (const l of r.Lines || []) add(l, S.Name + ' (gem level ' + r.Level + ')', true);
     let manaMult = 1;
@@ -1405,7 +1439,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      for (const a of GD.ailmentGround || []) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat) add(l, a.Name); }
+      for (const a of GD.ailmentGround || []) for (const l0 of a.Mods || []) { const l = lineOf(l0); if (l && l.Stat) add(l, a.Name, true); } // own: it reaches Minions (hallowSteady)
 
 
 
@@ -1531,7 +1565,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (w === 'enemy_low_life') return 0.5;
       if (w === 'you_not_hit') return 0.582;
       if (w === 'you_blocked') return 1 - Math.exp(-4 * EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100);
-      let off = 1; // enemy_hallowed
+      if (hallowSteady(GD, ch, hero)) return 1; // enemy_hallowed
+      let off = 1;
       for (const { l } of lines) if (l.Rule === 'hallow' && ruleTags(l).every(t => ctx.tags.has(t))) {
         const A = l.Args || {}, ev = lc(A.event), r = ev === 'block' ? EVENT_RATE['when hit'] * Math.max(0, Math.min(100, +hero.block || 0)) / 100 : ev === 'crit' && hallowCrit != null ? hallowCrit : eventRate(ev);
         if (ev === 'crit') onHallow = true;
@@ -1585,7 +1620,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       const mainAdds = l.Stat === 'added' && lc(arr(l.Types)[0]) === 'skill' && mainId === id && hero.lines.some(x => x.src === e.src && x.l.Rule === 'focus');
-      if (isMinion && !forMinions(l) && !mainAdds && !e.own && !e.sup && l.Stat !== 'extra_minions' && l.Rule !== 'combo' && !MINION_TAGS.has(ruleTags(l)[0])) continue;
+
+
+
+      if (isMinion && !forMinions(l) && !mainAdds && !e.own && !e.sup && l.Stat !== 'extra_minions' && l.Rule !== 'combo' && !ruleTags(l).slice(0, 1).some(t => t.split(' and ').some(x => MINION_TAGS.has(x)))) continue;
 
 
 
@@ -1691,14 +1729,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    for (const { l, src } of fit) if (l.Stat === 'added') {
+
+
+
+    const levelled = new Set(fit.filter(e => e.sup || e.own || focus.src && e.src === focus.src));
+    for (const e of fit) if (e.l.Stat === 'added') { const { l, src } = e;
 
 
 
 
       const flat = lc(arr(l.Types)[0]) === 'skill', t = flat ? (isAttack ? 0 : own) : TYPES.indexOf(lc(arr(l.Types)[0] || 'physical')); if (t < 0) continue;
       if (flat && focus.src && src === focus.src && mainId !== id) continue;
-      const k = flat ? addedAt(level) : 1, lo = k * (Array.isArray(l.V) ? l.V[0] : +l.V || 0), hi = k * (l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : +l.V || 0);
+      const k = flat && levelled.has(e) ? addedAt(level) : 1, lo = k * (Array.isArray(l.V) ? l.V[0] : +l.V || 0), hi = k * (l.V2 != null ? +l.V2 : Array.isArray(l.V) ? l.V[1] : +l.V || 0);
       min[t] += lo * addK; max[t] += hi * addK;
     }
     for (const { l, roll } of fit) if (l.Stat === 'gain_as_extra') {

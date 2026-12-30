@@ -1,15 +1,15 @@
 {
  "schema": 1,
- "version": "1.1.8",
- "file": "app-1.1.8.js",
- "sha256": "f8811d8a0058e567d72fe7e22dc58296837261f14f6aee251aad9b692d0869ca",
- "sig": "8GMC7rZdL7tGVsTWA6f7bq3piyhNYDXSq/KfSOGVnfgwnmRHugI4Fty4qmxu3J0YvcNrwHXYQ8RO6WLBvLswDA==",
+ "version": "1.2.0",
+ "file": "app-1.2.0.js",
+ "sha256": "3b4a2d16793f9670fde3055ec26b0af21f80326d950242f4e0127c80f41275f2",
+ "sig": "+TmqeXWBK2ukL3zt1fUwUl+aUO8JKtBd4Pf1KboaCG4SGFUVMy37XlB17dAZN4Bja4TAE8TiiPbJ4BcIHHP5DQ==",
  "minLoader": 1,
  "notes": [
-  "Works with Patch 125: the Bag panel, pickups and live links read the new character saves.",
-  "Each map shows its Riven Tier next to its Rupture Level.",
-  "Red Shards are counted again. A Shard for another red no longer changes the red shown under Reclaiming.",
-  "Deaths show at once, and maps with an apostrophe in their name (Jarl's Watch) are tracked. The Dwarven Fossil no longer counts as a red. A Seal reward is named as the last reclaim gain."
+  "New Timer tab: time a run of 30 or 60 minutes, or your own length, and see what it brought in, in total and per hour.",
+  "You can pause a run or stop it early. A run is kept if the app or the game closes.",
+  "Finished runs are kept on your PC with a name you choose. Put two side by side, or copy one as text.",
+  "Unique Sigils no longer count as reds."
  ],
- "built": "2026-12-26T03:00:17.701Z"
+ "built": "2026-12-30T18:33:46.023Z"
 }

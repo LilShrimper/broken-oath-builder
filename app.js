@@ -1,4 +1,4 @@
-window.BO_APP_V = 1041;
+window.BO_APP_V = 1042;
 
 
 
@@ -11296,6 +11296,7 @@ window.BOCompanion = function (ctx) {
       '<b>Tormented maps</b>: a badge as soon as the map has an Oath-stone, then the Torment\'s kills, band and time.',
       '<b>Map history</b>: every map of the session in a table, with its time, XP, gold, kills, reds and bag pickups.',
       '<b>Past sessions</b>: each session is kept when you reset it, change character or close the app, with its totals, what it added to your bag and every map.',
+      '<b>Timed runs</b>: time 30 or 60 minutes or your own length, then see what the run brought in, in total and per hour. Finished runs stay on your PC, and two can be shown side by side.',
       '<b>Reset session</b>: start counting again whenever you want.']));
 
     const who = card('What it is for', list([

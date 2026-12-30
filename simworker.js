@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '41d96fe4bed0';
+self.BO_SIM_STAMP = '8cfb3db4eb60';
 
 
 
@@ -1297,6 +1297,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const perS = ((GD.gemGrowth || {}).ManaASecondByLevel || [])[level - 1], own = (S.ManaByLevel || [])[level - 1] != null ? S.ManaByLevel[level - 1] : +S.ManaCost || 0;
     return S.WeaponPct != null && own > 0 && perS && W.row && W.row.AttacksPerSecond ? perS / W.row.AttacksPerSecond * (S.WeaponTimePct != null ? S.WeaponTimePct : 100) / 100 : own;
   }
+  const TRIGGER_ROWS = new Set(['channel_conduit', 'cast_on_crit', 'cast_when_hit', 'cast_on_minion_death', 'oathcall', 'oathstone_answer']);
   function calcSkill(GD, ch, skillId, opts) {
     opts = opts || {};
     const id = lc(skillId), S = GD.skills[id];
@@ -1333,13 +1334,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     let manaMult = 1;
     for (const sid of supIds) {
       const P = GD.supports[sid]; if (!P) { notes.push('Support not in the game data: ' + sid); continue; }
+
+
+
+
+      if (!opts.unmetSupports && !supportMet(GD, sid, hero.attributes)) { const n = supportNeed(GD, sid); notes.push(P.Name + ' not counted: it needs ' + n.need + ' ' + n.attr.replace(/^./, c => c.toUpperCase()) + '.'); continue; }
       for (const l0 of (P.Mods || []).concat(P.Lines || [])) {
         let l = lineOf(l0);
         if (l.Rule === 'cast_on' && l === triggerRule({ Mods: [l] })) continue; // counted at the Skill it fires (triggerOf)
 
 
-        const steps = P.LinesAtGemLevel && l.Stat && P.LinesAtGemLevel[l.Stat];
-        if (steps) { const row = steps.find(r => level <= r[0]) || steps[steps.length - 1]; l = Object.assign({}, l, { V: row[1] }); }
+
+
         add(l, P.Name, false, true);
       }
 
@@ -1349,7 +1355,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      const tl = P.Kind === 'Trigger' ? 0 : Math.max(0, Math.min(5, +((gem.temper || {})[sid]) || 0));
+
+
+
+      const tl = TRIGGER_ROWS.has(sid) ? 0 : Math.max(0, Math.min(5, +((gem.temper || {})[sid]) || 0));
       if (tl) add({ Stat: 'damage_more', V: TEMPER_MORE * tl }, P.Name + ' (Tempered ' + tl + ')', false, true);
       manaMult *= Math.max(1, (+P.ManaMultiplier || 1) - (+P.ManaMultiplier > 1 ? TEMPER_COST * tl : 0));
     }
@@ -1440,7 +1449,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return /^an? /.test(ev) && words(ev).every(t => mine().has(t)) ? 1 : 0;
     };
 
-    const eventRate = ev => (ev === 'warcry' && !onBar('cry')) || (ev === 'sheathe' && !onBar('sheathe')) || (ev === 'trap off' && !onBar('trap')) || (ev === 'channel pulse' && !tags.has('channelling')) || ev === 'move' ? 0 : EVENT_RATE[ev] || 0;
+    const eventRate = ev => (ev === 'warcry' && !onBar('cry')) || (ev === 'sheathe' && !onBar('sheathe')) || (ev === 'trap off' && !onBar('trap')) || ev === 'move' ? 0 : EVENT_RATE[ev] || 0;
 
 
 
@@ -1497,7 +1506,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const raises = !isMinion && S.Minion && arr(S.Lines).some(l => l.Rule === 'call_on' && lc((l.Args || {}).event) === 'kill') ? Object.assign({}, ctx, { tags: new Set([...ctx.tags, 'minion']) }) : null;
+
+
+
+
+    const raises = !isMinion ? Object.assign({}, ctx, { tags: new Set([...ctx.tags, 'minion']) }) : null;
     let neverCrit = 0, onShock = false, onFreeze = false, comeBack = 0; const frozen = opts.freezeShare && opts.freezeShare.id === id ? opts.freezeShare : null; const hitMore = [], nexts = [];
     if (hero.lines.some(({ l }) => l.Rule === 'edge_of_death')) ctx.when.add('you_low_life');
 
@@ -1564,7 +1577,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       if (l.Rule === 'heavy_blow' && arr(l.When).includes('enemy_far') && !(+opts.distance > 0 && +opts.distance <= 7)) { l = Object.assign({}, l, { When: arr(l.When).filter(w => w !== 'enemy_far') }); e = Object.assign({}, e, { l }); }
-      if (!reaches(l, ctx) && !(e.sup && raises && l.Stat === 'damage_more' && reaches(l, raises))) continue;
+      if (!reaches(l, ctx) && !((e.sup || e.own) && raises && reaches(l, raises))) continue;
 
 
 
@@ -1588,7 +1601,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      if (l.Rule === 'returning') { const A = l.Args || {}; if (!isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); if (+A.v && +A.v !== 35) again += A.v / 100; else comeBack++; } continue; }
+      if (l.Rule === 'returning') { const A = l.Args || {}; if (e.sup || !isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) { fit.push(e); if (+A.v && +A.v !== 35) again += A.v / 100; else comeBack++; } continue; }
       if (l.Rule === 'mirror') { if (hero.lines.some(x => x.mirror)) fit.push(e); else notCounted.push({ src: e.src, line: l, roll: e.roll }); continue; } // mirrorRing: its lines are in the sheet already
 
       if (l.Rule === 'empower_next' || (l.Rule === 'sure_crit' && (l.Args || {}).event)) { if (!isMinion && ruleTags(l).every(t => t.split(' ').every(x => tags.has(x)))) nexts.push(e); continue; }
@@ -1604,7 +1617,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune') { if (arr(ch.items).some(x => x.slot === 'DwarvenRune')) fit.push(e); continue; } // in the runes' lines already (collectLines)
       if (l.Stat === 'effect_inc' && !scaled(l) && Object.values(FX).some(k => k.includes(lc(l.Of)))) { if (hero.lines.some(({ l: x }) => x.fx && FX[x.fx].includes(lc(l.Of)))) fit.push(e); continue; } // in the lines already (effects)
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
-      if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l, roll: e.roll }); continue; }
+      if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l, roll: e.roll, sup: e.sup }); continue; }
       fit.push(e);
     }
 
@@ -1936,12 +1949,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     let struck = 0, helperHits = 0, extraLays = 0, coldStrikes = 0, asCold = 0; // the last two: strikes of the hit's own types and of all of it as Cold, for the Freeze bar
     for (const n of notCounted) {
       const l = n.line, A = l.Args || {}, ev = lc(A.event), v = (A.v === 'rolled' ? +n.roll || num(l) : A.v != null ? +A.v : num(l, n.roll)) || 0, every = Math.max(1, +A.n || EVENT_N[ev] || 1);
-      const fits = !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => ruleOwn.has(t) || ruleOwn.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => ruleOwn.has(x)))); // ruleOwn: above
+
+
+
+
+
+      const fits = n.sup || !A.tags || String(A.tags).split(/,\s*/).map(lc).every(t => ruleOwn.has(t) || ruleOwn.has(t.replace(' ', '_')) || t.split(' and ').some(p => p.split(' ').every(x => ruleOwn.has(x)))); // ruleOwn: above
       if (!fits || (ev === 'nth poison' && !ctx.when.has('enemy_poisoned'))) continue; // Poisons: only for a Skill that lays them, our reading
 
 
 
-      const own = !isMinion, as = TYPES.indexOf(lc(A.type)), strikeAs = as < 0 ? strikeOne : bareOne * enemyK[as], helpAs = as < 0 || !(helperOne > 0) ? 1 : bareHelp * enemyK[as] / helperOne, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeAs; if (as < 0) coldStrikes += hits * v / 100; else if (TYPES[as] === 'cold') asCold += hits * v / 100; n.used = true; } };
+      const own = !isMinion || !!n.sup, as = ev === 'move' ? -1 : TYPES.indexOf(lc(A.type)), strikeAs = as < 0 ? strikeOne : bareOne * enemyK[as], helpAs = as < 0 || !(helperOne > 0) ? 1 : bareHelp * enemyK[as] / helperOne, strike = hits => { if (hits > 0) { struck += hits * v / 100 * strikeAs; if (as < 0) coldStrikes += hits * v / 100; else if (TYPES[as] === 'cold') asCold += hits * v / 100; n.used = true; } };
       if (l.Rule === 'stack_on' && lc(A.stack) === 'extra bleeds') {
 
 
@@ -2109,7 +2127,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (row) { row.dps += dps; row.into = dps; } else ailRows.push({ id: a.Id, chance: 100, one, dps, into: dps, seconds: secs, rate: lays, inc: ailInc(own, [a.Id, 'all_dot']), stands: lit, held: n });
     }
     if (entShare > 0) {
-      let one = 0; for (let t = 0; t < 5; t++) one += mid[t] * part0 * (1 + ailInc(t, ['entropy']) / 100) * moreK[t];
+
+
+
+      let one = 0; for (let t = 0; t < 5; t++) one += mid[t] * part0 * (1 + ailInc(t, ['entropy']) / 100) * moreK[t] * enemyK[t];
       one *= (R.EntropyPaysPct || 155) / 100 * entShare * critK;
 
 

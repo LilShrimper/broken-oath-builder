@@ -1,4 +1,4 @@
-window.BO_APP_V = 1045;
+window.BO_APP_V = 1046;
 
 
 
@@ -5003,6 +5003,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
 (function (root) {
   'use strict';
   const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -5023,7 +5024,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const locks = (cfg.gear || {}).locks || {}, runesLocked = Object.keys(locks).some(k => /^DwarvenRune/.test(k)), moveRunes = maxSock > 0 && !runesLocked;
     const nodesIn = ch => [...new Set((ch.passives || []).map(rid))].filter(id => GD.nodes[id] && GD.nodes[id].Kind !== 'Start' && !/^om103_/.test(id)); // as treeopt.js counts points
     const isRune = it => it.slot === 'DwarvenRune', ownRunes = (ch0.items || []).filter(isRune);
-    const all = cfg.seconds > 0 ? cfg.seconds : Infinity, gearMax = Math.min(cfg.gearSeconds || 600, all / 10), treeMax = Math.min(cfg.treeMs || 240000, all * 50), quickMax = Math.min(cfg.treeMs || 15000, 15000, all * 11), quickN = cfg.quick || QUICK;
+    const free = !(cfg.seconds > 0), all = free ? Infinity : cfg.seconds, cap = (own, most, share) => free ? own || Infinity : Math.min(own || most, most, share); // free: only a cap the caller names (tests)
+    const gearMax = cap(cfg.gearSeconds, 600, all / 10), treeMax = cap(cfg.treeMs, 240000, all * 50), quickMax = cap(cfg.treeMs, 15000, all * 11), quickN = cfg.quick || QUICK;
     let calcs = 0;
 
 
@@ -5065,7 +5067,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         yield v && v.phase ? { phase: label + ': ' + v.phase.replace(/^Pass \d+ · /, ''), p: top } : null;
       }
     }
-    const gearCfg = o => Object.assign({}, cfg.gear, { pool: cfg.pool || null, dwarvenTier: moveRunes ? cfg.dwarvenTier : 0, defWeight: cfg.defWeight, maxRes: cfg.maxRes, resTarget: cfg.resTarget, noLimit: false, seconds: Math.max(1, Math.min(gearMax, left() / 1000)) }, o);
+    const gearCfg = o => Object.assign({}, cfg.gear, { pool: cfg.pool || null, dwarvenTier: moveRunes ? cfg.dwarvenTier : 0, defWeight: cfg.defWeight, maxRes: cfg.maxRes, resTarget: cfg.resTarget, noLimit: gearMax === Infinity, seconds: Math.max(1, Math.min(gearMax, left() / 1000)) }, o);
     function* gearStep(b, label, lo, hi, more) {
 
       const off = new Set(b.short.filter(it => !locks[it.slot])), ch = off.size ? Object.assign({}, b.ch, { items: b.ch.items.filter(i => !off.has(i)) }) : b.ch;
@@ -34545,7 +34547,7 @@ window.BOStartApp = function () {
       chk('runes', 'Runes in rares', 'Fill the sockets of rare items with the best runes') +
       chk('oathsworn', 'Oathsworn rares', 'Each rare the search makes also gets its Oathsworn line (the Cube: a rare, a Tier V or better rune and 3 Core Embers): a 7th line from the item\'s own pool at the best tier its item level allows. The line is not graded, so it never makes a rare Great or Flawless. Rares you wear now are kept as they are')) +
 
-      '<label class="check-row gs-nolimit" title="Off: the search stops after 1 to 5 minutes and shows the best found so far. On: it tries everything, which can take several minutes on a heavy build. Stop still works"><input type="checkbox" data-gs-set="noLimit"' + (S_.noLimit ? ' checked' : '') + dis + '><span>No time limit (slow)</span></label>' +
+      '<label class="check-row gs-nolimit" title="' + (CMP.mode === 'both' ? 'Off: the search stops after ' + GT_SECONDS / 60 + ' minutes and shows the best found so far. On: every gear and tree step runs to its end, which can take much longer. Stop ends it without a result' : 'Off: the search stops after 1 to 5 minutes and shows the best found so far. On: it tries everything, which can take several minutes on a heavy build. Stop still works') + '"><input type="checkbox" data-gs-set="noLimit"' + (S_.noLimit ? ' checked' : '') + dis + '><span>No time limit (slow)</span></label>' +
       '</div></div></div>' + gsBlockHtml(off);
   };
   GS.set.layers = Object.assign({ life: true, es: true, armour: true, evasion: true, block: true }, GS.set.layers || {});
@@ -35935,7 +35937,7 @@ window.BOStartApp = function () {
       if (t.dataset.gsLock) { setGsLock(t.dataset.gsLock, t.value); GS.msg = ''; return renderCompare(); }
       if (t.dataset.gsSet === 'noLimit' && t.checked) {
         t.checked = false;
-        confirmInPage('Run without a time limit?', 'The search will try every item and line instead of stopping at its time limit. On a heavy build that can take several minutes, and the page may feel slow while it runs. You can still press Stop. This setting resets when you reload the page.', 'Turn off the time limit', true)
+        confirmInPage('Run without a time limit?', CMP.mode === 'both' ? 'Every gear and tree step will run to its end instead of the search stopping after ' + GT_SECONDS / 60 + ' minutes. On a heavy build that can take very long, and the page may feel slow while it runs. Stop ends the search without a result. This setting resets when you reload the page.' : 'The search will try every item and line instead of stopping at its time limit. On a heavy build that can take several minutes, and the page may feel slow while it runs. You can still press Stop. This setting resets when you reload the page.', 'Turn off the time limit', true)
           .then(ok => { if (ok) { GS.set.noLimit = true; GS.msg = ''; renderCompare(); } });
         return;
       }

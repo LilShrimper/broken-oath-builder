@@ -1,4 +1,4 @@
-window.BO_APP_V = 1046;
+window.BO_APP_V = 1047;
 
 
 
@@ -5004,6 +5004,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
 (function (root) {
   'use strict';
   const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -5016,7 +5018,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   function* optimize(GD, S, ch0, skill, simOpt, cfg) {
     cfg = cfg || {};
     const GEAR = lib('BOGearOpt', './gearopt.js'), TREE = lib('BOTreeOpt', './treeopt.js'), PARTS = lib('BOBuildParts', './buildparts.js');
-    const t0 = Date.now(), endAt = cfg.seconds > 0 ? t0 + cfg.seconds * 1000 : Infinity, left = () => endAt - Date.now(), late = () => left() <= 0;
+    const t0 = Date.now(), endAt = cfg.seconds > 0 ? t0 + cfg.seconds * 1000 : Infinity, left = () => endAt - Date.now(), halted = () => typeof cfg.stop === 'function' && !!cfg.stop(), late = () => halted() || left() <= 0;
     const tries = Math.max(0, cfg.tries == null ? 4 : Math.round(+cfg.tries) || 0), maxSock = Math.max(0, Math.min(9, Math.round(+cfg.sockets) || 0));
     const goals = (Array.isArray(skill) ? skill : [{ id: skill, w: 1 }]).filter(g => g && g.id && g.w > 0).map(g => ({ id: g.id, w: +g.w, withMain: !!g.withMain, opt: g.opt || simOpt }));
     const rid = id => GD.nodes[id] ? id : ((GD.moved || {})[id] || id);
@@ -5060,6 +5062,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     function* sub(gen, label, lo, hi) {
       let top = lo;
       for (;;) {
+        if (halted()) return null; // the callers keep the build they had
         const r = gen.next(); if (r.done) return r.value;
         const v = r.value;
         if (v && v.need) { yield v; continue; }
@@ -5115,8 +5118,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     }
 
 
-    const treeAlone = yield* treeStep(start, 'Tree alone', 0, 0.06);
-    const gearAlone = late() ? start : yield* gearStep(start, 'Gear alone', 0.06, 0.16);
+    const treeAlone = yield* treeStep(start, 'Tree alone', 0, 0.06), treeDone = !halted();
+    const gearAlone = late() ? start : yield* gearStep(start, 'Gear alone', 0.06, 0.16), gearDone = !halted();
     const first = late() ? best : yield* settle(gearAlone, 'In turns', 0.16, 0.4, 3, true);
     const plain = best, trail = [];
 
@@ -5126,6 +5129,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     function* scores(ch, lists) {
       const req = { need: lists.map(passives => ({ passives })), oaths: ch.oaths || {}, dragon: null, ctx: { ch, goals: goals.map(g => ({ id: g.id, opt: g.opt })) }, got: null };
       if (SIM && lists.length > 1) yield req;
+      if (halted()) return lists.map(() => 0);
       return lists.map((passives, i) => { const g = req.got && req.got[i]; return mix(g ? g.d : sheets(Object.assign({}, ch, { passives })).map(x => x.d)); });
     }
 
@@ -5173,6 +5177,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const c = go[i], lo = 0.65 + 0.35 * i / go.length, hi = 0.65 + 0.35 * (i + 1) / go.length, nm = 'Around ' + nameOf(GD, c.item);
         let b = yield* gearStep(c.b, nm + ', gear', lo, lo + (hi - lo) * 0.35, { locks: Object.assign({}, locks, { [c.slot]: 'refill' }) });
         if (!late()) b = yield* treeStep(b, nm + ', tree', lo + (hi - lo) * 0.35, lo + (hi - lo) * 0.5);
+        if (halted()) break;
         trail.push({ slot: c.slot, item: c.item, value: b.v, gain: b.v / start.raw - 1 }); // with the item worn: the rounds below may take it off again
         if (!late() && (b.short.length || b.v > plain.v * 0.9)) yield* settle(b, nm, lo + (hi - lo) * 0.5, hi, 2);
       }
@@ -5185,13 +5190,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const it of left0) out.push({ slot: it.slot, item: null, was: it });
     const gain = b => b.raw / start.raw - 1;
     return {
-      gain: gain(best), treeAlone: gain(treeAlone.v > 0 ? treeAlone : start), gearAlone: gain(gearAlone), inTurns: gain(plain), better: best.v > start.raw * (1 + 1e-6),
+      gain: gain(best), treeAlone: treeDone ? gain(treeAlone.v > 0 ? treeAlone : start) : null, gearAlone: gearDone ? gain(gearAlone) : null, inTurns: gain(plain), better: best.v > start.raw * (1 + 1e-6),
       ch: best.ch, items: best.ch.items, passives: best.ch.passives, oaths: best.ch.oaths || {},
       slots: out, add: [...B].filter(id => !A.has(id)), remove: [...A].filter(id => !B.has(id)),
       sockets: { before: [...A].filter(isSock).length, after: [...B].filter(isSock).length }, runes: best.ch.items.filter(isRune),
       skills: goals.map((g, i) => ({ id: g.id, w: g.w, base: base[i], value: best.d[i], gain: base[i] > 0 ? best.d[i] / base[i] - 1 : 0 })), multi: goals.length > 1,
       tried: trail.sort((a, b) => b.value - a.value), scored, defWeight: defW, maxRes: wantRes, resTarget: target, def: scored ? { before: def0, after: cfg.defence(best.ch) } : null,
-      calcs, ms: Date.now() - t0, timedOut: late(),
+      calcs, ms: Date.now() - t0, timedOut: !halted() && late(), stopped: halted(),
     };
   }
   function nameOf(GD, it) {
@@ -34547,7 +34552,7 @@ window.BOStartApp = function () {
       chk('runes', 'Runes in rares', 'Fill the sockets of rare items with the best runes') +
       chk('oathsworn', 'Oathsworn rares', 'Each rare the search makes also gets its Oathsworn line (the Cube: a rare, a Tier V or better rune and 3 Core Embers): a 7th line from the item\'s own pool at the best tier its item level allows. The line is not graded, so it never makes a rare Great or Flawless. Rares you wear now are kept as they are')) +
 
-      '<label class="check-row gs-nolimit" title="' + (CMP.mode === 'both' ? 'Off: the search stops after ' + GT_SECONDS / 60 + ' minutes and shows the best found so far. On: every gear and tree step runs to its end, which can take much longer. Stop ends it without a result' : 'Off: the search stops after 1 to 5 minutes and shows the best found so far. On: it tries everything, which can take several minutes on a heavy build. Stop still works') + '"><input type="checkbox" data-gs-set="noLimit"' + (S_.noLimit ? ' checked' : '') + dis + '><span>No time limit (slow)</span></label>' +
+      '<label class="check-row gs-nolimit" title="' + (CMP.mode === 'both' ? 'Off: the search stops after ' + GT_SECONDS / 60 + ' minutes and shows the best found so far. On: every gear and tree step runs to its end, which can take much longer. Stop shows the best build found so far' : 'Off: the search stops after 1 to 5 minutes and shows the best found so far. On: it tries everything, which can take several minutes on a heavy build. Stop still works') + '"><input type="checkbox" data-gs-set="noLimit"' + (S_.noLimit ? ' checked' : '') + dis + '><span>No time limit (slow)</span></label>' +
       '</div></div></div>' + gsBlockHtml(off);
   };
   GS.set.layers = Object.assign({ life: true, es: true, armour: true, evasion: true, block: true }, GS.set.layers || {});
@@ -35106,7 +35111,7 @@ window.BOStartApp = function () {
       stat('Resistances', resLine(B), '<div class="delta">was ' + resLine(A) + '</div>', '', 'Fire / Cold / Lightning / Poison, not capped · found in ' + (r.ms / 1000).toFixed(1) + ' s' + (r.timedOut ? ' (stopped at the time limit)' : '')) + '</div>';
     if (gsLayerLine(A, B)) h += '<p class="hint">' + gsLayerLine(A, B) + '</p>';
     h += '<p class="hint">Weighed as ' + gsPrioText(Math.round(r.defWeight * 100)) + (r.maxRes ? ', with ' + (GS.set.resPoison ? 'Fire, Cold, Lightning and Poison' : 'Fire, Cold and Lightning') + ' resistance brought to ' + r.resTarget + '% first' : '') + '.</p>';
-    if (r.maxRes) h += B.miss > 0 ? '<p class="hint bad">The target was not reached: ' + Math.round(B.miss) + ' resistance point' + (Math.round(B.miss) === 1 ? '' : 's') + ' still missing' + (r.timedOut ? ' when the time ran out. Equip the set and search again to continue' : ' with the items this search may use') + '.</p>' : '<p class="hint good">Every resistance asked for is at ' + r.resTarget + '% or more.</p>';
+    if (r.maxRes) h += B.miss > 0 ? '<p class="hint bad">The target was not reached: ' + Math.round(B.miss) + ' resistance point' + (Math.round(B.miss) === 1 ? '' : 's') + ' still missing' + (r.timedOut ? ' when the time ran out. Equip the set and search again to continue' : r.stopped ? ' when you stopped the search' : ' with the items this search may use') + '.</p>' : '<p class="hint good">Every resistance asked for is at ' + r.resTarget + '% or more.</p>';
     if (r.skills.length > 1) h += '<ul class="opt-skills">' + r.skills.map((x, i) => '<li><span>' + skillDot(x.id) + esc(names[i]) + ' <span class="c">weight ' + x.w + '</span></span><span class="v">' + num(x.base) + ' → ' + num(x.value) + ' DPS (' + pct(x.gain) + ')</span></li>').join('') + '</ul>';
     return h;
   }
@@ -35140,7 +35145,7 @@ window.BOStartApp = function () {
 
 
 
-  const GT = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', prev: null, points: '' };
+  const GT = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', prev: null, points: '', gen: null, halt: false };
   if (!(+GS.set.gtSockets >= 0)) GS.set.gtSockets = 3;
   if (!(+GS.set.gtRuneTier >= 1)) GS.set.gtRuneTier = 1;
   const gtTree = () => ({ keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, oaths: $('#optOaths').checked, ban: [...(st.ban || [])], keep: [...(st.keep || [])] });
@@ -35151,12 +35156,12 @@ window.BOStartApp = function () {
   function gtRun() {
     if (!st.ch || !st.skill || GT.running || !window.BOBuildOpt) return;
     const job = ++GT.job, key = gtKey();
-    Object.assign(GT, { running: true, res: null, msg: '', phase: 'Starting', p: 0, t0: performance.now(), key, prev: null });
+    Object.assign(GT, { running: true, res: null, msg: '', phase: 'Starting', p: 0, t0: performance.now(), key, prev: null, halt: false });
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) }), co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const goals = [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)), tree = Object.assign(gtTree(), { lineOk: gsLineOk() });
-    const gen = BOBuildOpt.optimize(GD, SIM, JSON.parse(JSON.stringify(st.ch)), goals, o, { pool: gearPool(), seconds: GS.set.noLimit ? 0 : GT_SECONDS, points: gtPoints(), tree, sockets: GS.set.gtSockets, dwarvenTier: GS.set.gtRuneTier,
+    const gen = BOBuildOpt.optimize(GD, SIM, JSON.parse(JSON.stringify(st.ch)), goals, o, { pool: gearPool(), seconds: GS.set.noLimit ? 0 : GT_SECONDS, stop: () => GT.halt && GT.gen === gen, points: gtPoints(), tree, sockets: GS.set.gtSockets, dwarvenTier: GS.set.gtRuneTier,
       gear: Object.assign({}, GS.set, { idolAffixes: '', dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, locks: gsLocks(), block: gsBlocked() }), defence: gsDefence, defWeight: GS.set.prio / 100 });
-    renderCompare();
+    GT.gen = gen; renderCompare();
     const step = () => {
       if (job !== GT.job) return;
       const t = performance.now(); let r;
@@ -35170,7 +35175,15 @@ window.BOStartApp = function () {
     };
     soon(step);
   }
-  function gtCancel() { GT.job++; GT.running = false; GT.msg = 'Search stopped.'; renderCompare(); }
+
+
+  function gtCancel() {
+    if (!GT.running) return;
+    GT.job++; GT.running = false; GT.halt = true; GT.msg = 'Search stopped before a better build was found.';
+    try { let r; do r = GT.gen.next(); while (!r.done); if (!r.value.error && r.value.better) { GT.res = Object.assign(r.value, { key: GT.key, skill: st.skill }); GT.msg = 'Search stopped. The best build found so far is shown below.'; } }
+    catch (err) { GT.msg = 'The search failed: ' + err.message; }
+    renderCompare();
+  }
 
   function gtPut(b, msg) {
     const ch = buildEditable(); Object.assign(ch, JSON.parse(JSON.stringify(b)));
@@ -35194,7 +35207,7 @@ window.BOStartApp = function () {
         stat('Change', (sb >= sa ? '+' : '') + num(sb - sa) + ' DPS', '<div class="delta ' + (r.gain >= 0 ? 'up' : 'down') + '">' + pct(r.gain) + (names.length > 1 ? ' weighted' : '') + '</div>', '', 'found in ' + (r.ms / 1000).toFixed(0) + ' s' + (r.timedOut ? ' (stopped at the time limit)' : '')) + '</div>';
     }
     if (!r.better) return h + '<p class="hint">Nothing better was found: your gear and tree stay.</p></div>';
-    h += '<ul class="opt-skills">' + [['Tree changed alone', r.treeAlone], ['Gear changed alone', r.gearAlone], ['Gear and tree together', r.gain]].map(([n, v]) => '<li><span>' + n + '</span><span class="v">' + pct(v) + ' ' + what + '</span></li>').join('') + '</ul>';
+    h += '<ul class="opt-skills">' + [['Tree changed alone', r.treeAlone], ['Gear changed alone', r.gearAlone], ['Gear and tree together', r.gain]].filter(x => x[1] != null).map(([n, v]) => '<li><span>' + n + '</span><span class="v">' + pct(v) + ' ' + what + '</span></li>').join('') + '</ul>';
     h += '<div class="cmp-actions"><button class="btn" type="button" data-gt="equip">Use this gear and tree</button><span class="hint">Changes ' + esc(st.ch.name) + ' in this page only' + (st.ch.plan ? '.' : '; your save is never changed.') + ' You can put the old build back.</span></div>';
     h += '<div class="table-wrap"><table class="tbl gs-table gt-table"><thead><tr><th>Slot</th><th>Your item</th><th>New item</th></tr></thead><tbody>' + r.slots.map(s => '<tr class="gs-changed"><td>' + esc(gsSlotName(s.slot)) + '</td><td>' + gsItemLabel(s.was) + '</td><td>' + gsItemLabel(s.item, true) +
       (s.item && s.item.slot === 'DwarvenRune' ? ' <span class="meta">' + (s.item.socket ? 'in the tree' : 'in your gear') + '</span>' : '') + (s.item ? '<details class="gs-lines"' + (s.item.slot === 'DwarvenRune' ? ' open' : '') + '><summary>Lines</summary><div class="cmp-tip pl-tip">' + g.tip(s.item, s.item.slot) + '</div></details>' : '') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.slots.map(s => s.item));
@@ -35937,7 +35950,7 @@ window.BOStartApp = function () {
       if (t.dataset.gsLock) { setGsLock(t.dataset.gsLock, t.value); GS.msg = ''; return renderCompare(); }
       if (t.dataset.gsSet === 'noLimit' && t.checked) {
         t.checked = false;
-        confirmInPage('Run without a time limit?', CMP.mode === 'both' ? 'Every gear and tree step will run to its end instead of the search stopping after ' + GT_SECONDS / 60 + ' minutes. On a heavy build that can take very long, and the page may feel slow while it runs. Stop ends the search without a result. This setting resets when you reload the page.' : 'The search will try every item and line instead of stopping at its time limit. On a heavy build that can take several minutes, and the page may feel slow while it runs. You can still press Stop. This setting resets when you reload the page.', 'Turn off the time limit', true)
+        confirmInPage('Run without a time limit?', CMP.mode === 'both' ? 'Every gear and tree step will run to its end instead of the search stopping after ' + GT_SECONDS / 60 + ' minutes. On a heavy build that can take very long, and the page may feel slow while it runs. You can press Stop at any time and get the best build found so far. This setting resets when you reload the page.' : 'The search will try every item and line instead of stopping at its time limit. On a heavy build that can take several minutes, and the page may feel slow while it runs. You can still press Stop. This setting resets when you reload the page.', 'Turn off the time limit', true)
           .then(ok => { if (ok) { GS.set.noLimit = true; GS.msg = ''; renderCompare(); } });
         return;
       }

@@ -1,4 +1,4 @@
-window.BO_APP_V = 1040;
+window.BO_APP_V = 1041;
 
 
 
@@ -26043,9 +26043,11 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
   const fillsTriggers = (GD, id) => {
     if (arr((ownerOf(GD, id) || {}).Flags).includes('FillsTriggers')) return true; if (!is130(GD)) return false;
-    const T = arr((GD.skills[id] || {}).Tags).map(lc); return (T.includes('orb') || T.includes('spark')) && !['minion', 'totem', 'trap', 'bomb'].some(t => T.includes(t));
+    const T = arr((GD.skills[id] || {}).Tags).map(lc); return (T.includes('orb') || T.includes('spark') || T.includes('brand')) && !['minion', 'totem', 'trap', 'bomb'].some(t => T.includes(t));
   };
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
   const lasting = (GD, id) => !!(ownerOf(GD, id) && !ownerOf(GD, id).LinkedSkill) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
@@ -26054,6 +26056,18 @@ window.BOCloud = function (ctx) {
   const linksTo = (gem, id) => !!gem.link && linksOf(gem).includes(id);
 
   const ownTrigger = (GD, gem) => gem && gem.link !== undefined && !linksOf(gem).length ? triggerIn(GD, gem) : null;
+
+
+
+  const CAST_ON = P => arr(P && P.Mods).some(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked');
+  function curseStands(GD, ch, id, main) {
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s]));
+    if (me && me.supports.includes('woe_bearer')) return true; // 0x6f3b730 passes over a gem with it (row +0x28)
+    const by = gems.filter(s => s.id !== lc(id) && bar.has(s.id) && linksTo(s, lc(id)) && holds(s)), own = !!me && me.link !== undefined && !linksOf(me).length && holds(me);
+    if (!by.length && !own) return true;
+    const m = gems.find(s => s.id === lc(main)); if (!m) return true;
+    return dealsDamage(GD, m.id) && (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m) && !!triggerIn(GD, by.length ? by.find(s => s === m) : me);
+  }
 
   function triggerOf(GD, ch, id, opts) {
     const gems = ch.skills || [], me = gems.find(s => s.id === id);
@@ -27153,7 +27167,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -27733,14 +27747,17 @@ window.BOCloud = function (ctx) {
   const woesOf = (GD, c) => 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
   const woeLimit = (GD, ch) => woesOf(GD, character(GD, ch, {}));
 
+
   function woesHeld(GD, ch, list, c) {
     const woes = list.filter(x => x.Kind === 'Woe'); if (woes.length < 2) return list;
     const bar = arr(ch && ch.hotbar).map(lc), at = x => { const i = bar.indexOf(lc(x.Skill || x.Id)); return i < 0 ? 1e3 : i; };
-    const keep = new Set(woes.map((x, i) => [x, at(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(-(c ? woesOf(GD, c) : woeLimit(GD, ch))).map(x => x[0]));
+    const keep = new Set(woes.map((x, i) => [x, at(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, c ? woesOf(GD, c) : woeLimit(GD, ch)).map(x => x[0]));
     return list.filter(x => x.Kind !== 'Woe' || keep.has(x));
   }
 
 
+
+  const curseStands = (GD, ch, id, main) => S5.curseStands(GD, { bar: arr(ch && ch.hotbar).map(lc), skills: arr(ch && ch.sockets).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), supports: arr(s.supports).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) })) }, id, main || (ch && ch.mainSkill));
   const cursesTicked = (GD, o) => Object.entries((o && o.curses) || {}).filter(([id, c]) => c && c.on && (GD.curses || {})[lc(id)]).map(([id]) => GD.curses[lc(id)]);
   const cursesOn = (GD, ch, o, c) => woesHeld(GD, ch, cursesTicked(GD, o), c);
   function enemyLines(GD, ch, o, c0) {
@@ -27773,7 +27790,10 @@ window.BOCloud = function (ctx) {
 
 
     { const K = (GD.blessings || {}).kindling; if (K && o.vowTicks && !off.has('vow:kindling') && arr(K.OpensFor).map(lc).includes(lc(ch.classId))) {
-      const typed = Math.min(K.Max || 0, +((o.charges || {}).kindling) || 0), n = typed > 0 ? typed : kindles(GD, ch, bar.concat(lc(o.mainSkill))) ? K.Max || 0 : 0;
+
+
+      const up = arr(ch.sockets).filter(s => s && s.skill && bar.includes(lc(s.skill))).flatMap(s => arr(s.supports)).flatMap(x => arr(((GD.supports || {})[lc(x).replace('@granted', '')] || {}).Mods)).filter(l => l.Stat === 'stack_max' && lc(l.Of) === 'kindling').reduce((m, l) => Math.max(m, +l.V || 0), 0);
+      const max = (K.Max || 0) + up, typed = Math.min(max, +((o.charges || {}).kindling) || 0), n = typed > 0 ? typed : kindles(GD, ch, bar.concat(lc(o.mainSkill))) ? max : 0;
       if (n > 0) out.push({ id: 'kindling', stacks: n });
     } }
     for (const k of ['fury', 'insight', 'resolve']) { const n = +((o.charges || {})[k]) || 0; if (n > 0 && !off.has('charge:' + k)) out.push({ id: k, stacks: n }); }
@@ -28096,7 +28116,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
+  const api = { curseStands, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -28641,16 +28661,20 @@ window.BOStartApp = function () {
   }
   function curseOnBar(ch, c) { const id = String(curseSkill(c)).toLowerCase(); return !!id && (ch.hotbar || []).some(h => String(h || '').toLowerCase() === id); }
 
+
+  function curseTicked(ch, c) { return curseOnBar(ch, c) && SIM.curseStands(GD, ch, curseSkill(c), ch.mainSkill || (st.ch === ch && st.skill) || store.get('skill:' + ch.id, null)); }
+
+
   function trimWoes(ch, newest) {
     if (!ch) return;
     const on = Object.values(GD.curses).filter(c => c.Kind === 'Woe' && c.Id !== newest && (st.curses[c.Id] || {}).on); if (!on.length) return;
     const bar = (ch.hotbar || []).map(h => String(h || '').toLowerCase()), at = c => { const i = bar.indexOf(String(curseSkill(c)).toLowerCase()); return i < 0 ? 1e3 : i; };
     const room = SIM.woeLimit(GD, ch) - (newest && (st.curses[newest] || {}).on ? 1 : 0);
-    for (const c of on.sort((a, b) => at(a) - at(b)).slice(0, Math.max(0, on.length - room))) st.curses[c.Id] = Object.assign({}, st.curses[c.Id], { on: false });
+    for (const c of on.sort((a, b) => at(a) - at(b)).slice(Math.max(0, room))) st.curses[c.Id] = Object.assign({}, st.curses[c.Id], { on: false });
   }
   function syncCurseBar() {
     if (!st.ch || !st.curses) return;
-    const now = new Set(Object.values(GD.curses).filter(c => curseOnBar(st.ch, c)).map(c => c.Id));
+    const now = new Set(Object.values(GD.curses).filter(c => curseTicked(st.ch, c)).map(c => c.Id));
     if (st.curseBar && st.curseBarCh === st.ch.id) for (const c of Object.values(GD.curses)) {
       const was = st.curseBar.has(c.Id), is = now.has(c.Id);
       if (was !== is) { st.curses[c.Id] = Object.assign({ dread: 0 }, st.curses[c.Id] || {}, { on: is }, is ? { dread: defaultDread(st.ch, c) } : {}); if (is && c.Kind === 'Woe') trimWoes(st.ch, c.Id); }
@@ -28722,7 +28746,7 @@ window.BOStartApp = function () {
     oldPost = false;
     st.curses = {};
     for (const c of Object.values(GD.curses)) {
-      const onBar = curseOnBar(ch, c), kept = (f.curses || {})[c.Id];
+      const onBar = curseTicked(ch, c), kept = (f.curses || {})[c.Id];
       st.curses[c.Id] = kept && kept.bar === onBar ? { on: !!kept.on, dread: Math.max(0, +kept.dread || 0) } : { on: onBar, dread: onBar ? defaultDread(ch, c) : 0 };
     }
     trimWoes(ch);
@@ -28757,7 +28781,7 @@ window.BOStartApp = function () {
   function fightNow(ch) {
     const f = { enemyLevel: st.enemyLevel || null, enemyRL: st.enemyRL || null, curses: {}, off: [...st.off].filter(k => FIGHT_OFF.test(k)).sort(), vowbreak: [...st.vowbreak].sort(), tryHeralds: st.tryHeralds, charges: st.charges, unsworn: st.unsworn || [] };
     for (const c of Object.values(GD.curses)) {
-      const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseOnBar(ch, c);
+      const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseTicked(ch, c);
       if (!!cs.on !== onBar || (+cs.dread || 0) !== (onBar ? defaultDread(ch, c) : 0)) f.curses[c.Id] = { on: !!cs.on, dread: +cs.dread || 0, bar: onBar };
     }
     for (const k of ['enemyHallowedGround', 'hallowCG', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance', 'poisonStacks']) f[k] = st[k];
@@ -36378,7 +36402,7 @@ window.BOStartApp = function () {
       if (!ch.mainSkill) return null;
       const D = GD.deep || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || [];
       const lvl = rl > 0 ? (rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]) : undefined;
-      const curses = {}; for (const id of ch.hotbar || []) if (GD.curses[id]) curses[id] = { on: true, dread: 0 };
+      const curses = {}; for (const id of ch.hotbar || []) if (GD.curses[id] && SIM.curseStands(GD, ch, id, ch.mainSkill)) curses[id] = { on: true, dread: 0 };
       const r = SIM.sheetOf(GD, ch, ch.mainSkill, { enemyRarity: 'boss', enemyLevel: lvl, ruptureLevel: rl > 0 ? rl : undefined, curses });
       return r && !r.error && !r.unsupported && r.dps > 0 ? r.dps : null;
     },
@@ -36964,4 +36988,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '571bd85790f8';
+;window.BO_SIM_STAMP = 'db2dff4214c5';

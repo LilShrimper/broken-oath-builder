@@ -1,4 +1,4 @@
-window.BO_APP_V = 1042;
+window.BO_APP_V = 1043;
 
 
 
@@ -24249,6 +24249,9 @@ window.BOChat = function (ctx) {
 
   const FOLLOW_LADDER = false;
   const FOLLOW_GAME = true;
+
+
+  const known = f => !!f && (f.schema === 1 || f.schema === 2);
   const isGame = hero => /^live\//.test(hero || '');
 
   const gameCode = t => { const s = String(t || '').trim(), m = s.match(/\/builds\/live\/([a-z0-9]{6,20})\.json(?:[?#].*)?$/) || s.match(/^([a-z0-9]{6,20})$/); return m ? m[1] : ''; };
@@ -24344,13 +24347,13 @@ window.BOChat = function (ctx) {
     async function match(ch) {
       if (!ch.league || !ch.classId || !(ch.items || []).length) return '';
       const list = await ctx.apiJson('builds/' + lc(ch.league) + '/' + ch.classId + '.json');
-      if (!list || list.schema !== 1 || !Array.isArray(list.heroes)) return '';
+      if (!known(list) || !Array.isArray(list.heroes)) return '';
       const at = Date.parse(ch.savedAt || '') || Date.now();
       const cand = list.heroes.filter(h => h && h.build && /^[a-f0-9]{16}$/.test(h.hero || '') && Math.abs((+h.level || 0) - (+ch.level || 0)) <= 1)
         .sort((a, b) => Math.abs(Date.parse(a.updated_at) - at) - Math.abs(Date.parse(b.updated_at) - at)).slice(0, MATCH_FILES);
       const scores = [];
       for (const h of cand) {
-        const f = await ctx.apiJson(h.build); if (!f || f.schema !== 1 || !f.build || f.kept_build) continue;
+        const f = await ctx.apiJson(h.build); if (!known(f) || !f.build || f.kept_build) continue;
         scores.push({ hero: h.hero, n: alike(ch, ctx.charFromApi(f)) });
         if (scores[scores.length - 1].n >= 0.85) break; // this one: no need to read the rest
       }
@@ -24416,7 +24419,7 @@ window.BOChat = function (ctx) {
       busy = true; say('Reading the game\'s live link…');
       try {
         let f = null; try { f = await ctx.apiJson('builds/live/' + code + '.json'); } catch (e) { say('Could not read the game\'s live link. Try again in a moment.'); return; }
-        const heroes = f && f.schema === 1 && Array.isArray(f.heroes) ? f.heroes.filter(h => h && h.build && /^[a-f0-9]{16}$/.test(h.hero || '')) : [];
+        const heroes = known(f) && Array.isArray(f.heroes) ? f.heroes.filter(h => h && h.build && /^[a-f0-9]{16}$/.test(h.hero || '')) : [];
         if (!heroes.length) { say('The game has not published that live link yet. It appears a minute or two after Share live is switched on: try again then.'); return; }
         let p; try { p = await ctx.fromCode((await read(l.id)).code); } catch (e) { say('Could not read ' + l.name + '\'s stored build. Try again in a moment.'); return; }
         const same = heroes.filter(h => lc(h.class) === lc(p.classId));
@@ -24435,7 +24438,7 @@ window.BOChat = function (ctx) {
 
 
 
-    const gameHeroes = f => f && f.schema === 1 && Array.isArray(f.heroes) ? f.heroes.filter(h => h && h.build && h.class && /^[a-f0-9]{16}$/.test(h.hero || '')) : [];
+    const gameHeroes = f => known(f) && Array.isArray(f.heroes) ? f.heroes.filter(h => h && h.build && h.class && /^[a-f0-9]{16}$/.test(h.hero || '')) : [];
     async function makeFromGame(text) {
       if (!FOLLOW_GAME) return;
       const code = gameCode(text);

@@ -1,4 +1,4 @@
-window.BO_APP_V = 1052;
+window.BO_APP_V = 1053;
 
 
 
@@ -5086,7 +5086,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (wantRes) s /= 1 + 4 * Math.max(0, D.miss) / target;
       return s;
     };
-    const bare = it => { const c = Object.assign({}, it); delete c.socket; return JSON.stringify(c); };
+    const bare = it => { const c = Object.assign({}, it); delete c.socket; delete c.seat; return JSON.stringify(c); };
     const linesOf = r => (r && r.hero && r.hero.lines) || null, needCheck = !(cfg.gear || {}).ignoreAttr;
     const shortOf = (ch, r) => { const L = linesOf(r); return !needCheck || !L ? [] : (ch.items || []).filter(it => !missed.has(bare(it)) && GEAR.wearShort(GD, ch, L, it)); };
     const missed = new Set(); for (const it of shortOf(ch0, now[0].r)) missed.add(bare(it)); // the hero wears it already: allowed
@@ -5123,14 +5123,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const own = [...new Map(b.ch.items.filter(isRune).concat(ownRunes).map(it => [bare(it), it])).values()];
       const r = yield* sub(GEAR.optimize(GD, S, ch, goals, simOpt, gearCfg({ runesOnly: maxSock + PARTS.gearRuneRoom(GD, ch.items), runesHave: own, seconds: 60, defence: items => cfg.defence(Object.assign({}, ch, { items })) })), label, lo, lo);
       if (!r || r.error) return b.ch;
-      return Object.assign({}, b.ch, { items: ch.items.concat(r.runes.map(it => { const c = Object.assign({}, it); delete c.socket; return c; })) });
+      return Object.assign({}, b.ch, { items: ch.items.concat(r.runes.map(it => { const c = Object.assign({}, it); delete c.socket; delete c.seat; return c; })) });
     }
 
 
     const seated = ch => {
       if (!moveRunes) return ch;
-      const s = PARTS.runeSeats(GD, ch), at = new Map([...s.seat].map(([id, it]) => [it, id]));
-      return Object.assign({}, ch, { items: ch.items.filter(i => !s.out.includes(i)).map(i => { if (!isRune(i)) return i; const c = Object.assign({}, i); delete c.socket; if (at.has(i)) c.socket = at.get(i); return c; }) });
+      const s = PARTS.runeSeats(GD, ch), at = new Map([...s.seat].map(([id, it]) => [it, id])), inGear = new Map(s.gear.map(([slot, it]) => [it, slot]));
+      return Object.assign({}, ch, { items: ch.items.filter(i => !s.out.includes(i)).map(i => { if (!isRune(i)) return i; const c = Object.assign({}, i); delete c.socket; delete c.seat; if (at.has(i)) c.socket = at.get(i); if (inGear.has(i)) c.seat = inGear.get(i); return c; }) });
     };
     function* treeStep(b, label, lo, hi, quick) {
       const ch = yield* spareRunes(b, label, lo);
@@ -7477,7 +7477,8 @@ window.BOPlanner = function (ctx) {
       .concat(it.aspect ? ['a' + it.aspect] : []) // The Split Aspect's roll (29 Dec 2026): its Seed, or an Aspect by name
       .concat(it.needs131 && ['Tome', 'Wand', 'Staff', 'Shield', 'Quiver'].includes((GD.bases[lc(it.base)] || {}).Class) ? ['n'] : []) // dropped since Patch 131 (29 Dec 2026)
       .concat(it.hold ? ['h'] : []); // a Rivenhold Dwarven Rune Socket (30 Nov 2026)
-    p.items = p.items.map(row);
+    const lifted = PARTS.runeSeats(GD, p).gear.find(([slot]) => p.items.some(i => i.slot === slot && PARTS.liftsRune(GD, i))); // the rune a red lifts: which one it is changes the numbers
+    p.items = p.items.map(it => row(it).concat(lifted && lifted[1] === it ? ['s' + lifted[0]] : []));
     if (Array.isArray(p.idolShelf) && p.idolShelf.length) p.idolShelf = p.idolShelf.map(row); else delete p.idolShelf; // spare idols (character.js), not worn
     return 'BOS1.' + (await toCode(p)).slice(5);
   }
@@ -7494,6 +7495,7 @@ window.BOPlanner = function (ctx) {
         else if (/^q\d+$/.test(x)) it.quality = +x.slice(1);
         else if (/^r\d+$/.test(x)) it.redStep = +x.slice(1);
         else if (/^a(-?\d+|[A-Z][a-z]+)$/.test(x)) it.aspect = +x.slice(1) || x.slice(1);
+        else if (/^s[A-Z][a-z]+\d?$/.test(x)) it.seat = x.slice(1); // the piece whose socket holds this Dwarven rune (30 Dec 2026)
         else if (x === 'h') it.hold = true;
         else if (x === 'n') it.needs131 = 1;
       }
@@ -7917,11 +7919,11 @@ window.BOCreator = function (ctx) {
       if (runes.length > sockets.length + extra) throw new Error(runes.length + ' dwarven runes but only ' + sockets.length + ' rune socket' + (sockets.length === 1 ? '' : 's') + ' on the tree' + (extra ? ' and ' + extra + ' on Deep-Forged or Rivenhold items' : '') + '.');
 
 
-      const seats = window.BOBuildParts.gearSeats(GD, gear), runeAt = sockets.map(n => [n, -1]).concat(seats.map(n => [9, n]));
+      const RS = window.BOBuildParts.runeSeats(GD, { items: gear, passives: sockets.map(n => 'r60_socket_' + n) }), runeAt = new Map([...RS.seat].map(([id, r]) => [r, [+id.split('_').pop(), -1]]).concat(RS.gear.map(([slot, r]) => [r, [9, window.BOBuildParts.RUNE_SEATS.indexOf(slot)]])));
       const kept = items().filter(isBag);
       const fresh = gear.map(it => {
         if (it.slot === 'Idol') { const [x, y] = idolAt[idols.indexOf(it)]; return newItem(it, { slot: 'Idol', x, y }); }
-        if (it.slot === 'DwarvenRune') return newItem(it, { slot: 'DwarvenRune', x: runeAt[runes.indexOf(it)][0], y: runeAt[runes.indexOf(it)][1] });
+        if (it.slot === 'DwarvenRune') return newItem(it, { slot: 'DwarvenRune', x: runeAt.get(it)[0], y: runeAt.get(it)[1] }); // the place the sim counts it in (buildparts.js runeSeats)
         return newItem(it, { slot: it.slot, x: -1, y: -1 });
       });
       need(rec, 'Items').v.items = [...kept, ...fresh];
@@ -25626,8 +25628,14 @@ window.BOCloud = function (ctx) {
 
 
 
-    { const k = 1 + out.reduce((v, { l, roll }) => l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune' ? v + num(l, roll) : v, 0) / 100;
-      if (k !== 1) for (const [it, own] of worn) if (it.slot === 'DwarvenRune') for (const e of own) { if (e.l.Stat) e.l = scaleLine(e.l, k); else if (e.l.Args && +e.l.Args.v) e.l = Object.assign({}, e.l, { Args: Object.assign({}, e.l.Args, { v: e.l.Args.v * k }) }); if (e.roll != null) e.roll *= k; } }
+
+
+
+    const liftRune = (own, k) => { for (const e of own) { if (e.l.Stat) e.l = scaleLine(e.l, k); else if (e.l.Args && +e.l.Args.v) e.l = Object.assign({}, e.l, { Args: Object.assign({}, e.l.Args, { v: e.l.Args.v * k }) }); if (e.roll != null) e.roll *= k; } };
+    const runeEffect = list => 1 + list.reduce((v, { l, roll }) => l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune' ? v + num(l, roll) : v, 0) / 100;
+    if (is132(GD)) { for (const [it, own] of worn) { const k = it.slot !== 'DwarvenRune' ? runeEffect(own) : 1; if (k !== 1) for (const [r, lines] of worn) if (r.slot === 'DwarvenRune' && r.seat === it.slot) liftRune(lines, k); } }
+    else { const k = runeEffect(out);
+      if (k !== 1) for (const [it, own] of worn) if (it.slot === 'DwarvenRune') liftRune(own, k); }
 
 
 
@@ -26820,7 +26828,7 @@ window.BOCloud = function (ctx) {
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
       if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { const A = l.Args || {}, n = +A.max || 1; fit.push(e); if (+A.v && +A.v !== 35) { again += n * A.v / 100; jumpWhole += n * (1 - A.v / 100); } else jumpHits += n; } continue; } // the parts step below; its own share: canChain above
       if (['shock', 'chill', 'freeze'].includes(lc(l.Of)) && l.Stat === 'effect_inc' && !scaled(l) && l.PerLevel == null) { fit.push(e); continue; } // the Shock step below, chillK, the Freeze bar
-      if (l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune') { if (arr(ch.items).some(x => x.slot === 'DwarvenRune')) fit.push(e); continue; } // in the runes' lines already (collectLines)
+      if (l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune') { if (arr(ch.items).some(x => x.slot === 'DwarvenRune' && (!is132(GD) || x.seat))) fit.push(e); continue; } // in the runes' lines already (collectLines)
       if (l.Stat === 'effect_inc' && !scaled(l) && Object.values(FX).some(k => k.includes(lc(l.Of)))) { if (hero.lines.some(({ l: x }) => x.fx && FX[x.fx].includes(lc(l.Of)))) fit.push(e); continue; } // in the lines already (effects)
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'shock' && String(l.Args.tags || '').split(',').map(t => lc(t.trim())).filter(Boolean).every(t => tags.has(t))) { fit.push(e); continue; }
       if (!l.Stat || !COUNTED.has(l.Stat) || scaled(l) || l.PerLevel != null) { notCounted.push({ src: e.src, line: l, roll: e.roll, sup: e.sup }); continue; }
@@ -27576,7 +27584,8 @@ window.BOCloud = function (ctx) {
 
 
 
-      items: (R.Items || []).filter(i => i.EquippedSlot && i.EquippedSlot !== 'None').map(i => Object.assign(i.EquippedSlot === 'Idol' && Number.isInteger(i.GridX) && Number.isInteger(i.GridY) ? { gx: i.GridX, gy: i.GridY } : i.EquippedSlot === 'DwarvenRune' && Number.isInteger(i.GridX) && i.GridX >= 0 ? { socket: 'r60_socket_' + i.GridX } : {}, {
+
+      items: (R.Items || []).filter(i => i.EquippedSlot && i.EquippedSlot !== 'None').map(i => Object.assign(i.EquippedSlot === 'Idol' && Number.isInteger(i.GridX) && Number.isInteger(i.GridY) ? { gx: i.GridX, gy: i.GridY } : i.EquippedSlot === 'DwarvenRune' && Number.isInteger(i.GridX) && i.GridX >= 0 ? (i.GridX === 9 && RUNE_SEATS[i.GridY] ? { seat: RUNE_SEATS[i.GridY] } : { socket: 'r60_socket_' + i.GridX }) : {}, {
         slot: i.EquippedSlot, base: i.BaseID, rarity: i.Rarity, unique: i.UniqueID, name: i.Name, level: i.ItemLevel, quality: i.Quality || 0, grade: i.BaseGrade95 || 0, ...(i.RedStep > 0 ? { redStep: i.RedStep } : {}), ...(i.UniqueID === 'the_split_aspect' && i.Seed ? { aspect: i.Seed } : {}) /* sim125 secondAspect */, ...(i.RuneHold251 > 0 ? { hold: true } : {}), ...(i.Needs131 > 0 ? { needs131: 1 } : {}), ...(i.Unsworn93 > 0 ? { unsworn: i.Unsworn93 } : {}), // unsworn: see heldRoll; hold: Rivenhold socket (gearRuneRoom)
         affixes: (i.Affixes || []).map(a => ({ id: a.AffixId, tier: a.Tier, v: a.Value, v2: a.Value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93, ...(a.RivenGrowNG > 0 ? { grow: a.RivenGrowNG } : {}) })), runes: i.Runes || [], // scar: the line Unswearing added (not boosted on a Great / Flawless Rare, see collectMods)
       })),
@@ -27711,15 +27720,22 @@ window.BOCloud = function (ctx) {
   }
 
   const gearSeats = (GD, items) => (items || []).filter(it => it && (ownRuneSockets(GD, it) || (it.hold && runeHoldOk(it)))).map(it => RUNE_SEATS.indexOf(it.slot)).filter(n => n >= 0).sort((a, b) => a - b);
+
+  const liftsRune = (GD, it) => it.rarity === 'Unique' && ((GD.uniques[lc(it.unique || '')] || {}).Mods || []).some(m => { const l = m.Line || m; return l.Stat === 'effect_inc' && lc(l.Of) === 'dwarven_rune'; });
+
+
   function runeSeats(GD, ch) {
     const items = (ch && ch.items) || [], runes = items.filter(i => i.slot === 'DwarvenRune');
     const sockets = []; for (const id of (ch && ch.passives) || []) { const rid = GD.nodes[id] ? id : (GD.moved || {})[id]; const n = GD.nodes[rid]; if (n && n.Kind === 'Socket' && !sockets.includes(rid)) sockets.push(rid); }
     sockets.sort();
-    const deepRoom = gearRuneRoom(GD, items);
-    const seat = new Map(), rest = [], deep = [], out = [];
-    for (const r of runes) if (r.socket && sockets.includes(r.socket) && !seat.has(r.socket)) seat.set(r.socket, r); else rest.push(r);
-    for (const r of rest) { const free = sockets.find(id => !seat.has(id)); if (free) seat.set(free, r); else if (deep.length < deepRoom) deep.push(r); else out.push(r); }
-    return { seat, deep, out, sockets };
+    const at = it => { const i = RUNE_SEATS.indexOf(it.slot); return liftsRune(GD, it) ? -1 : i < 0 ? 99 : i; };
+    const holders = items.filter(it => it && it.slot !== 'DwarvenRune' && gearRuneRoom(GD, [it])).sort((a, b) => at(a) - at(b)).flatMap(it => Array(gearRuneRoom(GD, [it])).fill(it.slot));
+    const seat = new Map(), rest = [], gear = [], out = [];
+    for (const r of runes) { const i = r.seat ? holders.indexOf(r.seat) : -1; if (i >= 0) gear.push([holders.splice(i, 1)[0], r]); }
+    const held = new Set(gear.map(g => g[1]));
+    for (const r of runes) if (held.has(r)) continue; else if (r.socket && sockets.includes(r.socket) && !seat.has(r.socket)) seat.set(r.socket, r); else rest.push(r);
+    for (const r of rest) { const free = sockets.find(id => !seat.has(id)); if (free) seat.set(free, r); else if (holders.length) gear.push([holders.shift(), r]); else out.push(r); }
+    return { seat, gear, deep: gear.map(g => g[1]), out, sockets };
   }
   function socketedRunes(GD, ch) {
     if (!ch || !Array.isArray(ch.items) || !Array.isArray(ch.passives) || !ch.passives.length) return ch;
@@ -27853,7 +27869,7 @@ window.BOCloud = function (ctx) {
     return ch;
   }
 
-  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, ownRuneSockets, gearSeats, gearRuneRoom, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, ownRuneSockets, gearSeats, gearRuneRoom, RUNE_SEATS, liftsRune, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -28112,6 +28128,8 @@ window.BOCloud = function (ctx) {
 
 
     ch = PARTS.socketedRunes(GD, ch);
+
+    const inGear = (ch.items || []).some(i => i && i.slot === 'DwarvenRune') ? new Map(PARTS.runeSeats(GD, ch).gear.map(([slot, r]) => [r, slot])) : new Map();
     const off = o.off instanceof Set ? o.off : new Set(), lv = ch.gemLevels || {};
 
 
@@ -28125,7 +28143,7 @@ window.BOCloud = function (ctx) {
 
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
         unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), tier: a.tier || 0, v: a.v, v2: a.v2, ...(a.crafted || a.oath ? { whole: true } : {}) })),
-        rolls: redRolls(GD, i), offLines: redOff(i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0, ...(i.aspect ? { aspect: i.aspect } : {}) })) };
+        rolls: redRolls(GD, i), offLines: redOff(i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0, ...(i.aspect ? { aspect: i.aspect } : {}), ...(inGear.has(i) ? { seat: inGear.get(i) } : {}) })) };
     c.extra = whatIf(o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o));
     return c;
   }
@@ -28298,6 +28316,18 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
+  function seatRunes(GD, ch, o) {
+    if (!(+GD.apiBuild >= 132) || !ch || !ch.mainSkill) return ch;
+    const on = (ch.items || []).find(i => i && PARTS.liftsRune(GD, i)), runes = (ch.items || []).filter(i => i && i.slot === 'DwarvenRune');
+    if (!on || runes.length < 2 || runes.some(r => r.seat || r.socket)) return ch;
+    let best = null, top = 0;
+    for (const r of runes) { r.seat = on.slot; let d = 0; try { const s = sheetOf(GD, ch, ch.mainSkill, o); d = (s && s.dps) || 0; } catch (e) { /* not simmed */ } delete r.seat; if (d > top) { top = d; best = r; } }
+    if (best) best.seat = on.slot;
+    return ch;
+  }
   function sheetOf(GD, ch, skillId, o) {
     o = o || {};
     const id = lc(skillId), sk = GD.skills[id];
@@ -28509,7 +28539,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { curseStands, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
+  const api = { curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -29138,8 +29168,11 @@ window.BOStartApp = function () {
     if (st.post && ((oldPost && st.enemyRL) || (+ch.enemyRL > 0 && !store.get('fight:' + ch.id, null)))) st.post = 'level';
     oldPost = false;
     st.curses = {};
+
+
+    const oldOff = +GD.apiBuild >= 132 && !f.allWoes && Object.values(GD.curses).filter(c => c.Kind === 'Woe' && curseTicked(ch, c)).length > 1;
     for (const c of Object.values(GD.curses)) {
-      const onBar = curseTicked(ch, c), kept = (f.curses || {})[c.Id];
+      const onBar = curseTicked(ch, c), was = (f.curses || {})[c.Id], kept = oldOff && c.Kind === 'Woe' && was && !was.on ? null : was;
       st.curses[c.Id] = kept && kept.bar === onBar ? { on: !!kept.on, dread: Math.max(0, +kept.dread || 0) } : { on: onBar, dread: onBar ? defaultDread(ch, c) : 0 };
     }
     trimWoes(ch);
@@ -29173,6 +29206,7 @@ window.BOStartApp = function () {
   }
   function fightNow(ch) {
     const f = { enemyLevel: st.enemyLevel || null, enemyRL: st.enemyRL || null, curses: {}, off: [...st.off].filter(k => FIGHT_OFF.test(k)).sort(), vowbreak: [...st.vowbreak].sort(), tryHeralds: st.tryHeralds, charges: st.charges, unsworn: st.unsworn || [] };
+    if (+GD.apiBuild >= 132) f.allWoes = 1; // loadFight, oldOff
     for (const c of Object.values(GD.curses)) {
       const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseTicked(ch, c);
       if (!!cs.on !== onBar || (+cs.dread || 0) !== (onBar ? defaultDread(ch, c) : 0)) f.curses[c.Id] = { on: !!cs.on, dread: +cs.dread || 0, bar: onBar };
@@ -31944,6 +31978,7 @@ window.BOStartApp = function () {
   function addChars(list, from, selectId) {
 
     if (from === 'folder') CHARS = CHARS.filter(c => c.plan || (c.from !== 'folder' && c.from !== 'code' && !c.fromCode));
+    if (from === 'code') for (const ch of list) SIM.seatRunes(GD, ch, { enemyRarity: 'boss' }); // a ladder hero or another page's code does not say which rune the Reliquary holds
     for (const ch of list) { ch.from = from; CHARS = CHARS.filter(c => c.id !== ch.id); }
     { const hid = store.get('hiddenChars', []) || [], left = hid.filter(id => !list.some(c => c.id === id)); if (left.length !== hid.length) store.set('hiddenChars', left); } // loaded again: no longer hidden
     CHARS = [...list, ...CHARS];
@@ -33516,7 +33551,7 @@ window.BOStartApp = function () {
     const ed = buildEditable(); if (!ed) return;
     const old = PARTS.runeSeats(GD, ed).seat.get(sid);
     ed.items = ed.items.filter(i => i !== old && !(i.slot === 'DwarvenRune' && i.socket === sid));
-    if (it) ed.items.push(Object.assign(it, { slot: 'DwarvenRune', socket: sid }));
+    if (it) { delete it.seat; ed.items.push(Object.assign(it, { slot: 'DwarvenRune', socket: sid })); } // no longer the rune of a worn piece (buildparts.js runeSeats)
     if (ed.plan) planChanged(ed, {}); else buildEdited(ed, {});
     planner.render(); paintTree(); if (T.sel === sid) showSheet(sid);
     $('#treeStatus').textContent = it ? 'Dwarven rune set in ' + GD.nodes[sid].Name + '.' : 'Dwarven rune taken out of ' + GD.nodes[sid].Name + '.';
@@ -35708,7 +35743,7 @@ window.BOStartApp = function () {
     if (item.slot === 'Idol') {
       if (!character || !character.placeIdol(ch, item, -1, null)) { ch.items = before; RF.msg = 'No room in the Fossil for ' + itemName(item) + ' with your other idols where they are.'; return renderCompare(); }
     } else {
-      if (item.slot === 'DwarvenRune' && row.was[0] && row.was[0].socket != null) item.socket = row.was[0].socket;
+      if (item.slot === 'DwarvenRune' && row.was[0]) for (const k of ['socket', 'seat']) if (row.was[0][k] != null) item[k] = row.was[0][k];
       ch.items.push(item);
     }
     RF.res = null; CMP.aEdited = false; CMP.a = null; CMP.b = null; CMP.read = null;
@@ -36903,6 +36938,7 @@ window.BOStartApp = function () {
       const D = GD.deep || {}, max = D.MapMaxLevel || 80, ml = D.LadderMonsterLevels || [];
       const lvl = rl > 0 ? (rl <= max || !ml.length ? rl : ml[Math.min(rl - max, ml.length) - 1]) : undefined;
       const curses = {}; for (const id of ch.hotbar || []) if (GD.curses[id] && SIM.curseStands(GD, ch, id, ch.mainSkill)) curses[id] = { on: true, dread: 0 };
+      SIM.seatRunes(GD, ch, { enemyRarity: 'boss', enemyLevel: lvl, ruptureLevel: rl > 0 ? rl : undefined, curses });
       const r = SIM.sheetOf(GD, ch, ch.mainSkill, { enemyRarity: 'boss', enemyLevel: lvl, ruptureLevel: rl > 0 ? rl : undefined, curses });
       return r && !r.error && !r.unsupported && r.dps > 0 ? r.dps : null;
     },
@@ -37488,4 +37524,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'ae81439cc1bb';
+;window.BO_SIM_STAMP = 'a7a78e0e3f6c';

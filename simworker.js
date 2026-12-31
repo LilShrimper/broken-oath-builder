@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'c619a4116cf5';
+self.BO_SIM_STAMP = 'b4be8c202888';
 
 
 
@@ -3060,6 +3060,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+  const manaLasts = r => !(r && r.mana && r.mana.cost > 0 && !r.mana.sustained);
   function supportSearch(GD, ch, skillId, o, opt) {
     o = o || {}; opt = opt || {};
     const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = supportSockets(GD, ch, skillId, lvl);
@@ -3076,12 +3078,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const key = picks.slice().sort().join('|'); if (seen.has(key)) return seen.get(key);
       const sup = pinned.concat(picks), r = sheetOf(GD, ch, skillId, Object.assign({}, o, { supportsOverride: sup })); tried++;
       let v = -1;
-      if (opt.manaOk && r.mana && r.mana.cost > 0 && !r.mana.sustained) job.manaDropped = (job.manaDropped || 0) + 1;
+      if (opt.manaOk && !manaLasts(r)) {
+        job.manaDropped = (job.manaDropped || 0) + 1;
+
+        if (picks.length === k && !(job.skipped && job.skipped.dps >= r.dps)) job.skipped = { sup, dps: r.dps };
+      }
       else {
         v = r.dps;
         if (picks.length === k && (results.length < keep || v > results[results.length - 1].dps)) {
           results.push({ sup, dps: v, manaPerSec: r.mana && r.mana.cost > 0 ? r.mana.spend : null, manaGain: r.mana && r.mana.cost > 0 ? r.mana.regen : null,
-            mana: sup.reduce((p, id) => p * ((GD.supports[id] || {}).ManaMultiplier || 1), 1), notOwned: sup.filter(id => !owned.has(id)) });
+            mana: sup.reduce((p, id) => p * ((GD.supports[id] || {}).ManaMultiplier || 1), 1), notOwned: sup.filter(id => !owned.has(id)), lifeBy: (r.mana && r.mana.lifeBy) || '' });
           results.sort((a, b) => b.dps - a.dps); if (results.length > keep) results.pop();
         }
       }
@@ -3215,7 +3221,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
+  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

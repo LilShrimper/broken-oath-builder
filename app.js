@@ -1,4 +1,4 @@
-window.BO_APP_V = 1054;
+window.BO_APP_V = 1055;
 
 
 
@@ -3240,14 +3240,18 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           if (crownsOver(n, s)) { if (cfg.addOnly) continue; for (const x of [...n]) if (slots[T[x].Kind] != null && !dNeed.includes(x) && kindN(n, T[x].Kind) > slots[T[x].Kind]) n.delete(x); if (crownsOver(n, s)) continue; const r = reach(n); s.clear(); for (const x of r) s.add(x); continue; }
           for (const x of p) s.add(x); } return s; };
 
-        function* planFor() {
+        function* planFor(deep) {
           useL(c);
           const why = {}, base = cfg.addOnly ? have : trimCrowns(have), trimmed = base !== have;
           if (!cfg.addOnly) for (const id of base) {
             if (!bigD(id)) continue;
             const ls = lines(id);
-            if (ls.some(unc)) why[id] = 'has lines the sim does not count';
-            else if (cfg.keepDefence && ls.length && !ls.some(dmgish)) why[id] = 'no damage lines';
+
+
+
+            if (ls.some(dmgish)) continue;
+            if (ls.some(unc)) { const s = new Set(base); s.delete(id); if (!(VD(s) < VD(base) * (1 - 1e-6))) why[id] = 'has lines the sim does not count'; }
+            else if (cfg.keepDefence && ls.length) why[id] = 'no damage lines';
           }
           for (const id of dNeed) if (!why[id]) why[id] = have.has(id) ? 'marked keep' : 'marked must take';
 
@@ -3317,7 +3321,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
                 const rem = deps(best, id); if (rem.some(x => kept.has(x))) continue;
                 const key = rem.slice().sort().join(','); if (seen.has(key)) continue; seen.add(key);
                 const s = new Set(best); for (const x of rem) s.delete(x);
-                branches.push({ rem, loss: (1 - VD(s) / cur) / Math.max(1, cost(best) - cost(s)) });
+                const total = 1 - VD(s) / cur; branches.push({ rem, total, loss: total / Math.max(1, cost(best) - cost(s)) });
               }
               branches.sort((a, b) => a.loss - b.loss);
               const trials = branches.slice(0, 4).map(b => b.rem);
@@ -3329,6 +3333,35 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
                 const s = new Set(best); for (const x of rem) s.delete(x);
                 const t = yield* spendD(s, budget - cost(s)), v = VD(t);
                 if (v > fv) { found = t; fv = v; }
+              }
+
+
+              if (!found && deep) for (const id of useful) {
+                if (best.has(id)) continue;
+                const b = dbfs(best); if (!b.dist.has(id)) continue;
+                const path = dpath(b, best, id), full = new Set([...best, ...path]);
+
+                const add = VD(full) / cur - 1; if (!(add > MIN_GAIN)) continue;
+                const sets = [];
+                const tryRem = list => {
+                  const s = new Set(full); for (const br of list) for (const x of br.rem) s.delete(x);
+                  if (cost(s) > budget || crownsOver(s, best) || reach(s).size !== s.size) return false;
+                  sets.push({ s, loss: list.reduce((n, br) => n + br.total, 0) }); return true;
+                };
+                if (!tryRem([])) for (let i = 0; i < branches.length; i++) {
+                  if (tryRem([branches[i]])) continue;
+                  for (let j = i + 1; j < branches.length; j++) {
+                    if (tryRem([branches[i], branches[j]])) continue;
+                    for (let k = j + 1; k < branches.length; k++) tryRem([branches[i], branches[j], branches[k]]);
+                  }
+                }
+                sets.sort((x, y) => x.loss - y.loss);
+                for (const { s, loss } of sets.slice(0, 3)) {
+                  if (loss > add * 1.5) break;
+                  const t = yield* spendD(s, budget - cost(s)), v = VD(t);
+                  if (v > fv) { found = t; fv = v; }
+                }
+                yield null;
               }
               if (!found) break;
               best = found; bestV = fv;
@@ -3353,12 +3386,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const X = { [curC]: X0 }; for (const c of lins) if (!X[c]) X[c] = treeCtx(c);
 
 
-      const top = lins.length > 1 ? 2 : 1, n = lins.length + top * (asps.length - 1);
+      const top = lins.length > 1 ? 2 : 1, n = lins.length + top * (asps.length - 1) + (asps.length > 1 ? 1 : 0);
       const plans = []; let k = 0;
-      for (const c of lins) { setA(aspect0); plans.push(Object.assign({ c, a: aspect0 }, yield* part(X[c].planFor(), k++, n))); }
+      for (const c of lins) { setA(aspect0); plans.push(Object.assign({ c, a: aspect0 }, yield* part(X[c].planFor(true), k++, n))); }
       const firsts = plans.slice(), order1 = firsts.slice().sort((x, y) => y.bestV - x.bestV).slice(0, top).map(p => p.c);
       for (const c of order1) for (const a of asps.slice(1)) { setA(a); plans.push(Object.assign({ c, a }, yield* part(X[c].planFor(), k++, n))); }
       const bestOf = list => list.reduce((m, p) => !m || p.bestV > m.bestV ? p : m, null);
+
+      const other = bestOf(plans.filter(p => p.a !== aspect0));
+      if (other) { setA(other.a); Object.assign(other, yield* part(X[other.c].planFor(true), k++, n)); }
 
       const bestCur = bestOf(plans.filter(p => p.c === curC)), bestOther = bestOf(plans.filter(p => p.c !== curC));
       const pickC = bestOther && bestOther.bestV > bestCur.bestV * (1 + MIN_GAIN) ? bestOther.c : curC;
@@ -3372,11 +3408,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const worth = id => { const s = new Set(fin); s.delete(id); const v = XP.VD(s); setD(fin); return 1 - v / vFin; };
 
       const own = id => { setA(aspect0); const s = new Set(X0.have); s.delete(id); const v = X0.VD(s); setA(pick.a); useL(pickC); setD(fin); return 1 - v / vHave; };
+
+
+      const lost = id => {
+
+        const raw = ((GD.dragon.raw || {})[curC] || {}).Nodes || [], nd = raw.find(n => n.Id === id) || X0.T[id], mods = nd.Mods || [], off = mods.filter(isUncounted); if (!off.length) return [];
+        setA(aspect0); useL(curC); setD(X0.have);
+        const list = [...pset], all = () => goals.map(g => dpsOf(g, list)), whole = all();
+        try { return off.filter(l => { nd.Mods = mods.filter(x => x !== l); return all().every((v, i) => Math.abs(v - whole[i]) <= 1e-9 * whole[i]); }); }
+        finally { nd.Mods = mods; setA(pick.a); useL(pickC); setD(fin); }
+      };
       const order = [...dHave0.filter(id => fin.has(id)), ...steps.flatMap(s => s.nodes), ...[...fin].filter(id => !X0.have.has(id))].filter((x, i, a) => a.indexOf(x) === i);
       const out = {
         list: order, points: XP.points, used: XP.cost(fin), before: X0.cost(X0.have), gain: vFin / vHave - 1, steps,
         add: [...fin].filter(id => !X0.have.has(id)).map(id => ({ id, d: worth(id) })).sort((a, b) => b.d - a.d),
-        remove: [...X0.have].filter(id => !fin.has(id)).map(id => ({ id, d: own(id) })).sort((a, b) => b.d - a.d),
+        remove: [...X0.have].filter(id => !fin.has(id)).map(id => ({ id, d: own(id), lost: lost(id) })).sort((a, b) => b.d - a.d),
         kept: [...kept].map(id => ({ id, why: why[id] })),
         aspect: inC.length > 1 ? { from: aspect0, to: pick.a, rows: inC.map(p => ({ a: p.a, gain: p.bestV / aBase.bestV - 1 })).sort((x, y) => y.gain - x.gain) } : null,
 
@@ -23747,7 +23793,7 @@ window.BOCharacter = function (ctx) {
 
 
 
-  let SP = null, spBack = null, spFocus = null; // SP: { skill, pool, manaOk, pct, job, res, base, msg }
+  let SP = null, spBack = null, spFocus = null; // SP: { skill, pool, manaOk (null until the first search: as the setup in use), pct, job, res, base, msg }
   const supNm = id => (ctx.gd().supports[lc(id)] || { Name: id }).Name;
 
   const supSpan = (id, cls) => '<span class="sp-sup' + (cls ? ' ' + cls : '') + '" data-tip="sup" data-id="' + esc(lc(id)) + '">' + esc(supNm(id)) + '</span>';
@@ -23758,14 +23804,14 @@ window.BOCharacter = function (ctx) {
     if (!ctx.current()) return;
     spFocus = from || null;
     if (SP && SP.job) SP.job.cancel();
-    SP = { skill, back: !!fromSkillWin, pool: 'all', manaOk: true, pct: 0, job: null, res: null, base: [], msg: '' };
+    SP = { skill, back: !!fromSkillWin, pool: 'all', manaOk: null, pct: 0, job: null, res: null, base: [], msg: '' };
     if (!spBack) {
       spBack = document.createElement('div'); spBack.className = 'io-back sp-back'; spBack.setAttribute('role', 'dialog'); spBack.setAttribute('aria-modal', 'true'); spBack.setAttribute('aria-label', 'Sim Supports');
       spBack.addEventListener('mousedown', e => { if (e.target === spBack) closeSup(); });
       spBack.addEventListener('click', onSpClick);
       spBack.addEventListener('change', e => {
         if (!SP) return;
-        if (e.target.dataset.sp === 'mana') SP.manaOk = e.target.checked;
+        if (e.target.dataset.sp === 'mana') { SP.manaOk = e.target.checked; SP.manaAuto = false; }
         else return;
         runSup();
       });
@@ -23801,6 +23847,7 @@ window.BOCharacter = function (ctx) {
     const s = sockOf(ch, SP.skill);
     SP.base = (s ? s.supports : []).map(lc); SP.res = null; SP.pct = 0; SP.msg = '';
     const me = SP, job = ctx.supportSearch(SP.skill, { pool: SP.pool, manaOk: SP.manaOk }, p => { if (SP !== me) return; me.pct = p; const b = spBack.querySelector('#spProg'); if (b) b.textContent = 'Searching… ' + p + '%'; });
+    if (SP.manaOk == null) { SP.manaOk = job.manaOk; SP.manaAuto = !job.manaOk; }
     SP.job = job; renderSup();
     job.done.then(r => { if (SP !== me || me.job !== job) return; me.job = null; me.res = r || { results: [], none: true }; renderSup(); });
   }
@@ -23818,6 +23865,7 @@ window.BOCharacter = function (ctx) {
       '<button class="btn small ghost" type="button" data-sp="rerun"' + (SP.job ? ' disabled' : '') + '>Run again</button></div>' +
       (ctx.temperAllHtml ? ctx.temperAllHtml() : ''); // "Temper every support gem": a change searches again (bo:temperall below)
     h += '<p class="hint">Against the enemy set on the Damage tab. New supports are highlighted; struck-through ones come out. <b>Use</b> sockets that setup on this skill.</p>';
+    if (SP.manaAuto) h += '<p class="hint">Mana sustained starts unticked: the setup you have on does not keep your mana up either.</p>';
     const mk = ctx.supMarks ? ctx.supMarks(SP.skill) : null, pinsAll = mk ? [...mk.pin].filter(id => inUse.includes(id)) : [], blks = mk ? [...mk.block] : [];
 
 
@@ -23838,11 +23886,12 @@ window.BOCharacter = function (ctx) {
         const sup = x.sup.map(lc), added = sup.filter(id => !cur.includes(id)), removed = cur.filter(id => !sup.includes(id));
         h += '<div class="optrow"><span class="rank">' + (i + 1) + '</span><span class="names">' + sup.map(id => supSpan(id, added.includes(id) ? 'new' : '')).join(', ') +
           (removed.length ? ' <span class="gone">' + names(removed) + '</span>' : '') +
-          '<span class="nums">' + fmt(x.dps) + ' DPS (' + fmtPct(x.dps / (R.current || 1) - 1) + ') · ' + (x.manaPerSec != null ? 'mana ' + fmt(x.manaPerSec) + '/s of ' + fmt(x.manaGain) : 'mana ×' + x.mana.toFixed(1)) + (x.notOwned.length ? ' · not owned: ' + esc(x.notOwned.map(supNm).join(', ')) : '') + '</span></span>' +
+          '<span class="nums">' + fmt(x.dps) + ' DPS (' + fmtPct(x.dps / (R.current || 1) - 1) + ') · ' + (x.lifeBy ? 'costs Life' : x.manaPerSec != null ? 'mana ' + fmt(x.manaPerSec) + '/s of ' + fmt(x.manaGain) : 'mana ×' + x.mana.toFixed(1)) + (x.notOwned.length ? ' · not owned: ' + esc(x.notOwned.map(supNm).join(', ')) : '') + '</span></span>' +
           (same(x.sup) ? '<span class="hint">in use</span>' : '<button class="btn small" type="button" data-sp="use" data-i="' + i + '">Use</button>') + '</div>';
       });
       h += '</div>' + (R.manaNone ? '<p class="hint bad">None of these keeps your mana up (each runs you dry within a minute of nonstop use); shown anyway, best damage first.</p>' : '') + '<p class="hint">' + R.sockets + ' sockets · ' + R.poolSize + ' supports · ' + R.tried.toLocaleString('en-US') + ' setups tried' + (R.exact ? '' : ' (building up the best setup instead of trying them all)') + '.' +
-        (SP.manaOk && R.manaDropped ? ' ' + R.manaDropped.toLocaleString('en-US') + ' setups were skipped: they would run you dry within a minute of nonstop use.' : '') + '</p>';
+        (SP.manaOk && R.manaDropped ? ' ' + R.manaDropped.toLocaleString('en-US') + ' setups were skipped: they would run you dry within a minute of nonstop use.' : '') + '</p>' +
+        (SP.manaOk && R.skipped && !R.manaNone && R.results[0] && R.skipped.dps > R.results[0].dps ? '<p class="hint"><span>The best one skipped:</span> ' + names(R.skipped.sup.map(lc)) + ' <span>' + fmt(R.skipped.dps) + ' DPS (' + fmtPct(R.skipped.dps / (R.current || 1) - 1) + ')</span></p>' : '');
     }
     spBack.innerHTML = h + '</div></div>';
   }
@@ -28420,6 +28469,8 @@ window.BOCloud = function (ctx) {
 
 
 
+
+  const manaLasts = r => !(r && r.mana && r.mana.cost > 0 && !r.mana.sustained);
   function supportSearch(GD, ch, skillId, o, opt) {
     o = o || {}; opt = opt || {};
     const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = supportSockets(GD, ch, skillId, lvl);
@@ -28436,12 +28487,16 @@ window.BOCloud = function (ctx) {
       const key = picks.slice().sort().join('|'); if (seen.has(key)) return seen.get(key);
       const sup = pinned.concat(picks), r = sheetOf(GD, ch, skillId, Object.assign({}, o, { supportsOverride: sup })); tried++;
       let v = -1;
-      if (opt.manaOk && r.mana && r.mana.cost > 0 && !r.mana.sustained) job.manaDropped = (job.manaDropped || 0) + 1;
+      if (opt.manaOk && !manaLasts(r)) {
+        job.manaDropped = (job.manaDropped || 0) + 1;
+
+        if (picks.length === k && !(job.skipped && job.skipped.dps >= r.dps)) job.skipped = { sup, dps: r.dps };
+      }
       else {
         v = r.dps;
         if (picks.length === k && (results.length < keep || v > results[results.length - 1].dps)) {
           results.push({ sup, dps: v, manaPerSec: r.mana && r.mana.cost > 0 ? r.mana.spend : null, manaGain: r.mana && r.mana.cost > 0 ? r.mana.regen : null,
-            mana: sup.reduce((p, id) => p * ((GD.supports[id] || {}).ManaMultiplier || 1), 1), notOwned: sup.filter(id => !owned.has(id)) });
+            mana: sup.reduce((p, id) => p * ((GD.supports[id] || {}).ManaMultiplier || 1), 1), notOwned: sup.filter(id => !owned.has(id)), lifeBy: (r.mana && r.mana.lifeBy) || '' });
           results.sort((a, b) => b.dps - a.dps); if (results.length > keep) results.pop();
         }
       }
@@ -28575,7 +28630,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
+  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -30851,7 +30906,7 @@ window.BOStartApp = function () {
     try {
       gearCandidates = gearUpgradeCandidates(st.ch);
       barCandidates = barSupportCandidates(st.ch);
-      supportJob = SIM.supportSearch(GD, st.ch, st.skill, opts(), { pool: 'all', keep: 40, manaOk: true, pinned: pinsIn(st.skill, st.supports), blocked: [...st.blockSup] });
+      supportJob = SIM.supportSearch(GD, st.ch, st.skill, opts(), { pool: 'all', keep: 40, manaOk: manaOkFor(st.ch, st.skill, opts()), pinned: pinsIn(st.skill, st.supports), blocked: [...st.blockSup] });
       treeJob = BOTreeOpt.optimize(GD, SIM, st.ch, st.skill, opts(), {
         keepDefence: $('#optKeepDef').checked,
         allowKeystones: $('#optKeys').checked,
@@ -31358,7 +31413,7 @@ window.BOStartApp = function () {
       const t = performance.now();
       while (!job.done && performance.now() - t < 40) job.step(1);
       st.opt.tried = job.tried; st.opt.total = job.total;
-      if (job.done) { st.opt.manaDropped = job.manaDropped || 0; st.opt.running = false; st.optJob = null; btn.disabled = false; btn.textContent = 'Find best supports'; render(); }
+      if (job.done) { st.opt.manaDropped = job.manaDropped || 0; st.opt.skipped = job.skipped; st.opt.running = false; st.optJob = null; btn.disabled = false; btn.textContent = 'Find best supports'; render(); }
       else { btn.textContent = 'Searching… ' + Math.round(job.tried / job.total * 100) + '%'; soon(tick); }
     };
     render(); soon(tick);
@@ -31391,6 +31446,11 @@ window.BOStartApp = function () {
     buildEdited(st.ch, { skills: true });
     if (planner) planner.render();
   }
+
+
+  function manaOkFor(ch, skill, o) { return SIM.manaLasts(SIM.sheetOf(GD, ch, skill, o)); }
+
+  const supCost = x => x.lifeBy ? 'costs Life' : x.manaPerSec != null ? 'mana ' + num(x.manaPerSec, 1) + '/s of ' + num(x.manaGain, 1) : 'mana ×' + x.mana.toFixed(1);
   function optCard() {
     const O = st.opt; if (!O || O.skill !== st.skill) return '';
     const cur = O.baseSup; // compare with the setup you had when you searched
@@ -31406,10 +31466,10 @@ window.BOStartApp = function () {
       const names = x.sup.map(id => added.includes(id) ? '<span class="new">' + esc(supName(id)) + '</span>' : esc(supName(id))).join(', ');
       h += '<div class="optrow"><span class="rank">' + (i + 1) + '</span><span class="names">' + names +
         (removed.length ? ' <span class="gone">' + esc(removed.map(supName).join(', ')) + '</span>' : '') +
-        '<span class="nums">' + num(x.dps) + ' (' + pct(x.dps / O.currentValue - 1) + ') · ' + (x.manaPerSec != null ? 'mana ' + num(x.manaPerSec, 1) + '/s of ' + num(x.manaGain, 1) : 'mana ×' + x.mana.toFixed(1)) + (x.notOwned.length ? ' · not owned: ' + esc(x.notOwned.map(supName).join(', ')) : '') + '</span></span>' +
+        '<span class="nums">' + num(x.dps) + ' (' + pct(x.dps / O.currentValue - 1) + ') · ' + supCost(x) + (x.notOwned.length ? ' · not owned: ' + esc(x.notOwned.map(supName).join(', ')) : '') + '</span></span>' +
         (same(x.sup) ? '<span class="hint">in use</span>' : '<button class="btn small" data-use="' + i + '"' + (O.running ? ' disabled' : '') + '>Use</button>') + '</div>';
     });
-    if (O.manaOk && O.manaDropped) h += '<p class="hint">' + O.manaDropped.toLocaleString('en-US') + ' setups were skipped: they would run you dry within a minute of nonstop use.</p>';
+    if (O.manaOk && O.manaDropped) h += '<p class="hint">' + O.manaDropped.toLocaleString('en-US') + ' setups were skipped: they would run you dry within a minute of nonstop use.</p>' + (O.skipped && O.results[0] && O.skipped.dps > O.results[0].dps ? '<p class="hint"><span>The best one skipped:</span> ' + O.skipped.sup.map(id => '<span>' + esc(supName(id)) + '</span>').join(', ') + ' <span>' + num(O.skipped.dps) + ' (' + pct(O.skipped.dps / O.currentValue - 1) + ')</span></p>' : '');
     h += '<p class="hint">New supports are highlighted; struck-through ones come out. <b>Use</b> loads a setup for this skill and pins your current one as the baseline. Socket the shape gem (Orbit, Skyfall, Rain, Trap or Totem) first.</p></div>';
     return h;
   }
@@ -34071,6 +34131,11 @@ window.BOStartApp = function () {
     return '<details class="opt-aspect"><summary>' + head + (optAspectMove(o) ? ' <span class="g">' + pct((x.rows.find(r => r.a === x.to) || {}).gain || 0) + '</span>' : '') + '</summary>' +
       '<ul class="best-list">' + rows + '</ul><p class="hint">Each Aspect with its own best Dragonling picks, against the best picks for the Aspect you have now.</p></details>';
   }
+
+  function optDragonLost(d) {
+    const rows = d.remove.filter(x => (x.lost || []).length && dNode(x.id)).map(x => '<li><b>' + esc(dNode(x.id).Name) + '</b>: ' + x.lost.map(l => esc(lineSay(l))).filter(Boolean).join(', ') + '</li>').join('');
+    return rows ? '<p class="hint">You also lose lines the sim does not count. Right-click a node to keep it.</p><ul class="hint">' + rows + '</ul>' : '';
+  }
   function optDragonHtml(o) {
     const d = o.dragon; if (!d || !(d.points || d.before)) return ''; // no Dragon Rupture cleared yet: nothing to plan
 
@@ -34091,7 +34156,7 @@ window.BOStartApp = function () {
     if (!optDragonMoves(o)) return '<p class="hint">Dragonling: your ' + d.used + ' of ' + d.points + ' points already look right.' + kept + '</p>' + optAspectHtml(o);
     return '<h3>Dragonling <span class="hint">' + d.before + ' → ' + d.used + ' of ' + d.points + ' points · ' + pct(d.gain) + '</span></h3>' + optAspectHtml(o) +
       (d.add.length || d.remove.length ? '<div class="opt-cols"><div><h3 class="rem">Refund</h3><ul>' + optDragonRows(d.remove, -1) + '</ul></div><div><h3 class="add">Take</h3><ul>' + optDragonRows(d.add, 1) + '</ul></div></div>' : '') +
-      (kept ? '<p class="hint">' + kept.trim() + '</p>' : '') + note;
+      optDragonLost(d) + (kept ? '<p class="hint">' + kept.trim() + '</p>' : '') + note;
   }
 
   function paintDragonOpt() {
@@ -36690,6 +36755,7 @@ window.BOStartApp = function () {
         let job;
         try {
           const o = comboOpts(); o.gemLevel = st.ch.gemLevels[skill] || undefined;
+          if (manaOk == null) manaOk = manaOkFor(st.ch, skill, o);
           job = SIM.supportSearch(GD, st.ch, skill, o, { pool: 'all', keep: 1, manaOk, pinned: pinsIn(skill, ((st.ch.sockets || []).find(x => String(x.skill).toLowerCase() === String(skill).toLowerCase()) || {}).supports), blocked: [...marksFor(skill).block] });
         } catch (e) { return resolve(null); }
         const tick = () => {
@@ -36702,19 +36768,20 @@ window.BOStartApp = function () {
         };
         tick();
       };
-      run(true);
+      run(null);
   }); }
 
 
   function supportSearchFor(skill, opt, progress) {
-    let stop = false;
+    let stop = false, manaOk = opt.manaOk;
     const done = new Promise(resolve => {
       let job, cur;
       try {
         const o = comboOpts(); o.gemLevel = st.ch.gemLevels[skill] || undefined;
         cur = SIM.sheetOf(GD, st.ch, skill, o);
         if (!cur || cur.error || cur.unsupported) return resolve(null);
-        job = SIM.supportSearch(GD, st.ch, skill, o, { pool: opt.pool || 'all', keep: 8, manaOk: !!opt.manaOk, pinned: pinsIn(skill, ((st.ch.sockets || []).find(x => String(x.skill).toLowerCase() === String(skill).toLowerCase()) || {}).supports), blocked: [...marksFor(skill).block] });
+        if (manaOk == null) manaOk = SIM.manaLasts(cur);
+        job = SIM.supportSearch(GD, st.ch, skill, o, { pool: opt.pool || 'all', keep: 8, manaOk: !!manaOk, pinned: pinsIn(skill, ((st.ch.sockets || []).find(x => String(x.skill).toLowerCase() === String(skill).toLowerCase()) || {}).supports), blocked: [...marksFor(skill).block] });
       } catch (e) { return resolve(null); }
       const tick = () => {
         if (stop) return resolve(null);
@@ -36726,12 +36793,12 @@ window.BOStartApp = function () {
         if (!job.done) { progress(Math.round(job.tried / Math.max(1, job.total) * 100)); return soon(tick); }
         const id = x => (GD.supports[String(x).toLowerCase()] || { Id: x }).Id;
 
-        if (!job.results.length && opt.manaOk && !job.again && !job.failed) { const o2 = comboOpts(); o2.gemLevel = st.ch.gemLevels[skill] || undefined; const dropped = job.manaDropped || 0; job = SIM.supportSearch(GD, st.ch, skill, o2, { pool: opt.pool || 'all', keep: 8, manaOk: false, pinned: pinsIn(skill, ((st.ch.sockets || []).find(x => String(x.skill).toLowerCase() === String(skill).toLowerCase()) || {}).supports), blocked: [...marksFor(skill).block] }); job.again = true; job.manaAll = dropped; return soon(tick); }
-        resolve({ results: job.results.map(r => Object.assign({}, r, { sup: r.sup.map(id) })), current: cur.dps, sockets: job.sockets, tried: job.tried, exact: job.exact, poolSize: job.pool.length, manaDropped: job.manaDropped || 0, manaNone: !!job.again });
+        if (!job.results.length && manaOk && !job.again && !job.failed) { const o2 = comboOpts(); o2.gemLevel = st.ch.gemLevels[skill] || undefined; const dropped = job.manaDropped || 0; job = SIM.supportSearch(GD, st.ch, skill, o2, { pool: opt.pool || 'all', keep: 8, manaOk: false, pinned: pinsIn(skill, ((st.ch.sockets || []).find(x => String(x.skill).toLowerCase() === String(skill).toLowerCase()) || {}).supports), blocked: [...marksFor(skill).block] }); job.again = true; job.manaAll = dropped; return soon(tick); }
+        resolve({ results: job.results.map(r => Object.assign({}, r, { sup: r.sup.map(id) })), current: cur.dps, sockets: job.sockets, tried: job.tried, exact: job.exact, poolSize: job.pool.length, manaDropped: job.manaDropped || 0, manaNone: !!job.again, skipped: job.skipped ? { sup: job.skipped.sup.map(id), dps: job.skipped.dps } : null });
       };
       soon(tick);
     });
-    return { cancel: () => { stop = true; }, done };
+    return { cancel: () => { stop = true; }, manaOk: !!manaOk, done };
   }
 
 
@@ -37560,4 +37627,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'c619a4116cf5';
+;window.BO_SIM_STAMP = 'b4be8c202888';

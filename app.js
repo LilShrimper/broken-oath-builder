@@ -1,4 +1,4 @@
-window.BO_APP_V = 1058;
+window.BO_APP_V = 1059;
 
 
 
@@ -24155,14 +24155,16 @@ window.BOCharacter = function (ctx) {
     if (!ctx.current()) return;
     spFocus = from || null;
     if (SP && SP.job) SP.job.cancel();
-    SP = { skill, back: !!fromSkillWin, pool: 'all', manaOk: null, pct: 0, job: null, res: null, base: [], msg: '' };
+
+
+    SP = { skill, back: !!fromSkillWin, pool: 'all', manaOk: LS.get('spManaOff', false) ? false : null, pct: 0, job: null, res: null, base: [], msg: '' };
     if (!spBack) {
       spBack = document.createElement('div'); spBack.className = 'io-back sp-back'; spBack.setAttribute('role', 'dialog'); spBack.setAttribute('aria-modal', 'true'); spBack.setAttribute('aria-label', 'Sim Supports');
       spBack.addEventListener('mousedown', e => { if (e.target === spBack) closeSup(); });
       spBack.addEventListener('click', onSpClick);
       spBack.addEventListener('change', e => {
         if (!SP) return;
-        if (e.target.dataset.sp === 'mana') { SP.manaOk = e.target.checked; SP.manaAuto = false; }
+        if (e.target.dataset.sp === 'mana') { SP.manaOk = e.target.checked; SP.manaAuto = false; LS.set('spManaOff', !e.target.checked); }
         else return;
         runSup();
       });

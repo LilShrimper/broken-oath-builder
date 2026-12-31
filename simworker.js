@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '679b72d61a99';
+self.BO_SIM_STAMP = '2f89353b3ab3';
 
 
 
@@ -794,6 +794,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return top;
   }
 
+
+
+
+  const OF_HERO = new WeakMap();
+  const ofHero = (ch, hero, key, make) => { let m = OF_HERO.get(hero.lines); if (!m || m.bar !== ch.bar || m.skills !== ch.skills) OF_HERO.set(hero.lines, m = { bar: ch.bar, skills: ch.skills }); return key in m ? m[key] : (m[key] = make()); };
   const BODY_STATS = new Set(['gem_level', 'extra_minions', 'speed']);
   function armyBodies(GD, ch, lines, only) {
     const w = wield(GD, ch), when = atRest(), out = [];
@@ -1404,6 +1409,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const TYPE_SAFE = new Set(['damage_inc', 'damage_more', 'crit_multi', 'crit_chance_inc', 'crit_chance_base', 'enemy_deals_less', 'enemy_takes_more', 'enemy_resist_lowered', 'leech', 'penetration', 'ailment_damage_inc', 'ailment_multi', 'ailment_chance']);
   function calcSkill(GD, ch, skillId, opts) {
     opts = opts || {};
+
+
+
+    if (!opts.layCache && !opts.noCalls && !api.noLayCache) opts = Object.assign({}, opts, { layCache: new Map() });
     const id = lc(skillId), S = GD.skills[id];
     if (!S) return null;
     if (!opts.hand && !opts.fired) {
@@ -1597,7 +1606,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const woes = new Set(hero.lines.filter(({ l }) => l.fx === 'woe').map(({ l }) => l.by)).size;
     let armyN = null; const marks = (hero.lines.find(({ l }) => l.mark) || { l: {} }).l.mark || 0;
-    const perCount = l => { const p = lc(l.Per); return p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = armyOf(GD, ch, hero.lines)) : armyN) : 0; };
+    const perCount = l => { const p = lc(l.Per); return p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = ofHero(ch, hero, 'army', () => armyOf(GD, ch, hero.lines))) : armyN) : 0; };
 
 
 
@@ -1863,7 +1872,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     {
       const own = isAttack ? 'attack' : 'spell', heroSpeed = () => { let v = 0; const c2 = { tags: new Set([own]), wield: ctx.wield, when: ctx.when }; for (const { l, roll } of hero.lines) if (l.Stat === 'speed' && !scaled(l) && l.PerLevel == null && reaches(l, c2)) v += num(l, roll); return v; };
       const A = hero.attributes, spd = heroSpeed();
-      const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, get minion_life() { return tags.has('golem') ? golemLife(GD, ch, hero.lines) : 0; }, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
+      const read = { strength: A.str, dexterity: A.dex, intelligence: A.int, life: hero.life, mana: hero.mana, energy_shield: hero.es, armour: hero.armour, evasion: hero.evasion, block: hero.block, get minion_life() { return tags.has('golem') ? ofHero(ch, hero, 'golem', () => golemLife(GD, ch, hero.lines)) : 0; }, attack_speed: isAttack ? spd : 0, cast_speed: isAttack ? 0 : spd };
       for (const { l } of fit) if (l.Stat === 'engine') {
         const pct = Math.max(0, +read[lc(l.Read)] || 0) / l.N * (l.Part || 1), to = TYPES.indexOf(lc(arr(l.Types)[0]));
         for (let t = 0; t < TYPES.length; t++) { const k = to < 0 ? t : to; min[k] += baseMin[t] * pct / 100; max[k] += baseMax[t] * pct / 100; }
@@ -3058,9 +3067,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
   function manaUse(GD, c, hero, r, lifeBy) {
-    const max = hero.mana, H = S5.vowHolds(GD, c, Math.floor(hero.life), max, hero.lines), asked = H.mana, held = Math.min(max, asked), cost = lifeBy ? 0 : r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
-    return { ...(S5.holdsLife(GD, c) ? { life: { max: Math.floor(hero.life), held: Math.min(hero.life, H.life), asked: H.life } } : {}), ...(lifeBy ? { lifeBy } : {}), max, held, asked, cost, spend, regen, lasts: spend > regen ? max / (spend - regen) : Infinity, sustained: regen >= spend };
+    const max = hero.mana, H = S5.vowHolds(GD, c, Math.floor(hero.life), max, hero.lines), asked = H.mana, held = Math.min(max, asked), cost = lifeBy ? 0 : r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regenInc = (hero.lines || []).reduce((a, e) => a + (e.l.Stat === 'mana_regen_inc' && !arr(e.l.Tags).length && !arr(e.l.When).length ? (Array.isArray(e.l.V) ? (e.roll != null ? e.roll : (e.l.V[0] + e.l.V[1]) / 2) : +e.l.V || 0) : 0), 0),
+      regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100 * (1 + regenInc / 100);
+    return { ...(S5.holdsLife(GD, c) ? { life: { max: Math.floor(hero.life), held: Math.min(hero.life, H.life), asked: H.life } } : {}), ...(lifeBy ? { lifeBy } : {}), max, held, asked, cost, spend, regen, regenInc, lasts: spend > regen ? Math.max(0, max - held) / (spend - regen) : Infinity, sustained: regen >= spend };
   }
 
   const typeName = t => { t = String(t); return t === 'chaos' ? 'Entropy' : t.charAt(0).toUpperCase() + t.slice(1); };
@@ -4970,14 +4984,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const workers = [], calls = new Map(); let nextId = 1, nextCtx = 1, dead = false, url = null;
     const ctxIds = new WeakMap(), itemIds = new WeakMap(); let nextItem = 1;
 
-    const pack = (w, j, msg) => {
-      if (w.known.size > 20000) { w.known.clear(); msg.wipe = true; }
+
+
+    const pack = (w, j) => {
       return { chk: j.chk, items: j.items.map(it => { let id = itemIds.get(it); if (!id) itemIds.set(it, id = nextItem++); if (w.known.has(id)) return id; w.known.add(id); return [id, it]; }) };
     };
     const fail = () => { dead = true; for (const c of calls.values()) c(null); calls.clear(); };
+
+
+
+    const storeMax = o.storeMax > 0 ? o.storeMax : 20000; // items a worker keeps before its store is emptied (a test sets it low)
+    const touch = (w, cid) => { w.sent.delete(cid); w.sent.add(cid); };
     const mk = () => {
       const w = { sent: new Set(), known: new Set(), ready: null, post: null, end: null };
-      let ok; w.ready = new Promise(r => { ok = r; });
+      let ok; w.ready = new Promise(r => { ok = r; }); w.ok = () => ok(false);
       const onMsg = m => { if (m && m.ready) { if (o.stamp && m.stamp !== o.stamp) { ok(false); return fail(); } return ok(true); } const c = m && calls.get(m.id); if (c) { calls.delete(m.id); c(m.out); } };
       if (isNode) {
         const { Worker } = require('worker_threads');
@@ -5044,19 +5064,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const share = Math.max(1, Math.min(8, Math.ceil(n / (workers.length * 3))));
       const one = async w => {
         if (!(await w.ready)) return;
-        if (!w.sent.has(cid)) { try { w.post({ ctx: { id: cid, v: req.ctx } }); } catch (e) { fail(); return; } w.sent.add(cid); }
         while (at < n && !dead) {
           const from = at, to = at = Math.min(n, at + share), id = nextId++;
-          const out = await new Promise(res => { calls.set(id, res); try { const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j, msg) : j.oaths ? { passives: j.passives, oaths: j.oaths } : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
+          const out = await new Promise(res => { calls.set(id, res); try { if (!w.sent.has(cid)) { w.post({ ctx: { id: cid, v: req.ctx } }); w.sent.add(cid); if (w.sent.size > 4) w.sent.delete(w.sent.values().next().value); } touch(w, cid);
+            const msg = { id, cid, oaths: req.oaths, dragon: req.dragon }; if (w.known.size > storeMax) { w.known.clear(); msg.wipe = true; } msg.jobs = req.need.slice(from, to).map(j => j.items ? pack(w, j) : j.oaths ? { passives: j.passives, oaths: j.oaths } : j.passives); w.post(msg); } catch (e) { calls.delete(id); fail(); res(null); } });
           if (!out) return;
-          for (let i = 0; i < out.length; i++) got[from + i] = out[i];
+          for (let i = 0; i < out.length; i++) { got[from + i] = out[i]; if (out[i] == null) stats.empty = (stats.empty || 0) + 1; }
         }
       };
       await Promise.all(workers.slice(0, Math.max(1, use)).map(one));
       stats.batches++; stats.jobs += n; stats.ms += Date.now() - t0;
       return dead ? null : got;
     }
-    const close = () => { dead = true; clearTimeout(idleTimer); clearTimeout(freeTimer); letGo(); for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
+
+    const close = () => { fail(); for (const w of workers) if (w.ok) w.ok(); clearTimeout(idleTimer); clearTimeout(freeTimer); letGo(); for (const w of workers) { try { w.end(); } catch (e) { /* gone */ } } if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } } };
     return { threads, run, close, stats, get dead() { return dead; }, get awake() { return workers.length; } };
   }
 

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'cfe480de656e';
+self.BO_SIM_STAMP = 'ae81439cc1bb';
 
 
 
@@ -13,7 +13,8 @@ self.BO_SIM_STAMP = 'cfe480de656e';
     if (l.Rule) { const a = l.Args || {}; return 'R:' + l.Rule + '|' + Object.keys(a).filter(k => k !== 'v' && k !== 'look').sort().map(k => k + '=' + a[k]).join(',') + '|' + arr(l.Tags).join(','); }
     return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : [], l.Stat === 'repeats' && l.Share != null ? 'share' + l.Share : []).join('|'); // Share: since Patch 131 a repeat names its own, and one without it would borrow "for 20% of the hit".  Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026
   }
-  const numRe = v => new RegExp('(^|[^\\d.])' + String(v).replace('.', '\\.') + '(?![\\d.])');
+
+  const numRe = v => { const s = String(v).replace('.', '\\.'), k = +v >= 1000 && Number.isInteger(+v) ? '(?:' + s + '|' + (+v).toLocaleString('en-US') + ')' : s; return new RegExp('(^|[^\\d.,]|[^\\d],)' + k + '(?![\\d.]|,\\d)'); };
 
   function pattern(l, text) {
     const v = l.Rule ? (l.Args || {}).v : l.V;
@@ -334,10 +335,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (l.V2 || !(Math.abs(+l.V) >= 1) || Array.isArray(l.V)) return scaleLine(l, k);
     const v = lessLevels(+l.V, k); return Object.assign({}, l, l.Stat === 'engine' ? { Part: (l.Part || 1) * v / l.V } : { V: v });
   };
-  const inlayShare = (GD, A, n, red) => fullInlay(GD, A, red) ? 1 : shareAt(GD, n);
+
+
+  const ownShareOf = (GD, A) => { const O = (((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).ShareOf || {}, k = Object.keys(O).find(g => lc(g) === lc(A.Group)); return k ? +O[k] : null; };
+  const inlayShare = (GD, A, n, red) => { if (fullInlay(GD, A, red)) return 1; const own = ownShareOf(GD, A); return own != null ? own : shareAt(GD, n); };
 
   function affixLine(GD, A, a, k) {
     const r = rolledAffix(GD, A, a), l = Object.assign({}, A.Line, { V: r.v, V2: r.v2 }, A.Line.Stat === 'engine' && !A.Line.N ? { N: engineN(+a.v) } : {});
+
     if (k === 1 || l.Rule || (A.Group === 'IdolAncestor' && +A.Weight <= 1)) return { l, sh: 1 };
     const s = is130(GD) ? shareWhole(l, k) : scaleLine(l, k); return { l: s, sh: l.Stat === 'gem_level' && +l.V ? s.V / l.V : k };
   }
@@ -1066,6 +1071,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+  const onPoints = (P, x) => { let i = 0; while (i < P.length - 2 && x > P[i + 1][0]) i++; const [a, u] = P[i], [b, w] = P[i + 1]; return u * Math.pow(w / u, (Math.max(a, x) - a) / (b - a)); };
   function enemyOf(GD, opts) {
     const ML = GD.monsterLevels || {}, rank = Math.max(0, (ML.Ranks || []).indexOf(opts.rank || 'guardian'));
     const rows = opts.rivenTier ? ML.Riven : ML.Rupture, L = opts.rivenTier || opts.ruptureLevel || 1;
@@ -1073,6 +1079,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const last = (rows || [])[(rows || []).length - 1], past = opts.rivenTier && last && L > last.L && rank >= 4;
+
+
+    const LP = (ML.Rules || {}).LifePast, way = opts.rivenTier && last && L > last.L && LP ? LP[(ML.Ranks || [])[rank]] : null, beyond = way ? onPoints(way, L) : 1;
     const row = (rows || []).find(r => r.L === L) || (opts.rivenTier && last && L > last.L ? last : (rows || [])[0]) || {};
     const grown = past ? arr(((ML.Rules || {}).Past100 || {}).PerTier).reduce((k, [from, to, pct]) => k * Math.pow(1 + pct / 100, Math.max(0, Math.min(L, to) - from)), 1) : 1;
 
@@ -1082,7 +1091,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const base = (row.Resist || [])[rank] || 0, R = ML.Rules || {}, set = opts.enemyResist || {};
     const resistBy = TYPES.map(t => set[t] != null && isFinite(+set[t]) ? +set[t]
       : Math.min(R.ResistMost != null ? R.ResistMost : 75, base + (lc(opts.guardianStrong) === t ? R.OwnType || 0 : 0) + (lc(opts.guardianWeak) === t ? R.Opposite || 0 : 0)));
-    return { name: 'Guardian of ' + (opts.rivenTier ? 'Riven Tier ' : 'Rupture Level ') + L, resist: base, resistBy, life: ((row.Life || [])[rank] || 0) * grown };
+    return { name: 'Guardian of ' + (opts.rivenTier ? 'Riven Tier ' : 'Rupture Level ') + L, resist: base, resistBy, life: ((row.Life || [])[rank] || 0) * grown * beyond };
   }
 
 
@@ -1271,6 +1280,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (arr((ownerOf(GD, id) || {}).Flags).includes('FillsTriggers')) return true; if (!is130(GD)) return false;
     const T = arr((GD.skills[id] || {}).Tags).map(lc); return (T.includes('orb') || T.includes('spark') || T.includes('brand')) && !['minion', 'totem', 'trap', 'bomb'].some(t => T.includes(t));
   };
+
+
+
+
+  const is132 = GD => +GD.apiBuild >= 132, REST = { crit: 1.3, use: 2.7, least: 0.5 };
+  const restOf = (T, need) => { const v = T.energy > 1 ? Math.min(20, (T.event === 'crit' ? 35 : 20) / T.energy) : 1; return Math.max(REST.least * Math.min(1, v), REST[T.event] * need * v); };
+
+
+
+  const bodyCrits = (GD, g, event) => is132(GD) && event === 'crit' && (lasting(GD, g.id) || placedBy(g));
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
   const lasting = (GD, id) => !!(ownerOf(GD, id) && !ownerOf(GD, id).LinkedSkill) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
 
@@ -1281,6 +1300,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
   const CAST_ON = P => arr(P && P.Mods).some(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked');
   function curseStands(GD, ch, id, main) {
     const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s]));
@@ -1288,7 +1309,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const by = gems.filter(s => s.id !== lc(id) && bar.has(s.id) && linksTo(s, lc(id)) && holds(s)), own = !!me && me.link !== undefined && !linksOf(me).length && holds(me);
     if (!by.length && !own) return true;
     const m = gems.find(s => s.id === lc(main)); if (!m) return true;
-    return dealsDamage(GD, m.id) && (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m) && !!triggerIn(GD, by.length ? by.find(s => s === m) : me);
+    const T = triggerIn(GD, by.length ? by.find(s => s === m) : me);
+    return !!T && dealsDamage(GD, m.id) && (bodyCrits(GD, m, T.event) || (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m));
   }
 
   function triggerOf(GD, ch, id, opts) {
@@ -1296,10 +1318,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
     const by = gems.find(s => s.id !== id && linksTo(s, id) && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
     const fired = g => gems.some(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s)) || !!ownTrigger(GD, g);
-    const canFire = (g, any) => dealsDamage(GD, g.id) && (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g) && (any || !fired(g));
+    const canFire = (g, any, ev) => dealsDamage(GD, g.id) && (bodyCrits(GD, g, ev) || (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g)) && (any || !fired(g));
     if (opts.triggerSource) {
       const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
-      return g && g.id !== id && canFire(g, true) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
+      return g && g.id !== id && canFire(g, true, t.event) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
     }
 
 
@@ -1307,10 +1329,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc));
-    if (by) return canFire(by, by.id === pin) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
+    if (by) return canFire(by, by.id === pin, triggerIn(GD, by).event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
     if (!ownT || (pin && pin === id)) return null;
 
-    const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false));
+    const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true, ownT.event)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false, ownT.event));
     const main = can.length < 2 ? can[0] : can.map(g => ({ g, dps: calcSkill(GD, ch, g.id, Object.assign({}, opts, { hand: true, hitsPerSec: 0, projOnTarget: 0, totemCount: 0 })).dps })).sort((a, b) => b.dps - a.dps)[0].g;
     return main ? Object.assign({ source: main.id, mode: 'self', turns: turnsOf(GD, ch, id, main.id, ownT.support, true) }, ownT) : null;
   }
@@ -1326,6 +1348,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   function firedPace(GD, ch, id, T, opts) {
     const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
     const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 + (1 - p.critChance / 100) * otherUse(GD, T.support) / T.energy : 1), charge = T.energy / 100 * p.charge.base;
+    if (is132(GD)) { // the rest (restOf above)
+      const src = (ch.skills || []).find(g => g.id === T.source), ev = uses * (T.event === 'crit' ? p.critChance / 100 * (src && bodyCrits(GD, src, 'crit') && (placedBy(src) || !fillsTriggers(GD, src.id)) ? p.bodies : 1) : 1);
+      const rest = sum(T.turns.map(x => { const c = hand(x).charge; return restOf(T, c.need / Math.max(1e-9, 1 + c.faster / 100)); })) / T.turns.length;
+      return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events: ev, rest, pace: ev > 0 ? 1 / (rest + 1 / ev) / T.turns.length : 0 };
+    }
     let turns = 0;
     for (const x of T.turns) { const c = hand(x).charge, need = c.need / Math.max(1e-9, 1 + c.faster / 100); if (need > 0 && charge > 0) turns += need / Math.min(need, charge); }
     return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
@@ -1422,6 +1449,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+    if (+GD.apiBuild >= 132 && !noAil) for (const a of Object.values(GD.ailments || {})) {
+      const m = /Every (\w+) hit (?:has an? (\d+)% chance to \w+|\w+s)\./.exec(a.Text || ''); if (m && lc(m[1]) === lc(a.Type)) add({ Stat: 'ailment_chance', V: m[2] ? +m[2] : 100, Of: a.Id }, a.Name, true);
+    }
+
+
+
+
 
 
     const ruleOwn = new Set(tags), turnedTo = lines.filter(({ l, own, sup, roll }) => (own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)).map(({ l }) => lc(l.To)), firstTurn = CORE.map(i => TYPES[i]).find(t => turnedTo.includes(t)); if (firstTurn) ruleOwn.add(firstTurn);
@@ -1440,6 +1474,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const laid = of => its.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
 
       if (laid('maim')) ctx.when.add('enemy_maimed');
+
+
+
+      if (is132(GD)) for (const [of, types] of [['maim', ['physical']], ['exposed', undefined]]) { const st = arr(GD.ailmentStates).find(x => lc(x.Id) === of); if (st && +st.V > 0 && laid(of)) add({ Stat: 'enemy_takes_more', V: +st.V, Types: types }, st.Name, true); }
 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
@@ -1537,8 +1575,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem' };
+    const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem',
+      'melee damage': 'melee', 'thrown skills': 'thrown', projectiles: 'projectile', shield: 'shield' };
+
+
+
+    const typeIn = s => (/^(physical|fire|cold|lightning|poison) damage$/.exec(s) || [])[1];
     const pairs = hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, isMinion ? Object.assign({}, ctx, { tags: new Set() }) : ctx)).map(e => ({ src: e.src, a: lc(e.l.Args.a), b: lc(e.l.Args.b), v: +e.l.Args.v || 0 }));
+
+
+
+    if (+GD.apiBuild >= 132) { const got = {}; for (const p of pairs) { const k = (AS[p.a] || p.a) + '>' + (AS[p.b] || p.b); p.v = Math.min(p.v, Math.max(0, 100 - (got[k] || 0))); got[k] = (got[k] || 0) + p.v; } }
     const copied = (from, x, how) => from.map(e => Object.assign({}, e, { l: Object.assign({}, e.l, how(e)), roll: undefined, src: e.src + ' (' + x.src + ')' })), at = (e, x) => num(e.l, e.roll) * x.v / 100, incLine = l => l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc';
     const all = pairs.length ? lines.concat(...pairs.map(x => {
       const a = AS[x.a], b = x.b === 'minions' ? 'minion' : AS[x.b];
@@ -1546,6 +1593,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (x.a === 'your engines') return isMinion && b === 'minion' ? copied(hero.lines.filter(({ l }) => l.Stat === 'engine' && !forMinions(l)), x, e => ({ Part: (e.l.Part || 1) * x.v / 100, Tags: arr(e.l.Tags).concat(b) })) : [];
       if (isMinion) return [];
       if (x.a === 'fire damage' && x.b === 'bleeding') return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && arr(l.Types).map(lc).includes('fire')), x, e => ({ Stat: 'ailment_damage_inc', Of: 'bleed', Types: undefined, V: at(e, x) }));
+      const ta = typeIn(x.a), tb = typeIn(x.b), hasType = (l, t) => arr(l.Types).map(lc).includes(t);
+      if (tb && (a || ta)) return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && !hasType(l, tb) && (a ? arr(l.Tags).map(lc).includes(a) && !tags.has(a) : hasType(l, ta))), x,
+        e => ({ V: at(e, x), Tags: arr(e.l.Tags).filter(t => lc(t) !== a), Types: arr(e.l.Types).filter(t => lc(t) !== ta).concat(tb) }));
       if (x.a === 'bleed damage' && x.b === 'poisons') return copied(lines.filter(({ l }) => l.Stat === 'ailment_damage_inc' && lc(l.Of) === 'bleed'), x, e => ({ Of: 'poison', V: at(e, x) }));
       if (x.a === 'chill effect' && x.b === 'shock') return copied(lines.filter(({ l }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill'), x, e => ({ Of: 'shock', V: at(e, x) }));
       return [];
@@ -1662,6 +1712,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
       if (l.Rule === 'lay_on_hit' && ['bleed', 'poison', 'ignite'].includes(lc((l.Args || {}).of)) && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; }
+
+
+      if (l.Rule === 'spend_stacks' && is132(GD) && lc((l.Args || {}).stack) === 'fury') { const n = +((ch.blessings || []).find(b => lc(b.id) === 'fury') || {}).stacks || 0; if (!isMinion && !standing && ruleTags(l).every(t => tags.has(t))) { if (n > 0) fit.push({ l: { Stat: 'damage_more', V: (+l.Args.v || 0) * n }, src: e.src }); else notCounted.push({ src: e.src, line: l }); } continue; }
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'maim' && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; } // ctx.when, above
 
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
@@ -1780,7 +1833,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
     }
     steps.added = avg();
-    const addedMin = min.slice(), addedMax = max.slice();
+    const addedMin = min.slice(), addedMax = max.slice(); let cameFrom = null;
 
 
 
@@ -1791,6 +1844,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       for (const e of fit) {
         if (e.l.Stat === 'skill_becomes') put(e.own ? A : B, [], e.l.To, e.l.V != null ? num(e.l, e.roll) : 100);
         if (e.l.Stat === 'change_type') put(C, arr(e.l.From).map(lc), e.l.To, num(e.l, e.roll), true);
+      }
+      if ([A, B, C].some(M => M.some(row => row.some(x => x > 0)))) { // [first type][finished type]: the middle Damage that went there
+        cameFrom = TYPES.map(() => zero());
+        for (const f of CORE.slice(0, 5)) { const v = (min[f] + max[f]) / 2; if (!(v > 0)) continue; const d = changeTypes(CORE.map(t => t === f ? v : 0), A, B, C); CORE.forEach((t, i) => { cameFrom[f][t] = d[i] || 0; }); }
       }
       for (const v of [min, max]) { const d = changeTypes(CORE.map(t => v[t]), A, B, C); CORE.forEach((t, i) => { v[t] = d[i]; }); }
     }
@@ -1814,7 +1871,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const typeOf = a => TYPES.indexOf(lc((Object.values(GD.ailments || {}).find(x => x.Id === a) || {}).Type)), gone = held.filter(x => !(mid[typeOf(x.id)] > 0)).map(x => x.id);
     if (gone.length) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, noType: { id, of: noType.concat(gone) } }));
-    const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)), incSums = TYPES.map((_, t) => incOf(t));
+
+
+
+    const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)) + kept[t];
+    const keptOf = (t, test) => is132(GD) && cameFrom && mid[t] > 0 ? sum(cameFrom.map((row, f) => f === t || !(row[t] > 0) ? 0 : row[t] / mid[t] * tot('damage_inc', l => arr(l.Types).length > 0 && typed(l, f) && !typed(l, t) && (!test || test(l))))) : 0;
+    const kept = TYPES.map((_, t) => keptOf(t)), incSums = TYPES.map((_, t) => incOf(t));
     for (let t = 0; t < TYPES.length; t++) { const k = 1 + incOf(t) / 100; min[t] *= k; max[t] *= k; }
     steps.increased = avg();
     const moreK = TYPES.map(() => 1);
@@ -2236,7 +2298,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const free = l => !l.state && !arr(l.When).some(w => AILING.has(w)), gated = fit.filter(({ l }) => l.Stat === 'damage_more' && !free(l));
         const crit = neverCrit ? 0 : Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base', free)) * (1 + tot('crit_chance_inc', free) / 100)), chance = neverCrit ? 0 : crit + (100 - crit) * sureShare;
         const freeCrit = 1 + chance / 100 * (((H.CritMultiBase || 150) + tot('crit_multi', free)) / 100 - 1);
-        const plain = TYPES.map((_, t) => (hitMin[t] + hitMax[t]) / 2 * (1 + (attrInc + tot('damage_inc', l => typed(l, t) && free(l))) / 100) / (1 + incOf(t) / 100) / gated.reduce((k, { l, roll }) => typed(l, t) ? k * Math.max(1e-9, 1 + num(l, roll) / 100) : k, 1) * freeCrit);
+        const plain = TYPES.map((_, t) => (hitMin[t] + hitMax[t]) / 2 * (1 + (attrInc + tot('damage_inc', l => typed(l, t) && free(l)) + keptOf(t, free)) / 100) / (1 + incOf(t) / 100) / gated.reduce((k, { l, roll }) => typed(l, t) ? k * Math.max(1e-9, 1 + num(l, roll) / 100) : k, 1) * freeCrit);
         const meets = (100 - (E.resistBy[c] - tot('penetration', l => typed(l, c) && free(l)) - tot('enemy_resist_lowered', l => typed(l, c) && free(l)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, c) && free(l))) / 100;
         const left = Math.max(0, 1 - entShare), rate = Math.max(0, meets) * bodyK * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'freeze') / 100)
           * (plain[c] * (Math.max(0, left - intoK[c]) * hitsK + left * noBomb[c] * coldStrikes) + left * sum(plain.map((p, t) => p * noBomb[t])) * asCold);
@@ -2673,6 +2735,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
   const keptUp = (t, v) => { const w = x => Math.abs(x - Math.round(x)) < 1e-4, up = Math.ceil(v - 0.001); return !t.Max2 && w(t.Min) && w(t.Max) && up - v > 0.001 && t.Max >= 1 && up - t.Max < 1.5; };
   function liftRolls(GD, ch) {
     for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
@@ -2745,8 +2810,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-  const woesOf = (GD, c) => 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
-  const woeLimit = (GD, ch) => woesOf(GD, character(GD, ch, {}));
+
+
+  const woesOf = (GD, c) => +GD.apiBuild >= 132 ? Infinity : 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
+  const woeLimit = (GD, ch) => +GD.apiBuild >= 132 ? Infinity : woesOf(GD, character(GD, ch, {}));
 
 
   function woesHeld(GD, ch, list, c) {
@@ -3053,10 +3120,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const lifeHeld = (GD, ch, o, life) => { if (!ch || !S5.holdsLife(GD, ch)) return 0; const c = character(GD, ch, o); return Math.min(life, S5.vowHolds(GD, c, life, 0).life); };
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
 
+
+  const holdsUse = (GD, c, id) => c.skills.filter(s => s.id === id || String(s.link || '').split(',').map(x => x.trim()).includes(id)).some(g => (g.supports || []).some(s => lc(((S5.triggerRule((GD.supports || {})[s]) || {}).Args || {}).event) === 'use')); // Oathcall: uses of a body set off nothing
   function triggersFor(GD, ch, skillId) {
     if (skillId && S5.lasting(GD, lc(skillId))) return [];
-    const c = character(GD, ch, {});
-    return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support'))
+    const c = character(GD, ch, {}), bodies = +GD.apiBuild >= 132 && !holdsUse(GD, c, lc(skillId));
+    return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && (bodies || !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support')))
       .map(s => ({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }));
   }
 

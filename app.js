@@ -1,4 +1,4 @@
-window.BO_APP_V = 1049;
+window.BO_APP_V = 1052;
 
 
 
@@ -263,7 +263,8 @@ window.PAGE_LANGS = {
     if (l.Rule) { const a = l.Args || {}; return 'R:' + l.Rule + '|' + Object.keys(a).filter(k => k !== 'v' && k !== 'look').sort().map(k => k + '=' + a[k]).join(',') + '|' + arr(l.Tags).join(','); }
     return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : [], l.Stat === 'repeats' && l.Share != null ? 'share' + l.Share : []).join('|'); // Share: since Patch 131 a repeat names its own, and one without it would borrow "for 20% of the hit".  Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026
   }
-  const numRe = v => new RegExp('(^|[^\\d.])' + String(v).replace('.', '\\.') + '(?![\\d.])');
+
+  const numRe = v => { const s = String(v).replace('.', '\\.'), k = +v >= 1000 && Number.isInteger(+v) ? '(?:' + s + '|' + (+v).toLocaleString('en-US') + ')' : s; return new RegExp('(^|[^\\d.,]|[^\\d],)' + k + '(?![\\d.]|,\\d)'); };
 
   function pattern(l, text) {
     const v = l.Rule ? (l.Args || {}).v : l.V;
@@ -483,6 +484,42 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const noLook = o => { const r = {}; for (const k of Object.keys(o)) if (!LOOK.test(k)) r[k] = o[k]; return r; };
   const isNew = J => { try { const s = (J('Gameplay/skills.json').skills || [])[0] || {}; return 'Role' in s || 'Curve' in s || 'Parts' in s; } catch (e) { return false; } };
 
+
+
+
+
+
+
+
+  const onPoints = (P, x, on) => {
+    const n = P.length; if (x <= P[0][0]) return P[0][1]; if (x >= P[n - 1][0] && !on) return P[n - 1][1];
+    let i = 0; while (i < n - 2 && x > P[i + 1][0]) i++;
+    const [a, u] = P[i], [b, w] = P[i + 1]; return u * Math.pow(w / u, (x - a) / (b - a));
+  };
+  function life132(ML, F) {
+    const R = (ML && ML.Ranks) || [], at = r => R.indexOf(r), find = (rows, L) => (rows || []).find(r => r.L === L);
+    if (!F || at('guardian') < 0) return ML;
+    const r40 = find(ML.Rupture, 40), t100 = find(ML.Riven, 100), g = at('guardian');
+    if (!r40 || !t100) return ML;
+
+    const oldRows = r40.Life[g] === F.base.rupture40 && t100.Life[g] === F.base.riven100, oldPast = JSON.stringify(((ML.Rules || {}).Past100 || {}).PerTier) === JSON.stringify(F.base.perTier);
+    if (!oldRows && !oldPast) return ML;
+    const G = F.guard, M = F.more, T = F.threat, whole = x => x >= 100 ? Math.round(x) : Math.round(x * 100) / 100;
+    const row = riven => r => {
+      const end = riven ? 'Riven' : '', L = r.L, old = r.Life, life = old.slice(), set = (rank, v) => { if (at(rank) >= 0) life[at(rank)] = whole(v); };
+      const guard = onPoints(riven ? G.RivenLife : G.Life, L), deep = riven || L >= 75;
+      set('guardian', guard); set('gate', guard * G.Gate); set('lord', old[at('lord')] * Math.min(M.LordMost, guard / old[g])); set('pinnacle', old[at('pinnacle')] * onPoints(M['Pinnacle' + end], L));
+      set('rare', deep ? onPoints(T['Rare' + end], L) : old[at('rare')] * onPoints(M.Rare, L)); set('named', deep ? onPoints(T['Named' + end], L) : old[at('named')] * onPoints(M.Leader, L));
+      if (deep) { set('white', onPoints(T['White' + end], L)); set('magic', onPoints(T['Magic' + end], L)); }
+      return Object.assign({}, r, { Life: life });
+    };
+    const last = G.RivenLife[G.RivenLife.length - 1], k100 = last[1] / F.base.riven100, past = [[100, k100]].concat(G.RivenPast), tiers = []; for (let t = 100; t <= 300; t += 5) tiers.push(t);
+    const from100 = P => { const a = onPoints(P, 100); return [[100, 1]].concat(P.filter(p => p[0] > 100).map(p => [p[0], p[1] / a])); }, held = P => P.concat([[P[P.length - 1][0] + 1, P[P.length - 1][1]]]);
+    const LifePast = { guardian: held(from100(past)), gate: held(from100(past)), lord: held(tiers.map(t => [t, Math.min(M.LordMost, onPoints(past, t)) / Math.min(M.LordMost, k100)])),
+      white: from100(T.WhiteRiven), magic: from100(T.MagicRiven), rare: from100(T.RareRiven), named: from100(T.NamedRiven) };
+    return Object.assign({}, ML, oldRows && { Rupture: ML.Rupture.map(row(false)), Riven: ML.Riven.map(row(true)) }, oldPast && { Rules: Object.assign({}, ML.Rules, { LifePast, BlowPast: { packs: T.PackBlowRiven, bosses: T.BossBlowRiven } }) });
+  }
+
   function buildGameData125(J, meta) {
     const opt = (rel, dflt) => { try { const v = J(rel); return v == null ? dflt : v; } catch (e) { return dflt; } };
 
@@ -581,7 +618,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       masteries, oaths, affixes, affixPlaces: AF.Places || {}, affixDrop: AF.Drop || {}, uniques, bases, hands: IB.Hands || {}, weaponFamilies: IB.WeaponFamilies || {}, weapons,
       runes, runeRules: RU.Rules || {}, runeSockets: (RU.Rules || {}).MaxSockets || {}, runewords, runewordFrame: pick(RW, ['FrameItemLevel', 'FrameTwoHands', 'FrameWeaponTop', 'FrameWeaponFrom']),
       dragon, blessings, vowbreak: BL.vowbreak || {}, curses, ailments, ailmentStates: AIL.states || [], ailmentGround: AIL.ground || [], ailmentRules: AIL.rules || {},
-      minions: opt('Gameplay/minions.json', {}), monsters, guardians, sigRuneRule, monsterLevels: opt('Gameplay/monster_levels.json', {}),
+      minions: opt('Gameplay/minions.json', {}), monsters, guardians, sigRuneRule, monsterLevels: life132(opt('Gameplay/monster_levels.json', {}), opt('Rifts/monster_life132.json', null)),
       monsterAffixes: (opt('Gameplay/monster_affixes.json', {}).affixes || []).map(noLook),
       gemGrowth: GG, resources: opt('Gameplay/resources.json', {}), redRules: opt('Gameplay/red_rules.json', {}), danger: opt('Gameplay/danger.json', {}),
       defenceLayers: opt('Gameplay/defence_layers.json', {}), scaling: { Hero: SC.Hero || {}, Gem: SC.Gem || {}, Rift: SC.Rift || {}, XpLevelPenalty: SC.XpLevelPenalty || {} },
@@ -612,7 +649,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return GD;
   }
 
-  const api = { buildGameData125, isNew, SCHEMA };
+  const api = { buildGameData125, isNew, SCHEMA, life132 };
   root.BOGameData125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -6361,12 +6398,13 @@ window.BOPlanner = function (ctx) {
     const tName = id => (GD.supports[lc(id)] || { Name: id }).Name;
     const tOn = sups.filter(id => tUse(id) > 0);
     const tCounts = id => tAll && tUse(id) > tLvl(id) ? ' <span class="meta">counts as ' + tUse(id) + '</span>' : '';
+
     const temper = !sups.length ? '' : edit
       ? '<details class="sup-more sup-temper"' + grp('temper', sups.some(id => tLvl(id) > 0)) + '><summary>Tempering <span class="meta">(the Forge, from Rupture Level 100: up to 5 levels per support gem)</span></summary>' +
         (ctx.temperAllHtml ? ctx.temperAllHtml() : '') + '<div class="sup-row">' +
         sups.map(id => '<label class="sup-temper-one"><span>' + esc(tName(id)) + '</span><select data-f="temper" data-sup="' + esc(lc(id)) + '" aria-label="' + esc('Tempered level of ' + tName(id)) + '">' +
           [0, 1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + (n === tLvl(id) ? ' selected' : '') + '>' + n + ' / 5</option>').join('') + '</select>' + tCounts(id) + '</label>').join('') +
-        '</div><span class="meta">Each level eases the less damage line of the gem (2% at level 5), or adds a little more damage when it has none (0.5% at level 5), and lowers its mana cost multiplier. The level belongs to the hero: it counts wherever that support is socketed.</span></details>'
+        '</div><span class="meta">Each level adds 0.13% more damage to the skill the gem sits in (0.65% at level 5) and takes 0.01 off the gem\'s mana cost multiplier when that is above 1 (0.05 at level 5). Supports that trigger a linked skill get no damage from it. The level belongs to the hero: it counts wherever that support is socketed.</span></details>'
       : tOn.length ? '<div class="sup-row sup-temper"><span class="meta">Tempered:</span> ' + tOn.map(id => '<span class="meta">' + esc(tName(id)) + ' ' + tUse(id) + ' / 5</span>').join(' ') + '</div>' : '';
     return '<div class="sup-picker pl-sups" data-supskill="' + esc(r.skill) + '">' +
       '<input type="search" class="sup-find" data-supfind="' + esc(r.skill) + '" placeholder="Search supports" aria-label="Search supports" autocomplete="off" value="' + esc(supFind[r.skill] || '') + '">' +
@@ -13661,6 +13699,10 @@ window.BOOdds = function (ctx) {
   }
 
 
+
+
+
+  const temperOf = b => Object.fromEntries(Object.entries((b && b.support_temper) || {}).filter(([k, v]) => k && !isHidden(k) && +v > 0).map(([k, v]) => [String(k).toLowerCase(), Math.min(5, Math.floor(+v))]));
   function charFromApi(h) {
     const b = h.build || {}, l = h.level || 1;
     const items = (b.items || []).map(it => ({
@@ -13683,7 +13725,7 @@ window.BOOdds = function (ctx) {
     const asc = b.ascendancy || {}, potItems = potionsFromApi(b.potions), uniqPot = (b.potions || []).some(p => p && p.rarity === 'Unique');
     return {
       id: 'api:' + h.hero, name: h.class + ' #' + (h.class_rank || '?') + ' (ladder ' + String(h.hero).slice(0, 6) + ')', classId: h.class, level: l,
-      league: h.league || '', lastZone: '', items, passives: (b.passive_nodes || []).filter(id => id && !isHidden(id) && !/^start_/.test(id)),
+      league: h.league || '', lastZone: '', items, temper: temperOf(b), ...(b.support_temper ? { temperOwn: true } : {}), passives: (b.passive_nodes || []).filter(id => id && !isHidden(id) && !/^start_/.test(id)),
       bonusPoints: b.bonus_passive_points || 0, gems, gemLevels, sockets, hotbar, weaponId: '',
       rupture: +h.rupture_level || 0, // the Dragonling's points on the Ascension 2.0 tree (Dragon Ruptures reached), planner.js dEarned
       dragonNodes: (asc.nodes || []).filter(x => x && !isHidden(x)), dragonAspect: asc.aspect && asc.aspect !== 'None' ? asc.aspect : '',
@@ -14486,7 +14528,9 @@ window.BOOdds = function (ctx) {
       const chips = (kind, ids, nm) => ids.map(id => '<span class="chip lad-sup"' + tip(kind, id) + '>' + esc(nm(id)) + '</span>').join('');
       const line = (label, body) => body ? '<div><dt>' + label + '</dt><dd>' + body + '</dd></div>' : '';
       const dragNodes = F.drag.filter(x => x.startsWith('node:')).map(x => x.slice(5));
-      const facts = '<dl class="lm-facts">' + line('Keystones', chips('node', F.key, id => name('nodes', id))) +
+
+      const tl = temperOf(b), tempered = [...new Set(inUse.flatMap(s => (s.supports || []).filter(Boolean).map(lc)))].filter(x => tl[x]).sort((x, y) => tl[y] - tl[x]);
+      const facts = '<dl class="lm-facts">' + line('Tempered', tempered.map(x => '<span class="chip lad-sup"' + tip('sup', x) + '><span>' + esc(supportName(x)) + '</span> <small class="meta">' + tl[x] + ' / 5</small></span>').join('')) + line('Keystones', chips('node', F.key, id => name('nodes', id))) +
         line('Dragonling', F.drag.filter(x => !x.startsWith('node:')).map(x => '<span class="chip lad-sup">' + esc(facetName('drag', x)) + '</span>').join('') + chips('drag', dragNodes, id => (dragNode(id) || {}).Name || id)) +
         line('Passives', '<span class="meta">' + nodes.length + ' points' + (b.bonus_passive_points ? ' (' + b.bonus_passive_points + ' bonus)' : '') + (hiddenNodes ? ', ' + hiddenNodes + ' undiscovered' : '') + '</span>') + '</dl>';
 
@@ -14622,7 +14666,7 @@ window.BOOdds = function (ctx) {
     return { render, charFromApi, openFromHash, filterTo };
   };
   root.BOLadderChar = charFromApi;
-  if (typeof module !== 'undefined') module.exports = { charFromApi, potionsFromApi, ehpOf, evadeOf, lineageOf, facetCounts };
+  if (typeof module !== 'undefined') module.exports = { charFromApi, temperOf, potionsFromApi, ehpOf, evadeOf, lineageOf, facetCounts };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
@@ -16338,6 +16382,7 @@ window.BOPatches = function (ctx) {
     return lvl ? null : v / (mean + v) * 100;
   }
   function resolve(line, sk, gd) {
+    if (line === twoWoes && gd && +gd.apiBuild >= 132) return "An enemy carries all your Woes at once."; // Patch 132 notes
     let dead = false;
     const out = String(line).replace(/\{([^{}]+)\}/g, (all, body) => {
       if (dead) return '';
@@ -17976,7 +18021,7 @@ window.BOVows = function (ctx) {
       if (!es.length) continue;
       h += '<h3 class="vw-h">' + title + '</h3><div class="vw-grid" data-vwgroup="' + g + '">' + es.map(e => card(ch, e)).join('') + '</div>';
     }
-    h += '<p class="hint">Each Sentence card is that Sentence alone, as only one enemy holds a Sentence at a time: ticking one unticks the other. Sentences take no support here: Economical Vow asks for a Vow and Deepened Woe for a Woe. An enemy holds two Woes at a time; the sim applies its own limits. Every number is a sim estimate.</p>';
+    h += '<p class="hint">Each Sentence card is that Sentence alone, as only one enemy holds a Sentence at a time: ticking one unticks the other. Sentences take no support here: Economical Vow asks for a Vow and Deepened Woe for a Woe. ' + (+ctx.gd().apiBuild >= 132 ? 'An enemy holds all your Woes at once.' : 'An enemy holds two Woes at a time; the sim applies its own limits.') + ' Every number is a sim estimate.</p>';
     el.innerHTML = h;
     fill(ch, list);
   }
@@ -18660,14 +18705,17 @@ window.BOFaq = function (ctx) {
     h += card('Damage of one blow', table(['Level'].concat(bi.map(b => bn[b])), pick.map(r => blowRow(r, 'Rupture')).concat(riv.map(r => blowRow(r, 'Riven Tier')))) +
       hint('Each cell: ' + types.map(t => t.replace(/^./, c => c.toUpperCase())).join(' / ') + ' Damage, before your defences. An attack deals a share of its row.'));
     const P = ((M.Rules || {}).Past100 || {}).PerTier;
-    if (P) h += card('Past Riven Tier 100', list(P.map(p => 'Above Tier ' + p[0] + (p[1] < 9000 ? ' up to ' + p[1] : '') + ': ' + p[2] + '% more Life a Tier for Guardians and bosses.').concat(+GD.apiBuild >= 130 ? ['Above Tier 200: 2% heavier blows a Tier from Guardians, not from packs.'] : [])));
+    const LP = (M.Rules || {}).LifePast, S5 = typeof window !== 'undefined' && window.BOSim125, BP = (M.Rules || {}).BlowPast;
+    if (LP && S5) h += card('Past Riven Tier 100', table(['Level'].concat(ranks.map(r => RANK125[r] || r)), [125, 150, 200, 250, 300].map(t => ['Riven Tier ' + t].concat(ranks.map(r => big125(S5.enemyOf(GD, { rivenTier: t, rank: r }).life))))) +
+      list([BP && 'From Riven Tier 200 blows grow too: at 300 bosses hit ' + BP.bosses[2][1] + ' times and packs ' + BP.packs[2][1] + ' times as hard, at 400 ' + BP.bosses[3][1] + ' and ' + BP.packs[3][1] + ' times.', 'The Life of a Gate boss and a Lord past Tier 100 is our estimate.']));
+    else if (P) h += card('Past Riven Tier 100', list(P.map(p => 'Above Tier ' + p[0] + (p[1] < 9000 ? ' up to ' + p[1] : '') + ': ' + p[2] + '% more Life a Tier for Guardians and bosses.').concat(+GD.apiBuild >= 130 ? ['Above Tier 200: 2% heavier blows a Tier from Guardians, not from packs.'] : [])));
     if (GD.danger && GD.danger.PerDanger) { const d = GD.danger.PerDanger;
       h += card('Danger', list(['Each point of Danger adds: ' + [['boss_life', 'boss Life'], ['pack_life', 'pack Life'], ['warned', 'warned blows'], ['plain', 'plain blows'], ['loot', 'loot'], ['reds', 'reds'], ['xp', 'Experience']].filter(k => d[k[0]] != null).map(k => d[k[0]] + '% ' + k[1]).join(', ') + '.'])); }
     return h + hint('Data: Broken Oath public API, monster levels. Numbers change with every patch.');
   }
   function guardians125(GD) {
     const M = GD.monsterLevels, F = (GD.scaling || {}).Rift || {};
-    let h = intro('Guardian Fights', 'Guardian Life by Rupture Level, the phases of a fight and when a Guardian enrages, since Patch 125.');
+    let h = intro('Guardian Fights', +GD.apiBuild >= 132 ? 'Guardian Life by Rupture Level and the phases of a fight. Since Patch 132 no boss enrages.' : 'Guardian Life by Rupture Level, the phases of a fight and when a Guardian enrages, since Patch 125.');
     if (!M || !Array.isArray(M.Rupture)) return needData(h);
     const ranks = M.Ranks || [], bosses = ['guardian', 'gate', 'lord', 'pinnacle'].filter(r => ranks.includes(r)), U = M.Rules || {};
     const row = (R, tag) => [tag + ' ' + R.L].concat(bosses.map(r => big125(R.Life[ranks.indexOf(r)])), [n125(R.Resist[ranks.indexOf('guardian')]) + '%']);
@@ -18675,7 +18723,7 @@ window.BOFaq = function (ctx) {
     h += card('Life and Resistance', table(['Level'].concat(bosses.map(r => RANK125[r]), ['Resistance']), pick.map(r => row(r, 'Rupture')).concat(riv.map(r => row(r, 'Riven Tier')))) +
       list([U.OwnType != null && 'A Guardian has ' + U.OwnType + ' more Resistance to its own type and ' + Math.abs(U.Opposite) + ' less to the opposite one; an enemy\'s Resistance stops at ' + U.ResistMost + '%.']));
     if ((F.Phases || []).length) h += card('Phases', list(F.Phases.map(p => 'Phase ' + p.Phase + ' starts at ' + Math.round(p.AtLife * 100) + '% Life' + (p.MinML > 1 ? ', from monster level ' + p.MinML : '') + '.').concat([F.bGateExtraPhase && 'A Gate boss has one more phase.'])));
-    const E = U.Enrage;
+    const E = +GD.apiBuild >= 132 ? null : U.Enrage; // Patch 132 notes: "Bosses no longer enrage"; the API's file still has the times
     if (E) { const nm = { guardian: 'Guardian', gate: 'Gate boss', lord: 'Lord', pinnacle: 'Pinnacle', guardian_past: 'Guardian past Riven Tier 100', seal_past: 'Seal past Riven Tier 100', lord_past: 'Lord past Riven Tier 100' };
       h += card('Enrage', table(['Fight', 'Enrages after', 'Hard enrage after'], Object.keys(E).map(k => [nm[k] || k, E[k][0] + ' s', E[k][1] + ' s'])) +
         list([U.EnrageSoftPct != null && 'The first enrage adds ' + U.EnrageSoftPct + '%.', U.EnrageHardDoubleEvery != null && (+GD.apiBuild >= 130 ? 'After the hard enrage its blows rise by 100% every ' + U.EnrageHardDoubleEvery + ' s.' : 'After the hard enrage it doubles every ' + U.EnrageHardDoubleEvery + ' s.')])); }
@@ -19089,12 +19137,14 @@ window.BOFaq = function (ctx) {
       "Ctrl + a skill key casts from the second bar: room for more Vows, Heralds and auras.",
     ]));
     h += card("Triggers", list([
-      "Socket a trigger in the Skill it should cast. What you do fills its Energy; when it is full, the Skill goes off <b>for no Mana</b>.",
-      "<b>Cast on Crit:</b> a critical strike gives 35% of that use's time as Energy, any other use 20%. Only Skills your own hand uses and Orbit, Orb and Spark Skills charge it. Critical strikes of your Minions charge the one in their own Skill, all together like one Minion.",
-      "<b>Cast when Hit:</b> each time you lost 10% of your Life gives 0.6 seconds of Energy.",
-      "<b>Cast on Minion Death:</b> a Minion's death gives 1.3 seconds of Energy (one cast at most each time).",
-      "<b>Channel Conduit:</b> every second you Channel gives 20% of that use's time as Energy.",
-    ]) + hint("The numbers are the Guide's; a Support's own card shows them at your gem level."));
+      "Socket a trigger in a Skill and link the Skill it should cast. With no Skill linked, your other Skills cast the one it sits in. It costs <b>no Mana</b>.",
+      "The Skill goes off at once, then the trigger rests: 1.3 times the linked Skill's own time after a critical strike, a hit you take, a Block or a Minion's death, 2.7 times after a use or Channelling, at least half a second. Several linked Skills take turns.",
+      "<b>Cast on Crit:</b> critical strikes of this Skill set it off, also those of its Totems, Traps and Minions. Other uses do not.",
+      "<b>Oathcall:</b> each use of this Skill sets it off.",
+      "<b>Cast when Hit:</b> each 10% of Life you lose sets it off.",
+      "<b>Cast on Minion Death:</b> each Minion that dies sets it off.",
+      "<b>Channel Conduit:</b> Channelling this Skill sets it off again and again.",
+    ]) + hint("The resting times are our reading of Patch 132 and are not measured yet."));
     h += card("Totems, Traps, projectiles", list([
       "Totems, Ballistas, Traps, Sparks and circling blades are your own Skill and use your lines. The first deals the full card, each more adds 35%. Only creatures you raise are Minions.",
       "<b>Trap Support:</b> 5 Traps, each deals 49% of your hit. <b>Spell Totem:</b> 4 Totems, each deals 21% of your hit, and it adds 660 to 1100 Damage at gem level 20. Both cost 11% more Mana.",
@@ -19111,15 +19161,15 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("Golem rings", table(["Golem", "What its ring gives"], [
       ["Every Golem", "Minions have 20% increased maximum Life"],
-      ["<b>Grave Golem</b>", "Your nearest Golem takes 12% of each hit for you"],
+      ["<b>Grave Golem</b>", "Your nearest Golem takes " + (+GD.apiBuild >= 132 ? 15 : 12) + "% of each hit for you"],
       ["<b>Flame Golem</b>", "Minions deal 16% increased Damage"],
-      ["<b>Ice Golem</b>", "Enemies deal 6% less Damage to you. Golems have 25% chance to Chill on Hit"],
+      ["<b>Ice Golem</b>", "Enemies deal " + (+GD.apiBuild >= 132 ? 8 : 6) + "% less Damage to you. Golems have 25% chance to Chill on Hit"],
       ["<b>Storm Golem</b>", "Minions have 5% increased Attack, Cast and Movement Speed"],
       ["<b>Venom Golem</b>", "Minions gain 4% of Base Damage as extra Poison Damage and have 15% chance to Poison on Hit"],
     ], "faq-wrap faq-two"));
     h += card("Vows, Heralds, Woes and charges", list([
       "Each <b>Vow</b> holds " + hold("Vow") + "% of your Mana while it is on, each <b>Herald</b> " + hold("Herald") + "%, and a <b>Woe</b> you hold 25%.",
-      "An enemy carries one Woe of yours, the newest. Some lines allow one more. A Sentence and a Mark work beside it.",
+      +GD.apiBuild >= 132 ? 'An enemy carries all your Woes. A Sentence and a Mark work beside them.' : "An enemy carries one Woe of yours, the newest. Some lines allow one more. A Sentence and a Mark work beside it.",
       "Vow effect strengthens Vows, Herald effect Heralds, curse effect Woes. One does not raise the others.",
       "With a Herald, enemies you kill burst for a share of the hit that killed.",
       "<b>Death bursts:</b> some kills burst for 160% of the hit that killed, within 2.5 m. Each burst set off by another is 25% weaker.",
@@ -19150,7 +19200,7 @@ window.BOFaq = function (ctx) {
     ]) + redHomes(GD));
     h += card("How a red grows", list([
       "Two copies of a red make one with every value at its best.",
-      "An <b>Inlay</b> copies a rare's best line onto a red at 50% of its value. These count in full: Life, Armour, Evasion, Energy Shield, Block, Resistances, Damage taken, Mana, Leech, Movement Speed. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
+      "An <b>Inlay</b> copies a rare's best line onto a red at " + (+GD.apiBuild >= 132 ? '43% of its value, Skill Levels at 50%' : '50% of its value') + ". These count in full: Life, Armour, Evasion, Energy Shield, Block, Resistances, Damage taken, Mana, Leech, Movement Speed. The rare is used up. A better line of the same kind replaces the old one, and one red rune takes off the newest Inlay. The recipe is one of the Cube's hidden ones.",
       "An Inlay is a line on the item itself, tagged like Inlay 2 with its tier. Hold Alt to read the full text and range.",
       "Quality makes the base better (see <b>Forge &amp; Crafting</b>).",
       "<b>Core Touched</b> items have one line no other base has, and you can wear them early. They drop only inside the Core, more with Core Pressure.",
@@ -24639,7 +24689,7 @@ window.BOChat = function (ctx) {
         return j >= 0 ? old.splice(j, 1)[0] : it; });
 
       const out = Object.assign({}, p, lad.game && a.classId ? { classId: a.classId } : null, { level: a.level, items, passives: a.passives, bonusPoints: a.bonusPoints, gems: a.gems, gemLevels: a.gemLevels, sockets: a.sockets,
-        hotbar: a.hotbar, rupture: a.rupture, dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league });
+        hotbar: a.hotbar, rupture: a.rupture, dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
       return out;
     }
 
@@ -25384,10 +25434,14 @@ window.BOCloud = function (ctx) {
     if (l.V2 || !(Math.abs(+l.V) >= 1) || Array.isArray(l.V)) return scaleLine(l, k);
     const v = lessLevels(+l.V, k); return Object.assign({}, l, l.Stat === 'engine' ? { Part: (l.Part || 1) * v / l.V } : { V: v });
   };
-  const inlayShare = (GD, A, n, red) => fullInlay(GD, A, red) ? 1 : shareAt(GD, n);
+
+
+  const ownShareOf = (GD, A) => { const O = (((GD.cubeRecipes || {}).Rules || {}).Vows83 || {}).ShareOf || {}, k = Object.keys(O).find(g => lc(g) === lc(A.Group)); return k ? +O[k] : null; };
+  const inlayShare = (GD, A, n, red) => { if (fullInlay(GD, A, red)) return 1; const own = ownShareOf(GD, A); return own != null ? own : shareAt(GD, n); };
 
   function affixLine(GD, A, a, k) {
     const r = rolledAffix(GD, A, a), l = Object.assign({}, A.Line, { V: r.v, V2: r.v2 }, A.Line.Stat === 'engine' && !A.Line.N ? { N: engineN(+a.v) } : {});
+
     if (k === 1 || l.Rule || (A.Group === 'IdolAncestor' && +A.Weight <= 1)) return { l, sh: 1 };
     const s = is130(GD) ? shareWhole(l, k) : scaleLine(l, k); return { l: s, sh: l.Stat === 'gem_level' && +l.V ? s.V / l.V : k };
   }
@@ -26116,6 +26170,7 @@ window.BOCloud = function (ctx) {
 
 
 
+  const onPoints = (P, x) => { let i = 0; while (i < P.length - 2 && x > P[i + 1][0]) i++; const [a, u] = P[i], [b, w] = P[i + 1]; return u * Math.pow(w / u, (Math.max(a, x) - a) / (b - a)); };
   function enemyOf(GD, opts) {
     const ML = GD.monsterLevels || {}, rank = Math.max(0, (ML.Ranks || []).indexOf(opts.rank || 'guardian'));
     const rows = opts.rivenTier ? ML.Riven : ML.Rupture, L = opts.rivenTier || opts.ruptureLevel || 1;
@@ -26123,6 +26178,9 @@ window.BOCloud = function (ctx) {
 
 
     const last = (rows || [])[(rows || []).length - 1], past = opts.rivenTier && last && L > last.L && rank >= 4;
+
+
+    const LP = (ML.Rules || {}).LifePast, way = opts.rivenTier && last && L > last.L && LP ? LP[(ML.Ranks || [])[rank]] : null, beyond = way ? onPoints(way, L) : 1;
     const row = (rows || []).find(r => r.L === L) || (opts.rivenTier && last && L > last.L ? last : (rows || [])[0]) || {};
     const grown = past ? arr(((ML.Rules || {}).Past100 || {}).PerTier).reduce((k, [from, to, pct]) => k * Math.pow(1 + pct / 100, Math.max(0, Math.min(L, to) - from)), 1) : 1;
 
@@ -26132,7 +26190,7 @@ window.BOCloud = function (ctx) {
     const base = (row.Resist || [])[rank] || 0, R = ML.Rules || {}, set = opts.enemyResist || {};
     const resistBy = TYPES.map(t => set[t] != null && isFinite(+set[t]) ? +set[t]
       : Math.min(R.ResistMost != null ? R.ResistMost : 75, base + (lc(opts.guardianStrong) === t ? R.OwnType || 0 : 0) + (lc(opts.guardianWeak) === t ? R.Opposite || 0 : 0)));
-    return { name: 'Guardian of ' + (opts.rivenTier ? 'Riven Tier ' : 'Rupture Level ') + L, resist: base, resistBy, life: ((row.Life || [])[rank] || 0) * grown };
+    return { name: 'Guardian of ' + (opts.rivenTier ? 'Riven Tier ' : 'Rupture Level ') + L, resist: base, resistBy, life: ((row.Life || [])[rank] || 0) * grown * beyond };
   }
 
 
@@ -26321,6 +26379,16 @@ window.BOCloud = function (ctx) {
     if (arr((ownerOf(GD, id) || {}).Flags).includes('FillsTriggers')) return true; if (!is130(GD)) return false;
     const T = arr((GD.skills[id] || {}).Tags).map(lc); return (T.includes('orb') || T.includes('spark') || T.includes('brand')) && !['minion', 'totem', 'trap', 'bomb'].some(t => T.includes(t));
   };
+
+
+
+
+  const is132 = GD => +GD.apiBuild >= 132, REST = { crit: 1.3, use: 2.7, least: 0.5 };
+  const restOf = (T, need) => { const v = T.energy > 1 ? Math.min(20, (T.event === 'crit' ? 35 : 20) / T.energy) : 1; return Math.max(REST.least * Math.min(1, v), REST[T.event] * need * v); };
+
+
+
+  const bodyCrits = (GD, g, event) => is132(GD) && event === 'crit' && (lasting(GD, g.id) || placedBy(g));
   const placedBy = gem => ((gem && gem.supports) || []).some(s => s === 'totem_support' || s === 'trap_support');
   const lasting = (GD, id) => !!(ownerOf(GD, id) && !ownerOf(GD, id).LinkedSkill) || arr((GD.skills[id] || {}).Tags).some(t => ['minion', 'totem'].includes(lc(t)));
 
@@ -26331,6 +26399,8 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
   const CAST_ON = P => arr(P && P.Mods).some(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked');
   function curseStands(GD, ch, id, main) {
     const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s]));
@@ -26338,7 +26408,8 @@ window.BOCloud = function (ctx) {
     const by = gems.filter(s => s.id !== lc(id) && bar.has(s.id) && linksTo(s, lc(id)) && holds(s)), own = !!me && me.link !== undefined && !linksOf(me).length && holds(me);
     if (!by.length && !own) return true;
     const m = gems.find(s => s.id === lc(main)); if (!m) return true;
-    return dealsDamage(GD, m.id) && (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m) && !!triggerIn(GD, by.length ? by.find(s => s === m) : me);
+    const T = triggerIn(GD, by.length ? by.find(s => s === m) : me);
+    return !!T && dealsDamage(GD, m.id) && (bodyCrits(GD, m, T.event) || (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m));
   }
 
   function triggerOf(GD, ch, id, opts) {
@@ -26346,10 +26417,10 @@ window.BOCloud = function (ctx) {
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
     const by = gems.find(s => s.id !== id && linksTo(s, id) && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
     const fired = g => gems.some(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s)) || !!ownTrigger(GD, g);
-    const canFire = (g, any) => dealsDamage(GD, g.id) && (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g) && (any || !fired(g));
+    const canFire = (g, any, ev) => dealsDamage(GD, g.id) && (bodyCrits(GD, g, ev) || (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g)) && (any || !fired(g));
     if (opts.triggerSource) {
       const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
-      return g && g.id !== id && canFire(g, true) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
+      return g && g.id !== id && canFire(g, true, t.event) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
     }
 
 
@@ -26357,10 +26428,10 @@ window.BOCloud = function (ctx) {
 
 
     const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc));
-    if (by) return canFire(by, by.id === pin) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
+    if (by) return canFire(by, by.id === pin, triggerIn(GD, by).event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
     if (!ownT || (pin && pin === id)) return null;
 
-    const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false));
+    const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true, ownT.event)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false, ownT.event));
     const main = can.length < 2 ? can[0] : can.map(g => ({ g, dps: calcSkill(GD, ch, g.id, Object.assign({}, opts, { hand: true, hitsPerSec: 0, projOnTarget: 0, totemCount: 0 })).dps })).sort((a, b) => b.dps - a.dps)[0].g;
     return main ? Object.assign({ source: main.id, mode: 'self', turns: turnsOf(GD, ch, id, main.id, ownT.support, true) }, ownT) : null;
   }
@@ -26376,6 +26447,11 @@ window.BOCloud = function (ctx) {
   function firedPace(GD, ch, id, T, opts) {
     const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
     const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 + (1 - p.critChance / 100) * otherUse(GD, T.support) / T.energy : 1), charge = T.energy / 100 * p.charge.base;
+    if (is132(GD)) { // the rest (restOf above)
+      const src = (ch.skills || []).find(g => g.id === T.source), ev = uses * (T.event === 'crit' ? p.critChance / 100 * (src && bodyCrits(GD, src, 'crit') && (placedBy(src) || !fillsTriggers(GD, src.id)) ? p.bodies : 1) : 1);
+      const rest = sum(T.turns.map(x => { const c = hand(x).charge; return restOf(T, c.need / Math.max(1e-9, 1 + c.faster / 100)); })) / T.turns.length;
+      return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events: ev, rest, pace: ev > 0 ? 1 / (rest + 1 / ev) / T.turns.length : 0 };
+    }
     let turns = 0;
     for (const x of T.turns) { const c = hand(x).charge, need = c.need / Math.max(1e-9, 1 + c.faster / 100); if (need > 0 && charge > 0) turns += need / Math.min(need, charge); }
     return { source: T.source, sourceName: (GD.skills[T.source] || {}).Name || T.source, support: T.support, mode: T.mode, event: T.event, energy: T.energy, crit: p.critChance, uses, events, pace: turns > 0 ? events / turns : 0 };
@@ -26472,6 +26548,13 @@ window.BOCloud = function (ctx) {
 
 
 
+    if (+GD.apiBuild >= 132 && !noAil) for (const a of Object.values(GD.ailments || {})) {
+      const m = /Every (\w+) hit (?:has an? (\d+)% chance to \w+|\w+s)\./.exec(a.Text || ''); if (m && lc(m[1]) === lc(a.Type)) add({ Stat: 'ailment_chance', V: m[2] ? +m[2] : 100, Of: a.Id }, a.Name, true);
+    }
+
+
+
+
 
 
     const ruleOwn = new Set(tags), turnedTo = lines.filter(({ l, own, sup, roll }) => (own || sup) && l.Stat === 'skill_becomes' && (l.V == null || num(l, roll) >= 100)).map(({ l }) => lc(l.To)), firstTurn = CORE.map(i => TYPES[i]).find(t => turnedTo.includes(t)); if (firstTurn) ruleOwn.add(firstTurn);
@@ -26490,6 +26573,10 @@ window.BOCloud = function (ctx) {
       const laid = of => its.some(({ l }) => l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === of && ruleTags(l).every(t => ctx.tags.has(t)));
 
       if (laid('maim')) ctx.when.add('enemy_maimed');
+
+
+
+      if (is132(GD)) for (const [of, types] of [['maim', ['physical']], ['exposed', undefined]]) { const st = arr(GD.ailmentStates).find(x => lc(x.Id) === of); if (st && +st.V > 0 && laid(of)) add({ Stat: 'enemy_takes_more', V: +st.V, Types: types }, st.Name, true); }
 
       if (ctx.tags.has('channelling')) ctx.when.add('you_channelling');
 
@@ -26587,8 +26674,17 @@ window.BOCloud = function (ctx) {
 
 
 
-    const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem' };
+    const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem',
+      'melee damage': 'melee', 'thrown skills': 'thrown', projectiles: 'projectile', shield: 'shield' };
+
+
+
+    const typeIn = s => (/^(physical|fire|cold|lightning|poison) damage$/.exec(s) || [])[1];
     const pairs = hero.lines.filter(({ l }) => l.Rule === 'counts_as' && reaches(l, isMinion ? Object.assign({}, ctx, { tags: new Set() }) : ctx)).map(e => ({ src: e.src, a: lc(e.l.Args.a), b: lc(e.l.Args.b), v: +e.l.Args.v || 0 }));
+
+
+
+    if (+GD.apiBuild >= 132) { const got = {}; for (const p of pairs) { const k = (AS[p.a] || p.a) + '>' + (AS[p.b] || p.b); p.v = Math.min(p.v, Math.max(0, 100 - (got[k] || 0))); got[k] = (got[k] || 0) + p.v; } }
     const copied = (from, x, how) => from.map(e => Object.assign({}, e, { l: Object.assign({}, e.l, how(e)), roll: undefined, src: e.src + ' (' + x.src + ')' })), at = (e, x) => num(e.l, e.roll) * x.v / 100, incLine = l => l.Stat === 'damage_inc' || l.Stat === 'ailment_damage_inc';
     const all = pairs.length ? lines.concat(...pairs.map(x => {
       const a = AS[x.a], b = x.b === 'minions' ? 'minion' : AS[x.b];
@@ -26596,6 +26692,9 @@ window.BOCloud = function (ctx) {
       if (x.a === 'your engines') return isMinion && b === 'minion' ? copied(hero.lines.filter(({ l }) => l.Stat === 'engine' && !forMinions(l)), x, e => ({ Part: (e.l.Part || 1) * x.v / 100, Tags: arr(e.l.Tags).concat(b) })) : [];
       if (isMinion) return [];
       if (x.a === 'fire damage' && x.b === 'bleeding') return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && arr(l.Types).map(lc).includes('fire')), x, e => ({ Stat: 'ailment_damage_inc', Of: 'bleed', Types: undefined, V: at(e, x) }));
+      const ta = typeIn(x.a), tb = typeIn(x.b), hasType = (l, t) => arr(l.Types).map(lc).includes(t);
+      if (tb && (a || ta)) return copied(lines.filter(({ l }) => l.Stat === 'damage_inc' && !hasType(l, tb) && (a ? arr(l.Tags).map(lc).includes(a) && !tags.has(a) : hasType(l, ta))), x,
+        e => ({ V: at(e, x), Tags: arr(e.l.Tags).filter(t => lc(t) !== a), Types: arr(e.l.Types).filter(t => lc(t) !== ta).concat(tb) }));
       if (x.a === 'bleed damage' && x.b === 'poisons') return copied(lines.filter(({ l }) => l.Stat === 'ailment_damage_inc' && lc(l.Of) === 'bleed'), x, e => ({ Of: 'poison', V: at(e, x) }));
       if (x.a === 'chill effect' && x.b === 'shock') return copied(lines.filter(({ l }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill'), x, e => ({ Of: 'shock', V: at(e, x) }));
       return [];
@@ -26712,6 +26811,9 @@ window.BOCloud = function (ctx) {
 
 
       if (l.Rule === 'lay_on_hit' && ['bleed', 'poison', 'ignite'].includes(lc((l.Args || {}).of)) && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; }
+
+
+      if (l.Rule === 'spend_stacks' && is132(GD) && lc((l.Args || {}).stack) === 'fury') { const n = +((ch.blessings || []).find(b => lc(b.id) === 'fury') || {}).stacks || 0; if (!isMinion && !standing && ruleTags(l).every(t => tags.has(t))) { if (n > 0) fit.push({ l: { Stat: 'damage_more', V: (+l.Args.v || 0) * n }, src: e.src }); else notCounted.push({ src: e.src, line: l }); } continue; }
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'maim' && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; } // ctx.when, above
 
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
@@ -26830,7 +26932,7 @@ window.BOCloud = function (ctx) {
       }
     }
     steps.added = avg();
-    const addedMin = min.slice(), addedMax = max.slice();
+    const addedMin = min.slice(), addedMax = max.slice(); let cameFrom = null;
 
 
 
@@ -26841,6 +26943,10 @@ window.BOCloud = function (ctx) {
       for (const e of fit) {
         if (e.l.Stat === 'skill_becomes') put(e.own ? A : B, [], e.l.To, e.l.V != null ? num(e.l, e.roll) : 100);
         if (e.l.Stat === 'change_type') put(C, arr(e.l.From).map(lc), e.l.To, num(e.l, e.roll), true);
+      }
+      if ([A, B, C].some(M => M.some(row => row.some(x => x > 0)))) { // [first type][finished type]: the middle Damage that went there
+        cameFrom = TYPES.map(() => zero());
+        for (const f of CORE.slice(0, 5)) { const v = (min[f] + max[f]) / 2; if (!(v > 0)) continue; const d = changeTypes(CORE.map(t => t === f ? v : 0), A, B, C); CORE.forEach((t, i) => { cameFrom[f][t] = d[i] || 0; }); }
       }
       for (const v of [min, max]) { const d = changeTypes(CORE.map(t => v[t]), A, B, C); CORE.forEach((t, i) => { v[t] = d[i]; }); }
     }
@@ -26864,7 +26970,12 @@ window.BOCloud = function (ctx) {
 
     const typeOf = a => TYPES.indexOf(lc((Object.values(GD.ailments || {}).find(x => x.Id === a) || {}).Type)), gone = held.filter(x => !(mid[typeOf(x.id)] > 0)).map(x => x.id);
     if (gone.length) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, noType: { id, of: noType.concat(gone) } }));
-    const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)), incSums = TYPES.map((_, t) => incOf(t));
+
+
+
+    const incOf = t => attrInc + tot('damage_inc', l => typed(l, t)) + kept[t];
+    const keptOf = (t, test) => is132(GD) && cameFrom && mid[t] > 0 ? sum(cameFrom.map((row, f) => f === t || !(row[t] > 0) ? 0 : row[t] / mid[t] * tot('damage_inc', l => arr(l.Types).length > 0 && typed(l, f) && !typed(l, t) && (!test || test(l))))) : 0;
+    const kept = TYPES.map((_, t) => keptOf(t)), incSums = TYPES.map((_, t) => incOf(t));
     for (let t = 0; t < TYPES.length; t++) { const k = 1 + incOf(t) / 100; min[t] *= k; max[t] *= k; }
     steps.increased = avg();
     const moreK = TYPES.map(() => 1);
@@ -27286,7 +27397,7 @@ window.BOCloud = function (ctx) {
         const free = l => !l.state && !arr(l.When).some(w => AILING.has(w)), gated = fit.filter(({ l }) => l.Stat === 'damage_more' && !free(l));
         const crit = neverCrit ? 0 : Math.min(R.ChanceTop || 100, ((H.CritBase != null ? H.CritBase : 8) + tot('crit_chance_base', free)) * (1 + tot('crit_chance_inc', free) / 100)), chance = neverCrit ? 0 : crit + (100 - crit) * sureShare;
         const freeCrit = 1 + chance / 100 * (((H.CritMultiBase || 150) + tot('crit_multi', free)) / 100 - 1);
-        const plain = TYPES.map((_, t) => (hitMin[t] + hitMax[t]) / 2 * (1 + (attrInc + tot('damage_inc', l => typed(l, t) && free(l))) / 100) / (1 + incOf(t) / 100) / gated.reduce((k, { l, roll }) => typed(l, t) ? k * Math.max(1e-9, 1 + num(l, roll) / 100) : k, 1) * freeCrit);
+        const plain = TYPES.map((_, t) => (hitMin[t] + hitMax[t]) / 2 * (1 + (attrInc + tot('damage_inc', l => typed(l, t) && free(l)) + keptOf(t, free)) / 100) / (1 + incOf(t) / 100) / gated.reduce((k, { l, roll }) => typed(l, t) ? k * Math.max(1e-9, 1 + num(l, roll) / 100) : k, 1) * freeCrit);
         const meets = (100 - (E.resistBy[c] - tot('penetration', l => typed(l, c) && free(l)) - tot('enemy_resist_lowered', l => typed(l, c) && free(l)))) / 100 * (100 + tot('enemy_takes_more', l => typed(l, c) && free(l))) / 100;
         const left = Math.max(0, 1 - entShare), rate = Math.max(0, meets) * bodyK * Math.max(0, 1 + tot('effect_inc', l => lc(l.Of) === 'freeze') / 100)
           * (plain[c] * (Math.max(0, left - intoK[c]) * hitsK + left * noBomb[c] * coldStrikes) + left * sum(plain.map((p, t) => p * noBomb[t])) * asCold);
@@ -27723,6 +27834,9 @@ window.BOCloud = function (ctx) {
 
 
 
+
+
+
   const keptUp = (t, v) => { const w = x => Math.abs(x - Math.round(x)) < 1e-4, up = Math.ceil(v - 0.001); return !t.Max2 && w(t.Min) && w(t.Max) && up - v > 0.001 && t.Max >= 1 && up - t.Max < 1.5; };
   function liftRolls(GD, ch) {
     for (const it of (ch && ch.items) || []) for (const a of it.affixes || []) {
@@ -28018,8 +28132,10 @@ window.BOCloud = function (ctx) {
 
 
 
-  const woesOf = (GD, c) => 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
-  const woeLimit = (GD, ch) => woesOf(GD, character(GD, ch, {}));
+
+
+  const woesOf = (GD, c) => +GD.apiBuild >= 132 ? Infinity : 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
+  const woeLimit = (GD, ch) => +GD.apiBuild >= 132 ? Infinity : woesOf(GD, character(GD, ch, {}));
 
 
   function woesHeld(GD, ch, list, c) {
@@ -28326,10 +28442,12 @@ window.BOCloud = function (ctx) {
   const lifeHeld = (GD, ch, o, life) => { if (!ch || !S5.holdsLife(GD, ch)) return 0; const c = character(GD, ch, o); return Math.min(life, S5.vowHolds(GD, c, life, 0).life); };
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
 
+
+  const holdsUse = (GD, c, id) => c.skills.filter(s => s.id === id || String(s.link || '').split(',').map(x => x.trim()).includes(id)).some(g => (g.supports || []).some(s => lc(((S5.triggerRule((GD.supports || {})[s]) || {}).Args || {}).event) === 'use')); // Oathcall: uses of a body set off nothing
   function triggersFor(GD, ch, skillId) {
     if (skillId && S5.lasting(GD, lc(skillId))) return [];
-    const c = character(GD, ch, {});
-    return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support'))
+    const c = character(GD, ch, {}), bodies = +GD.apiBuild >= 132 && !holdsUse(GD, c, lc(skillId));
+    return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && (bodies || !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support')))
       .map(s => ({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }));
   }
 
@@ -29224,17 +29342,20 @@ window.BOStartApp = function () {
   }
 
 
-  function temperAllNow() { return st.temperAllOn ? st.temperAllLvl : 0; }
+
+
+  const temperTicked = new Set(), temperBox = () => st.ch && st.ch.temperOwn ? temperTicked.has(st.ch.id) : st.temperAllOn;
+  function temperAllNow() { return temperBox() ? st.temperAllLvl : 0; }
 
   function temperAllHtml() {
-    return '<div class="temper-all"><label class="check-row"><input type="checkbox" data-tall="on"' + (st.temperAllOn ? ' checked' : '') + '><span>Temper every support gem to level</span></label> ' +
-      '<select data-tall="lvl" aria-label="Tempering level for every support gem"' + (st.temperAllOn ? '' : ' disabled') + '>' +
+    return '<div class="temper-all"><label class="check-row"><input type="checkbox" data-tall="on"' + (temperBox() ? ' checked' : '') + '><span>Temper every support gem to level</span></label> ' +
+      '<select data-tall="lvl" aria-label="Tempering level for every support gem"' + (temperBox() ? '' : ' disabled') + '>' +
       [1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + (n === st.temperAllLvl ? ' selected' : '') + '>' + n + ' / 5</option>').join('') + '</select>' +
       ' <span class="meta">Counts each support at this Forge Tempering level in every number and search; a gem tempered higher keeps its own level. Off: only the levels from your save or the Tempering row.</span></div>';
   }
   function syncTemperAll() {
-    for (const el of document.querySelectorAll('[data-tall="on"]')) el.checked = st.temperAllOn;
-    for (const el of document.querySelectorAll('[data-tall="lvl"]')) { el.value = String(st.temperAllLvl); el.disabled = !st.temperAllOn; }
+    for (const el of document.querySelectorAll('[data-tall="on"]')) el.checked = temperBox();
+    for (const el of document.querySelectorAll('[data-tall="lvl"]')) { el.value = String(st.temperAllLvl); el.disabled = !temperBox(); }
   }
 
 
@@ -29672,7 +29793,7 @@ window.BOStartApp = function () {
         Object.entries(row.resDown || {}).map(([d, v]) => '-' + num(v, 1) + '% ' + d + ' resistance')) : [];
       const effect = row ? (parts.length ? 'now: ' + parts.join(', ') : 'does not change your damage')
         : curseText(c) || 'does not change your damage';
-      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + (c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + (cs.on && !row ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' && woeRoom > 1 ? woeRoom + ' Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
+      return '<li><label><input type="checkbox" data-curse="' + esc(c.Id) + '"' + (cs.on ? ' checked' : '') + '><span class="name">' + esc(c.Name) + '<span class="meta">' + esc(effect) + (cs.on && !onBar && curseSkill(c) ? ' · <span class="off-bar">not on your skill bar' + (c.Kind === 'Sentence' ? ' (the game ends it there)' : '') + ', counted anyway</span>' : '') + (cs.on && !row ? ' · not counted: ' + (c.Kind === 'Mark' ? 'your Hunter\'s Mark support lays more (one pool of Marks)' : 'an enemy holds ' + (c.Kind === 'Woe' && woeRoom > 1 ? (isFinite(woeRoom) ? woeRoom : 'all your') + ' Woes' : 'one ' + c.Kind) + ' at a time') : '') + '</span></span></label>' +
         (c.Dread && c.Dread.Cap && cs.on ? (() => {
 
           const max = c.Dread.Cap, unr = c.Kind === 'Unravel', mark = c.Kind === 'Mark';
@@ -29885,7 +30006,7 @@ window.BOStartApp = function () {
   function render() {
     soonFlush();
     if (viewOnly() && st.ch !== st.chOrig) { st.ch = st.chOrig; buildCopy = null; liveLock(); }
-    liveBar();
+    liveBar(); syncTemperAll();
     keepFight(); if (advancedTab && !$('#advancedPane').hidden) advancedTab.render(); renderSupportSkillSelect(); renderMain(); renderSupportSearchResults(); if (!treeSkip) treeAfterRender(); renderCompare(); renderBuildStats(); syncUnsaved(); if (!$('#characterPane').hidden) fillOptimizerSlot(); }
 
 
@@ -30231,7 +30352,7 @@ window.BOStartApp = function () {
       for (const c of r.curses || []) {
         const parts = [].concat(c.taken ? [['Damage taken', '+' + p1(c.taken) + '%']] : [], Object.entries(c.elem).map(([k, v]) => [k + ' taken', '+' + p1(v) + '%']), c.dot ? [['DoT taken', '+' + p1(c.dot) + '%']] : [], Object.entries(c.resDown).map(([k, v]) => [k + ' resistance', '−' + p1(v) + '%']));
         const big = c.taken || Math.max(0, ...Object.values(c.elem)) || c.dot;
-        en += spRow(esc(c.name), big ? '+' + p1(big) + '%' : '–', spTip(c.name, c.kind + ' · effect ' + more(c.eff || 1), parts, null, 'Different curses multiply; one Sentence and up to two Woes at a time.'));
+        en += spRow(esc(c.name), big ? '+' + p1(big) + '%' : '–', spTip(c.name, c.kind + ' · effect ' + more(c.eff || 1), parts, null, 'Different curses multiply; one Sentence and ' + (+GD.apiBuild >= 132 ? 'all your Woes' : 'up to two Woes') + ' at a time.'));
       }
       if (sh && sh.size * sh.stands) en += spRow('Shock', '+' + p1(sh.size * sh.stands) + '% taken', spTip('Shock', sh.by.length ? '' : 'This skill\'s own shocks, averaged over the fight', sh.by.map(h => [h.name, num(h.stands * 100, 0) + '%'])));
       if (r.laidMark && r.laidMark.pct) en += spRow('Marks', '+' + p1(r.laidMark.pct) + '% taken', spTip('Marks', 'Hunter\'s Mark and the like'));
@@ -31642,7 +31763,8 @@ window.BOStartApp = function () {
 
   document.addEventListener('change', e => {
     const t = e.target, k = t && t.dataset && t.dataset.tall; if (!k) return;
-    if (k === 'on') { st.temperAllOn = t.checked; store.set('temperAllOn', st.temperAllOn); }
+    if (k === 'on' && st.ch && st.ch.temperOwn) temperTicked[t.checked ? 'add' : 'delete'](st.ch.id);
+    else if (k === 'on') { st.temperAllOn = t.checked; store.set('temperAllOn', st.temperAllOn); }
     else if (k === 'lvl') { st.temperAllLvl = Math.max(1, Math.min(5, Math.floor(+t.value) || 5)); store.set('temperAllLvl', st.temperAllLvl); }
     else return;
     syncTemperAll();
@@ -37366,4 +37488,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'cfe480de656e';
+;window.BO_SIM_STAMP = 'ae81439cc1bb';

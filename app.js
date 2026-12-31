@@ -1,4 +1,4 @@
-window.BO_APP_V = 1048;
+window.BO_APP_V = 1049;
 
 
 
@@ -33042,15 +33042,17 @@ window.BOStartApp = function () {
     return m;
   }
   function buildTree() {
+
+    const simple = store.get('treeSimple', false) === true;
     const svg = $('#treeSvg'); svg.innerHTML = '';
     const nodes = Object.values(GD.nodes).filter(n => isFinite(n.X) && isFinite(n.Y));
     const xs = nodes.map(n => n.X), ys = nodes.map(n => n.Y);
     const pad = 300;
     T.full = [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad];
-    if (GD.treeLook && GD.treeLook.frame) { const F = GD.treeLook.frame + 180; T.full = [-F, -F, 2 * F, 2 * F]; } // the frame round the tree fits in too
+    if (!simple && GD.treeLook && GD.treeLook.frame) { const F = GD.treeLook.frame + 180; T.full = [-F, -F, 2 * F, 2 * F]; } // the frame round the tree fits in too
     const gL = document.createElementNS(NS, 'g'), gN = document.createElementNS(NS, 'g'), gT = document.createElementNS(NS, 'g'), gB = document.createElementNS(NS, 'g');
-    const done = new Set(), LK = GD.treeLook && window.BOTreeLook, I0 = window.TREE_ICONS;
-    svg.classList.toggle('look', !!LK); $('#treeView').classList.toggle('look', !!LK);
+    const done = new Set(), LK = !simple && GD.treeLook && window.BOTreeLook, I0 = window.TREE_ICONS;
+    svg.classList.toggle('look', !!LK); $('#treeView').classList.toggle('look', !!LK); $('#treeView').classList.toggle('simple', simple);
 
     const themePic = theme => {
       if (!I0) return null; const L = GD.treeLook, t = L.themes.indexOf(theme), n = {};
@@ -33071,10 +33073,10 @@ window.BOStartApp = function () {
     const I = window.TREE_ICONS;
     T.glyphs = new Map();
     for (const n of nodes) {
-      const r = R[n.Kind] || 22, key = n.Kind === 'Socket' ? null : treeIconKey(n);
+      const r = R[n.Kind] || 22, key = simple || n.Kind === 'Socket' ? null : treeIconKey(n);
 
 
-      if (n.Kind === 'Socket') {
+      if (n.Kind === 'Socket' && !simple) {
         const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'tsock');
         const d = document.createElementNS(NS, 'circle'); d.setAttribute('cx', n.X); d.setAttribute('cy', n.Y); d.setAttribute('r', r); d.setAttribute('class', 'tsock-disc');
         const p = document.createElementNS(NS, 'path'), k = r / 34, P = (x, y) => (n.X + x * k).toFixed(1) + ' ' + (n.Y + y * k).toFixed(1);
@@ -33093,7 +33095,7 @@ window.BOStartApp = function () {
       }
       const c = document.createElementNS(NS, 'circle');
       c.setAttribute('cx', n.X); c.setAttribute('cy', n.Y); c.setAttribute('r', r);
-      c.setAttribute('class', 'tn k-' + n.Kind + (key || n.Kind === 'Socket' ? ' ic' : '')); c.dataset.id = n.Id;
+      c.setAttribute('class', 'tn k-' + n.Kind + (key || n.Kind === 'Socket' && !simple ? ' ic' : '')); c.dataset.id = n.Id;
       gN.appendChild(c);
       if (HIST_KINDS.includes(n.Kind)) { // pick-order badge, filled in by paintTree
         const b = document.createElementNS(NS, 'text');
@@ -33130,7 +33132,7 @@ window.BOStartApp = function () {
     svg.append(gL, gN, gM, gT, gB);
     T.built = true;
     fitTree();
-    checkTreeSheet();
+    if (!simple) checkTreeSheet();
   }
   function setVB(vb) {
     T.vb = vb; $('#treeSvg').setAttribute('viewBox', vb.join(' '));
@@ -33248,6 +33250,7 @@ window.BOStartApp = function () {
       if (ic) { const want = (on && !orm.has(id)) || oa.has(id) ? ic.key : dimKey(ic.key); if (ic.cur !== want) { ic.el.setAttribute('viewBox', iconBox(want)); ic.cur = want; } ic.el.style.opacity = !on && !oa.has(id) && want === ic.key ? 0.55 : ''; } // no dimmed copy in the sheet: faded instead
       const gl = T.glyphs && T.glyphs.get(id);
       if (gl) { gl.classList.toggle('on', (on && !orm.has(id)) || oa.has(id)); gl.classList.toggle('has', on && !!seats && seats.seat.has(id)); }
+      else if (n.Kind === 'Socket') c.classList.toggle('has', on && !!seats && seats.seat.has(id)); // the simple tree: a filled circle
       c.classList.toggle('opt-add', oa.has(id)); c.classList.toggle('opt-rem', orm.has(id));
       let found = false;
       if (q) { const txt = (n.Name + ' ' + (n.Text || '') + ' ' + (n.Mods || []).map(m => lineSay(m)).join(' ')).toLowerCase(); found = txt.includes(q); }
@@ -36425,6 +36428,13 @@ window.BOStartApp = function () {
     set(store.get(key, true) !== false);
     btn.onclick = () => { const on = btn.getAttribute('aria-pressed') !== 'true'; store.set(key, on); set(on); T.labelsSoon(); };
   }
+  $('#treeSimple').setAttribute('aria-pressed', String(store.get('treeSimple', false) === true));
+  $('#treeSimple').onclick = e => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true', vb = T.vb;
+    store.set('treeSimple', on); e.currentTarget.setAttribute('aria-pressed', String(on)); tip.hidden = true;
+    if (on && $('#treeNames').getAttribute('aria-pressed') !== 'true') $('#treeNames').click(); // circles without names say nothing
+    buildTree(); paintTree(); if (vb) setVB(vb); // the same view
+  };
   $('#treeFull').onclick = () => treeFullScreen(!$('#treeView').classList.contains('full'));
 
   new MutationObserver(() => { $('#treeFullPts').textContent = $('#treePoints').textContent; }).observe($('#treePoints'), { childList: true, characterData: true, subtree: true });

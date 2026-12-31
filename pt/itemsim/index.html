@@ -48,12 +48,12 @@
 <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png?v=6fe63894">
 <link rel="icon" type="image/png" sizes="192x192" href="../../assets/favicon-192.png?v=6703b76b">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=66fc15a3">
-<script>try { if (localStorage.getItem('bods:theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) { /* storage off: dark */ }</script>
+<script>try { const d = document.documentElement.dataset, s = localStorage.getItem('bods:skin'); if (localStorage.getItem('bods:theme') === 'light') d.theme = 'light'; if (s) d.skin = s; } catch (e) { /* storage off: dark */ }</script>
 <script>if (!window.BO_MOVING && !window.BO_LEAVING) try { (function () {
   var b = new URL("../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pt.json'), langCode: 'pt' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../style.css?v=1048">
+<link rel="stylesheet" href="../../style.css?v=1049">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -112,6 +112,11 @@
         <span>Reset loaded characters</span>
       </button>
       <span class="sub" id="builtInfo"></span>
+      <!-- Themes (owner, 30 Dec 2026): under the buttons, over the "Game data" line (this column is drawn bottom up). Filled by the script at the end of the page. -->
+      <div class="theme-bar" id="themeBar">
+        <button class="theme-bar-h" id="themeBarBtn" type="button" aria-expanded="false" aria-controls="themeList"><span id="themeBarLabel">Theme</span><b id="themeName"></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="theme-list" id="themeList" role="radiogroup" aria-labelledby="themeBarLabel"></div>
+      </div>
       <div class="nav-icons">
         <button class="icon-btn theme-btn" id="themeBtn" type="button" title="Switch between dark and light" aria-label="Switch between dark and light">
           <svg viewBox="0 0 24 24" aria-hidden="true" class="i-sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
@@ -526,7 +531,7 @@
           <div id="dragonBody"></div>
         </div>
         <div class="tree-tip dragon-tip" id="dragonTip" hidden></div>
-        <div class="tree-zoom"><button type="button" id="treeNames" title="Show or hide node names" aria-pressed="true">Names</button><button type="button" id="treeWays" title="Show or hide the dotted gateway lines" aria-pressed="true">Gateways</button><button type="button" id="treeZoomIn" title="Zoom in">+</button><button type="button" id="treeZoomOut" title="Zoom out">−</button><button type="button" id="treeFit" title="Show the whole tree">Fit</button><button type="button" id="treeFull" title="Show the tree full screen (Esc to leave)" aria-pressed="false">Full screen</button></div>
+        <div class="tree-zoom"><button type="button" id="treeNames" title="Show or hide node names" aria-pressed="true">Names</button><button type="button" id="treeWays" title="Show or hide the dotted gateway lines" aria-pressed="true">Gateways</button><button type="button" id="treeSimple" title="Draw the tree plain: circles and names, no pictures or class colours" aria-pressed="false">Simple</button><button type="button" id="treeZoomIn" title="Zoom in">+</button><button type="button" id="treeZoomOut" title="Zoom out">−</button><button type="button" id="treeFit" title="Show the whole tree">Fit</button><button type="button" id="treeFull" title="Show the tree full screen (Esc to leave)" aria-pressed="false">Full screen</button></div>
       </div>
       <div class="warn tree-oath-warn" id="treeOathWarn" hidden></div>
       <p class="hint" id="treeStatus"></p>
@@ -743,21 +748,57 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 
 <script>
 (function () {
-  const b = document.getElementById('themeBtn'), root = document.documentElement;
-  const show = () => { const t = root.dataset.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'; b.title = t; b.setAttribute('aria-label', t); };
-  b.addEventListener('click', () => {
-    if (root.dataset.theme === 'light') delete root.dataset.theme; else root.dataset.theme = 'light';
-    try { localStorage.setItem('bods:theme', root.dataset.theme === 'light' ? 'light' : 'dark'); } catch (e) { /* storage off */ }
-    show();
+  // The themes (owner, 30 Dec 2026): key, name, base (dark or light); the list shows the names alone (owner). Default (navy) is the dark base itself and the
+  // only one with a light mode: the sun / moon button belongs to it and is hidden with any other theme. The others lay their colours over one
+  // base (data-skin, "Themes" in style.css). Kept as bods:theme (dark or light, which the legal pages read too), bods:skin, and
+  // bods:default-mode (the mode Default comes back in).
+  const THEMES = [['default', 'Default', 'dark'], ['dracula', 'Dracula', 'dark'], ['nord', 'Nord', 'dark'], ['gruvbox', 'Gruvbox', 'dark'], ['sunset', 'Sunset', 'dark'],
+    ['synthwave', 'Synthwave', 'dark'], ['terminal', 'Terminal', 'dark'], ['sherbet', 'Sherbet', 'light'], ['shrimp', 'Shrimp', 'light']];
+  const root = document.documentElement, $ = id => document.getElementById(id), btn = $('themeBtn'), bar = $('themeBar'), head = $('themeBarBtn'), list = $('themeList'), name = $('themeName');
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage off */ } };
+  const find = k => THEMES.find(t => t[0] === k);
+  let now = find(root.dataset.skin) ? root.dataset.skin : 'default', mode = now === 'default' ? (root.dataset.theme === 'light' ? 'light' : 'dark') : get('bods:default-mode') === 'light' ? 'light' : 'dark';
+  function apply() {
+    const base = now === 'default' ? mode : find(now)[2], t = mode === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
+    if (base === 'light') root.dataset.theme = 'light'; else delete root.dataset.theme;
+    if (now === 'default') delete root.dataset.skin; else root.dataset.skin = now;
+    keep('bods:theme', base); keep('bods:skin', now === 'default' ? '' : now); keep('bods:default-mode', mode);
+    btn.hidden = now !== 'default'; btn.title = t; btn.setAttribute('aria-label', t); name.textContent = find(now)[1];
+    for (const d of list.children) { const on = d.dataset.pick === now; d.setAttribute('aria-checked', String(on)); d.tabIndex = on ? 0 : -1; }
+  }
+  const pick = k => { now = k; apply(); };
+  for (const [k, label] of THEMES) {
+    const d = document.createElement('button'); d.type = 'button'; d.className = 'theme-opt'; d.dataset.pick = k; d.textContent = label; d.setAttribute('role', 'radio');
+    d.addEventListener('click', () => pick(k)); list.append(d);
+  }
+  // Open on hover, on keyboard focus, or by a tap.
+  let closing = 0;
+  function open(on) {
+    clearTimeout(closing); if (on === bar.classList.contains('open')) return;
+    if (on) { const r = head.getBoundingClientRect(), h = list.offsetHeight; bar.classList.toggle('up', r.bottom + h > innerHeight - 4 && r.top > h); }
+    bar.classList.toggle('open', on); head.setAttribute('aria-expanded', String(on));
+  }
+  bar.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') open(true); });
+  bar.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { clearTimeout(closing); closing = setTimeout(() => open(false), 180); } });
+  let touch = false; head.addEventListener('pointerdown', e => { touch = e.pointerType !== 'mouse'; });
+  head.addEventListener('click', () => { if (touch) open(!bar.classList.contains('open')); });
+  bar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) open(true); });
+  bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget) && !bar.matches(':hover')) open(false); });
+  document.addEventListener('pointerdown', e => { if (!bar.contains(e.target)) open(false); });
+  bar.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { open(false); head.focus(); open(false); return; }
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!by) return; // a radio group: one Tab stop, the arrows move and pick
+    e.preventDefault(); const l = [...list.children], i = l.findIndex(d => d.dataset.pick === now), d = l[(i + by + l.length) % l.length]; open(true); pick(d.dataset.pick); d.focus();
   });
-  show();
+  btn.addEventListener('click', () => { mode = mode === 'light' ? 'dark' : 'light'; apply(); });
+  apply();
 })();
 </script>
 <script>
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":1048,"at":"2026-12-30T23:42:16.029Z"};
+window.SITE_VERSION = {"v":1049,"at":"2026-12-31T01:17:32.508Z"};
 window.SITE_LANG = 'pt';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -782,6 +823,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../app.js?v=1048"></script>
+<script src="../../app.js?v=1049"></script>
 </body>
 </html>

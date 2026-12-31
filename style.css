@@ -1106,6 +1106,7 @@ body.landing-view .toolbar, body.landing-view #dataOld, body.landing-view .setup
 .tab[data-tab="skillscaling"], .tab[data-tab="vows"] { --tab-ic: #f0a35e; }
 .tab[data-tab="ladder"], .tab[data-tab="atlas"] { --tab-ic: #a594ff; }
 .tab[data-tab="market"], .tab[data-tab="tree"] { --tab-ic: #48d08f; }
+.tab[data-tab="tierlist"] { --tab-ic: #f0a35e; }
 .tab[data-tab="fossil"] { --tab-ic: #c98bf0; }
 .tab[data-tab="brewery"] { --tab-ic: #ee7fb0; }
 .tab[data-tab="lootfilter"] { --tab-ic: #5cc8f0; }
@@ -4523,3 +4524,69 @@ body.live-view .ch-item-lock { pointer-events: none; }
 #treeSimple[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #treeView.simple .tn.k-Socket { stroke: var(--dashboard-gold); stroke-width: 8; }
 #treeView.simple .tn.k-Socket.has { fill: var(--dashboard-gold); }
+
+/* Nine buttons in the Tools bar since the Tier List: a little closer on 1440 px screens, so Tools stays on their line. */
+@media (min-width: 1100px) and (max-width: 1520px) { .view-bar .main-tabs { gap: 4px; } .view-bar .main-tabs > .tab, .view-bar .main-tabs > .tools-drop > .tools-tab { padding-left: 7px; padding-right: 7px; } }
+/* Tier List tab (src/tierlist.js, owner, 31 Dec 2026). Letters take the theme's own colours, so every theme and light mode hold. */
+.tier-pane { --tl-S: var(--life); --tl-A: var(--t-fire); --tl-B: var(--t-lightning); --tl-C: var(--good); --tl-D: var(--t-cold); --tl-F: var(--muted); }
+.tl-S { --tl: var(--tl-S); } .tl-A { --tl: var(--tl-A); } .tl-B { --tl: var(--tl-B); } .tl-C { --tl: var(--tl-C); } .tl-D { --tl: var(--tl-D); } .tl-F, .tl-none { --tl: var(--tl-F); }
+.tl-note { margin: 12px 0 14px; padding: 12px 16px; border-left: 3px solid var(--dashboard-gold); color: var(--muted); line-height: 1.5; }
+.tl-note b { color: var(--text); }
+.tl-cats { flex-wrap: wrap; }
+:root[data-theme="light"] .tl-cats .cmp-mode.on { color: var(--gold-ink, #7a5c12); }
+.tl-controls { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: flex-end; }
+.tl-controls .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; min-width: 240px; }
+.tl-controls .field span { color: var(--muted); font-size: 11.5px; }
+.tl-cat-text { margin: 2px 0 12px; color: var(--muted); }
+.tl-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+.tl-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.tl-letter { display: flex; align-items: center; justify-content: center; min-height: 70px; font: 700 30px/1 Georgia, "Times New Roman", serif; color: color-mix(in srgb, var(--tl) 72%, var(--text)); background: color-mix(in srgb, var(--tl) 20%, var(--panel)); border-right: 3px solid var(--tl); }
+.tl-body { min-width: 0; padding: 9px; display: flex; flex-direction: column; justify-content: center; }
+.tl-items { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tl-empty { color: var(--faint); font-size: 13px; padding: 0 6px; }
+.tl-item { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 12px 6px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: var(--cur-point, pointer); }
+.tl-item:hover, .tl-item.on { border-color: var(--dashboard-gold); }
+.tl-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tl-item .cls-ico { flex: none; }
+.tl-name { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.tl-name b { font-size: 13.5px; font-weight: 600; }
+.tl-name small { color: var(--muted); font-size: 11.5px; }
+.tl-rup { color: color-mix(in srgb, var(--t-cold) 80%, var(--text)); }
+.tl-riven { color: color-mix(in srgb, var(--t-fire) 85%, var(--text)); font-weight: 700; }
+.tl-army { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; font-size: 13px; }
+.tl-army-list { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 5px 26px; margin-top: 6px; }
+.tl-army-list > div { display: grid; grid-template-columns: 130px minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
+.tl-army-list .tl-bar { grid-column: auto; }
+.tl-army-list b { text-align: right; font-variant-numeric: tabular-nums; }
+.tl-few p { margin: 8px 0 0; }
+.tl-score { margin-left: 4px; color: var(--muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tl-more { margin: 10px 0 2px; padding: 12px 4px 4px; border-top: 1px solid var(--line); }
+.tl-more-head { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin-bottom: 10px; }
+.tl-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 22px; }
+.tl-part { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 13px; align-content: start; }
+.tl-part small { grid-column: 1 / -1; color: var(--muted); line-height: 1.45; }
+.tl-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.tl-bar i { display: block; height: 100%; border-radius: 3px; background: var(--dashboard-gold); }
+.tl-in { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 10px; color: var(--muted); font-size: 13px; }
+.tl-t { color: color-mix(in srgb, var(--tl) 72%, var(--text)); }
+.tl-skills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tl-skills .btn { min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
+.tl-few, .tl-how { margin: 0 0 10px; padding: 11px 16px; }
+.tl-few summary, .tl-how summary { cursor: var(--cur-point, pointer); }
+.tl-few summary .meta { margin-left: 10px; }
+.tl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tl-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
+.tl-how ul { margin: 10px 0 2px; padding-left: 18px; color: var(--muted); line-height: 1.55; }
+.tl-how li b { color: var(--text); }
+.tl-msg { padding: 18px; }
+.tl-msg p { margin: 0; }
+.tl-msg .btn { margin-top: 12px; }
+@media (max-width: 640px) {
+  .tl-row { grid-template-columns: 44px minmax(0, 1fr); }
+  .tl-letter { font-size: 23px; }
+  .tl-item { width: 100%; }
+  .tl-score { margin-left: auto; }
+  .tl-parts { grid-template-columns: 1fr; }
+  .tl-cats .cmp-mode { flex: 1 1 calc(50% - 6px); }
+  .tl-controls .field { min-width: 0; width: 100%; }
+}

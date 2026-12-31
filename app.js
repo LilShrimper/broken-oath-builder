@@ -1,4 +1,4 @@
-window.BO_APP_V = 1056;
+window.BO_APP_V = 1057;
 
 
 
@@ -2333,11 +2333,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const seatNb = new Set(); for (const m of Object.values(GD.masteries || {})) for (const x of m.Notables || []) seatNb.add(x);
     const sigIx = new Map(), sigMemo = Object.create(null);
+
+
+
+    let deadNode = null;
+    const keyOf = list => { const out = []; for (const id of list) { const k = sigOf(id); if (k) out.push(k); } return out.sort().join(','); };
     const sigOf = id => {
       let k = sigMemo[id];
       if (k === undefined) {
         const n = nodes[id];
-        if (n && (n.Kind === 'Small' || n.Kind === 'Attribute') && !n.Choice && !seatNb.has(id)) { const j = JSON.stringify(n.Mods || []); k = sigIx.get(j); if (k === undefined) sigIx.set(j, k = '#' + sigIx.size); }
+        if (deadNode && n && !seatNb.has(id) && deadNode(n)) k = ''; // a node that opens an Oath seat keeps its id: the sim asks for it
+        else if (n && (n.Kind === 'Small' || n.Kind === 'Attribute') && !n.Choice && !seatNb.has(id)) { const j = JSON.stringify(n.Mods || []); k = sigIx.get(j); if (k === undefined) sigIx.set(j, k = '#' + sigIx.size); }
         else k = id;
         sigMemo[id] = k;
       }
@@ -2401,11 +2407,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const defW = typeof cfg.defence === 'function' ? Math.max(0, Math.min(1, +cfg.defWeight || 0)) : 0, scored = defW > 0;
     const def0 = scored ? defence(haveList) : null;
+    const preDps = new Map();
     const V = set => {
-      const list = [...set].sort(); const key = list.map(sigOf).sort().join(',') + oKey + dK;
+      const list = [...set].sort(); const key = keyOf(list) + oKey + dK;
       let v = cache.get(key);
       if (v === undefined) {
-        if (goals.length === 1 && !multi && !scored) v = dpsOf(goals[0], list);
+        if (scored && preDps.has(key)) { v = preDps.get(key); preDps.delete(key); } // the workers' damage part (want, below); the defence part follows here
+        else if (goals.length === 1 && !multi && !scored) v = dpsOf(goals[0], list);
         else {
           v = mixOf(goals.map(g => dpsOf(g, list)));
         }
@@ -2420,16 +2428,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const pooled = !!cfg.pool && !scored && goals.length > 0;
+
+
+    const pooled = !!cfg.pool && goals.length > 0;
     const WAVE = pooled ? Math.max(2, Math.min(16, (cfg.pool.threads | 0) || 4)) : 0;
     const poolCtx = pooled ? { ch, goals: goals.map(g => ({ id: g.id, opt: g.opt })) } : null;
+    if (typeof S.tagScope === 'function' && cfg.noDead !== true) { try { const T = S.tagScope(GD, ch, goals[0] && goals[0].opt, 'tree', goals.map(g => g.id)); deadNode = n => !n.Choice && n.Kind !== 'Socket' && T.deadMods(n.Mods); } catch (e) { deadNode = null; } }
     function* want(sets) {
       if (!pooled) return;
       const jobs = [], seen = new Set();
       for (const s of sets) {
         if (!s) continue;
-        const list = [...s].sort(), key = list.map(sigOf).sort().join(',') + oKey + dK;
-        if (cache.has(key) || seen.has(key)) continue;
+        const list = [...s].sort(), key = keyOf(list) + oKey + dK;
+        if (cache.has(key) || preDps.has(key) || seen.has(key)) continue;
         seen.add(key); jobs.push({ key, list });
       }
       if (jobs.length < 2) return;
@@ -2439,7 +2450,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       jobs.forEach((j, i) => {
         const a = req.got[i]; if (!a || !Array.isArray(a.d)) return;
         calcs++; stats.pool = (stats.pool || 0) + 1;
-        cache.set(j.key, goals.length === 1 && !multi ? a.d[0] : mixOf(a.d));
+        if (scored) preDps.set(j.key, mixOf(a.d)); else cache.set(j.key, goals.length === 1 && !multi ? a.d[0] : mixOf(a.d));
       });
     }
     const dropOne = (set, id) => { const s = new Set(set); s.delete(id); return s; };
@@ -4000,7 +4011,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const COUNT_STATS = new Set(['extra_bodies', 'extra_minions', 'chains', 'extra_projectiles']);
     const idolCountLine = af => !!af.Line && COUNT_STATS.has(af.Line.Stat) && (af.BaseTags || []).some(t => /^Idol/.test(t));
-    const kindLine = af => (!!cfg.idolCount || !idolCountLine(af)) && (!kindOk || !af.Line || kindOk(af.Line));
+
+
+
+    let deadLine = () => false;
+    if (typeof S.tagScope === 'function' && cfg.noDead !== true) { try { const T = S.tagScope(GD, ch, (goals[0] || {}).opt || simOpt, 'gear', goals.map(g => g.id)); deadLine = af => !!af.Line && T.dead(af.Line); } catch (e) { /* every line is tried */ } }
+    const kindLine = af => (!!cfg.idolCount || !idolCountLine(af)) && (!kindOk || !af.Line || kindOk(af.Line)) && !deadLine(af);
+
+
+
+
+
+    const shapeOf = b => JSON.stringify([b.Class, (b.Tags || []).slice().sort(), (b.Implicits || []).map(l => [l.Stat, l.Rule, l.Types, l.Tags, l.Of, l.When]), b.bTwoHanded, b.Block != null, b.DamageMin != null]);
+    const flatFor = (group, b, lead) => { if (cfg.noDead === true) return null; const k = shapeOf(b); if (lead) { const m = { lines: new Set(), runes: new Set(), write: true }; group.set(k, m); return m; } const m = group.get(k); return m ? { lines: m.lines, runes: m.runes, write: false } : null; };
     const tierFor = (af, il) => af.Tiers.findIndex(t => t.ILvl <= (il || ilvl)); // tiers run best first; -1: too low an item level for any
     const runeSlots = base => {
       const R = GD.runeSockets || {}, tags = base.Tags || [], keys = Object.keys(R).filter(k => tags.includes(k) || base.Slot === k);
@@ -4091,6 +4114,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       const cur = { ...it, affixes: it.affixes.slice() };
       let v = V(put(items, slot, cur));
+
+      const FL = L.flat || null;
+      if (FL && !FL.write && v > 0 && FL.lines.size) { for (let i = pool.length - 1; i >= 0; i--) if (FL.lines.has(pool[i].af.Id)) pool.splice(i, 1); }
       const used = () => new Set(cur.affixes.map(a => (GD.affixes[lc(a.id)] || {}).Group));
       const count = t => cur.affixes.filter(a => !a.oath && !a.scar && (GD.affixes[lc(a.id)] || {}).Type === t).length; // a rare's Oathsworn / Scarred line sits on top of its 3 + 3
       const tops = list => list.filter(a => TOP.has(a)).length;
@@ -4127,6 +4153,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           const x = V(put(items, slot, cur));
           cur.affixes.pop();
           flat = c.top && x === v ? c.af : null;
+          if (FL && FL.write && step === 0 && wearable && x === v && (c.top || L.tierOf)) FL.lines.add(c.af.Id);
           if (!listed && x > v * (1 + MIN_GAIN)) gains.set(c, x);
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = c; }
           if (due()) yield prog();
@@ -4190,14 +4217,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const runeList = Object.values(GD.runes).filter(r => r.Kind !== 'jewel' && lvOk(r.Level) && (r.Tier || 1) <= runeTierMax);
-    function* fillRunes(items, slot, it, v, sockets) {
+
+    function* fillRunes(items, slot, it, v, sockets, FL) {
       const n = sockets != null ? sockets : rareSockets(baseOf(it));
       let cur = { ...it, runes: [] };
+      const list = FL && !FL.write && v > 0 && FL.runes.size ? runeList.filter(r => !FL.runes.has(r.Id)) : runeList;
       for (let i = 0; i < n; i++) {
         let best = null, bv = v;
-        yield* want(runeList.map(r => put(items, slot, { ...cur, runes: cur.runes.concat([r.Id]) })));
-        for (const r of runeList) {
+        yield* want(list.map(r => put(items, slot, { ...cur, runes: cur.runes.concat([r.Id]) })));
+        for (const r of list) {
           const x = V(put(items, slot, { ...cur, runes: cur.runes.concat([r.Id]) }));
+          if (FL && FL.write && i === 0 && v > 0 && x === v) FL.runes.add(r.Id);
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = r.Id; }
           if (due()) yield prog();
         }
@@ -4393,14 +4423,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (poolOn) yield* want(distinct(bases.filter(b => !isAshen(b))).map(b => trial(mk(b))));
         for (const b of distinct(bases.filter(b => !isAshen(b)))) { const it = mk(b); rs.push({ it, v: V(trial(it)) }); if (due()) yield prog(); }
         rs.sort((a, b) => b.v - a.v);
-        const filled = yield* together(rs.slice(0, K).map(s => (function* () {
+
+        const group = new Map(), top = rs.slice(0, K), leads = [], rest = [];
+        for (const s of top) { const k = shapeOf(baseOf(s.it)); if (cfg.noDead !== true && s.v > 0 && !leads.some(x => x.k === k) && top.some(o => o !== s && shapeOf(baseOf(o.it)) === k)) leads.push({ s, k }); else rest.push(s); }
+        const fillOne = (s, FL) => (function* () {
           if (late()) return null;
-          const f = yield* fillAffixes(items, slot, s.it, false);
+          const f = yield* fillAffixes(items, slot, s.it, false, FL ? { type: LIMIT, total: lineMax, flat: FL } : undefined);
           let item = f.item, v = f.v;
-          if (useRunes && rareSockets(baseOf(item)) && !late()) { const r = yield* fillRunes(trial(item).filter(i => i.slot !== slot), slot, item, v); item = r.item; v = r.v; }
+          if (useRunes && rareSockets(baseOf(item)) && !late()) { const r = yield* fillRunes(trial(item).filter(i => i.slot !== slot), slot, item, v, undefined, FL); item = r.item; v = r.v; }
           if (useOath && !late()) { const o = yield* fillOath(trial(item).filter(i => i.slot !== slot), slot, item, v); item = o.item; }
           return item;
-        })()));
+        })();
+        const got = new Map();
+        (yield* together(leads.map(x => fillOne(x.s, flatFor(group, baseOf(x.s.it), true))))).forEach((item, i) => got.set(leads[i].s, item));
+        (yield* together(rest.map(s => fillOne(s, flatFor(group, baseOf(s.it), false))))).forEach((item, i) => got.set(rest[i], item));
+        const filled = top.map(s => got.get(s));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
       } else if (dwTier && !late()) { // a crafted Dwarven rune (cfg.dwarvenTier, see the header)
         for (const it of cfg.runesHave || []) if (!others.includes(it) && !(it.rarity === 'Unique' && taken.has(lc(it.unique)))) offer(it, V(trial(it)), 'own'); // the character's own runes
@@ -14741,6 +14778,316 @@ window.BOOdds = function (ctx) {
 
 
 
+(function (root) {
+  'use strict';
+  const CLASSES = ['Warrior', 'Mage', 'Necromancer', 'Paladin', 'Ranger', 'Samurai'];
+  const PARTS = [['clear', 'Clear depth'], ['damage', 'Boss damage'], ['speed', 'Clear speed']];
+  const CATS = [
+    { id: 'overall', name: 'Overall', w: { clear: 1, damage: 1, speed: 1 }, icon: 'M12 3l2.4 5.6L20 9.3l-4.2 3.9 1.2 5.8-5-3-5 3 1.2-5.8L4 9.3l5.6-.7z', text: 'Deepest clear, boss damage and clear speed, one third each.' },
+    { id: 'push', name: 'Pushing', w: { clear: 1 }, icon: 'M4 20h16M12 16V4M7 9l5-5 5 5', text: 'How deep the build gets: Rupture Level, then Riven Tier. Time and damage do not count.' },
+    { id: 'speed', name: 'Speed Farming', w: { speed: 3, damage: 1 }, need: 'speed', icon: 'M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9v4l3 2M9 2h6', text: 'Clear time at <span class="tl-riven">Riven Tier 100</span> (three quarters), and boss damage (one quarter).' },
+    { id: 'boss', name: 'Bossing', w: { damage: 1 }, icon: 'M5 4l14 16M19 4L5 20M4 16l4 4M20 16l-4 4', text: 'Damage to Guardians only, as the game itself measures it.' },
+  ];
+  const TIERS = [['S', 85], ['A', 65], ['B', 50], ['C', 35], ['D', 20], ['F', 0]];
+
+  const CLASS_TIERS = [['S', 65], ['A', 40], ['B', 0]];
+  const FLOOR = 100;     // only heroes with a clear above this Rupture Level count (owner, 31 Dec 2026: below it they barely play)
+  const MIN_HEROES = 3;  // a build needs this many of them for a place
+  const FEW = 6;         // below this: marked "few heroes"
+  const MIN_BUILDS = 6;  // a season needs this many ranked builds for a list
+  const SPEED_AT = 100, SPEED_TO = 250; // Riven Tiers the clear times come from
+  const SNAPS = 8;       // ladder snapshots read for them, a league
+  const MOST = 10;       // a build is judged by its best third, at least MIN_HEROES and at most this many
+
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const depthOf = r => (+r.rupture_level || 0) + (+r.riven_tier || 0);
+  const realSkill = id => !!id && !/^(none|move|hidden)$/i.test(id);
+
+
+
+  function buildOf(r, skills) {
+    if (!r || !CLASSES.includes(r.class) || !realSkill(r.main_skill)) return null;
+    const s = String(r.main_skill), sk = (skills || {})[s] || (skills || {})[s.toLowerCase()] || {}, tags = sk.Tags || [], sup = r.main_supports || [];
+    const kind = tags.includes('Minion') ? 'Summoner' : s === 'summon_ballista' ? 'Ballista' : sup.includes('totem_support') ? 'Totem' : sup.includes('trap_support') ? 'Trap' : tags.includes('Brand') ? 'Spark' : '';
+    const word = kind || sk.Name || s.replace(/_/g, ' ');
+    return { id: r.class + '/' + (kind || s), cls: r.class, kind, skill: s, name: word.endsWith(' ' + r.class) ? word : word + ' ' + r.class }; // "Ancestral Warrior", not "Ancestral Warrior Warrior"
+  }
+
+
+
+  function speeds(clears, skills, lifeAt) {
+    const best = new Map(), out = new Map(), gap = r => +r.riven_tier - SPEED_AT;
+    for (const r of clears || []) {
+      if (!r || !(+r.best_seconds > 0) || !(gap(r) >= 0) || +r.riven_tier > SPEED_TO || !CLASSES.includes(r.class)) continue;
+      const b = buildOf(r, skills);
+      for (const id of b ? [r.class, b.id] : [r.class]) {
+        const k = id + '|' + r.hero, p = best.get(k);
+        if (!p || gap(r) < gap(p.r) || (gap(r) === gap(p.r) && +r.best_seconds < +p.r.best_seconds)) best.set(k, { id, r });
+      }
+    }
+    for (const { id, r } of best.values()) {
+      const s = +r.best_seconds, dps = +r.guardian_dps_median;
+
+      const extra = lifeAt && r.life && dps > 0 ? Math.max(0, lifeAt(+r.riven_tier) - lifeAt(SPEED_AT)) / dps : 0;
+      if (!out.has(id)) out.set(id, []);
+      out.get(id).push(s - Math.min(0.7 * s, extra));
+    }
+    return out;
+  }
+
+
+  function measure(g, times) {
+    const n = g.rows.length, best = g.rows.slice().sort((a, b) => depthOf(b) - depthOf(a) || (+a.best_seconds || 1e9) - (+b.best_seconds || 1e9)).slice(0, Math.max(MIN_HEROES, Math.min(MOST, Math.ceil(n / 3))));
+    const t = times.get(g.id) || [], hit = best.filter(r => +r.guardian_dps_median > 0), skills = {};
+    for (const r of g.rows) if (realSkill(r.main_skill)) skills[r.main_skill] = (skills[r.main_skill] || 0) + 1;
+    return Object.assign({}, g, { rows: undefined, n, used: best.length, files: best.map(r => r.file).filter(Boolean), depth: mean(best.map(depthOf)), deepest: depthOf(best[0]),
+      dps: hit.length ? Math.exp(median(hit.map(r => Math.log(+r.guardian_dps_median)))) : null,
+      timed: t.length, seconds: t.length >= MIN_HEROES ? median(t) : null,
+      skills: Object.entries(skills).sort((a, b) => b[1] - a[1]) });
+  }
+
+
+  function scale(values) {
+    const v = values.filter(x => x != null), lo = Math.min(...v), hi = Math.max(...v), m = median(v);
+    return x => x == null || !v.length ? null : Math.max(0, Math.min(100, x >= m ? (hi > m ? 50 + 50 * (x - m) / (hi - m) : 50) : 50 * (x - lo) / (m - lo)));
+  }
+  const tierOf = (score, tiers) => (tiers || TIERS).find(t => Math.round(score) >= t[1])[0];
+
+
+
+  function armyOf(builds, skills) {
+    const sum = {}; let n = 0;
+    for (const h of builds) {
+      const d = Object.entries((h && h.build && h.build.skill_damage) || {}).filter(([k, v]) => realSkill(k) && +v > 0 && (((skills || {})[k] || {}).Tags || []).includes('Minion'));
+      const all = d.reduce((s, x) => s + +x[1], 0); if (!all) continue;
+      n++; for (const [k, v] of d) sum[k] = (sum[k] || 0) + v / all;
+    }
+    return { n, list: Object.entries(sum).map(([id, v]) => ({ id, share: 100 * v / n })).sort((a, b) => b.share - a.share) };
+  }
+
+
+
+  function rank(rows, skills, clears, lifeAt) {
+    const known = (rows || []).filter(r => r && depthOf(r) > 0 && CLASSES.includes(r.class)), list = known.filter(r => +r.rupture_level > FLOOR), times = speeds(clears || rows, skills, lifeAt), by = new Map(), cl = new Map();
+    let unknown = 0;
+    const put = (m, b, r) => { if (!m.has(b.id)) m.set(b.id, Object.assign({}, b, { rows: [] })); m.get(b.id).rows.push(r); };
+    for (const r of list) {
+      put(cl, { id: r.class, cls: r.class, kind: '', skill: '', name: r.class }, r);
+      const b = buildOf(r, skills); if (b) put(by, b, r); else unknown++;
+    }
+    const all = [...by.values()].map(g => measure(g, times)), builds = all.filter(b => b.n >= MIN_HEROES);
+
+    const none = new Map(); for (const r of known) { const b = buildOf(r, skills); if (b && !by.has(b.id)) none.set(b.id, Object.assign({}, b, { n: 0 })); }
+    const few = all.filter(b => b.n < MIN_HEROES).concat([...none.values()]).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    const classes = [...cl.values()].filter(g => g.rows.length >= MIN_HEROES).map(g => measure(g, times));
+    for (const [list, tiers] of [[builds, TIERS], [classes, CLASS_TIERS]]) {
+      const S = { clear: scale(list.map(b => b.depth)), damage: scale(list.map(b => b.dps == null ? null : Math.log(b.dps))), speed: scale(list.map(b => b.seconds == null ? null : -Math.log(b.seconds))) };
+      for (const b of list) {
+        b.part = { clear: S.clear(b.depth), damage: S.damage(b.dps == null ? null : Math.log(b.dps)), speed: S.speed(b.seconds == null ? null : -Math.log(b.seconds)) };
+        b.score = {}; b.tier = {};
+        for (const c of CATS) {
+
+          const w = c.need && b.part[c.need] == null ? [] : Object.entries(c.w).filter(([k]) => b.part[k] != null), sum = w.reduce((s, x) => s + x[1], 0);
+          b.score[c.id] = sum ? w.reduce((s, [k, x]) => s + x * b.part[k], 0) / sum : null;
+          b.tier[c.id] = sum ? tierOf(b.score[c.id], tiers) : '';
+        }
+      }
+    }
+    return { builds, classes, few, heroes: list.length, low: known.length - list.length, unknown };
+  }
+
+  root.BOTierList = function (ctx) {
+    const { $, esc } = ctx, GD = () => ctx.gd() || {};
+    const S = { cat: 'overall', by: 'builds', cls: 'All', open: '', season: '', seasons: null, hist: null, data: {}, army: {}, err: '', busy: false };
+    try { const c = localStorage.getItem('bods:tierCat'); if (CATS.some(x => x.id === c)) S.cat = c; } catch (e) { /* storage off */ }
+    const mem = new Map(); // path -> { at, data }; the worker does the real caching
+    async function get(path) {
+      const m = mem.get(path); if (m && Date.now() - m.at < 5 * 60000) return m.data;
+      let r;
+      try { r = await fetch(ctx.api + path, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined }); }
+      catch (e) { throw new Error('Could not reach the ladder service. Check your connection and try again.'); }
+      if (r.status !== 404 && !r.ok) throw new Error('The ladder service answered ' + r.status + '. Try again in a minute.');
+      const data = r.status === 404 ? null : await r.json();
+      if (data && data.schema != null && data.schema !== 1 && data.schema !== 2) console.warn('Tier List: API schema ' + data.schema + ' (written for 1 and 2).');
+      mem.set(path, { at: Date.now(), data });
+      return data;
+    }
+    async function loadSeasons() {
+      const [L, H] = await Promise.all([get('leagues.json'), get('hist/leagues.json').catch(() => null)]), now = Date.now(), by = new Map();
+      const pts = id => (((H && H.leagues) || []).find(x => x.id === id) || {}).points || [];
+      const seen = new Set(), all = ((L && L.leagues) || []).concat((H && H.leagues) || []).filter(l => l && l.id && !seen.has(l.id) && seen.add(l.id));
+      for (const l of all) {
+        const from = Date.parse(l.starts_at), to = Date.parse(l.ends_at); if (from > now) continue;
+        const live = !(to <= now) && ((L && L.leagues) || []).includes(l);
+
+        const snaps = pts(l.id).filter(x => x.key !== 'seen').sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), p = live ? null : snaps[0];
+        if (!live && !p) continue;
+        const s = by.get(l.season) || { id: l.season, name: l.season_name || l.name, from, to, live, files: [], more: [] };
+        s.live = s.live || live; s.files.push((p ? 'hist/' + p.key + '/' : '') + 'ladder/' + l.id + '.json'); by.set(l.season, s);
+
+        const old = snaps.filter(x => x !== p && !/^h/.test(x.key)), step = Math.max(1, old.length / SNAPS);
+        for (let i = 0; i < old.length; i += step) s.more.push('hist/' + old[Math.floor(i)].key + '/ladder/' + l.id + '.json');
+      }
+      S.seasons = [...by.values()].sort((a, b) => (b.live - a.live) || b.from - a.from);
+      if (!S.seasons.some(s => s.id === S.season)) S.season = S.seasons.length ? S.seasons[0].id : '';
+    }
+    async function load() {
+      if (S.busy) return;
+      S.busy = true; S.err = ''; paint();
+      try {
+        if (!S.seasons) await loadSeasons();
+        const s = S.seasons.find(x => x.id === S.season);
+        if (s) {
+          const [files, more] = await Promise.all([Promise.all(s.files.map(get)), Promise.all(s.more.map(p => get(p).catch(() => null)))]);
+
+          const rows = files.flatMap((f, i) => ((f && f.heroes) || []).map(h => Object.assign({}, h, { file: h.has_build && h.build ? s.files[i].replace(/ladder\/.*$/, '') + h.build : '' })));
+          const clears = files.concat(more).flatMap(f => ((f && f.heroes) || []).map(h => Object.assign({}, h, { life: +f.game_build >= 130 })));
+          S.data[s.id] = Object.assign(rank(rows, GD().skills, clears, ctx.guardianLife), { at: files.map(f => f && f.generated_at).filter(Boolean).sort().pop() || '', build: files.map(f => f && f.game_build).find(Boolean) || '' });
+        }
+      } catch (e) { S.err = e.message || String(e); }
+      S.busy = false; paint();
+      if (S.season && !S.data[S.season] && !S.err) load(); // another season was picked meanwhile
+    }
+
+
+    const armyKey = b => S.season + '|' + b.id;
+    async function loadArmy(b) {
+      const k = armyKey(b); if (b.kind !== 'Summoner' || S.army[k]) return;
+      S.army[k] = { busy: true };
+      const got = await Promise.all((b.files || []).map(f => get(f).catch(() => null)));
+      S.army[k] = armyOf(got, GD().skills);
+      if (S.open === b.id) { const el = $('#tierListPane .tl-army'); if (el) el.outerHTML = armyHtml(b); }
+    }
+
+
+    const depthText = d => { d = Math.round(d); return d > 200 ? 'Riven Tier ' + (d - 200) : 'Rupture ' + d; };
+
+    const depthHtml = d => '<span class="' + (Math.round(d) > 200 ? 'tl-riven' : 'tl-rup') + '">' + depthText(d) + '</span>';
+    const dpsWord = b => b.kind === 'Summoner' ? ' army DPS' : ' DPS';
+    const short = x => x == null ? '–' : x >= 1e9 ? (x / 1e9).toFixed(1) + 'B' : x >= 1e6 ? (x / 1e6).toFixed(x >= 1e7 ? 0 : 1) + 'M' : x >= 1e3 ? Math.round(x / 1e3) + 'k' : String(Math.round(x));
+    const secs = s => { if (s == null) return '–'; s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' m ' + String(s % 60).padStart(2, '0') + ' s'; };
+    const day = t => t ? new Date(t).toISOString().slice(0, 10) : '';
+    const when = iso => iso ? String(iso).slice(0, 16).replace('T', ' ') + ' UTC' : '';
+    const skillName = id => ((GD().skills || {})[id] || {}).Name || String(id).replace(/_/g, ' ');
+    const icon = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+    const cat = () => CATS.find(c => c.id === S.cat);
+    const fact = b => S.cat === 'push' ? depthHtml(b.depth) : S.cat === 'boss' ? short(b.dps) + dpsWord(b) : S.cat === 'speed' ? secs(b.seconds) : depthHtml(b.depth) + (b.dps == null ? '' : ' · ' + short(b.dps) + dpsWord(b));
+
+
+    function entry(b) {
+      const on = S.open === b.id;
+      return '<button type="button" class="tl-item' + (on ? ' on' : '') + '" data-tl="' + esc(b.id) + '" aria-expanded="' + on + '">' + ctx.classIcon(b.cls) +
+        '<span class="tl-name"><b>' + esc(b.name) + '</b><small>' + fact(b) + (b.n < FEW ? ' · <i>few heroes</i>' : '') + (S.cat === 'overall' && b.seconds == null ? ' · <i>no speed yet</i>' : '') + '</small></span><span class="tl-score">' + Math.round(b.score[S.cat]) + '</span></button>';
+    }
+    function armyHtml(b) {
+      if (b.kind !== 'Summoner') return '';
+      const A = S.army[armyKey(b)] || { busy: true }, L = (A.list || []).filter(x => x.share >= 0.5), max = L.length ? L[0].share : 1;
+      return '<div class="tl-army"><b>Who deals the army\'s damage</b><span class="meta">' + (A.busy ? 'Reading the builds…' : !L.length ? 'No build of its best heroes is published.' : 'Share of all minion damage dealt, average of ' + A.n + ' of its best heroes. The DPS above is all minions together.') + '</span>' +
+        (L.length ? '<div class="tl-army-list">' + L.map(x => '<div><span>' + esc(skillName(x.id)) + '</span><span class="tl-bar"><i style="width:' + Math.max(2, Math.round(100 * x.share / max)) + '%"></i></span><b>' + Math.round(x.share) + '%</b></div>').join('') + '</div>' : '') + '</div>';
+    }
+    const tiers = '<span class="tl-riven">Riven Tier ' + SPEED_AT + ' to ' + SPEED_TO + '</span>';
+    function details(b) {
+      const raw = { clear: [depthHtml(b.depth) + ' on average', 'deepest ' + depthHtml(b.deepest)],
+        damage: b.dps == null ? ['Not measured yet', ''] : b.kind === 'Summoner' ? [short(b.dps) + ' army DPS against Guardians', 'every minion together, the middle one of its best heroes'] : [short(b.dps) + ' Guardian DPS', 'the middle one of its best heroes'],
+        speed: b.seconds == null ? ['Not known yet', b.timed + ' of the ' + MIN_HEROES + ' heroes it needs have a clear at ' + tiers] : [secs(b.seconds) + ' at ' + depthHtml(200 + SPEED_AT), 'the middle one of ' + b.timed + ' heroes, from clears at ' + tiers] };
+      return '<div class="tl-more"><div class="tl-more-head"><b>' + esc(b.name) + '</b><span class="meta">' + b.n + ' heroes above Rupture ' + FLOOR + ', ranked by the best ' + b.used + '</span></div><div class="tl-parts">' +
+        PARTS.map(([k, n]) => '<div class="tl-part"><span>' + n + '</span><b>' + (b.part[k] == null ? '–' : Math.round(b.part[k])) + '</b><span class="tl-bar"><i style="width:' + Math.round(b.part[k] || 0) + '%"></i></span><small>' + raw[k][0] + (raw[k][1] ? '<br>' + raw[k][1] : '') + '</small></div>').join('') + '</div>' + armyHtml(b) +
+        '<div class="tl-in">' + CATS.map(c => '<span>' + c.name + ' <b class="tl-t tl-' + (b.tier[c.id] || 'none') + '">' + (b.tier[c.id] || '–') + '</b></span>').join('') + '</div>' +
+        '<div class="tl-skills"><span class="meta">See these builds on the Ladder:</span>' + b.skills.slice(0, 8).map(([id, n]) => '<button type="button" class="btn ghost" data-tl-ladder="' + esc(b.cls) + '" data-skill="' + esc(id) + '">' + esc(skillName(id)) + ' <small>' + n + '</small></button>').join('') + '</div></div>';
+    }
+    function list(D) {
+      const all = D[S.by].filter(b => b.score[S.cat] != null && (S.by === 'classes' || S.cls === 'All' || b.cls === S.cls)).sort((a, b) => b.score[S.cat] - a.score[S.cat] || b.n - a.n);
+      const open = all.find(b => b.id === S.open);
+      return '<div class="tl-list">' + (S.by === 'classes' ? CLASS_TIERS : TIERS).map(([t]) => {
+        const here = all.filter(b => b.tier[S.cat] === t);
+        return '<section class="tl-row" aria-label="' + t + ' tier"><div class="tl-letter tl-' + t + '">' + t + '</div><div class="tl-body"><div class="tl-items">' + (here.map(entry).join('') || '<span class="tl-empty">None</span>') + '</div>' + (open && here.includes(open) ? details(open) : '') + '</div></section>';
+      }).join('') + '</div>';
+    }
+
+    function without(D) {
+      const m = D[S.by].filter(b => b.score[S.cat] == null && (S.by === 'classes' || S.cls === 'All' || b.cls === S.cls)); if (!m.length) return '';
+      return '<p class="hint tl-without">Not enough data for this category yet: ' + esc(m.map(b => b.name).join(', ')) + '.</p>';
+    }
+    function fewHtml(D) {
+      const f = D.few.filter(b => S.cls === 'All' || b.cls === S.cls); if (S.by !== 'builds' || !f.length) return '';
+      return '<details class="card tl-few"><summary><b>Not ranked: fewer than ' + MIN_HEROES + ' heroes above Rupture ' + FLOOR + '</b><span class="meta">' + f.length + ' builds</span></summary><p class="meta">The number is how many heroes got above Rupture ' + FLOOR + ' with it.</p><div class="tl-chips">' + f.map(b => '<span class="chip">' + ctx.classIcon(b.cls) + esc(b.name) + ' <small>' + b.n + '</small></span>').join('') + '</div></details>';
+    }
+    const cuts = T => T.map(([t, n], i) => t + (i === T.length - 1 ? ' below ' + T[i - 1][1] : ' from ' + n)).join(', ');
+    function how(D) {
+      const row = (a, b) => '<li><b>' + a + '</b> ' + b + '</li>';
+      return '<details class="card tl-how"><summary><b>How the tiers are worked out</b></summary><ul>' +
+        row('Heroes.', 'Every hero the public ladders list for the season (up to 200 of each class in a league), all leagues together (Softcore, Hardcore, Trade and Solo). Only heroes with a clear above Rupture ' + FLOOR + ' count. ' + (D ? D.heroes + ' count now, ' + D.low + ' are not there yet.' + (D.unknown ? ' ' + D.unknown + ' of those that count have no known main skill, so they are in no build.' : '') : '')) +
+        row('Builds.', 'Named after the main skill the ladder gives. Minion skills count as Summoner, Totem and Trap supports as Totem and Trap, and Storm and Venom Spark as Spark.') +
+        row('Best heroes.', 'For depth and damage a build is judged by its best third (at least ' + MIN_HEROES + ' heroes, at most ' + MOST + '), so its weaker characters do not pull it down.') +
+        row('Clear depth.', 'Rupture Level plus Riven Tier of the deepest clear. Riven Tiers start after Rupture 200.') +
+        row('Boss damage.', 'The Guardian DPS the game measures and publishes: the Guardian\'s life by the time of the fight. For a Summoner that is the whole army, whichever minion the ladder names as main skill.') +
+        row('Clear speed.', 'The clear time at Riven Tier ' + SPEED_AT + ', where drops stop growing. Deepest clears would not be fair: the higher the tier, the more of the time is boss life. Few heroes have their best clear exactly at ' + SPEED_AT + ', so each hero counts with the clear closest to it, from ' + SPEED_AT + ' to ' + SPEED_TO + ', less the time the Guardian\'s extra life takes. Older copies of the ladder give the clears from before a hero went deeper. The middle time counts, from at least ' + MIN_HEROES + ' heroes.') +
+        row('Points.', 'On each of the three the best build gets 100, the middle one 50 and the weakest 0.') +
+        row('Tiers.', cuts(TIERS) + ' points.') +
+        row('Classes.', 'The same numbers for all heroes of a class, with the classes compared only with each other: the best class gets 100 and the weakest 0. ' + cuts(CLASS_TIERS) + ' points. B is the lower end of six close classes, not a weak class.') +
+        row('Not counted.', 'Gear cost, ease of play, defences and group play. Skilled players and popular builds get further, and that shows in the numbers.') + '</ul></details>';
+    }
+    function paint() {
+      const el = $('#tierListPane'); if (!el || el.hidden) return;
+      const D = S.data[S.season], s = (S.seasons || []).find(x => x.id === S.season), c = cat();
+      const seg = (attr, v, on, label) => '<button type="button" class="lad-class' + (on ? ' on' : '') + '" aria-pressed="' + on + '" ' + attr + '="' + v + '">' + label + '</button>';
+      const body = S.err ? '<div class="card tl-msg"><p>' + esc(S.err) + '</p><button type="button" class="btn" data-tl-retry>Try again</button></div>'
+        : !D ? '<div class="card tl-msg"><p>' + (S.busy || !S.seasons ? 'Reading the ladders…' : 'No ladder to rank yet.') + '</p></div>'
+          : D.builds.length < MIN_BUILDS ? '<div class="card tl-msg"><p>Too early for a tier list: only ' + D.builds.length + ' builds have ' + MIN_HEROES + ' or more heroes above Rupture ' + FLOOR + ' on this season\'s ladders. Pick an earlier season above or come back later.</p></div>'
+            : '<p class="tl-cat-text">' + c.text + (S.by === 'classes' ? ' The classes are close together, so they are compared with each other and get S, A or B only.' : '') + (S.cat === 'overall' || S.cat === 'push' ? ' <span class="tl-rup">Rupture</span> goes to 200, then come the harder <span class="tl-riven">Riven Tiers</span>.' : '') + '</p>' + list(D) + without(D) + fewHtml(D);
+      el.innerHTML = '<div class="cmp-intro"><div class="eyebrow">PUBLIC LEAGUES</div><h2>Tier List</h2><p>Builds and classes from S to F, by what heroes on the public ladders have done.</p></div>' +
+        '<div class="card tl-note" role="note"><b>Automatic ranking.</b> These tiers come from fixed criteria applied to ladder data. Nobody ranked these builds by hand, and it is not anyone\'s opinion of them. They move as the ladder does and change with every patch.</div>' +
+        '<div class="cmp-modes tl-cats" role="tablist" aria-label="Tier list categories">' + CATS.map(x => '<button type="button" class="cmp-mode' + (x === c ? ' on' : '') + '" role="tab" aria-selected="' + (x === c) + '" data-tl-cat="' + x.id + '">' + icon(x.icon) + '<span>' + x.name + '</span></button>').join('') + '</div>' +
+        '<div class="tl-controls"><div class="lad-classes" role="group" aria-label="Rank">' + seg('data-tl-by', 'builds', S.by === 'builds', 'Builds') + seg('data-tl-by', 'classes', S.by === 'classes', 'Classes') + '</div>' +
+        ((S.seasons || []).length > 1 ? '<label class="field"><span>Season</span><select id="tlSeason">' + S.seasons.map(x => '<option value="' + esc(x.id) + '"' + (x.id === S.season ? ' selected' : '') + '>' + esc(x.name) + ' · ' + day(x.from) + ' – ' + day(x.to) + (x.live ? '' : ' (ended)') + '</option>').join('') + '</select></label>' : '') + '</div>' +
+        (S.by === 'builds' ? '<div class="lad-classes" role="group" aria-label="Class">' + ['All', ...CLASSES].map(k => seg('data-tl-cls', k, S.cls === k, (k === 'All' ? '' : ctx.classIcon(k)) + k)).join('') + '</div>' : '') +
+        body + how(D) +
+        '<p class="hint tl-src">Data: Broken Oath public API. Not an official ranking.' + (D && D.at ? ' ' + (s && s.live ? 'Ladder of ' : 'Last ladder kept: ') + esc(when(D.at)) + (D.build ? ', game build ' + esc(String(D.build)) : '') + '.' : '') + '</p>';
+    }
+
+    function redraw(sel) { const o = [...document.querySelectorAll('#tierListPane details')].map(d => [d.className, d.open]); paint(); for (const [k, open] of o) { const d = document.getElementsByClassName(k)[0]; if (d) d.open = open; } const b = sel && $('#tierListPane ' + sel); if (b) b.focus({ preventScroll: true }); }
+    let bound = false;
+    function bind() {
+      const el = $('#tierListPane'); if (bound || !el) return; bound = true;
+      el.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+        if (d.tlCat) { S.cat = d.tlCat; try { localStorage.setItem('bods:tierCat', S.cat); } catch (x) { /* storage off */ } redraw('[data-tl-cat="' + S.cat + '"]'); }
+        else if (d.tlBy) { S.by = d.tlBy; S.open = ''; redraw('[data-tl-by="' + S.by + '"]'); }
+        else if (d.tlCls) { S.cls = d.tlCls; redraw('[data-tl-cls="' + S.cls + '"]'); }
+        else if (d.tl) { S.open = S.open === d.tl ? '' : d.tl; redraw('[data-tl="' + d.tl + '"]'); const b = S.open && S.data[S.season] && S.data[S.season].builds.find(x => x.id === S.open); if (b) loadArmy(b); }
+        else if (d.tlLadder) { ctx.ladderFor(d.tlLadder, d.skill || ''); window.scrollTo(0, 0); }
+        else if ('tlRetry' in d) load();
+      });
+      el.addEventListener('change', e => { if (e.target.id === 'tlSeason') { S.season = e.target.value; S.open = ''; if (S.data[S.season]) redraw('#tlSeason'); else if (S.busy) paint(); else load(); } });
+    }
+    let readAt = 0;
+    function render() {
+      bind(); paint();
+      if (Date.now() - readAt > 5 * 60000) { readAt = Date.now(); load(); }
+    }
+    return { render };
+  };
+  if (typeof module !== 'undefined') module.exports = { rank, buildOf, armyOf, speeds, FLOOR, scale, tierOf, CATS, TIERS, CLASS_TIERS, MIN_HEROES };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -21445,6 +21792,7 @@ window.BONewPlayers = function (ctx) {
     ['code', 'Load Code', 'Open a build someone shared (a share code or link).'],
     ['builds', 'Saved Builds', 'Builds you saved in this browser.'],
     ['ladder', 'Ladder', 'Top heroes per class from the game\'s public ladder. Open any of them in the planner.'],
+    ['tierlist', 'Tier List', 'Builds and classes from S to F, ranked automatically from the public ladder.'],
     ['compare', 'Item Simulator', 'Try an item on your build and see what it does to your damage.'],
     ['supports', 'Support Gem Simulator', 'Which support adds the most to a skill. Also opened from a skill on the Character tab.'],
     ['items', 'Database', 'Every item, unique, base, mod, rune and gem.'],
@@ -25424,6 +25772,7 @@ window.BOCloud = function (ctx) {
   const TYPES = ['physical', 'fire', 'cold', 'lightning', 'poison', 'chaos']; // Copy stats order (its "min a/b/c/d/e" and "res" rows), chaos (Entropy) last
   const lc = s => String(s == null ? '' : s).toLowerCase();
   const arr = x => x == null ? [] : Array.isArray(x) ? x : [x];
+  const TYPES_LC = new WeakMap(); // a line's Types in lower case (calcSkill typed)
   const zero = () => TYPES.map(() => 0);
   const sum = a => a.reduce((s, v) => s + v, 0);
   const lineOf = m => (m && m.Line) || m;
@@ -25900,7 +26249,9 @@ window.BOCloud = function (ctx) {
 
 
 
-  const ruleTags = l => String((l.Args || {}).tags || '').split(',').map(t => lc(t.trim()).replace(/^(skeleton|skeletal) /, '$1_')).filter(Boolean);
+
+  const RULE_TAGS = new Map();
+  const ruleTags = l => { const k = String((l.Args || {}).tags || ''); let v = RULE_TAGS.get(k); if (!v) RULE_TAGS.set(k, v = k.split(',').map(t => lc(t.trim()).replace(/^(skeleton|skeletal) /, '$1_')).filter(Boolean)); return v; };
   const gemIds = ch => [...new Set((ch.bar || []).map(lc).concat((ch.skills || []).map(g => g.id)))];
 
 
@@ -25948,6 +26299,9 @@ window.BOCloud = function (ctx) {
 
 
 
+
+  const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem',
+    'melee damage': 'melee', 'thrown skills': 'thrown', projectiles: 'projectile', shield: 'shield' };
   const MINION_TAGS = new Set(['minion', 'golem', 'zombie', 'skeleton_warrior', 'skeletal_mage', 'holy_elemental']);
   const forMinions = l => l.foe || l.minionsToo || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
 
@@ -26577,6 +26931,14 @@ window.BOCloud = function (ctx) {
     return S.WeaponPct != null && own > 0 && perS && W.row && W.row.AttacksPerSecond ? perS / W.row.AttacksPerSecond * (S.WeaponTimePct != null ? S.WeaponTimePct : 100) / 100 : own;
   }
   const TRIGGER_ROWS = new Set(['channel_conduit', 'cast_on_crit', 'cast_when_hit', 'cast_on_minion_death', 'oathcall', 'oathstone_answer']);
+
+
+
+
+
+
+  const TYPE_HINT = new Map(), TYPE_STATES = new Set(['enemy_bleeding', 'enemy_poisoned', 'enemy_burning', 'enemy_chilled']);
+  const TYPE_SAFE = new Set(['damage_inc', 'damage_more', 'crit_multi', 'crit_chance_inc', 'crit_chance_base', 'enemy_deals_less', 'enemy_takes_more', 'enemy_resist_lowered', 'leech', 'penetration', 'ailment_damage_inc', 'ailment_multi', 'ailment_chance']);
   function calcSkill(GD, ch, skillId, opts) {
     opts = opts || {};
     const id = lc(skillId), S = GD.skills[id];
@@ -26667,7 +27029,11 @@ window.BOCloud = function (ctx) {
 
 
 
-    const critLays = new Set(), helpers = helperLays(GD, ch, hero), noType = opts.noType && opts.noType.id === id ? opts.noType.of : []; let held = [];
+    const critLays = new Set(), helpers = helperLays(GD, ch, hero); let held = [];
+
+    const hintKey = id + (ch.noUnravel ? '|bare' : ''), opts0 = opts; let hinted = false;
+    if (!(opts.noType && opts.noType.id === id) && !opts.noHint && !api.noHints) { const h = TYPE_HINT.get(hintKey); if (h && h.length) { hinted = true; opts = Object.assign({}, opts, { noType: { id, of: h } }); } }
+    const noType = opts.noType && opts.noType.id === id ? opts.noType.of : [];
     if (!noAil && !isMinion) for (const { l } of lines) if (l.Rule === 'crit_ailment' && reaches(l, ctx) && ruleTags(l).every(t => ctx.tags.has(t))) for (const a of Object.values(GD.ailments || {})) if (lc((l.Args || {}).lay).split(' ').some(w => w === lc(a.Id)) || /of their type/i.test((l.Args || {}).lay)) critLays.add(a.Id);
     {
 
@@ -26779,8 +27145,6 @@ window.BOCloud = function (ctx) {
 
 
 
-    const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem',
-      'melee damage': 'melee', 'thrown skills': 'thrown', projectiles: 'projectile', shield: 'shield' };
 
 
 
@@ -26934,8 +27298,14 @@ window.BOCloud = function (ctx) {
 
 
     { const k = fit.reduce((v, { l, roll }) => l.Stat === 'effect_inc' && lc(l.Of) === 'chill' ? v + num(l, roll) : v, 0); if (k) fit.forEach((e, i) => { if (e.l.ail === 'chill') fit[i] = Object.assign({}, e, { l: Object.assign({}, e.l, { V: e.l.V * Math.max(0, 1 + k / 100) }) }); }); }
-    const tot = (stat, test) => { let v = 0; for (const { l, roll } of fit) if (l.Stat === stat && (!test || test(l))) v += num(l, roll); return v; };
-    const typed = (l, t) => { const ts = arr(l.Types).map(lc); return !ts.length || ts.includes(TYPES[t]); };
+
+
+    let byStat = null, byStatN = -1;
+    const tot = (stat, test) => {
+      if (byStatN !== fit.length) { byStat = new Map(); byStatN = fit.length; for (const e of fit) { const k = e.l.Stat; if (k === undefined) continue; const g = byStat.get(k); if (g) g.push(e); else byStat.set(k, [e]); } }
+      const g = byStat.get(stat); let v = 0; if (g) for (const { l, roll } of g) if (!test || test(l)) v += num(l, roll); return v;
+    };
+    const typed = (l, t) => { let ts = TYPES_LC.get(l); if (!ts) TYPES_LC.set(l, ts = arr(l.Types).map(lc)); return !ts.length || ts.includes(TYPES[t]); };
 
     const H = GD.scaling.Hero || {};
 
@@ -27074,7 +27444,10 @@ window.BOCloud = function (ctx) {
 
 
     const typeOf = a => TYPES.indexOf(lc((Object.values(GD.ailments || {}).find(x => x.Id === a) || {}).Type)), gone = held.filter(x => !(mid[typeOf(x.id)] > 0)).map(x => x.id);
+
+    if (hinted && (gone.length || noType.some(x => mid[typeOf(x)] > 0) || all.some(e => e.l && arr(e.l.When).some(w => TYPE_STATES.has(w)) && !TYPE_SAFE.has(e.l.Stat) && e.l.Rule !== 'burst_on'))) return calcSkill(GD, ch, id, Object.assign({}, opts0, { hero, noHint: true }));
     if (gone.length) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, noType: { id, of: noType.concat(gone) } }));
+    if (!api.noHints) TYPE_HINT.set(hintKey, noType);
 
 
 
@@ -27658,6 +28031,7 @@ window.BOCloud = function (ctx) {
   }
 
   const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  api.tagsOf = tagsOf; api.COUNTS_AS = AS; // build125.js tagScope
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -28640,9 +29014,38 @@ window.BOCloud = function (ctx) {
   const ruleRead = l => S5.noAilments(l) || (!!l && l.Rule === 'unused_jumps');
 
 
+
+
+
+
+
+
+
+  const walkRules = (x, out) => { if (!x || typeof x !== 'object') return out; if (Array.isArray(x)) { for (const y of x) walkRules(y, out); return out; } if (x.Rule === 'counts_as' || x.Rule === 'grants_support') out.push(x); for (const k in x) { const y = x[k]; if (y && typeof y === 'object') walkRules(y, out); } return out; };
+  const RULES_IN = new WeakMap();
+  const rulesIn = (GD, gear) => { let m = RULES_IN.get(GD); if (!m) RULES_IN.set(GD, m = {}); const k = gear ? 'gear' : 'tree'; return m[k] || (m[k] = walkRules([GD.nodes, GD.oaths, GD.masteries, GD.dragon].concat(gear ? [GD.uniques, GD.affixes, GD.runes, GD.runewords, GD.runewordFrame] : []), [])); };
+  const SUPPORT_TAG = { totem_support: 'totem', trap_support: 'trap', skyfall: 'skyfall', bombard: 'bomb' }; // sim125 tagsOf
+
+  function tagScope(GD, ch, o, scope, extra) {
+    const c = character(GD, ch, o), alive = new Set(S5.TYPES), AS = S5.COUNTS_AS;
+    for (const s of c.skills) for (const t of S5.tagsOf(GD, s.id, s.supports)) alive.add(t);
+    for (const id of extra || []) if (GD.skills[lc(id)]) for (const t of S5.tagsOf(GD, lc(id), [])) alive.add(t);
+    const rules = rulesIn(GD, scope === 'gear').concat(S5.collectLines(GD, c).map(e => e.l).filter(l => l && (l.Rule === 'counts_as' || l.Rule === 'grants_support')));
+    for (const l of rules) {
+      const A = l.Args || {};
+      if (l.Rule === 'grants_support') { const P = Object.values(GD.supports || {}).find(p => lc(p.Name) === lc(A.support)), t = P && SUPPORT_TAG[lc(P.Id)]; if (t) alive.add(t); continue; }
+      const a = AS[lc(A.a)], b = lc(A.b) === 'minions' ? 'minion' : AS[lc(A.b)];
+      if (a && (!b || alive.has(b))) alive.add(a); // with b unknown (a Damage type): kept
+    }
+    const dead = l => { l = (l && l.Line) || l; if (!l || !l.Stat || l.Rule) return false; const ts = arr(l.Tags); for (const t of ts) if (!alive.has(lc(t))) return true; return false; };
+    const deadMods = mods => { mods = arr(mods); return mods.length > 0 && mods.every(dead); };
+    return { alive, dead, deadMods };
+  }
+
+
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, growthAt, addedShare, readLine, damageLine };
+  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -28895,6 +29298,7 @@ window.BOStartApp = function () {
   let creator = null; // the Save Creator tab (creator.js)
   let fossil = null; // the Idol Planner tab (fossil.js; the Fossil Planner until 30 Nov 2026)
   let lootFilter = null; // the Loot Filter tab (lootfilter.js)
+  let tierList = null; // the Tier List tab (tierlist.js)
   let reclaim = null; // the Reclaim Calculator (reclaim.js)
   let companionTab = null; // the Companion App tab (companion.js)
   let scaling = null; // the Skills tab (scaling.js)
@@ -30169,9 +30573,10 @@ window.BOStartApp = function () {
 
 
   const STILL = new Set(['you_still']), NO_TAGS = new Set();
-  const defenceLines = (ch, o) => {
+
+  const defenceLines = (ch, o, all) => {
     const ctx = { tags: NO_TAGS, wield: S5.wield(GD, ch), when: STILL };
-    return SIM.linesOf(GD, ch, o || {}).filter(e => LINES.standing(e.l) || ([].concat(e.l.When || []).length > 0 && e.l.Per == null && e.l.PerStack == null && S5.reaches(e.l, ctx)));
+    return (all || SIM.linesOf(GD, ch, o || {})).filter(e => LINES.standing(e.l) || ([].concat(e.l.When || []).length > 0 && e.l.Per == null && e.l.PerStack == null && S5.reaches(e.l, ctx)));
   };
 
 
@@ -30191,7 +30596,9 @@ window.BOStartApp = function () {
   }
 
   function heroDefence(ch, o) {
-    const lines = defenceLines(ch, o), hero = SIM.heroOf(GD, ch), sum = stat => lineSum(linesOn(lines, [stat]));
+
+
+    const hero = SIM.heroOf(GD, ch), lines = defenceLines(ch, o, o ? null : hero.lines), sum = stat => lineSum(linesOn(lines, [stat]));
 
 
     const manaFirst = Math.min(100, sum('mana_before_life'));
@@ -35399,9 +35806,7 @@ window.BOStartApp = function () {
       '<p class="hint">Idols sit in the Dwarven Fossil, a 5 by 5 grid without its corners (21 cells), and they never turn. The search only picks a set of idol sizes that fits that grid, and only the lines an idol can hold: 1 or 2 lines make a magic idol (1 prefix, 1 suffix), 3 to 6 a rare idol (up to 3 and 3). Red idols you wear stay and keep their cells; all other idols are chosen again.</p>' +
       '<p class="hint">Riven mods are rare-item lines one tier above the best normal tier of the same line (for example Life 146–167 instead of 120–139). They need item level 84 or more, take a normal prefix or suffix slot, and replace the normal line they match, so an item never holds both. The limit counts every Riven mod on the whole build.</p>' +
       '<div class="gs-controls gs-goal">' + gsPrioHtml(GS.running) + gsLayersHtml(GS.running) + gsKindsHtml(GS.running) +
-      chk('maxRes', 'Reach max resistances', 'Brings Fire, Cold and Lightning resistance to the target with the lines, runes and uniques that cost the least, then follows the slider with what is left. Nothing is spent on resistance past the target') +
-      (S_.maxRes ? '<label class="field inline" title="Resistance to reach on each element. The game caps resistances at ' + gsResCap() + '%; set it higher to cover a resistance penalty"><span>Target %</span><input type="number" min="1" max="200" id="gsResTarget" value="' + gsResTarget() + '"' + (GS.running ? ' disabled' : '') + '></label>' +
-        chk('resPoison', 'Poison too', 'Bring Poison resistance to the target as well') : '') + '</div>' +
+      gsMaxResHtml(GS.running) + '</div>' +
       '<div class="cmp-actions">' + (GS.running ? '<button class="btn ghost" type="button" data-gs="cancel">Stop</button>' :
         '<button class="btn" type="button" data-gs="run"' + (st.skill ? '' : ' disabled') + '>' + (GS.res ? 'Search again' : 'Find the best gear') + '</button>') +
       '<span class="hint">' + (st.skill ? (optExtra().length || S_.prio > 0 || S_.maxRes ? 'Takes a few minutes; the page stays usable.' : 'Takes under two minutes; the page stays usable.') : 'This plan has no damage skill yet: add one on the Build tab.') + '</span></div>' +
@@ -35428,7 +35833,7 @@ window.BOStartApp = function () {
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) }), co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const goals = [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)), tree = Object.assign(gtTree(), { lineOk: gsLineOk() });
     const gen = BOBuildOpt.optimize(GD, SIM, JSON.parse(JSON.stringify(st.ch)), goals, o, { pool: gearPool(), seconds: GS.set.noLimit ? 0 : GT_SECONDS, stop: () => GT.halt && GT.gen === gen, points: gtPoints(), tree, sockets: GS.set.gtSockets, dwarvenTier: GS.set.gtRuneTier,
-      gear: Object.assign({}, GS.set, { idolAffixes: '', dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, locks: gsLocks(), block: gsBlocked() }), defence: gsDefence, defWeight: GS.set.prio / 100 });
+      gear: Object.assign({}, GS.set, { idolAffixes: '', dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, locks: gsLocks(), block: gsBlocked() }), defence: gsDefence, defWeight: GS.set.prio / 100, maxRes: GS.set.maxRes, resTarget: gsResTarget() });
     GT.gen = gen; renderCompare();
     const step = () => {
       if (job !== GT.job) return;
@@ -35465,6 +35870,14 @@ window.BOStartApp = function () {
     gtPut({ items: r.items, passives: r.passives, oaths: r.oaths }, 'The gear and tree found are on ' + st.ch.name + ' in this page.' + (st.ch.plan ? '' : ' Your save is never changed.'));
   }
   function gtBack() { const p = GT.prev; if (!p || !st.ch || p.who !== gsLockKey()) return; GT.prev = null; gtPut(p.b, 'Your gear and tree from before are back.'); }
+
+
+  function gsMaxResHtml(off) {
+    const S_ = GS.set, chk = (f, label, tip) => '<label class="check-row" title="' + esc(tip) + '"><input type="checkbox" data-gs-set="' + f + '"' + (S_[f] ? ' checked' : '') + (off ? ' disabled' : '') + '><span>' + label + '</span></label>';
+    return chk('maxRes', 'Reach max resistances', 'Brings Fire, Cold and Lightning resistance to the target with the lines, runes and uniques that cost the least, then follows the slider with what is left. Nothing is spent on resistance past the target') +
+      (S_.maxRes ? '<label class="field inline" title="Resistance to reach on each element. The game caps resistances at ' + gsResCap() + '%; set it higher to cover a resistance penalty"><span>Target %</span><input type="number" min="1" max="200" id="gsResTarget" value="' + gsResTarget() + '"' + (off ? ' disabled' : '') + '></label>' +
+        chk('resPoison', 'Poison too', 'Bring Poison resistance to the target as well') : '');
+  }
   function gtResultHtml(r) {
     const names = r.skills.map(x => (GD.skills[lc(x.id)] || {}).Name || x.id), what = r.scored ? 'score' : 'DPS', g = planner.gear;
     let h = '<div class="card cmp-result"><h2>Best gear and tree <span class="hint">' + esc(names.join(' + ')) + ', vs the configured enemy</span></h2>';
@@ -35497,7 +35910,7 @@ window.BOStartApp = function () {
       '<label class="field inline" title="The most Dwarven Rune Sockets the tree may hold. One is only taken when its rune beats what the points give elsewhere"><span>Dwarven sockets on the tree</span>' + pick('gtSock', [[0, 'Leave as they are']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, 'Up to ' + n])), S_.gtSockets) + '</label>' +
       '<label class="field inline" title="Rare Dwarven runes are planned with one Damage line on this tier and up to three other lines on tier 5"><span>Damage line on rare runes</span>' + pick('gtRune', [[1, 'Tier 1'], [2, 'Tier 2'], [3, 'Tier 3'], [4, 'Tier 4'], [5, 'Tier 5']], S_.gtRuneTier) + '</label></div>' +
       '<p class="hint">Dwarven runes drop with tiers 3 to 5. The Dwarven Forge (Rupture Level 200) raises a line up to tier 1.</p>' +
-      '<div class="gs-controls gs-goal">' + gsPrioHtml(GT.running) + gsLayersHtml(GT.running) + gsKindsHtml(GT.running) + '</div>' +
+      '<div class="gs-controls gs-goal">' + gsPrioHtml(GT.running) + gsLayersHtml(GT.running) + gsKindsHtml(GT.running) + gsMaxResHtml(GT.running) + '</div>' +
       '<p class="hint">New keystones, Oaths, defence notables and your Keep and Never take marks follow the Passive tree tab.</p>' +
       '<div class="cmp-actions">' + (GT.running ? '<button class="btn ghost" type="button" data-gt="cancel">Stop</button>' : '<button class="btn" type="button" data-gt="run"' + (st.skill ? '' : ' disabled') + '>' + (GT.res ? 'Search again' : 'Find the best gear and tree') + '</button>') +
       (!GT.running && GT.prev && GT.prev.who === gsLockKey() ? '<button class="btn ghost" type="button" data-gt="back">Put my old build back</button>' : '') +
@@ -36370,10 +36783,10 @@ window.BOStartApp = function () {
 
 
   const ROUTES = { character: 'build/character', tree: 'build/tree', atlas: 'build/atlas', 'build:skills': 'build/skills', damage: 'build/damage', vows: 'build/vows', advanced: 'build/advanced',
-    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', reclaim: 'reclaim', companion: 'companion', faq: 'faq', newplayers: 'newplayers', help: 'help',
+    compare: 'itemsim', items: 'itemsearch', grail: 'grail', bosses: 'bosses', odds: 'mododds', ladder: 'ladder', tierlist: 'tierlist', market: 'market', patch: 'patch', supports: 'supportgemsim', fossil: 'idolplanner', brewery: 'brewery', lootfilter: 'lootfilter', reclaim: 'reclaim', companion: 'companion', faq: 'faq', newplayers: 'newplayers', help: 'help',
     skillscaling: 'skills', minions: 'skills/minions', gemlevels: 'skills/levels', creator: 'creator', plan: 'plan', code: 'code', builds: 'savedbuilds' };
   const ROUTE_TITLES = { character: 'Character', tree: 'Passive tree', atlas: 'Riven Atlas', 'build:skills': 'Skills', damage: 'Damage Analysis', vows: 'Vows, Curses, Sentences', advanced: 'Advanced',
-    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter', reclaim: 'Reclaim Calculator', companion: 'Companion App',
+    compare: 'Item Simulator', items: 'Database', grail: 'Grail', bosses: 'Bosses', odds: 'Mod Odds', ladder: 'Ladder', tierlist: 'Tier List', market: 'Market', patch: 'Patch Notes', supports: 'Support Gem Simulator', fossil: 'Idol Planner', brewery: "Brewmaw's Brewery", lootfilter: 'Loot Filter', reclaim: 'Reclaim Calculator', companion: 'Companion App',
     faq: 'FAQ / Game Mechanics', newplayers: 'New Players?', help: 'Want to Help?', skillscaling: 'Skill Scaling', minions: 'Minion Scaling', gemlevels: 'Gem Levels', creator: 'Save Creator', plan: 'Start a New Plan', code: 'Load Code', builds: 'Saved Builds' };
 
 
@@ -36506,12 +36919,12 @@ window.BOStartApp = function () {
     document.body.classList.toggle('plan-page', tab === 'plan'); // the plan setup page: no Damage-tab controls beside it
     document.body.classList.toggle('support-page', tab === 'supports');
     document.body.classList.toggle('code-page', tab === 'code');
-    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'reclaim' || tab === 'companion' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
+    document.body.classList.toggle('compare-page', tab === 'compare' || tab === 'builds' || tab === 'creator' || tab === 'fossil' || tab === 'brewery' || tab === 'lootfilter' || tab === 'reclaim' || tab === 'companion' || tab === 'items' || tab === 'grail' || tab === 'bosses' || tab === 'odds' || tab === 'ladder' || tab === 'tierlist' || tab === 'market' || tab === 'patch' || tab === 'faq' || tab === 'newplayers' || tab === 'help' || tab === 'skillscaling' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced');
     document.body.classList.toggle('atlas-page', tab === 'atlas');
     document.body.classList.toggle('vows-page', tab === 'vows');
     document.body.classList.toggle('advanced-page', tab === 'advanced');
     document.body.classList.toggle('character-page', tab === 'character');
-    document.body.classList.toggle('ladder-page', tab === 'ladder' || tab === 'market'); // the Market tab too: no character strip
+    document.body.classList.toggle('ladder-page', tab === 'ladder' || tab === 'tierlist' || tab === 'market'); // the Market tab too: no character strip
     document.body.classList.toggle('lootfilter-page', tab === 'lootfilter'); document.body.classList.toggle('reclaim-page', tab === 'reclaim' || tab === 'companion'); // nor on the Loot Filter tab // no character strip on the Ladder tab
     document.body.classList.toggle('creator-page', tab === 'creator'); // the Save Creator has no use for the build views
     if (tab === 'supports') {
@@ -36525,7 +36938,7 @@ window.BOStartApp = function () {
 
     document.querySelectorAll('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab || (['tree', 'character', 'atlas', 'damage', 'vows', 'advanced', 'supports'].includes(tab) && b.dataset.tab === 'build') || ((tab === 'grail' || tab === 'bosses' || tab === 'odds') && b.dataset.tab === 'items'); b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     if (tab === 'tree' || tab === 'damage' || tab === 'character' || tab === 'atlas' || tab === 'vows' || tab === 'advanced') { $('#buildSubtabs').hidden = !st.ch; $('#buildSubtabs').querySelectorAll('[data-sub]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', false); }); }
-    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#reclaimPane').hidden = tab !== 'reclaim'; $('#companionPane').hidden = tab !== 'companion'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
+    $('#results').hidden = tab !== 'damage'; $('#treePane').hidden = !T.visible; $('#buildPane').hidden = tab !== 'build' && tab !== 'plan'; $('#codePane').hidden = tab !== 'code'; $('#comparePane').hidden = tab !== 'compare'; $('#creatorPane').hidden = tab !== 'creator'; $('#savedBuildsPane').hidden = tab !== 'builds'; $('#fossilPane').hidden = tab !== 'fossil'; $('#breweryPane').hidden = tab !== 'brewery'; $('#lootFilterPane').hidden = tab !== 'lootfilter'; $('#reclaimPane').hidden = tab !== 'reclaim'; $('#companionPane').hidden = tab !== 'companion'; $('#databaseTabPane').hidden = tab !== 'items' && tab !== 'grail' && tab !== 'bosses' && tab !== 'odds'; $('#itemSearchPane').hidden = tab !== 'items'; $('#grailPane').hidden = tab !== 'grail'; $('#bossesPane').hidden = tab !== 'bosses'; $('#oddsPane').hidden = tab !== 'odds'; $('#ladderPane').hidden = tab !== 'ladder'; $('#tierListPane').hidden = tab !== 'tierlist'; $('#marketPane').hidden = tab !== 'market'; $('#patchPane').hidden = tab !== 'patch'; $('#faqPane').hidden = tab !== 'faq'; $('#newPlayersPane').hidden = tab !== 'newplayers'; $('#helpPane').hidden = tab !== 'help'; $('#skillsTabPane').hidden = tab !== 'skillscaling'; $('#characterPane').hidden = tab !== 'character'; $('#atlasPane').hidden = tab !== 'atlas'; $('#vowsPane').hidden = tab !== 'vows'; $('#advancedPane').hidden = tab !== 'advanced';
     renderSupportSkillSelect(); renderSupportSearchResults();
     if (tab === 'build' || tab === 'plan') planner.render();
     renderBuildStats();
@@ -36544,6 +36957,7 @@ window.BOStartApp = function () {
     if (tab === 'bosses') bosses.render();
     if (tab === 'odds') odds.render();
     if (tab === 'ladder') ladder.render();
+    if (tab === 'tierlist') tierList.render();
     if (tab === 'market') market.render();
     if (tab === 'patch') patches.render();
     if (tab === 'faq') faq.render();
@@ -37037,6 +37451,9 @@ window.BOStartApp = function () {
     return '';
   }
   patches = window.BOPatches({ $, esc, skillDot, gemDot, tip: patchTip, openTab: () => showTab('patch') });
+
+  tierList = window.BOTierList({ $, esc, gd: () => GD, classIcon, guardianLife: t => S5.enemyOf(GD, { rivenTier: t, rank: 'guardian' }).life, ladderFor: (cls, skill) => { ladder.filterTo(cls, skill); showTab('ladder'); },
+    api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/' });
   ladder = window.BOLadder({ $, esc, gd: () => GD, num, gemDot, skillDot, classIcon, oathword: it => planner.oathwordForItem(it, it.slot),
     api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/',
 
@@ -37463,7 +37880,7 @@ window.BOStartApp = function () {
 
   const pathShareId = sharePathId(), pathLiveId = ROUTING ? live.idFromPath(location.pathname, '') : null, hashLiveId = live.idFromPath('', location.hash);
   const routeKey0 = pathShareId || pathLiveId ? 'character' : routeFromPath(); // opened on a page address (/build/tree/ ...): that tab wins
-  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'reclaim', 'companion', 'items', 'grail', 'bosses', 'odds', 'ladder', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
+  const lastTab = (routeKey0 ? openRoute(routeKey0) : null) || (CHARS.length ? 'character' : 'home'); if (['character', 'tree', 'atlas', 'vows', 'advanced', 'build', 'builds', 'supports', 'compare', 'plan', 'code', 'creator', 'fossil', 'brewery', 'lootfilter', 'reclaim', 'companion', 'items', 'grail', 'bosses', 'odds', 'ladder', 'tierlist', 'market', 'patch', 'faq', 'newplayers', 'help', 'skillscaling'].includes(lastTab)) showTab(lastTab);
   else if (lastTab === 'home') goHome(false); // left on the landing page last time (the address stays as opened)
   routingReady = true; addrReady = true; // from here on, switching tabs changes the address
 
@@ -37642,4 +38059,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '5d7e3257bd49';
+;window.BO_SIM_STAMP = '679b72d61a99';

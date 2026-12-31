@@ -1,4 +1,4 @@
-window.BO_APP_V = 1059;
+window.BO_APP_V = 1060;
 
 
 
@@ -13799,7 +13799,7 @@ window.BOOdds = function (ctx) {
     const b = h.build || {}, l = h.level || 1;
     const items = (b.items || []).map(it => ({
       slot: it.slot, base: it.base, rarity: it.rarity || 'Normal', unique: it.unique && !isHidden(it.unique) ? it.unique : 'None', name: '',
-      level: it.item_level || l, quality: it.quality || 0, forged: it.forged || 0,
+      level: it.item_level || l, quality: it.quality || 0, forged: it.forged || 0, ...(it.red_step > 0 ? { redStep: +it.red_step } : {}), // red_step: the Forge's step of a red (save field RedStep), in the hero files since build 132; without it a red weapon counted at step 0
       affixes: (it.affixes || []).filter(a => !isHidden(a.id)).map(a => ({ id: a.id, tier: a.tier || 0, v: +a.value || 0, v2: +a.value2 || 0, crafted: !!a.crafted, oath: !!a.oath })),
       runes: it.runes_hidden ? [] : (it.runes || []).filter(r => r && !isHidden(r)),
     }));
@@ -13890,6 +13890,10 @@ window.BOOdds = function (ctx) {
   }
 
   root.BOLadder = function (ctx) {
+
+
+
+    const charOf = h => { const ch = charFromApi(h); return ctx.lift ? ctx.lift(ch) : ch; };
     const { $, esc } = ctx, GD = () => ctx.gd() || {};
     const S = {
       leagues: null, season: null, hc: false, ssf: false, league: null,
@@ -14136,7 +14140,7 @@ window.BOOdds = function (ctx) {
         const items = (h.build.items || []).flatMap(itemNames), gems = gemsOf(h.build);
         if (emptyBuild(h.build)) R[h.hero] = { life: null, es: null, ehp: null, sim: null, empty: true, items, gems, find: '' };
         else try {
-          const ch = charFromApi(h), d = ctx.defence(ch);
+          const ch = charOf(h), d = ctx.defence(ch);
           const sm = simOn() ? simHero(h, ch, rowOf.get(h.hero)) : { simWait: h };
           R[h.hero] = Object.assign({ life: d.life, es: d.es, ehp: ehpOf(d, cap(), (GD().scaling || {}).Hero, monsterLevelAt(GD(), h.rupture_level || 0) || ch.level), sim: null, simSkill: '', items, gems, find: items.join('\n').toLowerCase(), kept: !!h.kept_build, facts: factsOf(h, ch, rowOf.get(h.hero)) }, sm);
         } catch (e) { R[h.hero] = { life: null, es: null, ehp: null, sim: null, items, gems, find: items.join('\n').toLowerCase() }; }
@@ -14184,7 +14188,7 @@ window.BOOdds = function (ctx) {
       try {
         for (const id of todo) {
           const x = R[id]; if (!x || !x.simWait) continue;
-          let sm; try { sm = simHero(x.simWait, charFromApi(x.simWait), rowOf.get(id)); } catch (e) { sm = { sim: null, simSkill: '', simWait: null }; }
+          let sm; try { sm = simHero(x.simWait, charOf(x.simWait), rowOf.get(id)); } catch (e) { sm = { sim: null, simSkill: '', simWait: null }; }
           Object.assign(x, sm); n++; done.push(id);
           if (performance.now() - sliceAt < SLICE_MS) continue;
           S.rosterBusy = 'Running the sim on the builds… ' + n + ' of ' + todo.length;
@@ -14530,7 +14534,7 @@ window.BOOdds = function (ctx) {
 
     let heroChar = { of: null, ch: null, pots: [] };
     function heroCh(h) {
-      if (heroChar.of !== h) { const ch = charFromApi(h); let pots = []; try { pots = ctx.potions(ch); } catch (e) { /* no potions in the game data */ } heroChar = { of: h, ch, pots }; }
+      if (heroChar.of !== h) { const ch = charOf(h); let pots = []; try { pots = ctx.potions(ch); } catch (e) { /* no potions in the game data */ } heroChar = { of: h, ch, pots }; }
       return heroChar;
     }
 
@@ -14714,7 +14718,7 @@ window.BOOdds = function (ctx) {
           try { if (location.hash.startsWith('#hero=')) history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* ignore */ }
           paint(); return;
         }
-        if (e.target.closest('#ladOpen') && S.heroData && S.heroData.build) { ctx.openBuild(charFromApi(S.heroData)); return; }
+        if (e.target.closest('#ladOpen') && S.heroData && S.heroData.build) { ctx.openBuild(charOf(S.heroData)); return; }
         if (e.target.closest('#ladLink') && S.hero) {
           const url = location.origin + location.pathname + '#hero=' + S.hero.replace(/^builds\//, '').replace(/\.json$/, '') + (S.snap ? '@' + S.snap : '');
           try { await navigator.clipboard.writeText(url); e.target.textContent = 'Copied'; } catch (err) { prompt('Copy this link:', url); }
@@ -26386,8 +26390,16 @@ window.BOCloud = function (ctx) {
     const out = [];
     for (const b of armyBodies(GD, ch, hero.lines, id => (GD.skills[id] || {}).Role === 'helper')) {
       const S = GD.skills[b.id], every = +(S.Minion || {}).AttackEvery || 0; if (!(every > 0)) continue;
-      for (const l0 of S.Lines || []) {
-        const l = lineOf(l0); if (!l || l.Rule !== 'lay_on_hit') continue;
+
+
+
+
+      const own = arr(S.Lines).map(lineOf).filter(l => l && l.Rule === 'lay_on_hit'), has = new Set(own.map(l => lc((l.Args || {}).of)));
+      const sups = supportSet(GD, ((ch.skills || []).find(g => g.id === b.id) || {}).supports).flatMap(sid => arr((GD.supports[sid] || {}).Mods).map(lineOf).filter(Boolean));
+      const turned = sups.filter(x => x.Stat === 'skill_becomes' && +x.V >= 100 && x.To).map(x => lc(x.To)), types = new Set(turned.length ? turned : arr(S.Tags).map(lc));
+      const supChance = [...new Set(sups.filter(x => x.Stat === 'ailment_chance' && !scaled(x) && !arr(x.When).length).map(x => lc(x.Of)))]
+        .filter(of => !has.has(of) && types.has(lc(((GD.ailments || {})[of] || {}).Type))).map(of => ({ Rule: 'lay_on_hit', Args: { of, chance: 0 } }));
+      for (const l of own.concat(supChance)) {
         const a = Object.values(GD.ailments || {}).find(x => x.Id === lc((l.Args || {}).of)); if (!a) continue;
 
 
@@ -26474,7 +26486,7 @@ window.BOCloud = function (ctx) {
   }
   function effects(GD, ch, out) {
     const k = {}; let any = false; for (const { l } of out) if (l.fx) any = true; if (!any) return out;
-    for (const e of out) { const fx = e.l.fx; const key = fx + ':' + (e.l.by || ''); if (!fx || typeof e.l.V !== 'number' || e.l.Stat === 'effect_inc' || e.l.Stat === 'engine') continue; if (k[key] == null) k[key] = Math.max(0, 1 + effectSum(GD, ch, out, fx, e.l.by) / 100); if (k[key] !== 1) e.l = Object.assign({}, e.l, { V: e.l.V * k[key] }); }
+    for (const e of out) { const fx = e.l.fx; const key = fx + ':' + (e.l.by || ''); if (!fx || typeof e.l.V !== 'number' || e.l.Stat === 'effect_inc' || e.l.Stat === 'engine') continue; if (k[key] == null) k[key] = Math.max(0, 1 + (effectSum(GD, ch, out, fx, e.l.by) + (+e.l.dreadPct || 0)) / 100); if (k[key] !== 1) e.l = Object.assign({}, e.l, { V: e.l.V * k[key] }); }
     return out;
   }
   const supportMet = (GD, supId, attributes) => { const n = supportNeed(GD, supId); return !n || Math.round((attributes || {})[n.attr] || 0) >= n.need; };
@@ -26629,6 +26641,7 @@ window.BOCloud = function (ctx) {
 
 
 
+
       const RR = GD.redRules || {}, L = it.itemLevel || u.Level || 1, step = L >= 84 && arr(RR.SteelSteps).find(r => r[0] === (+it.redStep || 0));
       steel = step ? step[1] : lineRow(RR.SteelWeaponDamageInc, L); steelSpell = step ? step[2] : lineRow(RR.SteelSpellPowerInc || RR.SteelWeaponDamageInc, L);
     }
@@ -26730,12 +26743,17 @@ window.BOCloud = function (ctx) {
     const own = tagsOf(GD, id, supports), e = hero.lines.find(({ l }) => l.Rule === 'blood_magic' && ruleTags(l).every(t => own.has(t))); if (e) return e.src;
     const P = supportSet(GD, supports || []).map(s => GD.supports[s]).find(p => p && arr(p.Mods).some(l => l && l.Rule === 'blood_magic')); return P ? P.Name : '';
   }
-  function curseLines(GD, id, level) {
+
+
+
+
+  function curseLines(GD, id, level, dread) {
     const c = (GD.curses || {})[lc(id)]; if (!c) return [];
+    const D = c.Dread || {}, dreadPct = Math.max(0, Math.min(+dread || 0, +D.Cap || 0)) * (+D.EffectPct || 0);
     const kind = lc(c.Kind), mark = kind === 'mark', most = mark || kind === 'unravel' ? mostOf(GD, mark ? 'hunters_mark' : 'unravel') : 0;
 
 
-    return (c.Mods || []).filter(l => most || (l.Per == null && !l.PerStack)).map(l => Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (Math.max(1, +level || 1) - 1)) * (most || 1) * 100) / 100, PerLevel: undefined, Per: undefined, PerStack: undefined, src: c.Name, foe: true }, FX[kind] ? { fx: kind, by: lc(c.Skill || id) } : {}, mark ? { mark: most } : {}));
+    return (c.Mods || []).filter(l => most || (l.Per == null && !l.PerStack)).map(l => Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (Math.max(1, +level || 1) - 1)) * (most || 1) * 100) / 100, PerLevel: undefined, Per: undefined, PerStack: undefined, src: c.Name, foe: true }, FX[kind] ? { fx: kind, by: lc(c.Skill || id) } : {}, mark ? { mark: most } : {}, dreadPct ? { dreadPct } : {}));
   }
 
 
@@ -28659,7 +28677,7 @@ window.BOCloud = function (ctx) {
   const cursesOn = (GD, ch, o, c) => woesHeld(GD, ch, cursesTicked(GD, o), c);
   function enemyLines(GD, ch, o, c0) {
     const out = [], lv = (ch && ch.gemLevels) || {};
-    for (const c of cursesOn(GD, ch, o, c0)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1));
+    for (const c of cursesOn(GD, ch, o, c0)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1, ((o.curses || {})[c.Id] || (o.curses || {})[lc(c.Id)] || {}).dread));
     if (+o.extraTakenPct) out.push({ Stat: 'enemy_takes_more', V: +o.extraTakenPct, src: 'Configure Enemy', foe: true });
     return out;
   }
@@ -37477,7 +37495,7 @@ window.BOStartApp = function () {
 
   tierList = window.BOTierList({ $, esc, gd: () => GD, classIcon, guardianLife: t => S5.enemyOf(GD, { rivenTier: t, rank: 'guardian' }).life, ladderFor: (cls, skill) => { ladder.filterTo(cls, skill); showTab('ladder'); },
     api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/' });
-  ladder = window.BOLadder({ $, esc, gd: () => GD, num, gemDot, skillDot, classIcon, oathword: it => planner.oathwordForItem(it, it.slot),
+  ladder = window.BOLadder({ $, esc, gd: () => GD, lift: ch => PARTS.liftRolls(GD, ch), num, gemDot, skillDot, classIcon, oathword: it => planner.oathwordForItem(it, it.slot),
     api: (new URLSearchParams(location.search).get('ladderapi') === 'local' ? 'http://localhost:8787' : SHARE_API) + '/api/',
 
     itemLines: ladderItemLines = (item, classId) => {
@@ -37789,7 +37807,7 @@ window.BOStartApp = function () {
     leagues: () => fetch(SHARE_API + '/api/leagues.json').then(r => r.ok ? r.json() : null), // the running leagues, for the view's ladder line (the worker's copy of the public API)
     call: (m, p, b) => cloud.call(m, p, b), signedIn: () => !!cloud && cloud.signedIn(),
 
-    apiJson: p => fetch((cloud ? cloud.api : SHARE_API) + '/api/' + p).then(r => r.ok ? r.json() : null), charFromApi: h => window.BOLadderChar(h), fromCode: c => planner.fromCode(c),
+    apiJson: p => fetch((cloud ? cloud.api : SHARE_API) + '/api/' + p).then(r => r.ok ? r.json() : null), charFromApi: h => PARTS.liftRolls(GD, window.BOLadderChar(h)), fromCode: c => planner.fromCode(c),
     confirm: (msg, action) => confirmInPage('Live link', msg, action, true),
     siteUrl: () => ROUTING ? location.origin + siteRoot() : SITE_URL,
 
@@ -38082,4 +38100,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '2f89353b3ab3';
+;window.BO_SIM_STAMP = '8b80977d3154';

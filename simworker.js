@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '2f89353b3ab3';
+self.BO_SIM_STAMP = '8b80977d3154';
 
 
 
@@ -840,8 +840,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const out = [];
     for (const b of armyBodies(GD, ch, hero.lines, id => (GD.skills[id] || {}).Role === 'helper')) {
       const S = GD.skills[b.id], every = +(S.Minion || {}).AttackEvery || 0; if (!(every > 0)) continue;
-      for (const l0 of S.Lines || []) {
-        const l = lineOf(l0); if (!l || l.Rule !== 'lay_on_hit') continue;
+
+
+
+
+      const own = arr(S.Lines).map(lineOf).filter(l => l && l.Rule === 'lay_on_hit'), has = new Set(own.map(l => lc((l.Args || {}).of)));
+      const sups = supportSet(GD, ((ch.skills || []).find(g => g.id === b.id) || {}).supports).flatMap(sid => arr((GD.supports[sid] || {}).Mods).map(lineOf).filter(Boolean));
+      const turned = sups.filter(x => x.Stat === 'skill_becomes' && +x.V >= 100 && x.To).map(x => lc(x.To)), types = new Set(turned.length ? turned : arr(S.Tags).map(lc));
+      const supChance = [...new Set(sups.filter(x => x.Stat === 'ailment_chance' && !scaled(x) && !arr(x.When).length).map(x => lc(x.Of)))]
+        .filter(of => !has.has(of) && types.has(lc(((GD.ailments || {})[of] || {}).Type))).map(of => ({ Rule: 'lay_on_hit', Args: { of, chance: 0 } }));
+      for (const l of own.concat(supChance)) {
         const a = Object.values(GD.ailments || {}).find(x => x.Id === lc((l.Args || {}).of)); if (!a) continue;
 
 
@@ -928,7 +936,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
   function effects(GD, ch, out) {
     const k = {}; let any = false; for (const { l } of out) if (l.fx) any = true; if (!any) return out;
-    for (const e of out) { const fx = e.l.fx; const key = fx + ':' + (e.l.by || ''); if (!fx || typeof e.l.V !== 'number' || e.l.Stat === 'effect_inc' || e.l.Stat === 'engine') continue; if (k[key] == null) k[key] = Math.max(0, 1 + effectSum(GD, ch, out, fx, e.l.by) / 100); if (k[key] !== 1) e.l = Object.assign({}, e.l, { V: e.l.V * k[key] }); }
+    for (const e of out) { const fx = e.l.fx; const key = fx + ':' + (e.l.by || ''); if (!fx || typeof e.l.V !== 'number' || e.l.Stat === 'effect_inc' || e.l.Stat === 'engine') continue; if (k[key] == null) k[key] = Math.max(0, 1 + (effectSum(GD, ch, out, fx, e.l.by) + (+e.l.dreadPct || 0)) / 100); if (k[key] !== 1) e.l = Object.assign({}, e.l, { V: e.l.V * k[key] }); }
     return out;
   }
   const supportMet = (GD, supId, attributes) => { const n = supportNeed(GD, supId); return !n || Math.round((attributes || {})[n.attr] || 0) >= n.need; };
@@ -1083,6 +1091,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
       const RR = GD.redRules || {}, L = it.itemLevel || u.Level || 1, step = L >= 84 && arr(RR.SteelSteps).find(r => r[0] === (+it.redStep || 0));
       steel = step ? step[1] : lineRow(RR.SteelWeaponDamageInc, L); steelSpell = step ? step[2] : lineRow(RR.SteelSpellPowerInc || RR.SteelWeaponDamageInc, L);
     }
@@ -1184,12 +1193,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const own = tagsOf(GD, id, supports), e = hero.lines.find(({ l }) => l.Rule === 'blood_magic' && ruleTags(l).every(t => own.has(t))); if (e) return e.src;
     const P = supportSet(GD, supports || []).map(s => GD.supports[s]).find(p => p && arr(p.Mods).some(l => l && l.Rule === 'blood_magic')); return P ? P.Name : '';
   }
-  function curseLines(GD, id, level) {
+
+
+
+
+  function curseLines(GD, id, level, dread) {
     const c = (GD.curses || {})[lc(id)]; if (!c) return [];
+    const D = c.Dread || {}, dreadPct = Math.max(0, Math.min(+dread || 0, +D.Cap || 0)) * (+D.EffectPct || 0);
     const kind = lc(c.Kind), mark = kind === 'mark', most = mark || kind === 'unravel' ? mostOf(GD, mark ? 'hunters_mark' : 'unravel') : 0;
 
 
-    return (c.Mods || []).filter(l => most || (l.Per == null && !l.PerStack)).map(l => Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (Math.max(1, +level || 1) - 1)) * (most || 1) * 100) / 100, PerLevel: undefined, Per: undefined, PerStack: undefined, src: c.Name, foe: true }, FX[kind] ? { fx: kind, by: lc(c.Skill || id) } : {}, mark ? { mark: most } : {}));
+    return (c.Mods || []).filter(l => most || (l.Per == null && !l.PerStack)).map(l => Object.assign({}, l, { V: Math.round(((l.V || 0) + (l.PerLevel || 0) * (Math.max(1, +level || 1) - 1)) * (most || 1) * 100) / 100, PerLevel: undefined, Per: undefined, PerStack: undefined, src: c.Name, foe: true }, FX[kind] ? { fx: kind, by: lc(c.Skill || id) } : {}, mark ? { mark: most } : {}, dreadPct ? { dreadPct } : {}));
   }
 
 
@@ -2890,7 +2904,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const cursesOn = (GD, ch, o, c) => woesHeld(GD, ch, cursesTicked(GD, o), c);
   function enemyLines(GD, ch, o, c0) {
     const out = [], lv = (ch && ch.gemLevels) || {};
-    for (const c of cursesOn(GD, ch, o, c0)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1));
+    for (const c of cursesOn(GD, ch, o, c0)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1, ((o.curses || {})[c.Id] || (o.curses || {})[lc(c.Id)] || {}).dread));
     if (+o.extraTakenPct) out.push({ Stat: 'enemy_takes_more', V: +o.extraTakenPct, src: 'Configure Enemy', foe: true });
     return out;
   }

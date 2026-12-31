@@ -1,4 +1,4 @@
-window.BO_APP_V = 1055;
+window.BO_APP_V = 1056;
 
 
 
@@ -4137,7 +4137,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (vow) v = yield* vowOrder(items, slot, cur, v, true);
       }
 
-      if (!rush && listed) for (let i = cur.affixes.length - 1; i >= 0; i--) {
+      if (!rush && listed) for (let i = cur.affixes.length - 1; i >= 0 && !late(); i--) {
         const a = cur.affixes[i]; if (a.id.startsWith('unique:') || a.oath || a.scar) continue;
         const rest = cur.affixes.filter((_, j) => j !== i), u = new Set(rest.map(x => (GD.affixes[lc(x.id)] || {}).Group));
         let bestA = null;
@@ -4168,6 +4168,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       for (let pass = 0; pass < (last ? 1 : 3) && !late(); pass++) {
         let moved = false;
         for (const a of last ? [vows[vows.length - 1]] : vows.slice()) {
+          if (late()) break;
           const from = vows.indexOf(a);
           let bestL = null;
           if (poolOn) yield* want(vows.map((_, to) => { if (to === from) return null; const list = vows.slice(); list.splice(from, 1); list.splice(to, 0, a); return put(items, slot, { ...cur, affixes: fixed.concat(list) }); }).filter(Boolean));
@@ -4703,6 +4704,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
         const rm = checkReq && attrLines(goals[0].r);
         row.short = rm ? its.filter(it => others0.has(it) && !missed0.has(it)).map(it => { const x = wearShort(GD, ch, rm, it); return x && Object.assign({ item: it }, x); }).filter(Boolean) : [];
+        yield prog();
       }
       return { onlySlot: 'Weapons', above: aboveLevel(['MainHand', 'OffHand']), rows, worn: main0, wornOff: off0, base: base0, dps0: goals[0].base, empty: V(pairOf(null, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: 0, ...slotInfo };
     }
@@ -4730,6 +4732,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       for (const row of rows) { row.gain = row.v / base0 - 1; row.dpsAdd = addDps(trialOf(row.item)); row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
         const rm = checkReq && attrLines(goals[0].r);
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
+        yield prog(); // up to 40 rows, a sheet or more each: in one piece they froze the page at the end (31 Dec 2026)
       }
       return { onlySlot: slot, above: aboveLevel([slot], slot === 'OffHand' ? b => offOk(mainB, b) : null), rows, worn, base: base0, dps0: goals[0].base, empty: V(put(items, slot, null)), calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, scored, defWeight: defW, multi: multi && goals.length > 1, skills: goals.map(g => g.id), dropped, topKept: r.kept, ...slotInfo };
     }
@@ -25454,7 +25457,9 @@ window.BOCloud = function (ctx) {
     if (mb) { w.add(cls(mb)); for (const t of tags(mb)) w.add(t); if (mb.bTwoHanded) w.add('two_handed'); if (cls(mb) === 'onehandsword') w.add('sword'); else w.delete('sword'); }
 
 
-    if (ob) { w.add(cls(ob)); if (tags(ob).includes('weapon')) w.add('two_weapons'); }
+
+
+    if (ob) { w.add(cls(ob)); if (mb && tags(ob).includes('weapon')) w.add('two_weapons'); }
     if (mb && !ob && !mb.bTwoHanded) w.add('free_hand');
     return w;
   }
@@ -25658,6 +25663,10 @@ window.BOCloud = function (ctx) {
       const byId = {}; for (const n of dc.Nodes || []) byId[n.Id] = n;
       for (const id of (ch.dragon && ch.dragon.nodes) || []) { const n = byId[id]; if (n) for (const l of n.Mods || []) push(l, 'Dragonling: ' + (n.Name || id)); }
     }
+
+
+    const steelOf = it => { const l = it && it.unique && GD.uniques[it.unique] ? redLevels(GD, it)[1][0] : null; return l ? +l.V : 0; };
+    const steelItem = arr(ch.items).reduce((best, it) => steelOf(it) > steelOf(best) ? it : best, null);
     const idle = idleAncestors(GD, ch.items), reds = new Set(), worn = new Map(); // worn: each item's own entries in out without its base's, for the mirror below
     for (const it of ch.items || []) {
       const b = GD.bases[it.base], name = it.name || (b && b.Name) || it.base; key = 'item:' + it.slot;
@@ -25675,7 +25684,7 @@ window.BOCloud = function (ctx) {
       const [kept, steel] = red ? redLevels(GD, it) : [[], []]; for (const l of kept) push(l, name);
       { const l = red && markLine(GD, it); if (l) push(l, name); }
       const from = out.length;
-      for (const l of steel) push(l, name);
+      if (it === steelItem) for (const l of steel) push(l, name);
       for (const l of affixLines(GD, it, idle)) push(l, name);
       if (it.unique && GD.uniques[it.unique]) {
 
@@ -26056,7 +26065,9 @@ window.BOCloud = function (ctx) {
 
   function unravelType(GD, ch, main) {
     if (!GD.skills[main]) return '';
-    const r = calcSkill(GD, Object.assign({}, ch, { noUnravel: true }), main, { hand: true, noCalls: true, whole: true, main }); if (!r || !r.min) return lc(GD.skills[main].DamageType);
+
+    const bare = Object.assign({}, ch, { noUnravel: true }), opts = { hand: true, noCalls: true, whole: true, main };
+    const r = calcSkill(GD, bare, main, Object.assign({ hero: heroSheet(GD, bare, opts) }, opts)); if (!r || !r.min) return lc(GD.skills[main].DamageType);
     const v = r.min.map((x, i) => x + r.max[i]), at = CORE.filter(i => i < 5).reduce((a, i) => v[i] > v[a] ? i : a, 0);
     return v[5] > v[at] ? '' : TYPES[at];
   }
@@ -26338,10 +26349,11 @@ window.BOCloud = function (ctx) {
 
   const holdsLife = (GD, ch) => (ch.passives || []).some(id => ((GD.nodes[id] || {}).Mods || []).some(l => l.Rule === 'blood_magic' || l.Rule === 'holds_life'));
 
-  function vowHolds(GD, ch, life, mana) {
-    if (!holdsLife(GD, ch)) return { life: 0, mana: vowHold(GD, ch, mana) };
+
+  function vowHolds(GD, ch, life, mana, lines) {
+    if (!holdsLife(GD, ch)) return { life: 0, mana: vowHold(GD, ch, mana, lines) };
     const R = GD.resources || {}, k = R.VowHoldPct > 0 ? (+R.HeartspendHoldLifePct || 0) / R.VowHoldPct : 0;
-    return { life: Math.max(0, life * vowPct(GD, ch) * k / 100), mana: 0 };
+    return { life: Math.max(0, life * vowPct(GD, ch, lines) * k / 100), mana: 0 };
   }
 
 
@@ -28433,7 +28445,7 @@ window.BOCloud = function (ctx) {
 
 
   function manaUse(GD, c, hero, r, lifeBy) {
-    const max = hero.mana, H = S5.vowHolds(GD, c, Math.floor(hero.life), max), asked = H.mana, held = Math.min(max, asked), cost = lifeBy ? 0 : r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
+    const max = hero.mana, H = S5.vowHolds(GD, c, Math.floor(hero.life), max, hero.lines), asked = H.mana, held = Math.min(max, asked), cost = lifeBy ? 0 : r.manaCost || 0, spend = cost * (r.cycleS > 0 ? 1 / r.cycleS : 0), regen = max * (((GD.scaling || {}).Hero || {}).ManaRegenPct || 0) / 100;
     return { ...(S5.holdsLife(GD, c) ? { life: { max: Math.floor(hero.life), held: Math.min(hero.life, H.life), asked: H.life } } : {}), ...(lifeBy ? { lifeBy } : {}), max, held, asked, cost, spend, regen, lasts: spend > regen ? max / (spend - regen) : Infinity, sustained: regen >= spend };
   }
 
@@ -35502,6 +35514,9 @@ window.BOStartApp = function () {
   const SBS = { job: 0, running: false, phase: '', p: 0, t0: 0, res: null, key: '', msg: '', both: false };
   const sbsSlot = () => SBS.both ? 'Weapons' : planner.gear.SLOTS.includes(CMP.key) ? CMP.key : 'MainHand';
   const sbsKey = () => gsKey() + '|' + sbsSlot();
+
+
+  const SBS_SECONDS = 180;
   function sbsRun() {
     if (!st.ch || !st.skill || SBS.running || !window.BOGearOpt) return;
     const job = ++SBS.job, key = sbsKey(), slot = sbsSlot();
@@ -35509,12 +35524,12 @@ window.BOStartApp = function () {
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) });
     const co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const more = optExtra(), goal = more.length ? [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)) : st.skill;
-    const gen = BOGearOpt.optimize(GD, SIM, st.ch, goal, o, Object.assign({ seconds: 60 + (more.length ? 30 : 0) }, GS.set, { dmgKinds: gsKindsEff(), idolAffixes: '', maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), onlySlot: slot, slotK: 8, slotRows: 40 }));
+    const gen = BOGearOpt.optimize(GD, SIM, st.ch, goal, o, Object.assign({ seconds: SBS_SECONDS }, GS.set, { dmgKinds: gsKindsEff(), idolAffixes: '', maxRes: false, vowLines: planner.gear.vowAffixes, pool: gearPool(), defence: gsDefence, defWeight: GS.set.prio / 100, resTarget: gsResTarget(), onlySlot: slot, slotK: 8, slotRows: 40 }));
     renderCompare();
     const step = () => {
       if (job !== SBS.job) return;
       const t = performance.now(); let r;
-      try { do { r = gen.next(); if (r.value && r.value.phase) { SBS.phase = r.value.phase; SBS.p = Math.min(0.95, (performance.now() - SBS.t0) / 15000); } } while (!r.done && !r.value.need && performance.now() - t < 30); }
+      try { do { r = gen.next(); if (r.value && r.value.phase) { SBS.phase = r.value.phase; SBS.p = 0.95 * (1 - Math.exp((SBS.t0 - performance.now()) / 30000)); } } while (!r.done && !r.value.need && performance.now() - t < 30); }
       catch (err) { SBS.running = false; SBS.msg = 'The search failed: ' + err.message; return renderCompare(); }
       if (poolWait(TREE_POOL && TREE_POOL.pool, r, step)) return gsProgress(SBS, 'sbs');
       if (!r.done) { gsProgress(SBS, 'sbs'); soon(step); return; }
@@ -37627,4 +37642,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'b4be8c202888';
+;window.BO_SIM_STAMP = '5d7e3257bd49';

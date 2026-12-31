@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'a7a78e0e3f6c';
+self.BO_SIM_STAMP = 'c619a4116cf5';
 
 
 
@@ -3465,11 +3465,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return { d, short: !!(ls && (chk || []).some(i => wearShort(GD, ctx.ch, ls, items[i]))) };
   }
   const LIMIT = 3;      // prefixes and suffixes on a rare
-  const VOW_MAX = 11;   // Vows on one red item (planner.js VOW_MAX: 11 from 23 Nov 2026, was 6)
+  const VOW_MAX = 99;   // the game sets no most (planner.js VOW_MAX, Patch 132; was 11): only keeps a typed number sane
   const VOW_EMPTY = 3;  // Vows tried when no limit is set (owner, 23 Nov 2026: "empty box be 3")
   const MIN_GAIN = 1e-6;
   const PASSES = 4;
-  const LISTED = 20;    // affixes that go on to the later steps of the greedy fill
+  const LISTED = 20;    // affixes that go on to the later steps of the greedy fill (Inlays: 4 for each one asked for, one kind can stand there as several)
 
   function* optimize(GD, S, ch, skill, simOpt, cfg) {
     cfg = cfg || {};
@@ -3858,7 +3858,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = c; }
           if (due()) yield prog();
         }
-        if (!listed) { if (wearable) listed = [...gains.keys()].sort((p, q) => gains.get(q) - gains.get(p)).slice(0, LISTED); else gains.clear(); }
+        if (!listed) { if (wearable) listed = [...gains.keys()].sort((p, q) => gains.get(q) - gains.get(p)).slice(0, vow ? Math.max(LISTED, 4 * vowMax) : LISTED); else gains.clear(); }
         if (!best) break;
         cur.affixes.push(best.a); v = bv;
         if (vow) v = yield* vowOrder(items, slot, cur, v, true);
@@ -4553,7 +4553,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (!it0) return { error: 'There is no item in that slot.' };
       curPhase = 'Choosing lines'; curP = 0; yield prog();
       const isU = it0.rarity === 'Unique';
-      if (!canRefill(it0)) return { error: isU ? 'Set how many Inlays to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
+      if (!canRefill(it0)) return { error: isU ? 'Set how many Inlays to try (1 or more).' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
 
 
 

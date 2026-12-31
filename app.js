@@ -1,4 +1,4 @@
-window.BO_APP_V = 1053;
+window.BO_APP_V = 1054;
 
 
 
@@ -3692,11 +3692,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return { d, short: !!(ls && (chk || []).some(i => wearShort(GD, ctx.ch, ls, items[i]))) };
   }
   const LIMIT = 3;      // prefixes and suffixes on a rare
-  const VOW_MAX = 11;   // Vows on one red item (planner.js VOW_MAX: 11 from 23 Nov 2026, was 6)
+  const VOW_MAX = 99;   // the game sets no most (planner.js VOW_MAX, Patch 132; was 11): only keeps a typed number sane
   const VOW_EMPTY = 3;  // Vows tried when no limit is set (owner, 23 Nov 2026: "empty box be 3")
   const MIN_GAIN = 1e-6;
   const PASSES = 4;
-  const LISTED = 20;    // affixes that go on to the later steps of the greedy fill
+  const LISTED = 20;    // affixes that go on to the later steps of the greedy fill (Inlays: 4 for each one asked for, one kind can stand there as several)
 
   function* optimize(GD, S, ch, skill, simOpt, cfg) {
     cfg = cfg || {};
@@ -4085,7 +4085,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           if (x > bv * (1 + MIN_GAIN)) { bv = x; best = c; }
           if (due()) yield prog();
         }
-        if (!listed) { if (wearable) listed = [...gains.keys()].sort((p, q) => gains.get(q) - gains.get(p)).slice(0, LISTED); else gains.clear(); }
+        if (!listed) { if (wearable) listed = [...gains.keys()].sort((p, q) => gains.get(q) - gains.get(p)).slice(0, vow ? Math.max(LISTED, 4 * vowMax) : LISTED); else gains.clear(); }
         if (!best) break;
         cur.affixes.push(best.a); v = bv;
         if (vow) v = yield* vowOrder(items, slot, cur, v, true);
@@ -4780,7 +4780,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (!it0) return { error: 'There is no item in that slot.' };
       curPhase = 'Choosing lines'; curP = 0; yield prog();
       const isU = it0.rarity === 'Unique';
-      if (!canRefill(it0)) return { error: isU ? 'Set how many Inlays to try (1 to ' + VOW_MAX + ').' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
+      if (!canRefill(it0)) return { error: isU ? 'Set how many Inlays to try (1 or more).' : 'A normal item has no lines to choose. Set the rarity to Magic or Rare first.' };
 
 
 
@@ -5679,7 +5679,9 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const VOW_MAX = 11;
+
+
+  const VOW_MAX = 99;
   const BAR = 13; // skill bar slots: 8 main (3 mouse buttons + keys 1-5) + 5 Ctrl-bar; every real save has a 13-entry Hotbar (owner screenshot, 9 Nov 2026)
   const baseSlot = slot => /^Ring\d$/.test(slot) ? 'Ring' : slot;
   const byName = (a, b) => a.Name.localeCompare(b.Name);
@@ -5806,8 +5808,10 @@ window.BOPlanner = function (ctx) {
 
 
 
+
   const STEEL_INLAY = new Set(['phys_inc_local', 'phys_added_local', 'phys_added_local_2h']);
-  const vowAffixes = (slot, base, it) => { if (!base) return []; let all = affixesFor(base); const held = heldKinds(it); if (base.Slot === 'MainHand') all = all.filter(a => !STEEL_INLAY.has(lc(a.Id))); return held.size ? all.filter(a => !held.has(vowKind(a.Line))) : all; };
+  const steelRefused = base => base.Slot === 'MainHand' && +GD.apiBuild < 132;
+  const vowAffixes = (slot, base, it) => { if (!base) return []; let all = affixesFor(base); const held = heldKinds(it); if (steelRefused(base)) all = all.filter(a => !STEEL_INLAY.has(lc(a.Id))); return held.size ? all.filter(a => !held.has(vowKind(a.Line))) : all; };
   const vowPool = (slot, base) => new Set(vowAffixes(slot, base).map(a => lc(a.Id)));
 
   const vowMisfit = (pool, a) => GD.affixes[lc(a.id)] && !pool.has(lc(a.id)) ? ' <span class="bad">(' + esc('this base can not roll it') + ')</span>' : '';
@@ -15840,10 +15844,30 @@ window.BOPatches = function (ctx) {
 
 
 
-  const SNUM = /(?<![\d)])-?\d+(?:\.\d+)?/g;
-  const LOW_GOOD = /\b(less|reduced|cost|costs|cooldown|reserves?|reservation|slower|every|once per|delay|penalty|lose|loses|lost)\b/i;
-  const HIGH_GOOD = /\b(more|increased|added|extra|chance|maximum|faster|damage|effect|leech|regenerat\w*|gain|grants?)\b/i;
+  const SNUM = /(?<![\d)])-?(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/g;
+  const numOf = t => +t.replace(/,/g, '');
+  const BAD = /\b(costs?|cooldowns?|reserves?|reservation|delay|penalty|lose|loses|lost|you take|your minions take|taken by you)\b/i;
+  const DOWN = /\b(less|reduced|slower|lower|fewer)\b/i;
+  const UP = /\b(more|increased|added|extra|chance|maximum|faster|damage|effect|leech|regenerat\w*|gain|grants?|penetrates?)\b/i;
+
+  const PER = /\b(?:per|every|each)\s+$/i;
+
+  const FOE = /\b(?:enemy|enemies|attackers?)\b[^,.;:|·]*\b(?:have|has|deals?|moves?|attacks?)\s+$/i;
+  const AT_FOE = /\b(?:on|against|to|at)\b[^.;:|·]*\b(?:enemy|enemies)\b[^.;:|·]*$/i; // "your critical strikes on Guardian enemies deal": you deal
   const sgn = v => v > 0 ? 1 : v < 0 ? -1 : 0;
+
+  function wordDir(t, at, end) {
+    const head = t.slice(0, at), before = (head.match(/(?:[^\s.,;:()|·]+\s+){0,3}$/) || [''])[0].replace(/^.*\band\s+/i, '');
+
+    const after = (t.slice(end).match(/^(?:\)\d*)?%?(?:\s+[^\s.,;:()|·]+){0,5}/) || [''])[0].replace(/\s+(?:for (?:each|every)|per|and)\b.*$/i, '');
+    const w = before + ' ' + after;
+    if (/\blevel\s+$/i.test(before) || /\byou take (?:becomes?|as|is)\b/i.test(w)) return 0;
+    if (/\brecover\s+$/i.test(before) || (/\bwithin\s+$/i.test(before) && /^ m\b/.test(t.slice(end)))) return 1;
+    if (FOE.test(head) && !AT_FOE.test(head)) return DOWN.test(after) ? 1 : UP.test(after) ? -1 : 0;
+
+    const bad = BAD.test(w) && !/\bcooldowns?\b.*\b(?:faster|recover\w*)\b|\bfaster\b.*\bcooldowns?\b/i.test(w), down = DOWN.test(after) || (!UP.test(after) && DOWN.test(w));
+    return bad ? (down ? 1 : -1) : down ? -1 : UP.test(w) ? 1 : 0;
+  }
   function judgeLine(o, n) {
     if (!o || !n) return 0;
     const e = EFF.exec(o), f = EFF.exec(n);
@@ -15864,19 +15888,31 @@ window.BOPatches = function (ctx) {
       if (/damage|effect|chance|crit|speed|more|increased|radius|area|count|max|projectile|chain|leech|taken|resist down/i.test(fa[1])) return d;
       return 0;
     }
-    const a = o.match(SNUM) || [], b = n.match(SNUM) || [];
+    const a = (o.match(SNUM) || []).map(numOf), at = [...n.matchAll(SNUM)], b = at.map(m => numOf(m[0]));
     if (!a.length || a.length !== b.length || o.replace(SNUM, '#') !== n.replace(SNUM, '#')) return 0;
-    let s = 0, i = 0, m; const re = new RegExp(SNUM.source, 'g');
-    while ((m = re.exec(n))) {
-      const x = +a[i++], y = +m[0];
-      if (x === y) continue;
 
+    if (/^Enemy [^.:]*\b(?:Lowered|Less|Slower)\b/.test(n)) return sgn(b.reduce((t, y, i) => t + sgn(y - a[i]), 0));
+    const start = i => at[i].index, end = i => at[i].index + at[i][0].length, done = new Set();
 
+    const ranged = i => i > 0 && /^%?(?:-| to )$/.test(n.slice(end(i - 1), start(i))), first = i => ranged(i) ? i - 1 : i;
+    const mid = (v, i) => ranged(i) ? (v[i - 1] + v[i]) / 2 : v[i];
+    let s = 0;
 
-      const after = (n.slice(m.index + m[0].length).match(/^\S*(?:\s+[^\s.,;:()]+){0,5}/) || [''])[0].replace(/\s+(?:for (?:each|every)|per)\b.*$/i, ''), before = (n.slice(0, m.index).match(/(?:[^\s.,;:()]+\s+){0,3}$/) || [''])[0];
-      const ctxt = before + ' ' + after; let d = sgn(y - x);
-      if (/\byou take\b|\btaken by you\b/i.test(ctxt)) d = -d;
-      s += LOW_GOOD.test(ctxt) ? -d : HIGH_GOOD.test(ctxt) ? d : 0;
+    for (let i = 0; i < b.length; i++) {
+      const head = n.slice(0, start(i));
+      if (!PER.test(head) || (/\beach\s+$/i.test(head) && n[end(i)] === '%')) continue; // "each 10% stronger than the last"
+      done.add(i);
+      let j = i - 1;
+      if (j >= 0 && /[|;:,·]|\.\s/.test(n.slice(end(j), start(i)))) j = -1;
+      if (j < 0) { s += sgn(a[i] - b[i]); continue; }
+      if (a[i] === b[i]) continue;
+      const dir = wordDir(n, start(first(j)), end(j)) || 1;
+      s += a[i] > 0 && b[i] > 0 ? dir * sgn(mid(b, j) / b[i] - mid(a, j) / a[i]) : 0;
+      done.add(j).add(first(j));
+    }
+    for (let i = 0; i < b.length; i++) {
+      if (done.has(i) || (i + 1 < b.length && ranged(i + 1))) continue;
+      s += wordDir(n, start(first(i)), end(i)) * sgn(mid(b, i) - mid(a, i));
     }
     return sgn(s);
   }
@@ -15979,7 +16015,7 @@ window.BOPatches = function (ctx) {
 
 
 
-  const NUM = /\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g;
+  const NUM = /(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g;
 
   function numDiff(o, n) {
     const a = o.match(NUM) || [], b = n.match(NUM) || [];
@@ -16333,7 +16369,7 @@ window.BOPatches = function (ctx) {
   }
   document.addEventListener('change', e => { if (e.target && e.target.id === 'ptNotify') setNotify(e.target.checked); });
 
-  return { render, load, historyHtml, openHistory, countOf, latestIn, latestTip, ready: () => !!LOG };
+  return { render, load, historyHtml, openHistory, countOf, latestIn, latestTip, judgeLine, ready: () => !!LOG };
 };
 
 ;
@@ -23429,7 +23465,7 @@ window.BOCharacter = function (ctx) {
     const what = isU ? 'the best ' + optN(it) + ' Inlay' + (optN(it) === 1 ? '' : 's') : 'the best ' + (it.rarity === 'Magic' ? 'prefix and suffix' : 'prefixes and suffixes');
     const rv = optRivenOn(), vowLv = isU && ctx.itemOptVowLevel ? ctx.itemOptVowLevel() : 0;
     let h = '<div class="io-opt"><div class="io-opt-bar">' +
-      (isU ? '<label class="field inline io-opt-n" title="How many Inlays to put on this item (1 to ' + G.VOW_MAX + '). Its Inlays now are chosen again."><span>Inlays</span><input class="mini" type="number" min="1" max="' + G.VOW_MAX + '" step="1" data-f="optvows" value="' + optN(it) + '"' + (O.job ? ' disabled' : '') + '></label>' : '') +
+      (isU ? '<label class="field inline io-opt-n" title="How many Inlays to put on this item. Its Inlays now are chosen again."><span>Inlays</span><input class="mini" type="number" min="1" max="' + G.VOW_MAX + '" step="1" data-f="optvows" value="' + optN(it) + '"' + (O.job ? ' disabled' : '') + '></label>' : '') +
       '<label class="check-row" title="Let the search use Riven lines (one tier above the best normal tier; item level 84 and up)' + (isU ? ', taken as Inlays from a rare that has them' : '') + '"><input type="checkbox" data-f="optriven"' + (rv ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Riven lines</span></label>' +
       (optGear() ? '<label class="check-row" title="' + (isU ? 'Also try this red on the Marked (Core Touched) bases the Cube can move it to' : 'Also try this item on the other bases of its slot (a planner what-if: the item found is one to look for)') + '"><input type="checkbox" data-f="optbase"' + (optBaseOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Base</span></label>' : '') +
       (optGear() ? '<label class="check-row" title="Also choose the runes in this item\'s sockets (at the Item Simulator\'s rune tier)"><input type="checkbox" data-f="optrunes"' + (optRunesOn() ? ' checked' : '') + (O.job ? ' disabled' : '') + '><span>Runes</span></label>' : '') +
@@ -23555,7 +23591,7 @@ window.BOCharacter = function (ctx) {
       if (vix.length) vows += '<div class="vow-list" data-mv="io">' + vix.map((ai, n) => affixRow(it, it.affixes[ai], ai, vi++, '', G.vowMisfit(pool, it.affixes[ai]),
         vix.length > 1 ? G.vowMove('io', ai, n ? vix[n - 1] : null, n < vix.length - 1 ? vix[n + 1] : null) : '')).join('') + '</div>';
       if (u && nV < G.VOW_MAX) vows += addSelect(it, base, '', 'Add an Inlay', isIdol, '', true);
-      r += section('Inlays <small>' + nV + ' / ' + G.VOW_MAX + '</small>' + fxOnBox(), vows || '<div class="io-imp meta">None</div>');
+      r += section('Inlays <small>' + nV + '</small>' + fxOnBox(), vows || '<div class="io-imp meta">None</div>');
     } else if (word) {
 
 
@@ -34688,7 +34724,7 @@ window.BOStartApp = function () {
     return '<div class="gs-top">' + gsTierHtml(off) + '<div class="gs-opts"><div class="gs-controls">' +
       '<label class="field inline" title="Item level of the rares: 84 and up gives the top tier of every line"><span>Item level</span><input type="number" min="1" max="100" id="gsIlvl" value="' + S_.ilvl + '"' + dis + '></label>' +
       (idols ? '' : '<label class="field inline" title="Quality of the weapons and armour the search tries: up to 20% from stones and the Forge, 30% with Cogs, past that with the Skyforged Hone. Ashen bases at most 10%"><span>Quality %</span><input type="number" min="0" max="999" id="gsQuality" value="' + (+S_.quality || 0) + '"' + dis + '></label>') +
-      '<label class="field inline" title="The most Inlays a unique (red) item may carry (up to 11). Empty: 3"><span>Max Inlays on uniques</span><input type="number" min="0" max="11" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + dis + '></label>' +
+      '<label class="field inline" title="The most Inlays a unique (red) item may carry. Empty: 3"><span>Max Inlays on uniques</span><input type="number" min="0" max="99" id="gsMaxVows" placeholder="3" value="' + (S_.maxVows === '' || S_.maxVows == null ? '' : S_.maxVows) + '"' + dis + '></label>' +
       '<label class="field inline' + (gear ? ' gs-attn' : '') + '" title="The most Riven mods the whole build may carry, counted over all items. 0 (the default): none. Empty: no limit"><span>Max Riven mods (total)</span><input type="number" min="0" max="99" id="gsMaxRiven" placeholder="no limit" value="' + (S_.maxRiven === '' || S_.maxRiven == null ? '' : S_.maxRiven) + '"' + dis + '></label>' +
 
 
@@ -34700,7 +34736,7 @@ window.BOStartApp = function () {
       chk('ignoreLevel', 'Ignore level requirements', 'Off: only bases, uniques and runes your character\'s level can use') +
       (idols ? '' : chk('ignoreAttr', 'Ignore attribute requirements', 'Off: every item must fit your Strength, Dexterity and Intelligence with the gear found')) +
       chk('limited', 'Include Oathborn, Pinnacle and Deep-forged uniques', 'Uniques from the hardest content') +
-      chk('vows', 'Inlays on uniques', 'A red item takes up to 11 lines from rares at the cube; the best ones are added') +
+      chk('vows', 'Inlays on uniques', 'A red item takes lines from rares at the cube; the best ones are added') +
       (idols || S_.idolAffixes ? chk('idolCount', 'Allow +1 count lines on idols', 'Grand Idol lines such as +1 Ballista, +1 Spark or +1 Chain. They are very rare drops (under 2 in 100 Grand Idol lines; +1 Ballista far rarer), so the search leaves them out unless this is ticked') : '') +
       (idols ? '' : chk('basicOnly', 'Basic items only', 'Plain bases only: the search skips Core Touched, Ashen and Gnome-made bases' + (gear ? ', and one you wear now is not kept either' : '')) +
       chk('noCore', 'No Core Touched items', S_.basicOnly ? 'Already covered by Basic items only' : gear ? 'The search skips Core Touched bases, and a Core Touched item you wear now is not kept either' : 'Skip Core Touched bases', S_.basicOnly) +
@@ -35253,7 +35289,7 @@ window.BOStartApp = function () {
           (r.scored ? '<td>' + (shown && s.dpsGain != null ? '<span class="' + (s.dpsGain >= 0 ? 'up' : 'down') + '">' + pct(s.dpsGain) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') +
           '<td>' + (s.item ? num(s.worth * 100, 1) + '%' : '–') + '</td><td class="sbs-acts">' + act + '</td></tr>';
       }).join('') + '</tbody></table></div>' + gsWordNote(r.slots.filter(s => s.changed || s.equipped).map(s => s.item)) + gsLevelOut(r);
-    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the prefixes and suffixes that add the most' + (r.scored ? '' : ' DPS') + ' and the best runes in their sockets' + (r.vowMax < 1 ? '; uniques carry no Inlays' : r.vowMax < 11 ? '; uniques carry at most ' + r.vowMax + ' Inlay' + (r.vowMax === 1 ? '' : 's') : '') + (gsFull(r) ? '; a rare with every line at its top tier counts as a Flawless Rare in the sim' : '') + '. ' + (r.scored ? gsDefNote() + ' Rune' : 'Life, resistances and other defences are only counted where the sim counts them for damage (move the slider or tick Reach max resistances to weigh them); rune') + ' and item prices are ignored. ' + (r.reqChecked ? 'Every item fits your Strength, Dexterity and Intelligence with the whole set on. ' : 'Attribute requirements are ignored, as set. ') + (r.idolN ? 'Idols are chosen too, each with up to ' + r.idolN + ' line' + (r.idolN === 1 ? '' : 's') + ', their lines rolled like the rares\' lines; the tree and the supports stay as they are.' : 'Idols, the tree and the supports stay as they are.') + '</p>';
+    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the prefixes and suffixes that add the most' + (r.scored ? '' : ' DPS') + ' and the best runes in their sockets' + (r.vowMax < 1 ? '; uniques carry no Inlays' : '; uniques carry at most ' + r.vowMax + ' Inlay' + (r.vowMax === 1 ? '' : 's')) + (gsFull(r) ? '; a rare with every line at its top tier counts as a Flawless Rare in the sim' : '') + '. ' + (r.scored ? gsDefNote() + ' Rune' : 'Life, resistances and other defences are only counted where the sim counts them for damage (move the slider or tick Reach max resistances to weigh them); rune') + ' and item prices are ignored. ' + (r.reqChecked ? 'Every item fits your Strength, Dexterity and Intelligence with the whole set on. ' : 'Attribute requirements are ignored, as set. ') + (r.idolN ? 'Idols are chosen too, each with up to ' + r.idolN + ' line' + (r.idolN === 1 ? '' : 's') + ', their lines rolled like the rares\' lines; the tree and the supports stay as they are.' : 'Idols, the tree and the supports stay as they are.') + '</p>';
     return h + '</div>';
   }
 
@@ -35477,7 +35513,7 @@ window.BOStartApp = function () {
       r.rows.map((x, i) => '<tr class="' + (x.gain > 0.0005 ? 'gs-changed' : '') + '"><td>' + (i + 1) + '</td><td class="gs-hov" data-sbs-tip="' + i + '">' + gsItemLabel(x.item, true) +
         '<details class="gs-lines"><summary>Lines</summary><div class="cmp-tip pl-tip">' + planner.gear.tip(x.item, x.item.slot) + '</div></details>' + offCell(x, i) + (x.dropsOff ? '<div class="hint">Two-handed: your off hand comes off.</div>' : '') + (x.short || []).map(s => '<div class="hint bad gs-req">With it on, your ' + esc(itemName(s.item)) + ' needs ' + s.need + ' ' + ATTR_NAME[s.attr] + ' and you would have ' + s.have + '.</div>').join('') + '</td><td>' + kind[x.kind] + (both && x.off ? ' + ' + kind[kindOf(x.off)] : '') + '</td><td>' + num(dpsOfRow(x)) + '</td>' + (score ? '<td>' + (dpsCh(x) != null ? '<span class="' + (dpsCh(x) >= 0 ? 'up' : 'down') + '">' + pct(dpsCh(x)) + '</span>' : '<span class="meta">–</span>') + '</td>' : '') + '<td><span class="' + (x.gain >= 0 ? 'up' : 'down') + '">' + pct(x.gain) + '</span></td>' +
         '<td class="sbs-acts"><button class="btn small" type="button" data-sbs-equip="' + i + '">Equip</button>' + ' <button class="btn small ghost" type="button" data-sbs-cmp="' + i + '">Compare</button>' + (SBS.running ? '' : ' <button class="btn small ghost" type="button" data-sbs-block="' + i + '" title="Never use this item in the searches (Blocked items, above)">Block</button>') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.rows.flatMap(x => [x.item, x.off])) + gsLevelOut(r);
-    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Inlays' : 'uniques get Inlays' + (r.vowMax < 11 ? ' (at most ' + r.vowMax + ')' : '')) + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
+    h += '<p class="hint">' + gsLevelNote(r) + ' Rares carry the lines that add the most and the best runes; ' + (r.vowMax < 1 ? 'uniques get no Inlays' : 'uniques get Inlays (at most ' + r.vowMax + ')') + '. The rest of your gear, the tree and the supports stay as they are' + (r.reqChecked ? ', and every item listed fits your Strength, Dexterity and Intelligence with it on; a red note under an item names gear you wear that would then miss its own requirement' : '; attribute requirements are ignored, as set') + (both ? '. Two-handers are tried with nothing in the off hand (a bow with the best quiver for it); the best ' + r.rows.filter(x => x.hands === 1).length + ' one-handers each get the off hand that suits them best (a shield, tome, quiver or second one-hander), the one you wear tried first. Equip puts on both.' : '. Compare opens the item in Item Compare, where you can set its lines to what dropped.') + (r.scored ? ' ' + gsDefNote() : '') + '</p>';
     return h + '</div>';
   }
   function sbsHtml() {
@@ -35796,7 +35832,7 @@ window.BOStartApp = function () {
     const off = RF.running, dis = off ? ' disabled' : '', n = rfReds().length, late = Object.values(rfStone()).filter(r => r.minRL > Math.max(RL_TOP, rfDepth()));
     let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Reclaim Finder</h2><p class="hint">Which red to go for next at the Reclaiming Stone: every red it can give is simmed on your gear with the Inlays you set, and listed by what the finished red adds.</p></div><span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + dis + '>' + cmpSkillOptions() + '</select></label>' + (off ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() +
-      '<div class="gs-controls rv-controls"><label class="field inline" title="How many Inlays you will put on the red (0 to 11). The search picks the ones that add the most"><span>Inlays on each red</span><input type="number" min="0" max="11" id="rfInlays" value="' + RF.set.n + '"' + dis + '></label>' +
+      '<div class="gs-controls rv-controls"><label class="field inline" title="How many Inlays you will put on the red. The search picks the ones that add the most"><span>Inlays on each red</span><input type="number" min="0" max="99" id="rfInlays" value="' + RF.set.n + '"' + dis + '></label>' +
       '<label class="field inline" title="A clear fills a red\'s bar only from that red\'s Rupture Level up. Reds that need a higher one are left out"><span>Highest Rupture Level you clear</span><input type="number" min="1" max="200" id="rfLevel" value="' + RF.set.rl + '"' + dis + '></label>' +
       '<div class="gs-tier rv-roll"><span class="meta">Rolls of the red and its Inlays</span><div class="cmp-modes gs-tiers" role="radiogroup" aria-label="Rolls of the red and its Inlays">' + Object.keys(RV_ROLLS).map(k => '<button type="button" class="cmp-mode' + (k === RF.set.roll ? ' on' : '') + '" role="radio" aria-checked="' + (k === RF.set.roll) + '" data-rf-roll="' + k + '"' + dis + '><span>' + RV_ROLLS[k] + '</span></button>').join('') + '</div></div>' +
       '<label class="check-row" title="Off: only reds your character\'s level can wear"><input type="checkbox" data-gs-set="ignoreLevel"' + (GS.set.ignoreLevel ? ' checked' : '') + dis + '><span>Ignore level requirements</span></label></div>' +
@@ -36117,11 +36153,11 @@ window.BOStartApp = function () {
       if (t.id === 'gsResTarget') { const v = Math.max(1, Math.min(200, Math.round(+t.value) || 0)); GS.set.resTarget = v === gsResCap() ? 0 : v; store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsRareSock') { GS.set.rareSockets = Math.max(0, Math.min(4, Math.round(+t.value) || 0)); gsTierTouch('rareSockets'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'rvCount') { RV.set.n = Math.max(1, Math.min(30, Math.round(+t.value) || 1)); store.set('rivenSim', RV.set); RV.msg = ''; return renderCompare(); }
-      if (t.id === 'rfInlays' || t.id === 'rfLevel') { const v = Math.round(+t.value); if (t.id === 'rfInlays') RF.set.n = Math.max(0, Math.min(11, v || 0)); else RF.set.rl = Math.max(1, Math.min(200, v || 200)); store.set('reclaimFinder', RF.set); RF.msg = ''; return renderCompare(); }
+      if (t.id === 'rfInlays' || t.id === 'rfLevel') { const v = Math.round(+t.value); if (t.id === 'rfInlays') RF.set.n = Math.max(0, Math.min(99, v || 0)); else RF.set.rl = Math.max(1, Math.min(200, v || 200)); store.set('reclaimFinder', RF.set); RF.msg = ''; return renderCompare(); }
       if (t.id === 'rfSlot') { RF.slot = t.value; return renderCompare(); }
       if (t.id === 'gsIdol') { GS.set.idolAffixes = t.value === '' ? '' : Math.max(1, Math.min(6, Math.round(+t.value) || 1)); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
       if (t.id === 'gsMaxRiven') { const v = String(t.value).trim(); GS.set.maxRiven = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxRiven'); store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
-      if (t.id === 'gsMaxVows') { const v = String(t.value).trim(); GS.set.maxVows = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(11, Math.round(+v))); gsTierTouch('maxVows');
+      if (t.id === 'gsMaxVows') { const v = String(t.value).trim(); GS.set.maxVows = v === '' || !isFinite(+v) ? '' : Math.max(0, Math.min(99, Math.round(+v))); gsTierTouch('maxVows');
 
 
         const on = GS.set.maxVows !== 0; if (GS.set.vows !== on) { GS.set.vows = on; gsTierTouch('vows'); } store.set('gearSim', GS.set); GS.msg = ''; return renderCompare(); }
@@ -37524,4 +37560,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a7a78e0e3f6c';
+;window.BO_SIM_STAMP = 'c619a4116cf5';

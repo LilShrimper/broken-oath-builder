@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '39435ca99ca9';
+self.BO_SIM_STAMP = 'f6d6abb59a97';
 
 
 
@@ -716,6 +716,32 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+  const SOCKET_HOME = [0, 0, 0, 0, 110, 160], SOCKET_OFF = [0, 0, 0, 0, 140, 190];
+  function socketNeeds(GD, classId, skillId) {
+    const id = lc(skillId), h = arr(GD.gemHomes).find(x => lc(x.Id) === id), homes = arr(h && h.HomeClasses).map(lc), home = !homes.length || !classId || homes.includes(lc(classId));
+    const c = (GD.classes || {})[lc(classId)], grown = c && ['Str', 'Dex', 'Int'].reduce((b, a) => (+c[a + 'PerLevel'] || 0) > (+c[b + 'PerLevel'] || 0) ? a : b);
+    return { home, attr: lc(home && grown ? grown : (GD.skills[id] || {}).Attribute || ''), needs: home ? SOCKET_HOME : SOCKET_OFF };
+  }
+  const attrOf = (attributes, a) => Math.round((attributes || {})[a] || 0);
+
+  const socketsLit = (GD, classId, skillId, attributes, n) => { const N = socketNeeds(GD, classId, skillId); let k = 0; for (let i = 0; i < n; i++) if (!N.attr || attrOf(attributes, N.attr) >= (N.needs[i] || 0)) k++; return k; };
+
+
+  function lit(GD, ch, attributes) {
+    const dark = [], skills = (ch.skills || []).map(g => {
+      if (!(arr(g.supports).length > 4) && !g.at) return g;
+      const N = socketNeeds(GD, ch.classId, g.id), have = attrOf(attributes, N.attr); if (!N.attr) return g;
+      const keep = arr(g.supports).filter((id, i) => { const k = g.at && g.at[id] != null ? g.at[id] : i, need = N.needs[k] || 0; if (have >= need) return true; dark.push({ skill: g.id, id, socket: k + 1, need, attr: N.attr, have }); return false; });
+      return keep.length === arr(g.supports).length ? g : Object.assign({}, g, { supports: keep });
+    });
+    return dark.length ? Object.assign({}, ch, { skills, dark }) : ch;
+  }
+
+
+
+
   const RULE_TAGS = new Map();
   const ruleTags = l => { const k = String((l.Args || {}).tags || ''); let v = RULE_TAGS.get(k); if (!v) RULE_TAGS.set(k, v = k.split(',').map(t => lc(t.trim()).replace(/^(skeleton|skeletal) /, '$1_')).filter(Boolean)); return v; };
   const gemIds = ch => [...new Set((ch.bar || []).map(lc).concat((ch.skills || []).map(g => g.id)))];
@@ -940,9 +966,13 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const sid of (gem && gem.supports) || []) for (const l0 of (GD.supports[sid] || {}).Mods || []) { const l = lineOf(l0); if (l && l.Stat === 'effect_inc' && (FX[fx] || []).includes(lc(l.Of)) && !scaled(l)) v += num(l); }
     return v;
   }
+
+
+
+  const noEffect = l => l.fx === 'sentence' && l.Stat === 'ailment_multi';
   function effects(GD, ch, out) {
     const k = {}; let any = false; for (const { l } of out) if (l.fx) any = true; if (!any) return out;
-    for (const e of out) { const fx = e.l.fx; const key = fx + ':' + (e.l.by || ''); if (!fx || typeof e.l.V !== 'number' || e.l.Stat === 'effect_inc' || e.l.Stat === 'engine') continue; if (k[key] == null) k[key] = Math.max(0, 1 + (effectSum(GD, ch, out, fx, e.l.by) + (+e.l.dreadPct || 0)) / 100); if (k[key] !== 1) e.l = Object.assign({}, e.l, { V: e.l.V * k[key] }); }
+    for (const e of out) { const fx = e.l.fx; const key = fx + ':' + (e.l.by || ''); if (!fx || typeof e.l.V !== 'number' || e.l.Stat === 'effect_inc' || e.l.Stat === 'engine' || noEffect(e.l)) continue; if (k[key] == null) k[key] = Math.max(0, 1 + (effectSum(GD, ch, out, fx, e.l.by) + (+e.l.dreadPct || 0)) / 100); if (k[key] !== 1) e.l = Object.assign({}, e.l, { V: e.l.V * k[key] }); }
     return out;
   }
   const supportMet = (GD, supId, attributes) => { const n = supportNeed(GD, supId); return !n || Math.round((attributes || {})[n.attr] || 0) >= n.need; };
@@ -1465,6 +1495,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const supIds = supportSet(GD, gem.supports).slice();
+    for (const d of arr(ch.dark)) if (d.skill === id) notes.push((GD.supports[d.id] || { Name: d.id }).Name + ' not counted: support socket ' + d.socket + ' needs ' + d.need + ' ' + d.attr.replace(/^./, c => c.toUpperCase()) + ', you have ' + d.have + '.');
     for (const s of gem.supports || []) if (!supIds.includes(s)) { const k = shapeOf(GD, s), by = k < 0 ? 'totem_support' : supIds.find(x => shapeOf(GD, x) >= 0); notes.push((GD.supports[s] || { Name: s }).Name + ' does nothing here: ' + (GD.supports[by] || { Name: by }).Name + ' already changes how the Skill travels.'); }
 
 
@@ -2508,7 +2539,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   function sheet(GD, ch, opts) {
-    const hero = heroSheet(GD, ch, opts), ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => { const layCache = new Map(); return ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero, layCache }, pin ? { main: pin } : {}))); }; // layCache: what each Skill lays, asked once a sheet
+    let hero = heroSheet(GD, ch, opts); { const on = (opts || {}).unmetSupports ? ch : lit(GD, ch, hero.attributes); if (on !== ch) { ch = on; hero = heroSheet(GD, ch, opts); } }
+    const ids = listSkills(GD, ch).filter(id => dealsDamage(GD, id)), run = pin => { const layCache = new Map(); return ids.map(id => calcSkill(GD, ch, id, Object.assign({}, opts, { hero, layCache }, pin ? { main: pin } : {}))); }; // layCache: what each Skill lays, asked once a sheet
     const pin = lc((opts || {}).main || ch.main);
     let skills = run(pin), byDps = skills.filter(s => !s.fired).sort((a, b) => b.dps - a.dps), main = skills.find(s => s.skill === pin) || byDps.find(s => !lasting(GD, s.skill)) || byDps[0] || skills[0] || null;
 
@@ -2554,7 +2586,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { socketNeeds, socketsLit, lit, curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   api.tagsOf = tagsOf; api.COUNTS_AS = AS; // build125.js tagScope
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -2585,7 +2617,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         affixes: (i.Affixes || []).map(a => ({ id: a.AffixId, tier: a.Tier, v: a.Value, v2: a.Value2, crafted: !!a.bCrafted, oath: !!a.bOath83, scar: !!a.bScar93, ...(a.RivenGrowNG > 0 ? { grow: a.RivenGrowNG } : {}) })), runes: i.Runes || [], // scar: the line Unswearing added (not boosted on a Great / Flawless Rare, see collectMods)
       })),
       passives: R.PassiveNodeIds || [], bonusPoints: R.BonusPassivePoints || 0, gems: R.Gems || [], gemLevels: R.GemLevels || {},
-      sockets: (R.Sockets || []).map(s => ({ skill: s.SkillId, supports: (s.Supports || []).filter(Boolean), conduit: s.ConduitLink || '' })),
+
+
+      sockets: (R.Sockets || []).map(s => { const all = s.Supports || [], supports = all.filter(Boolean), at = Object.fromEntries(all.map((id, i) => [id, i]).filter(([id, i]) => id && i > 3 && supports.indexOf(id) !== i).map(([id, i]) => [String(id).toLowerCase(), i])); return { skill: s.SkillId, supports, conduit: s.ConduitLink || '', ...(Object.keys(at).length ? { at } : {}) }; }),
       hotbar: R.Hotbar || [], weaponId: R.WeaponId, dragonNodes: R.DragonlingNodes || [], dragonAspect: R.DragonlingAspect || '', dragonLineage: typeof R.DragonLineage === 'string' ? R.DragonLineage : '', // the Lineage (dragonClass); not yet seen in a save
       mainSkill: R.MainSkillPin || '',
 
@@ -2910,7 +2944,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const tAll = Math.max(0, Math.min(5, Math.floor(+o.temperAll) || 0)), tOwn = ch.temper || {};
     const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.floor(+tOwn[id]) || 0); if (n > 0) out[id] = n; } return out; };
-    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), link: s.conduit === undefined ? undefined : none(s.conduit) }));
+    const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), ...(s.at ? { at: s.at } : {}), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: awakeNodes(GD, ch), cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
@@ -3107,13 +3141,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const id = lc(skillId), sk = GD.skills[id];
     if (!sk) return { error: 'Unknown skill ' + skillId };
     if (!S5.dealsDamage(GD, id)) return { unsupported: true, skill: id, notes: [sk.Name + ' deals no damage of its own.'], reason: 'no damage of its own' };
-    const c = character(GD, ch, o);
+    let c = character(GD, ch, o);
     let g = c.skills.find(s => s.id === id); if (!g) { g = { id, level: gemLevelOf(GD, ch, id), supports: [] }; c.skills.push(g); }
     if (o.gemLevel) g.level = +o.gemLevel;
-    const sup = o.supportsOverride || o.supports; if (Array.isArray(sup)) g.supports = sup.map(x => lc(x).replace('@granted', ''));
+    const sup = o.supportsOverride || o.supports; if (Array.isArray(sup)) g.supports = sup.map(x => lc(x).replace('@granted', '')); if (o.packed) delete g.at; // packed: a set of the search, without empty sockets
     const opts = options(GD, ch, o); if (opts.main) c.main = opts.main;
     if (o.coc === false) opts.hand = true; else if (o.cocSource) opts.triggerSource = lc(o.cocSource);
-    const hero = S5.heroSheet(GD, c, opts), r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), miss = weaponMiss(GD, ch, sk);
+    let hero = S5.heroSheet(GD, c, opts);
+    { const on = S5.lit(GD, c, hero.attributes); if (on !== c) { c = on; g = c.skills.find(s => s.id === id); hero = S5.heroSheet(GD, c, opts); } } // a fifth or sixth support short of its Attribute is dark (sim125.js lit)
+    const r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), miss = weaponMiss(GD, ch, sk);
     if (miss) { r.weaponMiss = miss; r.notes.push(miss + ': in the game it will not work.'); }
     return Object.assign(r, { hero, gemOwn: g.level, isAttack: sk.WeaponPct != null, weapon: S5.weaponOf(GD, c), enemy: Object.assign(S5.enemyOf(GD, opts), { level: opts.ruptureLevel || opts.rivenTier || 1 }),
       curses: curseRows(GD, ch, o, hero), laidMark: laidMark(GD, hero, o), sources: sourceRows(GD, ch, o), mana: manaUse(GD, c, hero, r, S5.paysLife(GD, hero, id, g.supports)) });
@@ -3141,10 +3177,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-  const CLIMB133 = [4, 10, 30, 50, 70, 90];
+
+  const CLIMB133 = [4, 10, 30, 50, 70, 90], CLIMB134 = [0, 3, 5, 7, 12, 15], climb = GD => +GD.apiBuild >= 134 ? CLIMB134 : CLIMB133;
   const supportSockets = (GD, ch, skill, lvl) => {
     const gem = S5.supportSockets(GD, lvl || ((ch && ch.gemLevels) || {})[skill] || 1); if (!(GD.apiBuild >= 133) || !ch) return gem;
-    const rungs = CLIMB133.filter(r => (+ch.rupture || 0) >= r).length, had = ch.had133;
+    const rungs = climb(GD).filter(r => (+ch.rupture || 0) >= r).length, had = ch.had133;
     return Math.max(rungs, had == null ? gem : Math.min(had, gem));
   };
 
@@ -3176,7 +3213,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const manaLasts = r => !(r && r.mana && r.mana.cost > 0 && !r.mana.sustained);
   function supportSearch(GD, ch, skillId, o, opt) {
     o = o || {}; opt = opt || {};
-    const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = supportSockets(GD, ch, skillId, lvl);
+    const lvl = o.gemLevel || gemLevelOf(GD, ch, skillId), slots = S5.socketsLit(GD, ch.classId, skillId, heroOf(GD, ch, o).attributes, supportSockets(GD, ch, skillId, lvl)); // a socket short of its Attribute takes no support
     const blocked = new Set((opt.blocked || []).map(lc)), owned = PARTS.ownedSupports(ch);
     const fits = supportChoices(GD, ch, skillId, 'any').map(c => c.id);
 
@@ -3188,7 +3225,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     let tried = 0;
     const evalSet = picks => {
       const key = picks.slice().sort().join('|'); if (seen.has(key)) return seen.get(key);
-      const sup = pinned.concat(picks), r = sheetOf(GD, ch, skillId, Object.assign({}, o, { supportsOverride: sup })); tried++;
+      const sup = pinned.concat(picks), r = sheetOf(GD, ch, skillId, Object.assign({}, o, { supportsOverride: sup, packed: true })); tried++;
       let v = -1;
       if (opt.manaOk && !manaLasts(r)) {
         job.manaDropped = (job.manaDropped || 0) + 1;

@@ -1,4 +1,4 @@
-window.BO_APP_V = 1061;
+window.BO_APP_V = 1063;
 
 
 
@@ -5131,6 +5131,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
 (function (root) {
   'use strict';
   const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -5138,12 +5141,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const MIN = 0.002;       // a round that gains less ends settle
   const QUICK = 10;        // items that get a quick tree
   const PER_SLOT = 3;      // of those, at most this many for one slot
+  const LAST = 0.07;       // share of a time limit kept for the last look at fewer sockets
   const THEME = 20;        // nodes of one damage kind an item is tried with (step 2)
 
   function* optimize(GD, S, ch0, skill, simOpt, cfg) {
     cfg = cfg || {};
     const GEAR = lib('BOGearOpt', './gearopt.js'), TREE = lib('BOTreeOpt', './treeopt.js'), PARTS = lib('BOBuildParts', './buildparts.js');
-    const t0 = Date.now(), endAt = cfg.seconds > 0 ? t0 + cfg.seconds * 1000 : Infinity, left = () => endAt - Date.now(), halted = () => typeof cfg.stop === 'function' && !!cfg.stop(), late = () => halted() || left() <= 0;
+    let till = cfg.seconds > 0 ? Date.now() + cfg.seconds * 1000 * (1 - LAST) : Infinity; // when the steps before the last look end
+    const t0 = Date.now(), endAt = cfg.seconds > 0 ? t0 + cfg.seconds * 1000 : Infinity, left = () => till - Date.now(), halted = () => typeof cfg.stop === 'function' && !!cfg.stop(), late = () => halted() || left() <= 0;
     const tries = Math.max(0, cfg.tries == null ? 4 : Math.round(+cfg.tries) || 0), maxSock = Math.max(0, Math.min(9, Math.round(+cfg.sockets) || 0));
     const goals = (Array.isArray(skill) ? skill : [{ id: skill, w: 1 }]).filter(g => g && g.id && g.w > 0).map(g => ({ id: g.id, w: +g.w, withMain: !!g.withMain, opt: g.opt || simOpt }));
     const rid = id => GD.nodes[id] ? id : ((GD.moved || {})[id] || id);
@@ -5219,13 +5224,28 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return Object.assign({}, ch, { items: ch.items.filter(i => !s.out.includes(i)).map(i => { if (!isRune(i)) return i; const c = Object.assign({}, i); delete c.socket; delete c.seat; if (at.has(i)) c.socket = at.get(i); if (inGear.has(i)) c.seat = inGear.get(i); return c; }) });
     };
     function* treeStep(b, label, lo, hi, quick) {
-      const ch = yield* spareRunes(b, label, lo);
+      return yield* treeOn(b, yield* spareRunes(b, label, lo), label, lo, hi, quick);
+    }
+
+    function* treeOn(b, ch, label, lo, hi, quick) {
       const c = Object.assign({}, cfg.tree, { pool: cfg.pool || null, addOnly: false, extraPoints: Math.max(0, (Math.round(+cfg.points) || 0) - nodesIn(ch).length), dragon: null, dragonOnly: false, freeSockets: moveRunes, defWeight: cfg.defWeight,
         defence: cfg.defence ? (list, oaths) => cfg.defence(Object.assign({}, ch, { passives: list }, oaths ? { oaths } : null)) : undefined,
         maxMs: Math.max(1, Math.min(quick ? quickMax : treeMax, left())) }, quick ? { anchors: false } : null);
       const r = yield* sub(TREE.optimize(GD, S, ch, goals, simOpt, c), label, lo, hi);
       if (!r || r.error) return b;
       return take(judge(seated(Object.assign({}, ch, { passives: r.list }, r.oathMap ? { oaths: r.oathMap } : null))));
+    }
+
+    function* fewer(b, lo, hi) {
+      while (moveRunes && !late()) {
+        let ch = null, v = -1;
+        for (const it of PARTS.runeSeats(GD, b.ch).seat.values()) { const c = Object.assign({}, b.ch, { items: b.ch.items.filter(i => i !== it) }), w = judge(c).raw; if (w > v) { v = w; ch = c; } }
+        if (!ch) break;
+        const n = yield* treeOn(b, ch, 'Fewer Dwarven sockets', lo, hi);
+        if (!(n.v > b.v * (1 + 1e-6))) break;
+        b = n;
+      }
+      return b;
     }
 
     function* settle(b, label, lo, hi, rounds, gearDone) {
@@ -5246,6 +5266,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const treeAlone = yield* treeStep(start, 'Tree alone', 0, 0.06), treeDone = !halted();
     const gearAlone = late() ? start : yield* gearStep(start, 'Gear alone', 0.06, 0.16), gearDone = !halted();
     const first = late() ? best : yield* settle(gearAlone, 'In turns', 0.16, 0.4, 3, true);
+    if (!late()) yield* fewer(best, 0.4, 0.4);
     const plain = best, trail = [];
 
 
@@ -5308,6 +5329,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
     }
 
+    const cut = !halted() && late(); till = endAt;
+    if (cut || best !== plain) yield* fewer(best, 0.99, 0.99); // the build of step 1 has had its look
+
 
     const A = new Set((ch0.passives || []).map(rid)), B = new Set((best.ch.passives || []).map(rid)), out = [], left0 = (ch0.items || []).slice(), left1 = [];
     for (const it of best.ch.items) { const j = left0.findIndex(o => o.slot === it.slot && bare(o) === bare(it)); if (j >= 0) left0.splice(j, 1); else left1.push(it); }
@@ -5321,7 +5345,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       sockets: { before: [...A].filter(isSock).length, after: [...B].filter(isSock).length }, runes: best.ch.items.filter(isRune),
       skills: goals.map((g, i) => ({ id: g.id, w: g.w, base: base[i], value: best.d[i], gain: base[i] > 0 ? best.d[i] / base[i] - 1 : 0 })), multi: goals.length > 1,
       tried: trail.sort((a, b) => b.value - a.value), scored, defWeight: defW, maxRes: wantRes, resTarget: target, def: scored ? { before: def0, after: cfg.defence(best.ch) } : null,
-      calcs, ms: Date.now() - t0, timedOut: !halted() && late(), stopped: halted(),
+      calcs, ms: Date.now() - t0, timedOut: !halted() && cut, stopped: halted(),
     };
   }
   function nameOf(GD, it) {
@@ -6373,7 +6397,7 @@ window.BOPlanner = function (ctx) {
 
 
   const PIN = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M9.8 1.2l5 5-1.6.4-2.6 2.6.4 3.5-1.4 1.4-2.9-2.9L3.2 15l-1.1-.3-.1-1.1 3.8-3.8L2.9 6.9l1.4-1.4 3.5.4 2.6-2.6z"/></svg>';
-  const BLOCK = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 12.2l8.4-8.4" stroke="currentColor" stroke-width="1.8"/></svg>';
+  const BLOCK = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
 
 
@@ -6448,6 +6472,15 @@ window.BOPlanner = function (ctx) {
     return Object.values(GD.supports).filter(sp => !known.has(lc(sp.Id)) && !sp.NotInGame).map(sp => '<p class="hint sup-miss" hidden data-find="' + esc(lc(sp.Name)) + '">' + esc(why(sp)) + '</p>').join('') +
       '<p class="hint sup-none" hidden>No support matches.</p>';
   }
+
+
+
+  function supList(ch, skill, sups) {
+    if (!GD.skills[lc(skill)]) return sups.map(id => ({ id: lc(id), name: (GD.supports[lc(id)] || { Name: id }).Name, desc: '', fits: false, goes: true }));
+    const now = new Set(SIM.supportChoices(GD, ch, skill, sups).map(c => c.id)), all = SIM.supportChoices(GD, ch, skill, 'any'), known = new Set(all.map(c => c.id));
+    const strays = [...new Set(sups.map(lc))].filter(id => !known.has(id)).map(id => { const sp = GD.supports[id] || { Name: id }; return { id, name: sp.Name, desc: sp.Description || '', fits: false, goes: true }; });
+    return all.map(c => Object.assign({}, c, { fits: true, goes: now.has(c.id) })).concat(strays).sort((a, b) => a.name.localeCompare(b.name));
+  }
   const supFind = {}; // the Build tab pickers' search text, per skill
 
   function supFilterIn(root) { root.querySelectorAll('.pl-sups[data-supskill]').forEach(p => { const q = supFind[p.dataset.supskill]; if (q) supFilter(p, q); }); }
@@ -6466,17 +6499,14 @@ window.BOPlanner = function (ctx) {
   function supChips(ch, r, sups, slots, lvl, edit) {
     const inSet = new Set(sups.map(lc));
     const marks = edit && ctx.supMarks ? ctx.supMarks(r.skill) : null, canSim = marks && SIM.dealsDamage(GD, r.skill);
-    const nPin = canSim ? [...marks.pin].filter(id => inSet.has(id)).length : 0, nBlk = canSim ? marks.block.size : 0;
-    const choices = GD.skills[lc(r.skill)] ? SIM.supportChoices(GD, ch, r.skill, sups) : [];
-    const known = new Set(choices.map(c => c.id));
-    const strays = [...inSet].filter(id => !known.has(id)).map(id => ({ id, name: (GD.supports[id] || { Name: id }).Name }));
+    const list = supList(ch, r.skill, sups), pins = new Set(canSim ? marks.pinned(sups) : []), nPin = pins.size, nBlk = canSim ? marks.block.size : 0;
     const tag = c => {
 
 
-      const fitsIt = known.has(c.id), on = inSet.has(c.id), kept = canSim && on && fitsIt && marks.pin.has(c.id), blk = canSim && !on && marks.block.has(c.id);
-      return '<span class="sup' + (on ? ' on' : '') + (blk ? ' blocked' : '') + '" data-find="' + esc(lc(c.name + ' ' + (c.desc || ''))) + '"><button type="button" class="sup-name"' + (edit ? ' data-act="togsup"' : ' disabled') + ' data-sup="' + esc(c.id) + '" aria-pressed="' + on + '">' + ctx.gemDot(c.id) + esc(c.name) + '</button>' +
-        (canSim && on && fitsIt ? '<button type="button" class="sup-pin' + (kept ? ' kept' : '') + '" data-act="suppin" data-sup="' + esc(c.id) + '" aria-pressed="' + kept + '" aria-label="' + (kept ? 'Unpin ' : 'Pin ') + esc(c.name) + '" title="' + (kept ? 'Pinned: every setup Sim Supports tries keeps it' : 'Pin: keep it in every setup Sim Supports tries') + '">' + PIN + '</button>' : '') +
-        (canSim && !on ? '<button type="button" class="sup-block' + (blk ? ' kept' : '') + '" data-act="supblock" data-sup="' + esc(c.id) + '" aria-pressed="' + blk + '" aria-label="' + (blk ? 'Unblock ' : 'Block ') + esc(c.name) + '" title="' + (blk ? 'Blocked: Sim Supports never picks it. Click to allow it again' : 'Block: Sim Supports never picks it') + '">' + BLOCK + '</button>' : '') + '</span>';
+      const mark = canSim && c.fits, on = inSet.has(c.id), kept = mark && pins.has(c.id), blk = mark && marks.block.has(c.id);
+      return '<span class="sup' + (on ? ' on' : '') + (blk ? ' blocked' : '') + (c.goes ? '' : ' nofit') + '" data-find="' + esc(lc(c.name + ' ' + (c.desc || ''))) + '"><button type="button" class="sup-name"' + (edit ? ' data-act="togsup"' : ' disabled') + ' data-sup="' + esc(c.id) + '" aria-pressed="' + on + '">' + ctx.gemDot(c.id) + esc(c.name) + '</button>' +
+        (mark ? '<button type="button" class="sup-pin' + (kept ? ' kept' : '') + '" data-act="suppin" data-sup="' + esc(c.id) + '" aria-pressed="' + kept + '" aria-label="' + (kept ? 'Unpin ' : 'Pin ') + esc(c.name) + '" title="' + (kept ? 'Pinned: every setup Sim Supports tries keeps it' : 'Pin: keep it in every setup Sim Supports tries') + '">' + PIN + '</button>' : '') +
+        (mark ? '<button type="button" class="sup-block' + (blk ? ' kept' : '') + '" data-act="supblock" data-sup="' + esc(c.id) + '" aria-pressed="' + blk + '" aria-label="' + (blk ? 'Unblock ' : 'Block ') + esc(c.name) + '" title="' + (blk ? 'Blocked: Sim Supports never picks it. Click to allow it again' : 'Block: Sim Supports never picks it') + '">' + BLOCK + '</button>' : '') + '</span>';
     };
     const grp = (key, open) => ' data-grp="' + key + '"' + (open || supOpen.has(key) ? ' open data-open="1"' : '');
 
@@ -6498,13 +6528,13 @@ window.BOPlanner = function (ctx) {
       : tOn.length ? '<div class="sup-row sup-temper"><span class="meta">Tempered:</span> ' + tOn.map(id => '<span class="meta">' + esc(tName(id)) + ' ' + tUse(id) + ' / 5</span>').join(' ') + '</div>' : '';
     return '<div class="sup-picker pl-sups" data-supskill="' + esc(r.skill) + '">' +
       '<input type="search" class="sup-find" data-supfind="' + esc(r.skill) + '" placeholder="Search supports" aria-label="Search supports" autocomplete="off" value="' + esc(supFind[r.skill] || '') + '">' +
-      '<span class="meta' + (sups.length > slots ? ' bad' : '') + '">' + sups.length + ' / ' + slots + ' support sockets at gem level ' + lvl + (edit ? ' · click a support to socket it or take it out' : '') + '</span>' +
+      '<span class="meta' + (sups.length > slots ? ' bad' : '') + '">' + sups.length + ' / ' + slots + ' support sockets at gem level ' + lvl + (edit ? ' · click a support to socket it or take it out' : '') +
 
-      (nPin || nBlk ? ' <span class="meta">' + [nPin ? nPin + ' pinned' : '', nBlk ? nBlk + ' blocked' : ''].filter(Boolean).join(' · ') + '</span>' : '') +
+      (nPin || nBlk ? ' · <span>' + [nPin ? nPin + ' pinned' : '', nBlk ? nBlk + ' blocked' : ''].filter(Boolean).join(' · ') + '</span>' : '') + '</span>' +
       (canSim ? ' <span class="meta">Pin one to keep it in every setup Sim Supports tries, or block one so it never picks it.</span>' : '') +
-      '<div class="sup-row">' + strays.concat(choices).map(tag).join('') + '</div>' +
+      '<div class="sup-row">' + list.map(tag).join('') + '</div>' +
       temper +
-      (GD.skills[lc(r.skill)] ? supMissHtml(r.skill, choices, sups) : '') +
+      (GD.skills[lc(r.skill)] ? supMissHtml(r.skill, list.filter(c => c.goes), sups) : '') +
       '</div>';
   }
 
@@ -7318,8 +7348,8 @@ window.BOPlanner = function (ctx) {
     if (act === 'suppin' || act === 'supblock') {
 
       const r0 = b.closest('[data-skill]'), m = r0 && ctx.supMarks ? ctx.supMarks(r0.dataset.skill) : null; if (!m) return;
-      const id = lc(b.dataset.sup), set = act === 'suppin' ? m.pin : m.block;
-      if (set.has(id)) set.delete(id); else { set.add(id); if (act === 'supblock') m.pin.delete(id); }
+      const id = lc(b.dataset.sup), ch = ctx.current(), skill = r0.dataset.skill;
+      status = act === 'supblock' ? m.toggleBlock(id) : m.togglePin(id, (((ch.sockets || []).find(s => lc(s.skill) === lc(skill))) || {}).supports, SIM.supportSockets(GD, ch, skill, SIM.gemLevelOf(GD, ch, skill)));
       return render();
     }
     const ch = ctx.editable();
@@ -7372,7 +7402,7 @@ window.BOPlanner = function (ctx) {
       const swap = s.supports.find(x => SIM.shapesClash(GD, id, x)) || null; // two shapes clash (Trap may sit next to a totem, with any shape: sim125.js SHAPES)
       const slots = SIM.supportSockets(GD, ch, skill, SIM.gemLevelOf(GD, ch, skill));
       if (GD.skills[lc(skill)] && !SIM.supportChoices(GD, ch, skill).some(c => c.id === id)) { status = supWhy(skill, id, s.supports); return render(); }
-      if (swap) { s.supports = s.supports.filter(x => x !== swap); status = (sd.Name || id) + ' replaces ' + (GD.supports[lc(swap)] || { Name: swap }).Name + ': only one shape support counts.'; }
+      if (swap) { s.supports = s.supports.filter(x => x !== swap); if (m) m.pin.delete(lc(swap)); status = (sd.Name || id) + ' replaces ' + (GD.supports[lc(swap)] || { Name: swap }).Name + ': only one shape support counts.'; }
       else if (s.supports.length >= slots) { status = 'All ' + slots + ' sockets are used: take a support out first (a higher gem level opens more).'; return render(); }
       else status = '';
       s.supports.push(sd.Id || id);
@@ -7627,7 +7657,7 @@ window.BOPlanner = function (ctx) {
     return status;
   }
   const classIds = () => Object.values(GD.classes).map(c => c.Id);
-  return { blankPlan, linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, skillArea, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
+  return { blankPlan, linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, supList, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, skillArea, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
 };
 
 ;
@@ -24223,10 +24253,10 @@ window.BOCharacter = function (ctx) {
       (ctx.temperAllHtml ? ctx.temperAllHtml() : ''); // "Temper every support gem": a change searches again (bo:temperall below)
     h += '<p class="hint">Against the enemy set on the Damage tab. New supports are highlighted; struck-through ones come out. <b>Use</b> sockets that setup on this skill.</p>';
     if (SP.manaAuto) h += '<p class="hint">Mana sustained starts unticked: the setup you have on does not keep your mana up either.</p>';
-    const mk = ctx.supMarks ? ctx.supMarks(SP.skill) : null, pinsAll = mk ? [...mk.pin].filter(id => inUse.includes(id)) : [], blks = mk ? [...mk.block] : [];
+    const mk = ctx.supMarks ? ctx.supMarks(SP.skill) : null, pinsAll = mk ? mk.pinned(inUse) : [], blks = mk ? [...mk.block] : [];
 
 
-    let fitSet = null; try { fitSet = new Set(SIM.supportChoices(ctx.gd(), ch, SP.skill).map(x => x.id)); } catch (e) { fitSet = null; }
+    let fitSet = null; try { fitSet = new Set(SIM.supportChoices(ctx.gd(), ch, SP.skill, 'any').map(x => x.id)); } catch (e) { fitSet = null; }
     const pins = fitSet ? pinsAll.filter(id => fitSet.has(id)) : pinsAll, unfit = fitSet ? pinsAll.filter(id => !fitSet.has(id)) : [];
     const needs = id => { const t = ((ctx.gd().supports[id] || {}).RequiresAnyTag || []); return t.length ? ' (needs a ' + t.join(', ').replace(/, ([^,]*)$/, ' or $1') + ' skill)' : ''; };
 
@@ -30431,11 +30461,28 @@ window.BOStartApp = function () {
 
 
   const PIN = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M9.8 1.2l5 5-1.6.4-2.6 2.6.4 3.5-1.4 1.4-2.9-2.9L3.2 15l-1.1-.3-.1-1.1 3.8-3.8L2.9 6.9l1.4-1.4 3.5.4 2.6-2.6z"/></svg>';
-  const BLOCK = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 12.2l8.4-8.4" stroke="currentColor" stroke-width="1.8"/></svg>';
+  const BLOCK = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const SUP_HINT = 'Click a support to socket it or take it out. Pin one to keep it in every setup the search tries, or block one so the search never picks it.';
 
 
-  function marksFor(skill) { const m = marksFor.m || (marksFor.m = {}), k = String(skill || '').toLowerCase(); return m[k] || (m[k] = { pin: new Set(), block: new Set() }); }
+
+
+  function marksFor(skill) {
+    const all = marksFor.m || (marksFor.m = {}), k = String(skill || '').toLowerCase(); if (all[k]) return all[k];
+    const m = all[k] = { pin: new Set(), block: new Set(), auto: new Set() };
+    m.pinned = sups => { const on = new Set((sups || []).map(x => String(x).toLowerCase())); return [...m.pin].filter(id => on.has(id) || !m.auto.has(id)); };
+
+    m.togglePin = (id, sups, room) => {
+      const was = m.pinned(sups); m.auto.delete(id);
+      if (was.includes(id)) { m.pin.delete(id); return ''; }
+      const rest = was.filter(x => !SIM.shapesClash(GD, id, x)); // the game takes one shape: the new pin replaces the old
+      if (rest.length >= room) { if (m.pin.has(id)) m.auto.add(id); return 'All sockets are pinned already: unpin a support first.'; }
+      for (const x of was) if (!rest.includes(x)) m.pin.delete(x);
+      m.pin.add(id); m.block.delete(id); return '';
+    };
+    m.toggleBlock = id => { if (m.block.has(id)) m.block.delete(id); else { m.block.add(id); m.pin.delete(id); m.auto.delete(id); } return ''; };
+    return m;
+  }
 
 
 
@@ -30447,10 +30494,10 @@ window.BOStartApp = function () {
       const id = String(s.skill || '').toLowerCase(), sk = GD.skills[id], key = (ch.id || '') + '|' + id;
       if (!sk || done.has(key)) continue;
       const by = trigId(s); if (!by) continue; // Oathcall too (26 Dec 2026)
-      marksFor(id).pin.add(by); done.add(key);
+      const m = marksFor(id); if (!m.pin.has(by)) { m.pin.add(by); m.auto.add(by); } done.add(key);
     }
   }
-  function pinsIn(skill, sups) { const on = new Set((sups || []).map(x => String(x).toLowerCase())); return [...marksFor(skill).pin].filter(id => on.has(id)); }
+  const pinsIn = (skill, sups) => marksFor(skill).pinned(sups);
   const supSockets = () => SIM.supportSockets(GD, st.ch, st.skill, st.gemLevel || undefined);
   function renderSupportSkillSelect() {
     const skillSelect = $('#supportSkillSelect');
@@ -30473,21 +30520,17 @@ window.BOStartApp = function () {
     if (supSeen && box.checkVisibility && !box.checkVisibility()) { supStale = true; return; }
     supStale = false;
     const inSet = new Set((st.supports || []).map(s => s.toLowerCase()));
-    const choices = SIM.supportChoices(GD, st.ch, st.skill, st.supports || []);
-    const known = new Set(choices.map(c => c.id));
-    const n = supSockets(), used = [...inSet].length;
-    const pinned = [...st.keepSup].filter(id => inSet.has(id)).length; // a pin on a support not socketed here waits (the Build tab may have it in)
+    const list = planner.supList(st.ch, st.skill, st.supports || []), pins = new Set(pinsIn(st.skill, st.supports));
+    const n = supSockets(), used = [...inSet].length, pinned = pins.size;
     $('#supportCount').textContent = used + ' / ' + n + ' sockets' + (pinned ? ' · ' + pinned + ' pinned' : '') + (st.blockSup.size ? ' · ' + st.blockSup.size + ' blocked' : '');
     const tag = c => {
-      const on = inSet.has(c.id), kept = on && st.keepSup.has(c.id), blk = st.blockSup.has(c.id);
-      return '<span class="sup' + (on ? ' on' : '') + (blk ? ' blocked' : '') + '" data-find="' + esc((c.name + ' ' + (c.desc || '')).toLowerCase()) + '"><button type="button" class="sup-name" data-sup="' + esc(c.id) + '" aria-pressed="' + on + '">' + gemDot(c.id) + esc(c.name) + '</button>' +
-        (on ? '<button type="button" class="sup-pin' + (kept ? ' kept' : '') + '" data-pin="' + esc(c.id) + '" aria-pressed="' + kept + '" aria-label="' + (kept ? 'Unpin ' : 'Pin ') + esc(c.name) + '" title="' + (kept ? 'Pinned: every setup the search tries keeps it' : 'Pin: keep it in every setup the search tries') + '">' + PIN + '</button>' : '') +
-        (!on ? '<button type="button" class="sup-block' + (blk ? ' kept' : '') + '" data-block="' + esc(c.id) + '" aria-pressed="' + blk + '" aria-label="' + (blk ? 'Unblock ' : 'Block ') + esc(c.name) + '" title="' + (blk ? 'Blocked: the search never picks it. Click to allow it again' : 'Block: the search never picks it') + '">' + BLOCK + '</button>' : '') + '</span>';
+      const on = inSet.has(c.id), kept = pins.has(c.id), blk = st.blockSup.has(c.id);
+      return '<span class="sup' + (on ? ' on' : '') + (blk ? ' blocked' : '') + (c.goes ? '' : ' nofit') + '" data-find="' + esc((c.name + ' ' + (c.desc || '')).toLowerCase()) + '"><button type="button" class="sup-name" data-sup="' + esc(c.id) + '" aria-pressed="' + on + '">' + gemDot(c.id) + esc(c.name) + '</button>' +
+        (c.fits ? '<button type="button" class="sup-pin' + (kept ? ' kept' : '') + '" data-pin="' + esc(c.id) + '" aria-pressed="' + kept + '" aria-label="' + (kept ? 'Unpin ' : 'Pin ') + esc(c.name) + '" title="' + (kept ? 'Pinned: every setup the search tries keeps it' : 'Pin: keep it in every setup the search tries') + '">' + PIN + '</button>' : '') +
+        (c.fits ? '<button type="button" class="sup-block' + (blk ? ' kept' : '') + '" data-block="' + esc(c.id) + '" aria-pressed="' + blk + '" aria-label="' + (blk ? 'Unblock ' : 'Block ') + esc(c.name) + '" title="' + (blk ? 'Blocked: the search never picks it. Click to allow it again' : 'Block: the search never picks it') + '">' + BLOCK + '</button>' : '') + '</span>';
     };
-
-    const strays = [...inSet].filter(id => !known.has(id)).map(id => ({ id, name: (GD.supports[id] || { Name: id }).Name, desc: (GD.supports[id] || {}).Description || '' }));
-    box.innerHTML = '<div class="sup-row">' + strays.concat(choices).map(tag).join('') + '</div>' +
-      planner.supMissHtml(st.skill, choices, st.supports || []);
+    box.innerHTML = '<div class="sup-row">' + list.map(tag).join('') + '</div>' +
+      planner.supMissHtml(st.skill, list.filter(c => c.goes), st.supports || []);
     planner.supFilter(box, st.supFind);
 
     const pb = $('#supportPreset');
@@ -30518,8 +30561,11 @@ window.BOStartApp = function () {
   $('#supportChips').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sup) toggleSupport(b.dataset.sup);
-    else if (b.dataset.pin) { const id = b.dataset.pin; if (st.keepSup.has(id)) st.keepSup.delete(id); else st.keepSup.add(id); renderSupportPicker(st.last); }
-    else if (b.dataset.block) { const id = b.dataset.block; if (st.blockSup.has(id)) st.blockSup.delete(id); else { st.blockSup.add(id); st.keepSup.delete(id); } if (st.opt) { stopSearch(); st.opt = null; render(); } else renderSupportPicker(st.last); }
+    else if (b.dataset.pin || b.dataset.block) {
+      const m = marksFor(st.skill), id = b.dataset.pin || b.dataset.block, worn = (st.supports || []).some(s => s.toLowerCase() === id);
+      st.supMsg = b.dataset.pin ? m.togglePin(id, st.supports, supSockets()) : m.toggleBlock(id);
+      if (st.opt && !(b.dataset.pin && worn)) { stopSearch(); st.opt = null; render(); } else renderSupportPicker(st.last);
+    }
   });
   $('#supportChips').addEventListener('toggle', e => {
     const d = e.target; if (!d.matches || !d.matches('details.sup-more[data-grp]') || st.supFind.trim()) return; // the search opens groups itself

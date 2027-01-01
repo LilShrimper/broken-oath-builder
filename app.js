@@ -1,4 +1,4 @@
-window.BO_APP_V = 1072;
+window.BO_APP_V = 1073;
 
 
 
@@ -28751,7 +28751,7 @@ window.BOCloud = function (ctx) {
 
 
 
-    const tAll = Math.max(0, Math.min(5, Math.floor(+o.temperAll) || 0)), tOwn = ch.temper || {};
+    const tAll = Math.max(0, Math.floor(+o.temperAll) || 0), tOwn = ch.temper || {};
     const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.floor(+tOwn[id]) || 0); if (n > 0) out[id] = n; } return out; };
     const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), ...(s.at ? { at: s.at } : {}), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
@@ -29450,7 +29450,7 @@ window.BOStartApp = function () {
     hand: new Set(), enemyDistance: null, fightMatch: null, enemyLevel: null, enemyRL: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
     penFloor: false, potions: ['auto', 'all', 'off'].includes(store.get('potionMode', '')) ? store.get('potionMode', '') : store.get('potionsOn', true) === false ? 'off' : 'auto', // Configure Enemy, Potions: 'auto' only potions that pour themselves (default, owner 10 Dec 2026; brewery.js poursAlone), 'all' every belt potion as drunk (the page until then), 'off' none
 
-    temperAllOn: store.get('temperAllOn', true) !== false, temperAllLvl: Math.max(1, Math.min(5, Math.floor(+store.get('temperAllLvl', 5)) || 5)),
+    temperAllOn: store.get('temperAllOn', true) !== false, temperAllLvl: Math.max(1, Math.min(10, Math.floor(+store.get('temperAllLvl', 5)) || 5)),
     opt: null, optJob: null, last: null,
     keepSup: new Set(), blockSup: new Set(), supOpen: new Set(), supFind: '', supMsg: '', // support picker: pinned for the search, folded groups opened by hand, search text, last message
   };
@@ -30051,10 +30051,11 @@ window.BOStartApp = function () {
   const temperTicked = new Set(), temperBox = () => st.ch && st.ch.temperOwn ? temperTicked.has(st.ch.id) : st.temperAllOn;
   function temperAllNow() { return temperBox() ? st.temperAllLvl : 0; }
 
+
   function temperAllHtml() {
     return '<div class="temper-all"><label class="check-row"><input type="checkbox" data-tall="on"' + (temperBox() ? ' checked' : '') + '><span>Temper every support gem to level</span></label> ' +
       '<select data-tall="lvl" aria-label="Tempering level for every support gem"' + (temperBox() ? '' : ' disabled') + '>' +
-      [1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + (n === st.temperAllLvl ? ' selected' : '') + '>' + n + ' / 5</option>').join('') + '</select>' +
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<option value="' + n + '"' + (n === st.temperAllLvl ? ' selected' : '') + '>' + (n > 5 ? n : n + ' / 5') + '</option>').join('') + '</select>' +
       ' <span class="meta">Counts each support at this Forge Tempering level in every number and search; a gem tempered higher keeps its own level. Off: only the levels from your save or the Tempering row.</span></div>';
   }
   function syncTemperAll() {
@@ -32493,7 +32494,7 @@ window.BOStartApp = function () {
     const t = e.target, k = t && t.dataset && t.dataset.tall; if (!k) return;
     if (k === 'on' && st.ch && st.ch.temperOwn) temperTicked[t.checked ? 'add' : 'delete'](st.ch.id);
     else if (k === 'on') { st.temperAllOn = t.checked; store.set('temperAllOn', st.temperAllOn); }
-    else if (k === 'lvl') { st.temperAllLvl = Math.max(1, Math.min(5, Math.floor(+t.value) || 5)); store.set('temperAllLvl', st.temperAllLvl); }
+    else if (k === 'lvl') { st.temperAllLvl = Math.max(1, Math.min(10, Math.floor(+t.value) || 5)); store.set('temperAllLvl', st.temperAllLvl); }
     else return;
     syncTemperAll();
     render(); if (planner && !$('#buildPane').hidden) planner.render();
@@ -38238,4 +38239,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'f6d6abb59a97';
+;window.BO_SIM_STAMP = '715c52ae39e6';

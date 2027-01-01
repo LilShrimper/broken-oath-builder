@@ -3380,7 +3380,7 @@ body.ladder-page #buildSummary { display: none !important; } /* the character st
 /* ---------- Recent Patch tab (patches.js) ---------- */
 .patch-pane .pt-views { margin: 0 0 12px; }
 .pt-notify { padding: 10px 14px; }
-.pt-notify .check { margin: 0 0 4px; font-size: 13.5px; }
+.pt-notify .check { width: fit-content; margin: 0 0 4px; font-size: 13.5px; } /* only the box and its words take the click, not the whole row (player report, 1 Jan 2027) */
 .pt-notify .hint { margin: 0; }
 .pt-controls .pt-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .pt-controls select { max-width: 100%; }

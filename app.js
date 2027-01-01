@@ -1,4 +1,4 @@
-window.BO_APP_V = 1071;
+window.BO_APP_V = 1072;
 
 
 

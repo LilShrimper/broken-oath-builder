@@ -1404,6 +1404,8 @@ b.bs-rename:hover, b.bs-rename:focus-visible { border-bottom-color: var(--dashbo
 .bs-name-more input { width: 56px; }
 .bs-name-edit ~ small { display: none; }
 .bs-cell small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-zero { color: var(--bad); font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.bs-zero[hidden] { display: none; }
 .bs-cell a.bs-dummy { color: var(--accent); font-size: 11px; line-height: 1.25; text-decoration: none; }
 .bs-cell a.bs-dummy:hover, .bs-cell a.bs-dummy:focus-visible { text-decoration: underline; }
 .bs-share { align-items: stretch; gap: 6px; padding: 8px 12px; }

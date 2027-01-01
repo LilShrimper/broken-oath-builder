@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '715c52ae39e6';
+self.BO_SIM_STAMP = 'a4e72a59b67e';
 
 
 
@@ -3121,6 +3121,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+  function zeroWhy(r) {
+    if (!r || r.dps !== 0) return '';
+    const off = (r.counted || []).find(e => e.l && e.l.Rule === 'hands_off'); if (off) return '0 because of ' + off.src + ': You deal no Damage yourself';
+    const main = (r.notes || []).map(n => /^(.+): only your main Skill deals Damage/.exec(n)).find(Boolean); if (main) return '0 because of ' + main[1] + ': only your main Skill deals Damage';
+    return r.fired && !(r.fired.pace > 0) ? '0 because the trigger of this Skill never fires' : '';
+  }
+
+
+
 
 
 
@@ -3151,6 +3160,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     { const on = S5.lit(GD, c, hero.attributes); if (on !== c) { c = on; g = c.skills.find(s => s.id === id); hero = S5.heroSheet(GD, c, opts); } } // a fifth or sixth support short of its Attribute is dark (sim125.js lit)
     const r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), miss = weaponMiss(GD, ch, sk);
     if (miss) { r.weaponMiss = miss; r.notes.push(miss + ': in the game it will not work.'); }
+    { const why = zeroWhy(r); if (why) { r.zeroWhy = why; r.notes.unshift(why); } }
     return Object.assign(r, { hero, gemOwn: g.level, isAttack: sk.WeaponPct != null, weapon: S5.weaponOf(GD, c), enemy: Object.assign(S5.enemyOf(GD, opts), { level: opts.ruptureLevel || opts.rivenTier || 1 }),
       curses: curseRows(GD, ch, o, hero), laidMark: laidMark(GD, hero, o), sources: sourceRows(GD, ch, o), mana: manaUse(GD, c, hero, r, S5.paysLife(GD, hero, id, g.supports)) });
   }

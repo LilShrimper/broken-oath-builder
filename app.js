@@ -1,4 +1,4 @@
-window.BO_APP_V = 1073;
+window.BO_APP_V = 1074;
 
 
 
@@ -28930,6 +28930,15 @@ window.BOCloud = function (ctx) {
 
 
 
+  function zeroWhy(r) {
+    if (!r || r.dps !== 0) return '';
+    const off = (r.counted || []).find(e => e.l && e.l.Rule === 'hands_off'); if (off) return '0 because of ' + off.src + ': You deal no Damage yourself';
+    const main = (r.notes || []).map(n => /^(.+): only your main Skill deals Damage/.exec(n)).find(Boolean); if (main) return '0 because of ' + main[1] + ': only your main Skill deals Damage';
+    return r.fired && !(r.fired.pace > 0) ? '0 because the trigger of this Skill never fires' : '';
+  }
+
+
+
 
 
 
@@ -28960,6 +28969,7 @@ window.BOCloud = function (ctx) {
     { const on = S5.lit(GD, c, hero.attributes); if (on !== c) { c = on; g = c.skills.find(s => s.id === id); hero = S5.heroSheet(GD, c, opts); } } // a fifth or sixth support short of its Attribute is dark (sim125.js lit)
     const r = S5.calcSkill(GD, c, id, Object.assign({}, opts, { hero })), miss = weaponMiss(GD, ch, sk);
     if (miss) { r.weaponMiss = miss; r.notes.push(miss + ': in the game it will not work.'); }
+    { const why = zeroWhy(r); if (why) { r.zeroWhy = why; r.notes.unshift(why); } }
     return Object.assign(r, { hero, gemOwn: g.level, isAttack: sk.WeaponPct != null, weapon: S5.weaponOf(GD, c), enemy: Object.assign(S5.enemyOf(GD, opts), { level: opts.ruptureLevel || opts.rivenTier || 1 }),
       curses: curseRows(GD, ch, o, hero), laidMark: laidMark(GD, hero, o), sources: sourceRows(GD, ch, o), mana: manaUse(GD, c, hero, r, S5.paysLife(GD, hero, id, g.supports)) });
   }
@@ -30883,6 +30893,7 @@ window.BOStartApp = function () {
       $('#bsDps').textContent = ok ? num(tot) : '–';
 
       const pd = $('#bsPanelDps'); if (pd) pd.textContent = ok && isFinite(r.dps) ? num(r.dps) : '–';
+      { const z = $('#bsZeroWhy'), why = ok && r.zeroWhy || ''; if (z) { z.hidden = !why; z.textContent = why; } } // why it reads 0 (build125.js zeroWhy)
       $('#bsDpsRow').title = runs.length ? 'Combined DPS of the selected skill and ' + runs.length + ' included skill' + (runs.length > 1 ? 's' : '') + ' (' + [r.name].concat(runs.map(x => x.r.name)).join(' + ') + ') against the target picked below' : 'Total DPS of the selected skill against the target picked below'; }
     drawTargets();
     const { life, mana, es, res, resTip, resParts, attributes } = defenceStats(ok ? r : null);
@@ -38239,4 +38250,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '715c52ae39e6';
+;window.BO_SIM_STAMP = 'a4e72a59b67e';

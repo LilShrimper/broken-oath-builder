@@ -1,4 +1,4 @@
-window.BO_APP_V = 1066;
+window.BO_APP_V = 1068;
 
 
 
@@ -6578,8 +6578,10 @@ window.BOPlanner = function (ctx) {
   function linkField(ch, r, rs, edit, dis) {
     const sk = GD.skills[lc(r.skill)]; if (!sk) return '';
     const by = (r.sock ? r.sock.supports : []).map(x => GD.supports[lc(x).replace('@granted', '')]).filter(x => x && x.LinkTurns);
+
+    if (SIM.dealsDamage(GD, r.skill)) for (const t of window.BOSim125.redTriggers(GD, { items: (ch.items || []).filter(i => i && i.rarity === 'Unique') })) by.push({ Name: window.BOSim125.triggerName(GD, t.support) });
     if (!by.length) return '';
-    const links = PARTS.linkIds(r.sock.conduit), linked = links.map(lc), bar = onBar(ch).map(lc), wield = weaponSkills(ch), kind = by.map(x => x.Name).join(' / ');
+    const links = PARTS.linkIds((r.sock || {}).conduit), linked = links.map(lc), bar = onBar(ch).map(lc), wield = weaponSkills(ch), kind = by.map(x => x.Name).join(' / ');
 
     const own = new Map(rs.map(x => [lc(x.skill), x.skill]));
     const at = x => { const n = bar.indexOf(lc(x.Id)); return n >= 0 ? n : bar.length + (wield.includes(lc(x.Id)) ? 0 : 1); };
@@ -19563,7 +19565,7 @@ window.BOFaq = function (ctx) {
     ]));
     h += card("Sigils and Danger", list([
       "A Sigil adds one prize and one danger to a map. If you fall, one shatters. Right-click one in your pouch to slot it.",
-      "<b>Each point of Danger</b> pays 8% more loot, 10% more chance for reds and 4% more Experience, and gives the boss 3% more Life and his warned blows 4% more Damage. Sigils and the mods you light on Riven maps add to it. Core Pressure pays by its own numbers (see <b>The Core</b> below).",
+      "<b>Each point of Danger</b> pays 8% more loot, 10% more chance for reds and 4% more Experience, and gives the boss 3% more Life and his warned blows 2% more Damage. Sigils and the mods you light on Riven maps add to it. Core Pressure pays by its own numbers (see <b>The Core</b> below).",
       "A <b>Sigilbearer</b> drops Sigils. If it escapes, it sheds one.",
       "A <b>red Oath Sigil</b> gives a map one Oath, one Burden and one sure reward, and takes 2 places. If you fall, it shatters first.",
       "On Riven maps an amber row among the mods is a weak spot of your hero: fix it, or light another mod.",
@@ -26895,7 +26897,20 @@ window.BOCloud = function (ctx) {
 
 
   const otherUse = (GD, sid) => +((/Any other use charges it by (\d+(?:\.\d+)?)%/.exec((GD.supports[sid] || {}).Text || (GD.supports[sid] || {}).Description || '') || [])[1] || 0);
-  const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
+
+
+
+
+  const RED_TRIGGERS = new WeakMap();
+  const redTriggers = (GD, ch) => {
+    let all = RED_TRIGGERS.get(GD);
+    if (!all) { all = new Map(); for (const [id, u] of Object.entries(GD.uniques || {})) arr(u.Mods).forEach((m, i) => { const l = lineOf(m), a = (l && l.Args) || {}, energy = lc(a.energy) === 'its use time' ? 10000 : +a.energy; if (l && l.Rule === 'cast_on' && lc(a.skill) === 'linked' && TRIGGER_EVENTS.has(lc(a.event)) && energy > 0) all.set(lc(id), { i, t: { support: lc(id), event: lc(a.event), energy } }); }); RED_TRIGGERS.set(GD, all); }
+    const out = []; if (all.size && is132(GD)) for (const it of ch.items || []) { const r = it.unique && all.get(lc(it.unique)); if (r && !(it.offLines || []).includes(r.i)) out.push(r.t); }
+    return out;
+  };
+  const triggerName = (GD, id) => ((GD.supports[id] || (GD.uniques || {})[id] || {}).Name) || '';
+
+  const triggerIn = (GD, gem, ch) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return ch && linksOf(gem).length ? redTriggers(GD, ch)[0] || null : null; };
 
 
 
@@ -26935,23 +26950,26 @@ window.BOCloud = function (ctx) {
 
   const CAST_ON = P => arr(P && P.Mods).some(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked');
   function curseStands(GD, ch, id, main) {
-    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s]));
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s])) || !!triggerIn(GD, g, ch);
     if (me && me.supports.includes('woe_bearer')) return true; // 0x6f3b730 passes over a gem with it (row +0x28)
     const by = gems.filter(s => s.id !== lc(id) && bar.has(s.id) && linksTo(s, lc(id)) && holds(s)), own = !!me && me.link !== undefined && !linksOf(me).length && holds(me);
     if (!by.length && !own) return true;
     const m = gems.find(s => s.id === lc(main)); if (!m) return true;
-    const T = triggerIn(GD, by.length ? by.find(s => s === m) : me);
+    const T = triggerIn(GD, by.length ? by.find(s => s === m) : me, ch);
     return !!T && dealsDamage(GD, m.id) && (bodyCrits(GD, m, T.event) || (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m));
   }
 
   function triggerOf(GD, ch, id, opts) {
     const gems = ch.skills || [], me = gems.find(s => s.id === id);
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
-    const by = gems.find(s => s.id !== id && linksTo(s, id) && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
-    const fired = g => gems.some(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s)) || !!ownTrigger(GD, g);
+
+
+    const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc)), holder = s => !bar.size || bar.has(s.id) || s.id === pin;
+    const byAll = gems.filter(s => s.id !== id && linksTo(s, id) && holder(s) && triggerIn(GD, s, ch)), by = byAll.find(s => s.id === (lc(opts.triggerSource) || pin)) || byAll[0], ownT = ownTrigger(GD, me);
+    const fired = g => gems.some(s => s.id !== g.id && holder(s) && linksTo(s, g.id) && triggerIn(GD, s, ch)) || !!ownTrigger(GD, g);
     const canFire = (g, any, ev) => dealsDamage(GD, g.id) && (bodyCrits(GD, g, ev) || (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g)) && (any || !fired(g));
     if (opts.triggerSource) {
-      const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
+      const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by, ch) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
       return g && g.id !== id && canFire(g, true, t.event) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
     }
 
@@ -26959,12 +26977,11 @@ window.BOCloud = function (ctx) {
 
 
 
-    const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc));
 
 
 
     if (bar.size && !bar.has(id)) return null;
-    if (by) return canFire(by, by.id === pin, triggerIn(GD, by).event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
+    if (by) { const t = triggerIn(GD, by, ch); return canFire(by, by.id === pin, t.event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, t.support, by.id === pin) }, t) : null; }
     if (!ownT || (pin && pin === id)) return null;
 
     const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true, ownT.event)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false, ownT.event));
@@ -26975,8 +26992,8 @@ window.BOCloud = function (ctx) {
 
 
   function turnsOf(GD, ch, id, source, support, isMain) {
-    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => bar.size && !bar.has(g.id) ? [] : gems.filter(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s));
-    const out = gems.filter(g => g.id !== source && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (linked(g).length ? linked(g).some(s => s.id === source && triggerIn(GD, s).support === support)
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => bar.size && !bar.has(g.id) ? [] : gems.filter(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s, ch));
+    const out = gems.filter(g => g.id !== source && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (linked(g).length ? linked(g).some(s => s.id === source && triggerIn(GD, s, ch).support === support)
       : isMain && bar.has(g.id) && (ownTrigger(GD, g) || {}).support === support)).map(g => g.id);
     return out.includes(id) ? out : [id];
   }
@@ -27377,6 +27394,7 @@ window.BOCloud = function (ctx) {
       if (l.Rule === 'spend_stacks' && is132(GD) && lc((l.Args || {}).stack) === 'fury') { const n = +((ch.blessings || []).find(b => lc(b.id) === 'fury') || {}).stacks || 0; if (!isMinion && !standing && ruleTags(l).every(t => tags.has(t))) { if (n > 0) fit.push({ l: { Stat: 'damage_more', V: (+l.Args.v || 0) * n }, src: e.src }); else notCounted.push({ src: e.src, line: l }); } continue; }
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'maim' && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; } // ctx.when, above
 
+      if (l.Rule === 'cast_on' && redTriggers(GD, ch).length && lc((l.Args || {}).skill) === 'linked' && TRIGGER_EVENTS.has(lc((l.Args || {}).event)) && (ch.skills || []).some(g => linksOf(g).length)) continue; // a red's trigger: counted at the Skill it fires (redTriggers)
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
       if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { const A = l.Args || {}, n = +A.max || 1; fit.push(e); if (+A.v && +A.v !== 35) { again += n * A.v / 100; jumpWhole += n * (1 - A.v / 100); } else jumpHits += n; } continue; } // the parts step below; its own share: canChain above
@@ -28122,7 +28140,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   api.tagsOf = tagsOf; api.COUNTS_AS = AS; // build125.js tagScope
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -30361,7 +30379,7 @@ window.BOStartApp = function () {
       $('#cocSelect').innerHTML = '<option value="auto">As in your save' + (r.fired && st.coc === undefined ? ' (' + esc(r.fired.sourceName) + ')' : ' (not triggered)') + '</option><option value="none">Not triggered (' + (isFiredAttack ? 'used by hand' : 'cast by hand') + ')</option>' +
         atks.map(a => '<option value="' + esc(a.id) + '">Triggered by ' + esc(a.name) + "'s crits</option>").join('');
       $('#cocSelect').value = cur;
-      $('#cocName').textContent = r.fired && GD.supports[r.fired.support] ? GD.supports[r.fired.support].Name : 'Cast on Crit';
+      $('#cocName').textContent = r.fired && S5.triggerName(GD, r.fired.support) || 'Cast on Crit';
       $('#cocInfo').textContent = r.fired ? num(r.fired.pace, 2) + (r.isAttack ? ' strikes/s: ' : ' casts/s: ') + (r.fired.event === 'use' ? 'charged by each use of ' + r.fired.sourceName : Math.round((r.fired.event === 'crit' ? r.fired.crit / 100 : 1) * 100) + '% of ' + r.fired.sourceName + "'s volleys crit") : '';
     }
     renderSupportPicker(r);
@@ -31835,7 +31853,7 @@ window.BOStartApp = function () {
     const lines = [
       'Anonymous check report from Broken Oath Builder (game data ' + (GD_BUILD ? GD_BUILD + ', ' : '') + String(GD.filesAt || GD.builtAt).slice(0, 10) + ').', '',
       '- Class / level: ' + st.ch.classId + ' ' + st.ch.level + (r.hero ? ' (Str ' + r.hero.attributes.str + ', Dex ' + r.hero.attributes.dex + ', Int ' + r.hero.attributes.int + ')' : ''),
-      '- Skill: ' + st.skill + ' gem ' + (r.gem ? r.gemOwn + '+' + (r.gem - r.gemOwn) : '?') + (r.fired ? ', ' + ((GD.supports[r.fired.support] || {}).Name || 'Cast on Crit') + ' from ' + r.fired.source + ' (' + f2(r.fired.pace) + '/s)' : ''),
+      '- Skill: ' + st.skill + ' gem ' + (r.gem ? r.gemOwn + '+' + (r.gem - r.gemOwn) : '?') + (r.fired ? ', ' + (S5.triggerName(GD, r.fired.support) || 'Cast on Crit') + ' from ' + r.fired.source + ' (' + f2(r.fired.pace) + '/s)' : ''),
       '- Supports: none', // the names were never filled in on Patch 125 data; text kept as it was (docs/OPEN_PROBLEMS.md)
       '- Uniques worn: ' + (uniq.join(', ') || 'none'),
       '- Sheet settings: enemy boss' + (hallowOn(st.ch) ? ' on Hallowed Ground' : '') + ', ' + (st.hps ? 'hits per second set by hand ' + st.hps + '/s' : st.cps ? 'fight cast rate ' + st.cps + '/s' : 'sheet cast rate') + (st.charges && st.charges.bloodlust ? ', Bloodlust ' + st.charges.bloodlust : '') + (r.curses && r.curses.length ? ', curses ' + r.curses.map(c => c.id).join('+') : ''),
@@ -34521,7 +34539,7 @@ window.BOStartApp = function () {
     const cocSrcAtk = base.fired && ((GD.skills[String(base.fired.source).toLowerCase()] || {}).Tags || []).includes('Attack');
     const cocNote = base.fired && base.fired.sourceName
       ? base.fired.event === 'use' ? ' ' + ((GD.supports[base.fired.support] || {}).Name || '') + ': ' + sName(st.skill) + ' is charged by each use of ' + base.fired.sourceName + ', so the nodes that quicken ' + base.fired.sourceName + ' score here too.'
-        : ' Cast on Crit: ' + sName(st.skill) + (base.isAttack ? ' strikes' : ' is cast') + ' when ' + base.fired.sourceName + ' lands a critical hit, so ' + base.fired.sourceName + '\'s crit chance and ' + (cocSrcAtk ? 'attack' : 'cast') + ' speed raise its DPS and those nodes score here too.' : '';
+        : ' ' + (S5.triggerName(GD, base.fired.support) || 'Cast on Crit') + ': ' + sName(st.skill) + (base.isAttack ? ' strikes' : ' is cast') + ' when ' + base.fired.sourceName + ' lands a critical hit, so ' + base.fired.sourceName + '\'s crit chance and ' + (cocSrcAtk ? 'attack' : 'cast') + ' speed raise its DPS and those nodes score here too.' : '';
     if (base.error || base.unsupported || !(base.dps > 0)) { $('#treeStatus').textContent = 'Node DPS values need a damage skill: pick one in the Skill box.'; paintTree(); bestList(); return; }
     const { o, co, more, b, have, dw, val } = v;
     T.scores.w = dw;
@@ -38183,4 +38201,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '9a93277d69ef';
+;window.BO_SIM_STAMP = '39435ca99ca9';

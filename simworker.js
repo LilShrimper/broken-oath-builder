@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '9a93277d69ef';
+self.BO_SIM_STAMP = '39435ca99ca9';
 
 
 
@@ -1311,7 +1311,20 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const otherUse = (GD, sid) => +((/Any other use charges it by (\d+(?:\.\d+)?)%/.exec((GD.supports[sid] || {}).Text || (GD.supports[sid] || {}).Description || '') || [])[1] || 0);
-  const triggerIn = (GD, gem) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return null; };
+
+
+
+
+  const RED_TRIGGERS = new WeakMap();
+  const redTriggers = (GD, ch) => {
+    let all = RED_TRIGGERS.get(GD);
+    if (!all) { all = new Map(); for (const [id, u] of Object.entries(GD.uniques || {})) arr(u.Mods).forEach((m, i) => { const l = lineOf(m), a = (l && l.Args) || {}, energy = lc(a.energy) === 'its use time' ? 10000 : +a.energy; if (l && l.Rule === 'cast_on' && lc(a.skill) === 'linked' && TRIGGER_EVENTS.has(lc(a.event)) && energy > 0) all.set(lc(id), { i, t: { support: lc(id), event: lc(a.event), energy } }); }); RED_TRIGGERS.set(GD, all); }
+    const out = []; if (all.size && is132(GD)) for (const it of ch.items || []) { const r = it.unique && all.get(lc(it.unique)); if (r && !(it.offLines || []).includes(r.i)) out.push(r.t); }
+    return out;
+  };
+  const triggerName = (GD, id) => ((GD.supports[id] || (GD.uniques || {})[id] || {}).Name) || '';
+
+  const triggerIn = (GD, gem, ch) => { for (const sid of (gem && gem.supports) || []) { const l = triggerRule(GD.supports[sid]); if (l) return { support: sid, event: lc(l.Args.event), energy: +l.Args.energy }; } return ch && linksOf(gem).length ? redTriggers(GD, ch)[0] || null : null; };
 
 
 
@@ -1351,23 +1364,26 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   const CAST_ON = P => arr(P && P.Mods).some(l => l && l.Rule === 'cast_on' && lc((l.Args || {}).skill) === 'linked');
   function curseStands(GD, ch, id, main) {
-    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s]));
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), me = gems.find(s => s.id === lc(id)), holds = g => ((g && g.supports) || []).some(s => CAST_ON(GD.supports[s])) || !!triggerIn(GD, g, ch);
     if (me && me.supports.includes('woe_bearer')) return true; // 0x6f3b730 passes over a gem with it (row +0x28)
     const by = gems.filter(s => s.id !== lc(id) && bar.has(s.id) && linksTo(s, lc(id)) && holds(s)), own = !!me && me.link !== undefined && !linksOf(me).length && holds(me);
     if (!by.length && !own) return true;
     const m = gems.find(s => s.id === lc(main)); if (!m) return true;
-    const T = triggerIn(GD, by.length ? by.find(s => s === m) : me);
+    const T = triggerIn(GD, by.length ? by.find(s => s === m) : me, ch);
     return !!T && dealsDamage(GD, m.id) && (bodyCrits(GD, m, T.event) || (!lasting(GD, m.id) || fillsTriggers(GD, m.id)) && !placedBy(m));
   }
 
   function triggerOf(GD, ch, id, opts) {
     const gems = ch.skills || [], me = gems.find(s => s.id === id);
     if (!dealsDamage(GD, id) || lasting(GD, id) || placedBy(me)) return null;
-    const by = gems.find(s => s.id !== id && linksTo(s, id) && triggerIn(GD, s)), ownT = ownTrigger(GD, me);
-    const fired = g => gems.some(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s)) || !!ownTrigger(GD, g);
+
+
+    const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc)), holder = s => !bar.size || bar.has(s.id) || s.id === pin;
+    const byAll = gems.filter(s => s.id !== id && linksTo(s, id) && holder(s) && triggerIn(GD, s, ch)), by = byAll.find(s => s.id === (lc(opts.triggerSource) || pin)) || byAll[0], ownT = ownTrigger(GD, me);
+    const fired = g => gems.some(s => s.id !== g.id && holder(s) && linksTo(s, g.id) && triggerIn(GD, s, ch)) || !!ownTrigger(GD, g);
     const canFire = (g, any, ev) => dealsDamage(GD, g.id) && (bodyCrits(GD, g, ev) || (!lasting(GD, g.id) || fillsTriggers(GD, g.id)) && !placedBy(g)) && (any || !fired(g));
     if (opts.triggerSource) {
-      const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
+      const g = gems.find(s => s.id === lc(opts.triggerSource)), t = by && by === g ? triggerIn(GD, by, ch) : ownT || { support: 'cast_on_crit', event: 'crit', energy: +((triggerRule(GD.supports.cast_on_crit) || {}).Args || {}).energy || 0 };
       return g && g.id !== id && canFire(g, true, t.event) && t.energy > 0 ? Object.assign({ source: g.id, mode: 'chosen', turns: [id] }, t) : null;
     }
 
@@ -1375,12 +1391,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc));
 
 
 
     if (bar.size && !bar.has(id)) return null;
-    if (by) return canFire(by, by.id === pin, triggerIn(GD, by).event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
+    if (by) { const t = triggerIn(GD, by, ch); return canFire(by, by.id === pin, t.event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, t.support, by.id === pin) }, t) : null; }
     if (!ownT || (pin && pin === id)) return null;
 
     const pinned = pin && bar.has(pin) && gems.find(g => g.id === pin), can = pinned ? [pinned].filter(g => canFire(g, true, ownT.event)) : gems.filter(g => g.id !== id && bar.has(g.id) && canFire(g, false, ownT.event));
@@ -1391,8 +1406,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   function turnsOf(GD, ch, id, source, support, isMain) {
-    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => bar.size && !bar.has(g.id) ? [] : gems.filter(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s));
-    const out = gems.filter(g => g.id !== source && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (linked(g).length ? linked(g).some(s => s.id === source && triggerIn(GD, s).support === support)
+    const gems = ch.skills || [], bar = new Set((ch.bar || []).map(lc)), linked = g => bar.size && !bar.has(g.id) ? [] : gems.filter(s => s.id !== g.id && linksTo(s, g.id) && triggerIn(GD, s, ch));
+    const out = gems.filter(g => g.id !== source && dealsDamage(GD, g.id) && !lasting(GD, g.id) && !placedBy(g) && (linked(g).length ? linked(g).some(s => s.id === source && triggerIn(GD, s, ch).support === support)
       : isMain && bar.has(g.id) && (ownTrigger(GD, g) || {}).support === support)).map(g => g.id);
     return out.includes(id) ? out : [id];
   }
@@ -1793,6 +1808,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (l.Rule === 'spend_stacks' && is132(GD) && lc((l.Args || {}).stack) === 'fury') { const n = +((ch.blessings || []).find(b => lc(b.id) === 'fury') || {}).stacks || 0; if (!isMinion && !standing && ruleTags(l).every(t => tags.has(t))) { if (n > 0) fit.push({ l: { Stat: 'damage_more', V: (+l.Args.v || 0) * n }, src: e.src }); else notCounted.push({ src: e.src, line: l }); } continue; }
       if (l.Rule === 'lay_on_hit' && lc((l.Args || {}).of) === 'maim' && ruleTags(l).every(t => tags.has(t))) { fit.push(e); continue; } // ctx.when, above
 
+      if (l.Rule === 'cast_on' && redTriggers(GD, ch).length && lc((l.Args || {}).skill) === 'linked' && TRIGGER_EVENTS.has(lc((l.Args || {}).event)) && (ch.skills || []).some(g => linksOf(g).length)) continue; // a red's trigger: counted at the Skill it fires (redTriggers)
       if (l.Rule === 'combo') { const c = comboLine(l); if (c) fit.push({ l: c, src: e.src }); else notCounted.push({ src: e.src, line: l }); continue; }
       if (l.Stat === 'engine' && ENGINE_READS.has(lc(l.Read)) && l.N > 0) { fit.push(e); continue; }
       if (l.Rule === 'unused_jumps') { if (canChain && (e.own || ruleTags(l).some(t => tags.has(t)))) { const A = l.Args || {}, n = +A.max || 1; fit.push(e); if (+A.v && +A.v !== 35) { again += n * A.v / 100; jumpWhole += n * (1 - A.v / 100); } else jumpHits += n; } continue; } // the parts step below; its own share: canChain above
@@ -2538,7 +2554,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   api.tagsOf = tagsOf; api.COUNTS_AS = AS; // build125.js tagScope
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;

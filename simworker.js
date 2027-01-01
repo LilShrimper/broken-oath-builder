@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '7b0e2288fb1e';
+self.BO_SIM_STAMP = '6004ee5a421e';
 
 
 
@@ -11,7 +11,7 @@ self.BO_SIM_STAMP = '7b0e2288fb1e';
 
   function sig(l) {
     if (l.Rule) { const a = l.Args || {}; return 'R:' + l.Rule + '|' + Object.keys(a).filter(k => k !== 'v' && k !== 'look').sort().map(k => k + '=' + a[k]).join(',') + '|' + arr(l.Tags).join(','); }
-    return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : [], l.Stat === 'repeats' && l.Share != null ? 'share' + l.Share : []).join('|'); // Share: since Patch 131 a repeat names its own, and one without it would borrow "for 20% of the hit".  Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026
+    return [l.Stat, arr(l.Types).join(','), arr(l.Tags).join(','), l.Of || '', arr(l.When).join(','), arr(l.From).join(','), l.To || '', l.Per || '', l.PerStack || '', l.Read || '', l.N != null ? l.N : ''].concat(l.Pool && l.Pool !== 'life' ? l.Pool : [], l.Stat === 'repeats' && l.Share != null ? 'share' + l.Share : [], l.Also ? 'also ' + l.Also : [], l.Except ? 'except ' + l.Except : []).join('|'); // Share: since Patch 131 a repeat names its own, and one without it would borrow "for 20% of the hit".  Pool: Ar leeches Mana and was worded as Life until 28 Dec 2026. Also, Except: Patch 133 ("You and your Minions deal 7% less Damage" is no wording for your own line)
   }
 
   const numRe = v => { const s = String(v).replace('.', '\\.'), k = +v >= 1000 && Number.isInteger(+v) ? '(?:' + s + '|' + (+v).toLocaleString('en-US') + ')' : s; return new RegExp('(^|[^\\d.,]|[^\\d],)' + k + '(?![\\d.]|,\\d)'); };
@@ -617,7 +617,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const shapeOf = (GD, supId) => { const l = arr((GD.supports[lc(supId)] || {}).Mods).find(m => m && m.Rule === 'form'); return l ? SHAPES.indexOf(lc((l.Args || {}).form)) : -1; };
   const shapesClash = (GD, a, b) => lc(a) !== lc(b) && shapeOf(GD, a) >= 0 && shapeOf(GD, b) >= 0;
 
-  const TEMPER_MORE = 0.13, TEMPER_COST = 0.01; // per Tempering level of a support gem: see calcSkill
+  const TEMPER_MORE = 0.13, TEMPER_COST = 0.01, TEMPER_ROWS = 5, TEMPER_BEYOND = 0.5; // per Tempering level of a support gem: see calcSkill
+  const temperMore = n => TEMPER_MORE * Math.min(TEMPER_ROWS, n) + TEMPER_BEYOND * Math.max(0, n - TEMPER_ROWS);
   function supportSet(GD, sups) {
     let best = -1, n = 0; for (const s of sups || []) { const k = shapeOf(GD, s); if (k >= 0) { n++; if (best < 0 || k < best) best = k; } }
     const totem = (sups || []).includes('totem_support') && sups.includes('trap_support');
@@ -766,7 +767,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const AS = { 'spell damage': 'spell', 'minion damage': 'minion', 'attack damage': 'attack', attacks: 'attack', spells: 'spell', 'totems and ballistas': 'totem', totems: 'totem',
     'melee damage': 'melee', 'thrown skills': 'thrown', projectiles: 'projectile', shield: 'shield' };
   const MINION_TAGS = new Set(['minion', 'golem', 'zombie', 'skeleton_warrior', 'skeletal_mage', 'holy_elemental']);
-  const forMinions = l => l.foe || l.minionsToo || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
+
+
+
+  const forMinions = l => l.foe || l.minionsToo || lc(l.Also) === 'minion' || arr(l.Tags).some(t => MINION_TAGS.has(lc(t)));
 
 
 
@@ -967,6 +971,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const OWN_TYPE = new Set(['crit_chance_inc', 'crit_chance_base', 'crit_multi', 'area_inc', 'ailment_chance', 'repeats', 'chains', 'skill_becomes', 'skill_cost']);
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
+    if (l.Except && ctx.tags.has(lc(l.Except))) return false; // The Open Page, Patch 133: "Spells other than Movement Skills repeat +1 time" (uniques.json Except; notes). Not measured. tests/patch-133.md
     if (OWN_TYPE.has(l.Stat) && arr(l.Types).length && !arr(l.Types).some(t => ctx.tags.has(lc(t)))) return false;
     for (const w of arr(l.When)) {
       const m = /^you_wield=(.+)$/.exec(w);
@@ -1489,9 +1494,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-      const tl = TRIGGER_ROWS.has(sid) ? 0 : Math.max(0, Math.min(5, +((gem.temper || {})[sid]) || 0));
-      if (tl) add({ Stat: 'damage_more', V: TEMPER_MORE * tl }, P.Name + ' (Tempered ' + tl + ')', false, true);
-      manaMult *= Math.max(1, (+P.ManaMultiplier || 1) - (+P.ManaMultiplier > 1 ? TEMPER_COST * tl : 0));
+
+
+
+      const tl = TRIGGER_ROWS.has(sid) ? 0 : Math.max(0, +((gem.temper || {})[sid]) || 0);
+      if (tl) add({ Stat: 'damage_more', V: temperMore(tl) }, P.Name + ' (Tempered ' + tl + ')', false, true);
+      manaMult *= Math.max(1, (+P.ManaMultiplier || 1) - (+P.ManaMultiplier > 1 ? TEMPER_COST * Math.min(TEMPER_ROWS, tl) : 0));
     }
 
 
@@ -1624,7 +1632,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const woes = new Set(hero.lines.filter(({ l }) => l.fx === 'woe').map(({ l }) => l.by)).size;
     let armyN = null; const marks = (hero.lines.find(({ l }) => l.mark) || { l: {} }).l.mark || 0;
-    const perCount = l => { const p = lc(l.Per); return p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = ofHero(ch, hero, 'army', () => armyOf(GD, ch, hero.lines))) : armyN) : 0; };
+
+
+    const perCount = l => { const p = lc(l.Per); return p === 'hero_level' ? Math.max(1, +ch.level || 1) : p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = ofHero(ch, hero, 'army', () => armyOf(GD, ch, hero.lines))) : armyN) : 0; };
 
 
 
@@ -1701,9 +1711,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const calls = [], lasts = [], standing = placedBy(gem) || !!(ownerOf(GD, id) || {}).BodyAt;
     for (const e0 of all) {
       let e = e0, l = e.l;
+
+
+      if (arr(l.Tags).includes('by_hand')) { if (isMinion || handless) continue; l = Object.assign({}, l, { Tags: arr(l.Tags).filter(t => t !== 'by_hand') }); e = Object.assign({}, e, { l }); }
       if (l.Rule === 'use_last_skill') { lasts.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
       if (l.Rule === 'strike_at_once') { if (standing && calledTags(l).some(t => tags.has(t))) calls.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
-      if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
+      if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }, l.V2 != null ? { V2: +l.V2 * c / (+l.N || 1) } : {}); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
       if (l.Rule === 'focus') { const A = l.Args || {}; focus.v += +A.v || 0; focus.v2 += +A.v2 || 0; focus.src = focus.src || e.src; fit.push(e); continue; }
 
       if (l.Stat === 'energy_gain' && !scaled(l) && reaches(l, ctx)) { faster += num(l, e.roll); if (opts.fired) fit.push(e); continue; }
@@ -2560,6 +2573,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
       swornVows: (Array.isArray(R.ZoneFlags) ? R.ZoneFlags : []).filter(f => typeof f === 'string' && f.startsWith('vow:')).map(f => f.slice(4)),
 
+      ...(f => f ? { had133: +f.split('_')[1] || 0 } : {})((Array.isArray(R.ZoneFlags) ? R.ZoneFlags : []).find(f => typeof f === 'string' && /^had133_\d/.test(f))),
+
 
 
       oaths: Object.assign({}, R.OathMasteries95 || {}),
@@ -2873,7 +2888,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const tAll = Math.max(0, Math.min(5, Math.floor(+o.temperAll) || 0)), tOwn = ch.temper || {};
-    const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.min(5, Math.floor(+tOwn[id]) || 0)); if (n > 0) out[id] = n; } return out; };
+    const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.floor(+tOwn[id]) || 0); if (n > 0) out[id] = n; } return out; };
     const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
     const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
@@ -3101,7 +3116,16 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const hitTypes = r => { const out = []; if (r && r.min) TYPE_NAMES.forEach((type, t) => { const min = r.min[t] || 0, max = r.max[t] || 0; if (min + max > 0) out.push({ type, t, min, max, avg: (min + max) / 2 }); }); return out; };
 
 
-  const supportSockets = (GD, ch, skill, lvl) => S5.supportSockets(GD, lvl || ((ch && ch.gemLevels) || {})[skill] || 1);
+
+
+
+
+  const CLIMB133 = [4, 10, 30, 50, 70, 90];
+  const supportSockets = (GD, ch, skill, lvl) => {
+    const gem = S5.supportSockets(GD, lvl || ((ch && ch.gemLevels) || {})[skill] || 1); if (!(GD.apiBuild >= 133) || !ch) return gem;
+    const rungs = CLIMB133.filter(r => (+ch.rupture || 0) >= r).length, had = ch.had133;
+    return Math.max(rungs, had == null ? gem : Math.min(had, gem));
+  };
 
 
 

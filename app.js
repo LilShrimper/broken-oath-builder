@@ -1,4 +1,4 @@
-window.BO_APP_V = 1064;
+window.BO_APP_V = 1065;
 
 
 
@@ -26260,9 +26260,11 @@ window.BOCloud = function (ctx) {
     if (id === 'multiple_totems') return tags.includes('totem') || others.includes('totem_support') ? '' : 'totem';
     if (id === 'multistrike' && tags.includes('companion')) return 'swing';
 
-    const turned = others.map(x => arr((GD.supports[x] || {}).Mods).find(m => m.Stat === 'skill_becomes' && m.V >= 100)).filter(Boolean).pop(), type = lc(turned ? turned.To : S.DamageType);
+
+
+    const turns = others.map(x => arr((GD.supports[x] || {}).Mods).find(m => m.Stat === 'skill_becomes' && m.V >= 100)).filter(Boolean).map(m => lc(m.To)), turned = turns.slice(+GD.apiBuild >= 133 ? 0 : -1), type = turns.length ? turns[turns.length - 1] : lc(S.DamageType);
     const monster = lc((S.Minion || {}).MonsterId), forms = others.map(x => FORM_TAG[x]), isType = t => TYPES.includes(t);
-    const meets = t => isType(t) ? (turned ? type === t : type === t || tags.includes(t)) : tags.includes(t) || forms.includes(t) || (t === 'attack' && !tags.includes('spell')) || (monster && (t === 'minion' || t === monster))
+    const meets = t => isType(t) ? (turned.length ? turned.includes(t) : type === t || tags.includes(t)) : tags.includes(t) || forms.includes(t) || (t === 'attack' && !tags.includes('spell')) || (monster && (t === 'minion' || t === monster))
       || (t === 'movement' && sid === 'thousand_cuts') || (way === 'orb' && !F && (t === 'projectile' || t === 'chain'));
     const byTag = !need.length || id === 'totem_support' || need.some(meets) || arr(ALSO_FITS[id]).some(t => tags.includes(t)) || (way === 'bomb' && (id === 'chain' || (id === 'pierce' && sid === 'skipshell')));
 
@@ -27197,7 +27199,10 @@ window.BOCloud = function (ctx) {
       const share = eventShare(A.a, Math.max(1, +A.n || 1), +A.s || 0); if (!(share > 0)) return null;
       return Object.assign({ Stat: 'damage_more', V: Math.round(A.v * share * 1e4) / 1e4, combo: true }, el ? { Types: ['lightning', 'cold', 'fire'] } : {});
     };
-    const handless = arr((GD.minions || {}).Owners).some(o => (lc(o.Id) === id && o.BodyAt) || (o.LinkedSkill && supIds.includes(lc(o.Id)))); let handsOff = false, again = 0;
+
+
+
+    const byHand = !isMinion && !tags.has('totem'); let handsOff = false, again = 0;
     const fit = []; let faster = 0;
 
 
@@ -27295,7 +27300,7 @@ window.BOCloud = function (ctx) {
       let e = e0, l = e.l;
 
 
-      if (arr(l.Tags).includes('by_hand')) { if (isMinion || handless) continue; l = Object.assign({}, l, { Tags: arr(l.Tags).filter(t => t !== 'by_hand') }); e = Object.assign({}, e, { l }); }
+      if (arr(l.Tags).includes('by_hand')) { if (!byHand) continue; l = Object.assign({}, l, { Tags: arr(l.Tags).filter(t => t !== 'by_hand') }); e = Object.assign({}, e, { l }); }
       if (l.Rule === 'use_last_skill') { lasts.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
       if (l.Rule === 'strike_at_once') { if (standing && calledTags(l).some(t => tags.has(t))) calls.push({ src: e.src, line: l, roll: e.roll }); continue; } // the strikes step below
       if (l.Per !== undefined && l.Per !== null && l.Stat && l.PerLevel == null && (COUNTED.has(l.Stat) || l.Stat === 'effect_inc')) { const c = perCount(l); if (c > 0) { l = Object.assign({}, l, { V: (+l.V || 0) * c / (+l.N || 1), Per: undefined }, l.V2 != null ? { V2: +l.V2 * c / (+l.N || 1) } : {}); e = { l, src: e.src, own: e.own, sup: e.sup }; } }
@@ -27349,7 +27354,7 @@ window.BOCloud = function (ctx) {
       if (l.Rule === 'never_crit') { if (!isMinion && ruleTags(l).every(t => tags.has(t))) { fit.push(e); neverCrit++; hitMore.push(+(l.Args || {}).v || 0); } continue; }
 
 
-      if (l.Rule === 'hands_off') { if (!isMinion && !handless) { fit.push(e); hitMore.push(-100); handsOff = true; } continue; }
+      if (l.Rule === 'hands_off') { if (byHand) { fit.push(e); hitMore.push(-100); handsOff = true; } continue; }
 
 
 
@@ -38176,4 +38181,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '6004ee5a421e';
+;window.BO_SIM_STAMP = '9a93277d69ef';

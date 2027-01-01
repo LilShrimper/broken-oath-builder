@@ -1,4 +1,4 @@
-window.BO_APP_V = 1075;
+window.BO_APP_V = 1076;
 
 
 
@@ -26613,7 +26613,10 @@ window.BOCloud = function (ctx) {
 
 
 
-  const OWN_TYPE = new Set(['crit_chance_inc', 'crit_chance_base', 'crit_multi', 'area_inc', 'ailment_chance', 'repeats', 'chains', 'skill_becomes', 'skill_cost']);
+
+
+
+  const OWN_TYPE = new Set(['crit_chance_inc', 'crit_chance_base', 'crit_multi', 'area_inc', 'ailment_chance', 'repeats', 'chains', 'extra_projectiles', 'skill_becomes', 'skill_cost']);
   function reaches(l, ctx) {
     for (const t of arr(l.Tags)) if (!ctx.tags.has(lc(t))) return false;
     if (l.Except && ctx.tags.has(lc(l.Except))) return false; // The Open Page, Patch 133: "Spells other than Movement Skills repeat +1 time" (uniques.json Except; notes). Not measured. tests/patch-133.md
@@ -38281,4 +38284,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'e3bb124181f4';
+;window.BO_SIM_STAMP = 'c76e83c1b950';

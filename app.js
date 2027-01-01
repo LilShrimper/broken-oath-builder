@@ -1,4 +1,4 @@
-window.BO_APP_V = 1074;
+window.BO_APP_V = 1075;
 
 
 
@@ -5134,6 +5134,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
 (function (root) {
   'use strict';
   const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -5141,7 +5145,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const MIN = 0.002;       // a round that gains less ends settle
   const QUICK = 10;        // items that get a quick tree
   const PER_SLOT = 3;      // of those, at most this many for one slot
-  const LAST = 0.07;       // share of a time limit kept for the last look at fewer sockets
+  const LAST = 0.1;        // share of a time limit kept for the last look: the Dragonling with every Aspect, the tree, fewer sockets
   const THEME = 20;        // nodes of one damage kind an item is tried with (step 2)
 
   function* optimize(GD, S, ch0, skill, simOpt, cfg) {
@@ -5158,6 +5162,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const isRune = it => it.slot === 'DwarvenRune', ownRunes = (ch0.items || []).filter(isRune);
     const free = !(cfg.seconds > 0), all = free ? Infinity : cfg.seconds, cap = (own, most, share) => free ? own || Infinity : Math.min(own || most, most, share); // free: only a cap the caller names (tests)
     const gearMax = cap(cfg.gearSeconds, 600, all / 10), treeMax = cap(cfg.treeMs, 240000, all * 50), quickMax = cap(cfg.treeMs, 15000, all * 11), quickN = cfg.quick || QUICK;
+    const lostLines = new Map();
     let calcs = 0;
 
 
@@ -5189,10 +5194,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    function* sub(gen, label, lo, hi) {
+    function* sub(gen, label, lo, hi, end) {
       let top = lo;
       for (;;) {
-        if (halted()) return null; // the callers keep the build they had
+        if (halted() || (end && Date.now() > end)) return null; // the callers keep the build they had
         const r = gen.next(); if (r.done) return r.value;
         const v = r.value;
         if (v && v.need) { yield v; continue; }
@@ -5205,7 +5210,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
       const off = new Set(b.short.filter(it => !locks[it.slot])), ch = off.size ? Object.assign({}, b.ch, { items: b.ch.items.filter(i => !off.has(i)) }) : b.ch;
       const r = yield* sub(GEAR.optimize(GD, S, ch, goals, simOpt, gearCfg(Object.assign({ defence: items => cfg.defence(Object.assign({}, ch, { items })) }, more))), label, lo, hi);
-      return !r || r.error || !r.items ? b : take(judge(seated(Object.assign({}, ch, { items: r.items }))));
+      if (!r || r.error || !r.items) return b;
+      const next = Object.assign({}, ch, { items: r.items });
+      if (cfg.dragon && S.freeCrowns(GD, ch) && !S.freeCrowns(GD, next)) Object.assign(next, { dragonNodes: ch0.dragonNodes || [], dragonAspect: ch0.dragonAspect || '' }); // the red that freed a crown came off: the next step plans anew
+      return take(judge(seated(next)));
     }
 
     function* spareRunes(b, label, lo) {
@@ -5224,7 +5232,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return Object.assign({}, ch, { items: ch.items.filter(i => !s.out.includes(i)).map(i => { if (!isRune(i)) return i; const c = Object.assign({}, i); delete c.socket; delete c.seat; if (at.has(i)) c.socket = at.get(i); if (inGear.has(i)) c.seat = inGear.get(i); return c; }) });
     };
     function* treeStep(b, label, lo, hi, quick) {
-      return yield* treeOn(b, yield* spareRunes(b, label, lo), label, lo, hi, quick);
+      const t = yield* treeOn(b, yield* spareRunes(b, label, lo), label, lo, hi, quick);
+      return quick ? t : yield* dragonOn(t, label, hi, false);
+    }
+
+    function* dragonOn(b, label, at, aspects) {
+      if (!cfg.dragon || late()) return b;
+      const c = Object.assign({}, cfg.tree, { pool: cfg.pool || null, addOnly: false, dragonOnly: true, dragon: Object.assign({}, cfg.dragon, { lineages: false, aspects: !!(aspects && cfg.dragon.aspects) }), defWeight: cfg.defWeight,
+        defence: cfg.defence ? (list, oaths, dragonNodes, dragonAspect) => cfg.defence(Object.assign({}, b.ch, { passives: list }, oaths ? { oaths } : null, dragonNodes ? { dragonNodes } : null, dragonAspect != null ? { dragonAspect } : null)) : undefined });
+      const r = yield* sub(TREE.optimize(GD, S, b.ch, goals, simOpt, c), label, at, at, till), d = r && r.dragonOnly && r.dragon;
+      if (!d) return b;
+      for (const x of d.remove) if ((x.lost || []).length) lostLines.set(x.id, x.lost); // for the card: lines of a refunded node the sim does not count
+      const n = judge(Object.assign({}, b.ch, { dragonNodes: d.list }, d.aspect ? { dragonAspect: d.aspect.to } : null));
+      return n.raw > b.raw * (1 + 1e-6) ? take(n) : b;
     }
 
     function* treeOn(b, ch, label, lo, hi, quick) {
@@ -5267,6 +5287,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const gearAlone = late() ? start : yield* gearStep(start, 'Gear alone', 0.06, 0.16), gearDone = !halted();
     const first = late() ? best : yield* settle(gearAlone, 'In turns', 0.16, 0.4, 3, true);
     if (!late()) yield* fewer(best, 0.4, 0.4);
+    if (cfg.dragon && cfg.dragon.aspects && !late()) { const was = best.ch.dragonAspect || '', b = yield* dragonOn(best, 'Every Aspect', 0.4, true); if (!late() && (b.ch.dragonAspect || '') !== was) yield* settle(b, 'In turns', 0.4, 0.4, 1); }
     const plain = best, trail = [];
 
 
@@ -5330,7 +5351,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     }
 
     const cut = !halted() && late(); till = endAt;
-    if (cut || best !== plain) yield* fewer(best, 0.99, 0.99); // the build of step 1 has had its look
+    if (cut || best !== plain) { // the build of step 1 has had its look
+      yield* dragonOn(best, 'Every Aspect', 0.97, true);
+      if (cut && !late()) yield* treeStep(best, 'Last look, tree', 0.98, 0.98); // a step cut short may have left the tree behind the gear
+      yield* fewer(best, 0.99, 0.99);
+    }
 
 
     const A = new Set((ch0.passives || []).map(rid)), B = new Set((best.ch.passives || []).map(rid)), out = [], left0 = (ch0.items || []).slice(), left1 = [];
@@ -5338,9 +5363,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     for (const it of left1) { const j = left0.findIndex(o => o.slot === it.slot); out.push({ slot: it.slot, item: it, was: j >= 0 ? left0.splice(j, 1)[0] : null }); }
     for (const it of left0) out.push({ slot: it.slot, item: null, was: it });
     const gain = b => b.raw / start.raw - 1;
+    const dragonMoves = () => { const a = ch0.dragonNodes || [], b = best.ch.dragonNodes || []; return { nodes: b, aspect: best.ch.dragonAspect || '', was: ch0.dragonAspect || '', add: b.filter(id => !a.includes(id)), remove: a.filter(id => !b.includes(id)), lost: a.filter(id => !b.includes(id) && lostLines.has(id)).map(id => ({ id, lost: lostLines.get(id) })) }; };
     return {
       gain: gain(best), treeAlone: treeDone ? gain(treeAlone.v > 0 ? treeAlone : start) : null, gearAlone: gearDone ? gain(gearAlone) : null, inTurns: gain(plain), better: best.v > start.raw * (1 + 1e-6),
-      ch: best.ch, items: best.ch.items, passives: best.ch.passives, oaths: best.ch.oaths || {},
+      ch: best.ch, items: best.ch.items, passives: best.ch.passives, oaths: best.ch.oaths || {}, dragon: cfg.dragon ? dragonMoves() : null,
       slots: out, add: [...B].filter(id => !A.has(id)), remove: [...A].filter(id => !B.has(id)),
       sockets: { before: [...A].filter(isSock).length, after: [...B].filter(isSock).length }, runes: best.ch.items.filter(isRune),
       skills: goals.map((g, i) => ({ id: g.id, w: g.w, base: base[i], value: best.d[i], gain: base[i] > 0 ? best.d[i] / base[i] - 1 : 0 })), multi: goals.length > 1,
@@ -26365,6 +26391,7 @@ window.BOCloud = function (ctx) {
     for (const sid of supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
 
 
+
       if (sid === 'skyfall') tags.add('skyfall');
 
 
@@ -36015,7 +36042,7 @@ window.BOStartApp = function () {
   const gtTree = () => ({ keepDefence: $('#optKeepDef').checked, allowKeystones: $('#optKeys').checked, oaths: $('#optOaths').checked, ban: [...(st.ban || [])], keep: [...(st.keep || [])] });
 
   const gtNow = () => st.ch ? pointsIn(st.ch.passives) : 0, gtPoints = () => { const now = gtNow(), v = Math.round(+GT.points) || 0; return v > 0 ? Math.max(now, Math.min(pointsCap(), v)) : now || pointsCap(); };
-  const gtKey = () => gsKey() + '|' + JSON.stringify([gtTree(), st.ch && st.ch.oaths, gtPoints()]);
+  const gtKey = () => gsKey() + '|' + JSON.stringify([gtTree(), st.ch && st.ch.oaths, gtPoints(), optDragonKey()]);
   const GT_SECONDS = 900; // the whole run, unless "No time limit" is ticked
   function gtRun() {
     if (!st.ch || !st.skill || GT.running || !window.BOBuildOpt) return;
@@ -36023,7 +36050,7 @@ window.BOStartApp = function () {
     Object.assign(GT, { running: true, res: null, msg: '', phase: 'Starting', p: 0, t0: performance.now(), key, prev: null, halt: false });
     const o = opts({ off: new Set([...st.off].filter(k => !/^item:/.test(k))) }), co = comboOpts(); co.off = new Set([...co.off].filter(k => !/^item:/.test(k)));
     const goals = [{ id: st.skill, w: 1, opt: o }].concat(extraGoals(co)), tree = Object.assign(gtTree(), { lineOk: gsLineOk() });
-    const gen = BOBuildOpt.optimize(GD, SIM, JSON.parse(JSON.stringify(st.ch)), goals, o, { pool: gearPool(), seconds: GS.set.noLimit ? 0 : GT_SECONDS, stop: () => GT.halt && GT.gen === gen, points: gtPoints(), tree, sockets: GS.set.gtSockets, dwarvenTier: GS.set.gtRuneTier,
+    const gen = BOBuildOpt.optimize(GD, SIM, JSON.parse(JSON.stringify(st.ch)), goals, o, { pool: gearPool(), seconds: GS.set.noLimit ? 0 : GT_SECONDS, stop: () => GT.halt && GT.gen === gen, points: gtPoints(), tree, dragon: optDragon(), sockets: GS.set.gtSockets, dwarvenTier: GS.set.gtRuneTier,
       gear: Object.assign({}, GS.set, { idolAffixes: '', dmgKinds: gsKindsEff(), vowLines: planner.gear.vowAffixes, locks: gsLocks(), block: gsBlocked() }), defence: gsDefence, defWeight: GS.set.prio / 100, maxRes: GS.set.maxRes, resTarget: gsResTarget() });
     GT.gen = gen; renderCompare();
     const step = () => {
@@ -36057,8 +36084,9 @@ window.BOStartApp = function () {
   function gtEquip() {
     const r = GT.res; if (!r || !st.ch || r.key !== gtKey()) return;
     if (viewOnly()) { liveLock(); return; }
-    GT.prev = { who: gsLockKey(), b: JSON.parse(JSON.stringify({ items: st.ch.items, passives: st.ch.passives, oaths: st.ch.oaths || {} })) };
-    gtPut({ items: r.items, passives: r.passives, oaths: r.oaths }, 'The gear and tree found are on ' + st.ch.name + ' in this page.' + (st.ch.plan ? '' : ' Your save is never changed.'));
+    const d = r.dragon;
+    GT.prev = { who: gsLockKey(), b: JSON.parse(JSON.stringify(Object.assign({ items: st.ch.items, passives: st.ch.passives, oaths: st.ch.oaths || {} }, d ? { dragonNodes: st.ch.dragonNodes || [], dragonAspect: st.ch.dragonAspect || '' } : null))) };
+    gtPut(Object.assign({ items: r.items, passives: r.passives, oaths: r.oaths }, d ? { dragonNodes: d.nodes, dragonAspect: d.aspect } : null), 'The gear and tree found are on ' + st.ch.name + ' in this page.' + (st.ch.plan ? '' : ' Your save is never changed.'));
   }
   function gtBack() { const p = GT.prev; if (!p || !st.ch || p.who !== gsLockKey()) return; GT.prev = null; gtPut(p.b, 'Your gear and tree from before are back.'); }
 
@@ -36085,6 +36113,9 @@ window.BOStartApp = function () {
       (s.item && s.item.slot === 'DwarvenRune' ? ' <span class="meta">' + (s.item.socket ? 'in the tree' : 'in your gear') + '</span>' : '') + (s.item ? '<details class="gs-lines"' + (s.item.slot === 'DwarvenRune' ? ' open' : '') + '><summary>Lines</summary><div class="cmp-tip pl-tip">' + g.tip(s.item, s.item.slot) + '</div></details>' : '') + '</td></tr>').join('') + '</tbody></table></div>' + gsWordNote(r.slots.map(s => s.item));
     const say = ids => { const big = ids.filter(id => /^(Notable|Keystone|Socket|Choice)$/.test((GD.nodes[id] || {}).Kind)).map(id => '<b>' + esc(GD.nodes[id].Name) + '</b>'), n = ids.length - big.length; return big.concat(n ? [n + ' small node' + (n === 1 ? '' : 's')] : []).join(', ') || 'none'; };
     h += '<p><span class="gain up">Take ' + r.add.length + ':</span> ' + say(r.add) + '</p><p><span class="gain down">Refund ' + r.remove.length + ':</span> ' + say(r.remove) + '</p>';
+    const d = r.dragon, dsay = ids => { const big = ids.filter(id => !['Small', 'Shared', 'Entry'].includes((dNode(id) || {}).Kind)).map(id => '<b>' + esc((dNode(id) || { Name: id }).Name) + '</b>'), n = ids.length - big.length; return big.concat(n ? [n + ' small node' + (n === 1 ? '' : 's')] : []).join(', ') || 'none'; };
+    if (d && (d.add.length || d.remove.length || d.aspect !== d.was)) h += '<h3>Dragonling</h3>' + (d.aspect !== d.was ? '<p>Aspect: switch <b>' + esc(aspName(d.was)) + '</b> → <b>' + esc(aspName(d.aspect)) + '</b></p>' : '') +
+      (d.add.length || d.remove.length ? '<p><span class="gain up">Take ' + d.add.length + ':</span> ' + dsay(d.add) + '</p><p><span class="gain down">Refund ' + d.remove.length + ':</span> ' + dsay(d.remove) + '</p>' + optDragonLost({ remove: d.lost }) : '');
     h += '<p class="hint">Dwarven Rune Sockets on the tree: ' + r.sockets.before + ' now, ' + r.sockets.after + ' in this build. Sockets take a rune from Rupture Level ' + sockFrom() + '.</p>';
     if (r.tried.length) h += '<details class="gs-lines"><summary>Items a whole build was tried around</summary><ul class="opt-skills">' + r.tried.map(x => '<li><span>' + esc(BOBuildOpt.nameOf(GD, x.item)) + '</span><span class="v">' + pct(x.gain) + ' ' + what + '</span></li>').join('') + '</ul></details>';
     return h + '<p class="hint">Not every combination can be tried, so a better build may exist. Costs of items, refunds and crafts are ignored.</p></div>';
@@ -36094,7 +36125,7 @@ window.BOStartApp = function () {
     if (GT.running && GT.key !== key) { GT.job++; GT.running = false; GT.msg = 'The character or a setting changed, so the search was stopped.'; }
     if (GT.res && GT.res.key !== key) GT.res = null;
     const pick = (id, list, v) => '<select id="' + id + '"' + dis + '>' + list.map(([k, t]) => '<option value="' + k + '"' + (+v === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
-    let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Gear + Tree Sim</h2><p class="hint">Gear Set Sim keeps your tree and Optimize tree keeps your gear. This search changes both, so it can find an item that is only worth it with other nodes. Your supports, idols and Dragonling stay as they are.</p></div>' +
+    let h = '<div class="card gs-card"><div class="cmp-pick-head"><div class="gs-head-text"><h2>Gear + Tree Sim</h2><p class="hint">Gear Set Sim keeps your tree and Optimize tree keeps your gear. This search changes both, so it can find an item that is only worth it with other nodes. Your supports and idols stay as they are.</p></div>' +
       '<span class="cmp-skill-group"><label class="field inline cmp-skill"><span>Skill</span><select id="cmpSkill"' + dis + '>' + cmpSkillOptions() + '</select></label>' + (GT.running ? '' : cmpMultiHtml() + enemyBtn()) + '</span></div>' +
       bareItemsNote() + gsTopHtml(GT.running, true) + gsLocksHtml(GT.running) +
       '<div class="gs-controls"><label class="field inline" title="How many passive points the new tree may use. Empty: as many as you have taken, or all of them when none is taken"><span>Passive points</span><input type="number" min="1" max="' + pointsCap() + '" id="gtPoints" placeholder="' + (gtNow() || pointsCap()) + '" value="' + esc(GT.points) + '"' + dis + '></label>' +
@@ -36102,7 +36133,7 @@ window.BOStartApp = function () {
       '<label class="field inline" title="Rare Dwarven runes are planned with one Damage line on this tier and up to three other lines on tier 5"><span>Damage line on rare runes</span>' + pick('gtRune', [[1, 'Tier 1'], [2, 'Tier 2'], [3, 'Tier 3'], [4, 'Tier 4'], [5, 'Tier 5']], S_.gtRuneTier) + '</label></div>' +
       '<p class="hint">Dwarven runes drop with tiers 3 to 5. The Dwarven Forge (Rupture Level 200) raises a line up to tier 1.</p>' +
       '<div class="gs-controls gs-goal">' + gsPrioHtml(GT.running) + gsLayersHtml(GT.running) + gsKindsHtml(GT.running) + gsMaxResHtml(GT.running) + '</div>' +
-      '<p class="hint">New keystones, Oaths, defence notables and your Keep and Never take marks follow the Passive tree tab.</p>' +
+      '<p class="hint">New keystones, Oaths, defence notables, Plan Dragonling and your Keep and Never take marks follow the Passive tree tab.</p>' +
       '<div class="cmp-actions">' + (GT.running ? '<button class="btn ghost" type="button" data-gt="cancel">Stop</button>' : '<button class="btn" type="button" data-gt="run"' + (st.skill ? '' : ' disabled') + '>' + (GT.res ? 'Search again' : 'Find the best gear and tree') + '</button>') +
       (!GT.running && GT.prev && GT.prev.who === gsLockKey() ? '<button class="btn ghost" type="button" data-gt="back">Put my old build back</button>' : '') +
       '<span class="hint">' + (!st.skill ? 'This plan has no damage skill yet: add one on the Build tab.' : S_.noLimit ? 'Runs until everything is tried, which can take a long time. The page stays usable.' : 'Takes up to ' + GT_SECONDS / 60 + ' minutes. The page stays usable.') + '</span></div>' +
@@ -38250,4 +38281,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = 'a4e72a59b67e';
+;window.BO_SIM_STAMP = 'e3bb124181f4';

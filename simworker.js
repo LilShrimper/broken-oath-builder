@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'a4e72a59b67e';
+self.BO_SIM_STAMP = 'e3bb124181f4';
 
 
 
@@ -777,6 +777,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     if (tags.has('minion') && S.Minion && S.Minion.MonsterId) { tags.add(lc(S.Minion.MonsterId)); if (/golem/.test(id)) tags.add('golem'); if (id === 'summon_skeletal_mage') tags.add('skeletal_mage'); }
     if (tags.has('brand')) tags.add('spark');
     for (const sid of supports || []) { if (sid === 'totem_support') tags.add('totem'); if (sid === 'trap_support') tags.add('trap');
+
 
 
       if (sid === 'skyfall') tags.add('skyfall');

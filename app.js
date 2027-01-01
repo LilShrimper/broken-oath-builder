@@ -1,4 +1,4 @@
-window.BO_APP_V = 1060;
+window.BO_APP_V = 1061;
 
 
 
@@ -26919,6 +26919,10 @@ window.BOCloud = function (ctx) {
 
 
     const told = lc(opts.main || ch.main), pin = told && told !== id ? told : lc(opts.pin !== undefined ? opts.pin : told), bar = new Set((ch.bar || []).map(lc));
+
+
+
+    if (bar.size && !bar.has(id)) return null;
     if (by) return canFire(by, by.id === pin, triggerIn(GD, by).event) ? Object.assign({ source: by.id, mode: 'link', turns: turnsOf(GD, ch, id, by.id, triggerIn(GD, by).support, by.id === pin) }, triggerIn(GD, by)) : null;
     if (!ownT || (pin && pin === id)) return null;
 
@@ -38100,4 +38104,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '8b80977d3154';
+;window.BO_SIM_STAMP = '7b0e2288fb1e';

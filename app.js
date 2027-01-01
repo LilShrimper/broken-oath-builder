@@ -1,4 +1,4 @@
-window.BO_APP_V = 1065;
+window.BO_APP_V = 1066;
 
 
 
@@ -19598,7 +19598,7 @@ window.BOFaq = function (ctx) {
       "The full rules are in <b>Damage Multipliers</b> and <b>Ailments</b>.",
     ]));
     h += card("Gems and Supports", list([
-      "Support sockets open at gem levels <b>1, 2, 4, 7, 16 and 19</b>. A Support helps only the Skill it sits in, and each one makes the Skill cost more Mana.",
+      "Support sockets open for all your Skills as you clear Rupture Level <b>4, 10, 30, 50, 70 and 90</b>. Heroes from before Patch 133 keep the sockets they had. A Support helps only the Skill it sits in, and each one makes the Skill cost more Mana.",
       "Fill the sockets of your main Skill first. Mix Supports: shape, Damage, your element or Ailment.",
       "A gem plays at the highest level your attributes allow. Each gem level asks for more Strength, Dexterity or Intelligence; short on them, the gem stays lower and keeps its experience.",
       "Click a Skill, then the Fits filter: only the Supports that work with it stay.",
@@ -21631,11 +21631,13 @@ window.BOFaq = function (ctx) {
       }).join('') + '</ol>' +
         hint(N ? 'The Rupture Level the Gemwright sells each support from. Drops, trades and the Market give any support at any level.' : 'A support drops, and the Gemwright stocks or commissions it, from its level on (the game data\'s level for each support; his stock follows your Monster Level). A support\'s attribute need follows the level it dropped at.'));
     }
-    h += card('Support sockets', table(['Socket', 'Opens at gem level', 'Earliest hero level'],
-      SOCK.map((L, i) => ['<b>' + (i + 1) + '</b>', L, CL[L - 1] || ''])) +
-      hint('A socket opens when the <b>skill gem</b> reaches that level, not the hero. A gem can\'t level past what your hero level allows (next table), so the right column is the soonest it can happen. A socket that already holds a support stays open.'));
-    h += card('Gem levels', table(['Gem level', 'Hero level needed', 'Attribute needed', 'Another class\'s gem', 'Support sockets', 'Mana cost'],
-      CL.map((c, i) => { const L = i + 1; return [L, c, need(L, 0) || '–', need(L, other) || '–', SOCK.filter(s => L >= s).length, MANA[i] ? '×' + MANA[i] : '']; })) +
+
+
+    h += card('Support sockets', table(['Socket', 'Opens when you clear', 'Heroes from before Patch 133: gem level'],
+      [4, 10, 30, 50, 70, 90].map((r, i) => ['<b>' + (i + 1) + '</b>', 'Rupture Level ' + r, SOCK[i] || ''])) +
+      hint('A hero made since Patch 133 opens sockets by Rupture Level only, the same for every Skill. A hero from before keeps the old gem level rule, up to the number of sockets they had at their first login on Patch 133. Cleared Rupture Levels count for them too, where they give more.'));
+    h += card('Gem levels', table(['Gem level', 'Hero level needed', 'Attribute needed', 'Another class\'s gem', 'Mana cost'],
+      CL.map((c, i) => { const L = i + 1; return [L, c, need(L, 0) || '–', need(L, other) || '–', MANA[i] ? '×' + MANA[i] : '']; })) +
       hint('Attribute needed = the gem\'s attribute (Strength, Dexterity or Intelligence; a gem that asks for two needs half of it in each). A gem whose attribute is too low still works: it plays at the highest level your attributes meet. A support\'s requirement follows the level it dropped at. Mana cost = the skill\'s cost at that gem level.'));
     return h;
   }

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '0a3ab7bef64f';
+self.BO_SIM_STAMP = 'fe85caf2428c';
 
 
 
@@ -2751,14 +2751,19 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
     const bar2 = (Array.isArray(j.hb) ? j.hb : []).filter(h => h && typeof h === 'string' && h !== 'move');
     const oaths = {}; for (const [m, o] of Object.entries(j.om && typeof j.om === 'object' ? j.om : {})) if (m && o && typeof o === 'string') oaths[m] = o;
-    const main = skills.slice().sort((a, b) => (b.u || []).length - (a.u || []).length)[0];
+
+
+
+    const supN = id => Math.max(0, ...skills.filter(s => lc(s.k) === lc(id)).map(s => (s.u || []).length)), hits = id => { const S = GD.skills[lc(id)]; return !!S && (S.WeaponPct != null || S.BaseMin != null); };
+    const most = ids => ids.filter(id => id && id !== 'move').sort((a, b) => supN(b) - supN(a)), all = [hotbar, bar2, skills.map(s => s.k)].map(most);
+    const main = all.map(ids => ids.find(hits)).find(Boolean) || all.map(ids => ids[0]).find(Boolean) || '';
     const sig = JSON.stringify([j.c, j.l, j.p.length, j.p.slice(-3), j.t || '']);
     let hash = 0; for (let i = 0; i < sig.length; i++) hash = (hash * 31 + sig.charCodeAt(i)) | 0;
     return {
       id: 'code:' + (hash >>> 0).toString(16), name: (j.t || j.c + ' build') + ' (code)', classId: j.c, level: j.l || 1, league: '', lastZone: '',
       items, passives: j.p.filter(id => !/^start_/.test(id)), gems: [...new Set([...Object.keys(gemLevels), ...hotbar.filter(h => h && h !== 'move'), ...bar2])], gemLevels, oaths,
       sockets: skills.filter(s => (s.u || []).length).map(s => ({ skill: s.k, supports: s.u.filter(x => x && !String(x).includes('@')) })),
-      hotbar, weaponId: '', dragonNodes: j.dn || [], dragonAspect: aspectId(GD, j.da), mainSkill: main ? main.k : '', supportGems: [],
+      hotbar, weaponId: '', dragonNodes: j.dn || [], dragonAspect: aspectId(GD, j.da), mainSkill: main, pinned: '', supportGems: [],
       fromCode: true, codeWarnings: warnings,
     };
   }

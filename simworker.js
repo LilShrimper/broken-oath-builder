@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '122fac8d42ec';
+self.BO_SIM_STAMP = '0a3ab7bef64f';
 
 
 
@@ -118,7 +118,7 @@ self.BO_SIM_STAMP = '122fac8d42ec';
       case 'added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage' + (tags ? ' to ' + skillsOf(l.Tags) : '') + when;
       case 'weapon_added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage (this weapon)';
       case 'weapon_damage_inc': return fmt(v) + '% increased Damage of this weapon';
-      case 'item_defences_inc': return fmt(v) + '% increased Defences of this item';
+      case 'item_defences_inc': return fmt(v) + '% increased Defences of this item' + (DEFENCE_ON[l.On] ? ' (' + DEFENCE_ON[l.On] + ' base)' : '');
       case 'damage_inc': return fmt(v) + (+v < 0 ? '% reduced ' : '% increased ') + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'damage_more': return fmt(v) + (+v < 0 ? '% less ' : '% more ') + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'max_resist': return '+' + fmt(v) + '% to maximum ' + types + ' Resistance';
@@ -142,6 +142,8 @@ self.BO_SIM_STAMP = '122fac8d42ec';
     }
     return cap(l.Stat) + (v != null ? ' ' + fmt(v) : '') + (l.Of ? ' (' + cap(l.Of) + ')' : '') + (types ? ' [' + types + ']' : '') + who + when;
   }
+
+  const DEFENCE_ON = { Armour: 'pure Armour', 'EnergyShield Evasion': 'Evasion or Energy Shield', EvasionMixed: 'mixed Evasion' };
   const TURNED = { increased: 'reduced', reduced: 'increased', more: 'less', less: 'more', faster: 'slower', slower: 'faster', '+': '-' };
 
 
@@ -1915,6 +1917,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
 
 
+
     const armS = useS * Math.max(1, +(owner || {}).ArmTimes || 1);
     const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(armS, cdEff);
 
@@ -2499,7 +2502,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const army = !!owner && owner.Group === 'Army';
     steps.summons = steps.ailments * (army ? bodyK : 1); steps.placed = steps.summons * (owner && !army ? bodyK : 1);
     if (isMinion) notes.push('Minion damage follows the game\'s own rules but is not yet checked against the game.');
-    else if (owner) notes.push('Placed skills follow the game\'s own rules but are not yet checked against the game.');
+    else if (owner && lc(owner.Id) !== 'trap_support') notes.push('Placed skills follow the game\'s own rules but are not yet checked against the game.');
 
 
 
@@ -3168,9 +3171,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const own = ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '', pin = o.mainSkill || own;
+    const worn = id => id && (ch.sockets || []).some(s => s && lc(s.skill) === lc(id)) ? id : '', own = ch ? worn(ch.mainSkill) : '', pin = o.mainSkill || own;
     if (pin) out.main = lc(pin);
-    out.pin = lc(own);
+    out.pin = ch ? lc(worn(pinOf(ch))) : '';
     if (o.enemyHallowedGround) out.hallowed = true; // the tick in Configure Enemy (sim125 planned)
     if (+o.totemCount > 0) out.totemCount = +o.totemCount;
     if (+o.projOnTarget > 0) out.projOnTarget = +o.projOnTarget;
@@ -3394,6 +3397,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+  const pinOf = ch => !ch ? '' : ch.pinned !== undefined ? ch.pinned || '' : ch.plan ? '' : ch.mainSkill || '';
+
+
+
   const holdsUse = (GD, c, id) => c.skills.filter(s => s.id === id || String(s.link || '').split(',').map(x => x.trim()).includes(id)).some(g => (g.supports || []).some(s => lc(((S5.triggerRule((GD.supports || {})[s]) || {}).Args || {}).event) === 'use')); // Oathcall: uses of a body set off nothing
   function triggersFor(GD, ch, skillId) {
     if (skillId && S5.lasting(GD, lc(skillId))) return [];
@@ -3490,7 +3498,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { curseRoom, manaLasts, curseStands, seatRunes, lifeHeld, manaHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
+  const api = { pinOf, curseRoom, manaLasts, curseStands, seatRunes, lifeHeld, manaHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

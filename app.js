@@ -1,4 +1,4 @@
-window.BO_APP_V = 1085;
+window.BO_APP_V = 1086;
 
 
 
@@ -368,7 +368,7 @@ window.PAGE_LANGS = {
       case 'added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage' + (tags ? ' to ' + skillsOf(l.Tags) : '') + when;
       case 'weapon_added': return 'Adds ' + fmt(v) + ' to ' + fmt(v2 != null ? v2 : v) + ' ' + (types || 'Physical') + ' Damage (this weapon)';
       case 'weapon_damage_inc': return fmt(v) + '% increased Damage of this weapon';
-      case 'item_defences_inc': return fmt(v) + '% increased Defences of this item';
+      case 'item_defences_inc': return fmt(v) + '% increased Defences of this item' + (DEFENCE_ON[l.On] ? ' (' + DEFENCE_ON[l.On] + ' base)' : '');
       case 'damage_inc': return fmt(v) + (+v < 0 ? '% reduced ' : '% increased ') + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'damage_more': return fmt(v) + (+v < 0 ? '% less ' : '% more ') + (types ? types + ' ' : '') + 'Damage' + who + when;
       case 'max_resist': return '+' + fmt(v) + '% to maximum ' + types + ' Resistance';
@@ -392,6 +392,8 @@ window.PAGE_LANGS = {
     }
     return cap(l.Stat) + (v != null ? ' ' + fmt(v) : '') + (l.Of ? ' (' + cap(l.Of) + ')' : '') + (types ? ' [' + types + ']' : '') + who + when;
   }
+
+  const DEFENCE_ON = { Armour: 'pure Armour', 'EnergyShield Evasion': 'Evasion or Energy Shield', EvasionMixed: 'mixed Evasion' };
   const TURNED = { increased: 'reduced', reduced: 'increased', more: 'less', less: 'more', faster: 'slower', slower: 'faster', '+': '-' };
 
 
@@ -571,6 +573,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const twin = affixes[lc(a.Of || String(a.Id).replace(/^riven95_/i, ''))];
       affixes[lc(a.Id)] = Object.assign({ Riven: true, Kind: 'Riven' }, a, twin ? { BaseTags: twin.BaseTags, ExcludeTags: twin.ExcludeTags } : {}, twin && twin.OwnedTags ? { OwnedTags: twin.OwnedTags } : {});
     }
+
+
+    for (const [id, a] of Object.entries(affixes)) if (a.Line && a.Line.Stat === 'item_defences_inc') affixes[id] = Object.assign({}, a, { Line: Object.assign({}, a.Line, { On: (a.BaseTags || []).slice().sort().join(' ') }) });
     const uniques = {};
     for (const u of J('Items/uniques.json').uniques) uniques[lc(u.Id)] = noLook(u);
     const IB = J('Items/item_bases.json'), bases = {};
@@ -6136,7 +6141,7 @@ window.BOPlanner = function (ctx) {
       weaponId: '', dragonNodes: [], dragonAspect: '', mainSkill: '', supportGems: [], plan: true, savedAt: new Date().toISOString() };
   }
   function planFrom(ch) {
-    const p = JSON.parse(JSON.stringify(ch));
+    const p = JSON.parse(JSON.stringify(ch)); p.pinned = SIM.pinOf(ch); if (!p.pinned) delete p.pinned; // a plan without it has no Skill set as main in the game
     for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview', 'shareId', 'liveId', 'liveAt']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js); shareId: the /b/<id> link it was opened from (app.js openShared)
 
     if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? dRupturesAt(p.rupture, dCleared(p), p) : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
@@ -13945,7 +13950,7 @@ window.BOOdds = function (ctx) {
 
       oaths: Object.fromEntries(Object.entries(b.oaths || {}).filter(([m, o]) => m && typeof o === 'string' && !isHidden(m) && !isHidden(o))),
       potItems,
-      mainSkill: mainSkillOf(h), supportGems: [], fromCode: true, fromLadder: true,
+      mainSkill: mainSkillOf(h), pinned: b.main_skill && !isHidden(b.main_skill) ? b.main_skill : '', supportGems: [], fromCode: true, fromLadder: true,
       codeWarnings: ['From the ' + (h.league || '') + ' ladder (Data: Broken Oath public API). Undiscovered items, nodes and supports are left out.']
         .concat(potItems.length ? ['Potions come without their quality (counted as 0%)' + (uniqPot ? ', and a unique potion without its name: only its potion type is here' : '') + '. You can set this in the Brewery.'] : [])
         .concat(h.kept_build ? ['The game publishes this hero\'s build empty at the moment: this is the last full build the site read' + (h.kept_build.updated_at ? ' (' + String(h.kept_build.updated_at).slice(0, 16).replace('T', ' ') + ' UTC)' : '') + ', so the hero may have changed since.'] : []),
@@ -22515,7 +22520,7 @@ window.BOCharacter = function (ctx) {
   let note = null; // { id, text }: what the last Copy / Paste did, shown on that character's page
 
 
-  const UNDO_KEYS = { gear: ['items', 'idolShelf'], skill: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill'], bar: ['hotbar'], test: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill', 'testSkill', 'testNew', 'testLevel'] };
+  const UNDO_KEYS = { gear: ['items', 'idolShelf'], skill: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill', 'pinned'], bar: ['hotbar'], test: ['sockets', 'hotbar', 'gems', 'gemLevels', 'mainSkill', 'testSkill', 'testNew', 'testLevel'] };
   let undo = null; // { id, kind, label, snap }
   function remember(kind, label) {
     const ch = ctx.current(); if (!ch) return;
@@ -23357,7 +23362,7 @@ window.BOCharacter = function (ctx) {
       return render();
     }
     if (act === 'copyskills') {
-      const c = { from: cur.name, sockets: cur.testNew && planner.testOf(cur) ? cur.sockets.filter(x => x.skill !== cur.testSkill) : cur.sockets, hotbar: planner.stripTest(cur), ...planner.testGems(cur), mainSkill: cur.mainSkill || '', supportGems: cur.supportGems || [] };
+      const c = { from: cur.name, sockets: cur.testNew && planner.testOf(cur) ? cur.sockets.filter(x => x.skill !== cur.testSkill) : cur.sockets, hotbar: planner.stripTest(cur), ...planner.testGems(cur), mainSkill: cur.mainSkill || '', pinned: SIM.pinOf(cur), supportGems: cur.supportGems || [] };
       say(LS.set('clip:skills', copyOf(c)) ? 'Copied ' + plural(planner.rows(cur).length, 'skill') + ' from ' + cur.name + ' with their supports and gem levels. Open another character or plan and use Paste skills.' : 'Could not copy: this browser does not let the page store anything.');
       return render();
     }
@@ -23375,7 +23380,7 @@ window.BOCharacter = function (ctx) {
       if (had && !window.confirm('Replace the ' + plural(had, 'skill') + ' on ' + cur.name + ' with the ones copied from ' + c.from + '? Supports, gem levels and the skill bar are replaced too.')) return;
       const ch = ctx.editable(); if (!ch) return;
       const n = copyOf(c), gd = ctx.gd();
-      Object.assign(ch, { sockets: n.sockets, hotbar: n.hotbar || [], gems: n.gems || [], gemLevels: n.gemLevels || {}, mainSkill: n.mainSkill || '', supportGems: n.supportGems || [] }); delete ch.testSkill; delete ch.testNew; delete ch.testLevel;
+      Object.assign(ch, { sockets: n.sockets, hotbar: n.hotbar || [], gems: n.gems || [], gemLevels: n.gemLevels || {}, mainSkill: n.mainSkill || '', pinned: n.pinned || '', supportGems: n.supportGems || [] }); delete ch.testSkill; delete ch.testNew; delete ch.testLevel;
 
       const dropped = [];
       for (const s of ch.sockets) {
@@ -25275,7 +25280,7 @@ window.BOChat = function (ctx) {
         return j >= 0 ? old.splice(j, 1)[0] : it; });
 
       const out = Object.assign({}, p, lad.game && a.classId ? { classId: a.classId } : null, { level: a.level, items, passives: a.passives, bonusPoints: a.bonusPoints, gems: a.gems, gemLevels: a.gemLevels, sockets: a.sockets,
-        hotbar: a.hotbar, rupture: a.rupture, cleared: a.cleared, clearedTier: Math.max(a.clearedTier, +p.clearedTier || 0), ...(p.rivenBest != null ? { rivenBest: Math.max(+p.rivenBest || 0, a.clearedTier) } : {}), ...(p.deepBest != null ? { deepBest: Math.max(+p.deepBest || 0, a.cleared) } : {}), dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
+        hotbar: a.hotbar, rupture: a.rupture, cleared: a.cleared, clearedTier: Math.max(a.clearedTier, +p.clearedTier || 0), ...(p.rivenBest != null ? { rivenBest: Math.max(+p.rivenBest || 0, a.clearedTier) } : {}), ...(p.deepBest != null ? { deepBest: Math.max(+p.deepBest || 0, a.cleared) } : {}), dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, pinned: a.pinned || '', league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
       return out;
     }
 
@@ -27600,6 +27605,7 @@ window.BOCloud = function (ctx) {
     const mine = ownerOf(GD, id), owner = sup || (mine && mine.BodyAt ? mine : null);
 
 
+
     const armS = useS * Math.max(1, +(owner || {}).ArmTimes || 1);
     const cycle = opts.fired ? (opts.fired.pace > 0 ? 1 / opts.fired.pace : Infinity) : Math.max(armS, cdEff);
 
@@ -28184,7 +28190,7 @@ window.BOCloud = function (ctx) {
     const army = !!owner && owner.Group === 'Army';
     steps.summons = steps.ailments * (army ? bodyK : 1); steps.placed = steps.summons * (owner && !army ? bodyK : 1);
     if (isMinion) notes.push('Minion damage follows the game\'s own rules but is not yet checked against the game.');
-    else if (owner) notes.push('Placed skills follow the game\'s own rules but are not yet checked against the game.');
+    else if (owner && lc(owner.Id) !== 'trap_support') notes.push('Placed skills follow the game\'s own rules but are not yet checked against the game.');
 
 
 
@@ -29076,9 +29082,9 @@ window.BOCloud = function (ctx) {
 
 
 
-    const own = ch && ch.mainSkill && (ch.sockets || []).some(s => s && lc(s.skill) === lc(ch.mainSkill)) ? ch.mainSkill : '', pin = o.mainSkill || own;
+    const worn = id => id && (ch.sockets || []).some(s => s && lc(s.skill) === lc(id)) ? id : '', own = ch ? worn(ch.mainSkill) : '', pin = o.mainSkill || own;
     if (pin) out.main = lc(pin);
-    out.pin = lc(own);
+    out.pin = ch ? lc(worn(pinOf(ch))) : '';
     if (o.enemyHallowedGround) out.hallowed = true; // the tick in Configure Enemy (sim125 planned)
     if (+o.totemCount > 0) out.totemCount = +o.totemCount;
     if (+o.projOnTarget > 0) out.projOnTarget = +o.projOnTarget;
@@ -29302,6 +29308,11 @@ window.BOCloud = function (ctx) {
 
 
 
+
+  const pinOf = ch => !ch ? '' : ch.pinned !== undefined ? ch.pinned || '' : ch.plan ? '' : ch.mainSkill || '';
+
+
+
   const holdsUse = (GD, c, id) => c.skills.filter(s => s.id === id || String(s.link || '').split(',').map(x => x.trim()).includes(id)).some(g => (g.supports || []).some(s => lc(((S5.triggerRule((GD.supports || {})[s]) || {}).Args || {}).event) === 'use')); // Oathcall: uses of a body set off nothing
   function triggersFor(GD, ch, skillId) {
     if (skillId && S5.lasting(GD, lc(skillId))) return [];
@@ -29398,7 +29409,7 @@ window.BOCloud = function (ctx) {
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { curseRoom, manaLasts, curseStands, seatRunes, lifeHeld, manaHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
+  const api = { pinOf, curseRoom, manaLasts, curseStands, seatRunes, lifeHeld, manaHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -30534,7 +30545,7 @@ window.BOStartApp = function () {
 
   function buildEditable() {
     if (!st.ch || st.ch.plan) return st.ch;
-    if (st.ch !== buildCopy) st.ch = buildCopy = JSON.parse(JSON.stringify(st.ch));
+    if (st.ch !== buildCopy) { const pinned = SIM.pinOf(st.ch); st.ch = buildCopy = Object.assign(JSON.parse(JSON.stringify(st.ch)), { pinned }); } // the Main mark moves mainSkill, not the game's pin
     return st.ch;
   }
 
@@ -30609,9 +30620,10 @@ window.BOStartApp = function () {
       $('#cocSelect').innerHTML = '<option value="auto">As in your save' + (r.fired && st.coc === undefined ? ' (' + esc(r.fired.sourceName) + ')' : ' (not triggered)') + '</option><option value="none">Not triggered (' + (isFiredAttack ? 'used by hand' : 'cast by hand') + ')</option>' +
         atks.map(a => '<option value="' + esc(a.id) + '">Triggered by ' + esc(a.name) + (a.event === 'use' ? "'s uses" : !a.event || a.event === 'crit' ? "'s crits" : '') + '</option>').join('');
       $('#cocSelect').value = cur;
-      const held = atks.find(a => a.held), own = !r.fired && atks.find(a => a.own);
+      const held = atks.find(a => a.held), own = atks.find(a => a.own), pinned = own && lc(SIM.pinOf(ch)) === lc(st.skill);
       $('#cocName').textContent = S5.triggerName(GD, (r.fired || held || {}).support) || 'Cast on Crit';
-      $('#cocInfo').textContent = r.fired ? num(r.fired.pace, 2) + (r.isAttack ? ' strikes/s: ' : ' casts/s: ') + (r.fired.event === 'use' ? 'charged by each use of ' + r.fired.sourceName : Math.round((r.fired.event === 'crit' ? r.fired.crit / 100 : 1) * 100) + '% of ' + r.fired.sourceName + "'s volleys crit") : own ? "(counted as cast by hand, as on the game's own sheet; if you never cast it yourself, pick the Skill that triggers it)" : '';
+      $('#cocInfo').textContent = r.fired ? num(r.fired.pace, 2) + (r.isAttack ? ' strikes/s: ' : ' casts/s: ') + (r.fired.event === 'use' ? 'charged by each use of ' + r.fired.sourceName : Math.round((r.fired.event === 'crit' ? r.fired.crit / 100 : 1) * 100) + '% of ' + r.fired.sourceName + "'s volleys crit") + (own && st.coc === undefined ? '. If it is your main Skill in the game, it counts as cast by hand there: pick Not triggered for that number' : '')
+        : own && st.coc === undefined ? (pinned ? '(cast by hand: it is set as the main Skill in the game; if you never cast it yourself, pick the Skill that triggers it)' : '(cast by hand: no Skill on your bar triggers it)') : '';
     }
     renderSupportPicker(r);
 
@@ -33163,7 +33175,7 @@ window.BOStartApp = function () {
   }
 
   function liveCopy() {
-    const ch = JSON.parse(JSON.stringify(st.ch));
+    const ch = JSON.parse(JSON.stringify(st.ch)); ch.pinned = SIM.pinOf(st.ch); // before mainSkill becomes the Skill looked at
 
     if (st.post && st.post !== 'level') delete ch.enemyRL; else if (+st.enemyRL > 0) ch.enemyRL = +st.enemyRL;
     if (st.skill) {
@@ -38465,4 +38477,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '122fac8d42ec';
+;window.BO_SIM_STAMP = '0a3ab7bef64f';

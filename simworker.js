@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '6a1f548fc4ab';
+self.BO_SIM_STAMP = '9cb4db2b76cd';
 
 
 
@@ -3479,6 +3479,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+
+
+
 (function (root) {
   'use strict';
 
@@ -3558,8 +3562,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const SINGLE = ['Helm', 'Chest', 'Gloves', 'Boots', 'Amulet', 'Ring1', 'Ring2', 'Belt', 'DwarvenRune'];
 
 
-  const realSlot = key => /^DwarvenRune\d$/.test(key) ? 'DwarvenRune' : /^Idol\d+$/.test(key) ? 'Idol' : key;
-  const nthOf = key => /^DwarvenRune\d$/.test(key) ? key.slice(-1) - 1 : /^Idol\d+$/.test(key) ? +key.slice(4) : 0;
+  const realSlot = key => /^DwarvenRune\d+$/.test(key) ? 'DwarvenRune' : /^Idol\d+$/.test(key) ? 'Idol' : key;
+  const nthOf = key => /^DwarvenRune\d+$/.test(key) ? key.slice(11) - 1 : /^Idol\d+$/.test(key) ? +key.slice(4) : 0;
   const baseSlot = key => /^Ring\d$/.test(key) ? 'Ring' : realSlot(key);
 
   const GRID_N = 5;
@@ -3766,7 +3770,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return Number.isInteger(lo) && Number.isInteger(hi) ? Math.round(x) : Math.round(x * 100) / 100;
     };
     const dwTier = +cfg.dwarvenTier > 0 ? Math.min(5, Math.round(+cfg.dwarvenTier)) : 0;
-    const dwTierOf = af => { const n = (af.Tiers || []).length; return !n ? -1 : Math.min(n - 1, (/_Might$/.test(af.Group) ? dwTier : 5) - 1); };
+    const seatTier = dwTier || (+cfg.seatRuneTier > 0 ? Math.min(5, Math.round(+cfg.seatRuneTier)) : 0);
+    const dwTierOf = tier => af => { const n = (af.Tiers || []).length; return !n ? -1 : Math.min(n - 1, (/_Might$/.test(af.Group) ? tier : 5) - 1); };
     const gearLevel = { lineRoll, topLines: topMax, rareLines: lineMax, runeTier: runeTierMax, uniquePool: uPool, uniqueRoll: uRoll, forged, quality: newQuality, grade: newGrade, oathsworn: !!cfg.oathsworn };
     const TOP = new WeakSet(); // rare lines / Vows on the best tier for the item level (cfg.topLines counts them)
     const isRiven = id => (GD.affixes[lc(id)] || {}).Kind === 'Riven';
@@ -3930,6 +3935,27 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       return out;
     };
     const at = (items, key) => items.filter(i => i.slot === realSlot(key))[nthOf(key)] || null;
+
+    const isRune = i => i.slot === 'DwarvenRune', runeKey = n => n > 1 ? 'DwarvenRune' + n : 'DwarvenRune', seatsOf = it => PARTS().ownRuneSockets(GD, it);
+    const seated = items => PARTS().runeSeats(GD, { items, passives: ch.passives });
+    const freeSeats = items => {
+      const reds = items.filter(i => seatsOf(i)); if (!reds.length) return [];
+      const full = seated(items).gear.map(g => g[0]); return reds.filter(i => full.filter(s => s === i.slot).length < seatsOf(i)).map(i => i.slot);
+    };
+    const bareRune = it => { const c = Object.assign({}, it); delete c.socket; delete c.seat; return JSON.stringify(c); };
+
+    const dropLoose = items => {
+      if (!(ch.passives || []).length || !items.some(i => isRune(i) && !wornObj.has(i))) return items;
+      const out = new Set(seated(items).out); return items.filter(i => !(out.has(i) && !wornObj.has(i)));
+    };
+
+    function* seatRune(items, slot) {
+      if (!freeSeats(items).includes(slot) || late()) return null;
+      const was = [collect, curPhase]; collect = null; // its runes are no rows of the slot's own list
+      const r = yield* bestFor(runeKey(items.filter(isRune).length + 1), items, null, 3, slot);
+      [collect, curPhase] = was;
+      return r.item && r.v > V(items) * (1 + MIN_GAIN) ? r.item : null;
+    }
 
 
 
@@ -4265,7 +4291,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const twiceOk = slot => /^(ring\d*|mainhand|offhand)$/i.test(String(slot || ''));
     const uniqueIds = (items, slot) => new Set(twiceOk(slot) ? [] : items.filter(i => i.rarity === 'Unique').map(i => lc(i.unique)));
 
-    function* bestFor(slot, items, filter, K) {
+
+    function* bestFor(slot, items, filter, K, seat) {
       const keepIt = at(items, slot), others = put(items, slot, null), taken = uniqueIds(others, slot);
       const mainB = baseOf(at(items, 'MainHand'));
 
@@ -4280,14 +4307,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         }
         return { item: keepIt, v: V(items), kept: true };
       }
-      let best = { item: keepIt, v: keepIt && okBase(baseOf(keepIt)) && !coreBan(keepIt) ? V(items) : 0 };
-      const offer = (it, v, kind) => { if (collect && it && v > 0) collect.push({ item: it, v, kind }); if (v > best.v * (1 + MIN_GAIN)) best = { item: it, v }; };
+      if (isRune({ slot: realSlot(slot) }) && !seat && keepIt && keepIt.seat) seat = keepIt.seat;
+      const keepOk = keepIt && okBase(baseOf(keepIt)) && !coreBan(keepIt), keepRune = keepOk && !cfg.onlySlot && !cfg.listAll ? yield* seatRune(items, slot) : null;
+      const withRune = (its, rune) => rune ? its.concat([rune]) : its;
+      let best = { item: keepIt, v: keepOk ? V(withRune(items, keepRune)) : 0, rune: keepRune };
+      const offer = (it, v, kind, rune) => { if (collect && it && v > 0) collect.push({ item: it, v, kind, rune: rune || null }); if (v > best.v * (1 + MIN_GAIN)) best = { item: it, v, rune: rune || null }; };
 
       if (!cfg.onlySlot && !cfg.listAll && keepIt && worn0.has(keepIt) && !refilled.has(slot) && gearRefill(keepIt) && okBase(baseOf(keepIt)) && !coreBan(keepIt) && !late()) {
         refilled.add(slot);
         curPhase = phaseName(slot) + ': your item';
-        const it = yield* refillItem(items, slot, keepIt);
-        offer(it, V(put(items, slot, it)), keepIt.rarity === 'Unique' ? 'unique' : 'rare');
+        const its = withRune(items, keepRune), it = yield* refillItem(its, slot, keepIt);
+        offer(it, V(put(its, slot, it)), keepIt.rarity === 'Unique' ? 'unique' : 'rare', keepRune);
       }
 
       const trial = it => {
@@ -4296,7 +4326,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return its;
       };
       const mk = (b, over) => {
-        const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), needs131: 1, affixes: [], runes: [], ...over };
+        const it = { slot: realSlot(slot), base: b.Id, rarity: 'Rare', unique: 'None', name: '', level: ilvl, quality: 0, ...(newGrade ? { grade: newGrade } : {}), needs131: 1, affixes: [], runes: [], ...(seat ? { seat } : {}), ...over };
         it.quality = qOf(b, it.rarity);
         if (it.rarity === 'Unique') delete it.grade;
         return it;
@@ -4308,11 +4338,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const b = GD.bases[lc(u.BaseId)];
         return b && fitsSlot(b, slot) && okBase(b) && lvOk(u.Level || b.Level) && !taken.has(lc(u.Id)) && uniqueOk(u) && !ctBan(b) && !blkU(u.Id);
       });
-      if (cfg.listAll) {
+      if (cfg.listAll && !seat) { // seat: the rune of a listed red, searched like any other
         const red = (u, b) => { const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name }); rollUnique(it, uRoll); return it; };
         const list = uniq.map(u => ({ slot, kind: 'unique', item: red(u, GD.bases[lc(u.BaseId)]) }))
           .concat((GD.runewords || []).filter(w => wordOk(w) && w.Runes.every(r => runeTier(r) <= runeTierMax)).flatMap(w => distinct(oathBases(slot, w).filter(okBase)).map(b => ({ slot, kind: 'oathword', item: mk(b, { rarity: 'Normal', runes: w.Runes.slice() }) }))));
-        return list.map(c => Object.assign(c, { items: trial(c.item) }));
+        for (const c of list) { c.items = trial(c.item); if (seatsOf(c.item)) { const rune = yield* seatRune(c.items, slot); if (rune) { c.rune = rune; c.items = c.items.concat([rune]); } } }
+        return list;
       }
       curPhase = phaseName(slot) + ': uniques';
       const scored = [];
@@ -4333,11 +4364,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
         const own = GD.bases[lc(u.BaseId)];
+        const redOn = b => { const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name }); rollUnique(it, uRoll); return it; };
+        const rune = u.DwarvenSockets ? yield* seatRune(trial(redOn(own)), slot) : null; // its own socket is not left empty
         const tryOn = b => {
-          const it = mk(b, { rarity: 'Unique', unique: u.Id, name: u.Name });
-          rollUnique(it, uRoll);
-          const v = V(trial(it)); scored.push({ it, v });
-          offer(it, v, 'unique');
+          const it = redOn(b), v = V(withRune(trial(it), rune)); scored.push({ it, v, rune });
+          offer(it, v, 'unique', rune);
           return v;
         };
         tryOn(own); if (due()) yield prog();
@@ -4349,9 +4380,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const filled = yield* together(scored.slice(0, Math.max(1, K - 1)).map(s => (function* () {
           if (late()) return null;
           vowed.add(lc(s.it.unique));
-          return (yield* fillAffixes(items, slot, s.it, true)).item;
+          return { item: (yield* fillAffixes(withRune(items, s.rune), slot, s.it, true)).item, rune: s.rune };
         })()));
-        for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
+        for (const f of filled) if (f) offer(f.item, V(withRune(trial(f.item), f.rune)), 'unique', f.rune);
       }
 
       curPhase = phaseName(slot) + ': Oathwords';
@@ -4390,11 +4421,15 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         (yield* together(rest.map(s => fillOne(s, flatFor(group, baseOf(s.it), false))))).forEach((item, i) => got.set(rest[i], item));
         const filled = top.map(s => got.get(s));
         for (const item of filled) if (item) offer(item, V(trial(item)), 'rare');
-      } else if (dwTier && !late()) { // a crafted Dwarven rune (cfg.dwarvenTier, see the header)
-        for (const it of cfg.runesHave || []) if (!others.includes(it) && !(it.rarity === 'Unique' && taken.has(lc(it.unique)))) offer(it, V(trial(it)), 'own'); // the character's own runes
+      } else if ((dwTier || (seat && seatTier)) && !late()) { // a crafted Dwarven rune (cfg.dwarvenTier, cfg.seatRuneTier, see the header)
+        const used = new Set(others.filter(isRune).map(bareRune));
+        for (const o of cfg.runesHave || []) if (!used.has(bareRune(o)) && !(o.rarity === 'Unique' && taken.has(lc(o.unique)))) { // the character's own runes
+          const it = seat ? Object.assign({}, o, { seat }) : o; if (seat) delete it.socket;
+          offer(it, V(trial(it)), 'own');
+        }
         curPhase = phaseName(slot) + ': crafted runes';
         for (const b of distinct(bases)) {
-          const f = yield* fillAffixes(items, slot, mk(b), false, { type: LIMIT, total: 4, tierOf: dwTierOf });
+          const f = yield* fillAffixes(items, slot, mk(b), false, { type: LIMIT, total: 4, tierOf: dwTierOf(dwTier || seatTier) });
           if (f.item.affixes.length) offer(f.item, V(trial(f.item)), 'rare');
         }
       }
@@ -4412,12 +4447,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         for (let i = 0; i < list.length && !late(); i += K) {
           const filled = yield* together(list.slice(i, i + K).map(s => (function* () {
             if (late()) return null;
-            return (yield* fillAffixes(items, slot, s.it, true)).item;
+            return { item: (yield* fillAffixes(withRune(items, s.rune), slot, s.it, true)).item, rune: s.rune };
           })()));
-          for (const item of filled) if (item) offer(item, V(trial(item)), 'unique');
+          for (const f of filled) if (f) offer(f.item, V(withRune(trial(f.item), f.rune)), 'unique', f.rune);
         }
       }
-      return { item: best.item, v: best.v, kept: best.item === keepIt };
+      return { item: best.item, v: best.v, kept: best.item === keepIt, rune: best.rune || null };
     }
     const phaseName = slot => ({ MainHand: 'Weapon', OffHand: 'Off hand', Ring1: 'Ring 1', Ring2: 'Ring 2', DwarvenRune: 'Dwarven rune', DwarvenRune2: 'Dwarven rune 2' }[slot] || String(slot).replace(/^DwarvenRune/, 'Dwarven rune '));
 
@@ -4717,7 +4752,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         return !seen.has(k) && seen.add(k);
       }).slice(0, Math.max(1, +cfg.slotRows || 40));
       const trialOf = it => { let its = put(items, slot, it); if (slot === 'MainHand' && !offOk(baseOf(it), baseOf(at(its, 'OffHand')))) its = put(its, 'OffHand', null); return its; };
-      for (const row of rows) { row.gain = row.v / base0 - 1; row.dpsAdd = addDps(trialOf(row.item)); row.dps = dpsOf(goals[0], trialOf(row.item)); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
+      for (const row of rows) { const set = trialOf(row.item).concat(row.rune || []); row.gain = row.v / base0 - 1; row.dpsAdd = addDps(set); row.dps = dpsOf(goals[0], set); row.dropsOff = slot === 'MainHand' && !!at(items, 'OffHand') && !at(trialOf(row.item), 'OffHand');
         const rm = checkReq && attrLines(goals[0].r);
         row.short = rm ? trialOf(row.item).filter(it => others0.has(it) && !missed0.has(it)).map(it => { const s = wearShort(GD, ch, rm, it); return s && Object.assign({ item: it }, s); }).filter(Boolean) : [];
         yield prog(); // up to 40 rows, a sheet or more each: in one piece they froze the page at the end (31 Dec 2026)
@@ -4908,7 +4943,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     }
     const runesOn = items.filter(i => i.slot === 'DwarvenRune').length;
     if (cfg.runesOnly > 0) {
-      for (let k = 1; k <= cfg.runesOnly && !late(); k++) {
+      let left = Math.round(cfg.runesOnly);
+
+      for (const slot of freeSeats(items)) { if (left <= 0) break; const rune = yield* seatRune(items, slot); if (rune) { items = items.concat([rune]); left--; } }
+      for (let k = items.filter(isRune).length + 1, last = k + left; k < last && !late(); k++) {
         const key = k > 1 ? 'DwarvenRune' + k : 'DwarvenRune', r = yield* bestFor(key, items, null, 3);
         if (!r.item || !(r.v > V(items) * (1 + MIN_GAIN))) break;
         items = put(items, key, r.item);
@@ -4922,7 +4960,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const SLOTS = SINGLE.concat(dwTier ? Array.from({ length: Math.max(0, runesOn - 1) }, (_, i) => 'DwarvenRune' + (i + 2)) : runesOn > 1 ? ['DwarvenRune2'] : []);
     const total = 1 + SLOTS.length + (idolN ? 1 : 0);
     let done = 0;
-    const apply = (slot, r, tag) => { if (r.item !== at(items, slot)) items = put(items, slot, r.item); };
+    const apply = (slot, r, tag) => { if (r.item !== at(items, slot)) items = put(items, slot, r.item); if (r.rune) items = items.concat([r.rune]); items = dropLoose(items); };
+
+    const moreRunes = () => items.filter(isRune).map((_, i) => runeKey(i + 1)).filter(k => !SLOTS.includes(k));
 
 
 
@@ -4976,11 +5016,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       }
       done = 1;
       for (const slot of SLOTS) {
+        if (isRune({ slot: realSlot(slot) }) && !at(items, slot) && freeSeats(items).length) continue; // filled below, for the socket it goes into
         if (late()) break;
         curPhase = 'Pass ' + (pass + 1) + ' · ' + phaseName(slot); curP = (pass * total + done) / (PASSES * total); yield prog();
         const r = yield* bestFor(slot, items, null, K);
         apply(slot, r); done++;
       }
+      for (const slot of moreRunes()) { if (late()) break; apply(slot, yield* bestFor(slot, items, null, K)); }
+      for (const slot of freeSeats(items)) { const rune = yield* seatRune(items, slot); if (rune) items = items.concat([rune]); } // a locked red's own socket
       if (idolN && !late()) {
         curPhase = 'Pass ' + (pass + 1) + ' · idols'; curP = (pass * total + done) / (PASSES * total); yield prog();
         const r = yield* bestIdols(items);
@@ -5000,11 +5043,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const dpsEnd = scored ? dpsV(items) : 0;
     const dpsGainOf = alt => { if (!scored || !(dpsEnd > 0)) return null; const d = dpsV(alt); return d > 0 ? dpsEnd / d - 1 : null; };
     const out = [];
-    if (poolOn && !cfg.onlyIdols) yield* want(['MainHand', 'OffHand', ...SLOTS].flatMap(slot => {
+    const runesMore = moreRunes();
+    if (poolOn && !cfg.onlyIdols) yield* want(['MainHand', 'OffHand', ...SLOTS, ...runesMore].flatMap(slot => {
       const it = at(items, slot), was = at(ch.items || [], slot);
       return !it && !was ? [] : (it ? [put(items, slot, null)] : []).concat(JSON.stringify(it) !== JSON.stringify(was) ? [put(items, slot, was)] : []);
     }));
-    for (const slot of cfg.onlyIdols ? [] : ['MainHand', 'OffHand', ...SLOTS]) {
+    for (const slot of cfg.onlyIdols ? [] : ['MainHand', 'OffHand', ...SLOTS, ...runesMore]) {
       const it = at(items, slot), was = at(ch.items || [], slot);
       if (!it && !was) continue;
       const worth = it ? 1 - V(put(items, slot, null)) / value : 0;

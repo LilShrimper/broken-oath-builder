@@ -1,4 +1,4 @@
-window.BO_APP_V = 1081;
+window.BO_APP_V = 1082;
 
 
 
@@ -6125,20 +6125,21 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const MAX_BONUS = 49;
+
+  const maxBonus = ch => PARTS.quartzMax(ch), newHero = () => +GD.apiBuild >= 135;
 
 
-  const bonusWarn = ch => (ch.bonusPoints || 0) > MAX_BONUS ? '<p class="pl-over">' + ch.bonusPoints + ' bonus points is more than this patch gives: ' + MAX_BONUS + ' at most (7 from Gates, ' + (MAX_BONUS - 7) + ' from Rupture milestones up to Rupture Level 200). The extra ' + (ch.bonusPoints - MAX_BONUS) + ' cannot be earned in the game.</p>' : '';
+  const bonusWarn = ch => (ch.bonusPoints || 0) > maxBonus(ch) ? '<p class="pl-over">' + ch.bonusPoints + ' bonus points is more than this patch gives: ' + maxBonus(ch) + ' at most (7 from Gates, ' + (maxBonus(ch) - 7) + (ch.slow135 ? ' from Ruptures 80 to 200 and Riven Tiers 10 to 190' : ' from Rupture milestones up to Rupture Level 200') + '). The extra ' + (ch.bonusPoints - maxBonus(ch)) + ' cannot be earned in the game.</p>' : '';
   function blankPlan(classId, level) {
 
-    return { id: newId(), name: classId + ' plan', classId, level, league: '', lastZone: '', items: [], passives: [], bonusPoints: MAX_BONUS, dragonExtra: dExtraMax(), gems: [], gemLevels: {}, sockets: [], hotbar: [],
+    return { id: newId(), name: classId + ' plan', classId, level, league: '', lastZone: '', items: [], passives: [], ...(newHero() ? { slow135: true } : {}), bonusPoints: maxBonus({ slow135: newHero() }), dragonExtra: dExtraMax(), gems: [], gemLevels: {}, sockets: [], hotbar: [],
       weaponId: '', dragonNodes: [], dragonAspect: '', mainSkill: '', supportGems: [], plan: true, savedAt: new Date().toISOString() };
   }
   function planFrom(ch) {
     const p = JSON.parse(JSON.stringify(ch));
     for (const k of ['file', 'fromCode', 'fromPlanner', 'codeWarnings', 'from', 'auto', 'preview', 'shareId', 'liveId', 'liveAt']) delete p[k]; // auto: opened from a code, not saved by hand; preview: a Save Creator preview (app.js); shareId: the /b/<id> link it was opened from (app.js openShared)
 
-    if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? dRupturesAt(p.rupture, dCleared(p)) : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
+    if (p.dragonExtra == null) { const R = GD.dragon.tree || {}; p.dragonExtra = R.asc2 ? dRupturesAt(p.rupture, dCleared(p), p) : Math.max(0, (p.dragonNodes || []).length - (R.milestones || []).filter(l => p.level >= l).length - (R.hatch || 0)); }
     return Object.assign(p, { id: newId(), name: ch.name.replace(/ \((code|edited)\)$/, '') + (ch.plan ? ' (copy)' : ''), plan: true, savedAt: new Date().toISOString() });
   }
 
@@ -6268,7 +6269,7 @@ window.BOPlanner = function (ctx) {
         '<label class="field inline grow"><span>Name</span><input type="text" data-f="name" value="' + esc(ch.name) + '"></label>' +
         '<label class="field inline" title="Changing class keeps the passive tree and links it to the new class\'s start; the Dragonling starts over"><span>Class</span><select data-f="cls">' + classOpts + '</select></label>' +
         '<label class="field inline"><span>Level</span><input type="number" min="1" max="100" data-f="level" value="' + ch.level + '"></label>' +
-        '<label class="field inline" title="Passive points on top of one a level: the Inscribed Quartz from Gates and Rupture milestones (' + MAX_BONUS + ' at most this patch)"><span>Bonus points</span><input type="number" min="0" max="60" data-f="bonus" value="' + (ch.bonusPoints || 0) + '"></label>' +
+        '<label class="field inline" title="Passive points on top of one a level: the Inscribed Quartz from Gates and Rupture milestones (' + maxBonus(ch) + ' at most this patch)"><span>Bonus points</span><input type="number" min="0" max="60" data-f="bonus" value="' + (ch.bonusPoints || 0) + '"></label>' +
         '</div>' + bonusWarn(ch) + '<div class="pl-row">' +
         '<button class="btn small" type="button" data-act="code">Copy plan code</button>' +
         '<button class="btn small ghost" type="button" data-act="dup">Duplicate</button>' +
@@ -6301,7 +6302,7 @@ window.BOPlanner = function (ctx) {
 
     let bonus = null;
     if (!classId && ctx.pickClass) {
-      const pick = await ctx.pickClass({ level: level || defaultLevel, bonus: MAX_BONUS, maxBonus: MAX_BONUS });
+      const pick = await ctx.pickClass({ level: level || defaultLevel, bonus: maxBonus({ slow135: newHero() }), maxBonus: maxBonus({ slow135: newHero() }) });
       if (!pick) return false;
       classId = pick.cls; level = pick.level; bonus = pick.bonus;
     } else if (ctx.current() && !await ctx.confirm('Start a new build?','A new empty build plan will be started. You can keep any existing plans.', 'Start plan')) return false; // nothing open (first visit): nothing to lose, so no question
@@ -6354,7 +6355,8 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const dRupturesAt = (rl, rt) => (dRules().ruptures || []).filter(l => (+rl || 0) >= l).length + (dRules().rivenRuptures || []).filter(t => (+rt || 0) >= t).length + (dRules().d119 && (+rl || 0) >= 80 ? dSeal80() : 0); // the Seal breaks at Rupture 80
+  const dSteps = ch => PARTS.dragonSteps(dRules(), ch); // later for a hero made since Patch 135
+  const dRupturesAt = (rl, rt, ch) => dSteps(ch).ruptures.filter(l => (+rl || 0) >= l).length + dSteps(ch).rivenRuptures.filter(t => (+rt || 0) >= t).length + (dRules().d119 && (+rl || 0) >= 80 ? dSeal80() : 0); // the Seal breaks at Rupture 80
 
   const dCleared = ch => ch.rivenBest != null ? ch.rivenBest : ch.rivenTier;
   const ascOn = ch => !!(GD.dragon.ascend && GD.dragon.ascend.enabled && (GD.dragon.ascend.classes || []).includes(lc(ch.classId)));
@@ -6373,7 +6375,7 @@ window.BOPlanner = function (ctx) {
 
 
 
-  const dEarned = ch => Math.min(dExtraMax(), ch.dragonExtra != null ? +ch.dragonExtra || 0 : dRupturesAt(ch.rupture, dCleared(ch)));
+  const dEarned = ch => Math.min(dExtraMax(), ch.dragonExtra != null ? +ch.dragonExtra || 0 : dRupturesAt(ch.rupture, dCleared(ch), ch));
   const dExtra = ch => asc2() ? Math.min(dExtraMax(), Math.max(dEarned(ch), dUsed(ch))) : Math.min(dExtraMax(), Math.max(ch.dragonExtra != null ? +ch.dragonExtra || 0 : 0, dUsed(ch) - dBase(ch)));
 
   const dRoom = ch => Math.max(0, (asc2() ? dExtraMax() : dPoints(ch)) - dUsed(ch));
@@ -6460,7 +6462,7 @@ window.BOPlanner = function (ctx) {
 
 
     let h = '<div class="card dl-card"><div class="dl-side"><h2>Dragonling <small>' + used + ' / ' + pts + ' points' + (paths.length ? ' · ' + esc(paths.join(' + ')) + (paths.length > 1 ? ' paths' : ' path') : '') + '</small></h2>';
-    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + (dRules().ruptures || []).join(', ') + ((dRules().rivenRuptures || []).length ? ' and Riven Tiers ' + dRules().rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most' + (dRules().d119 ? ', with 1 for the Seal of 80 from Rupture Level 80' : '') + '). This box follows the nodes you take.' + (dRules().d119 && !dRules().d121 ? '' : ' Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + (dFreeCrowns(ch) > 1 ? " (the second is free with The Wyrmling's Second Heart)" : '') + '.')) + '"><span>Dragon Ruptures</span><input'
+    h += '<div class="pl-row">' + (asc2() ? '<label class="field inline" title="' + esc('Points: one for each Dragon Rupture you have cleared, at Rupture Levels ' + dSteps(ch).ruptures.join(', ') + (dSteps(ch).rivenRuptures.length ? ' and Riven Tiers ' + dSteps(ch).rivenRuptures.join(', ') : '') + ' (' + dExtraMax() + ' at most' + (dRules().d119 ? ', with 1 for the Seal of 80 from Rupture Level 80' : '') + '). This box follows the nodes you take.' + (dRules().d119 && !dRules().d121 ? '' : ' Your first crown is free, each further crown costs ' + dCrownNeed(ch) + (dCrownNeed(ch) ? '' : " (The Wyrmling's Second Heart)") + (dFreeCrowns(ch) > 1 ? " (the second is free with The Wyrmling's Second Heart)" : '') + '.')) + '"><span>Dragon Ruptures</span><input'
         : '<label class="field inline" title="' + esc('Points: one at levels ' + (dRules().milestones || []).join(', ') + ', +' + (dRules().hatch || 0) + ' once hatched, +1 each for Gates 4 to 7' + (dSeal80() ? ', the Seal of 80' : '') + ' and the Pinnacle (' + (dBase({ level: 100 }) + dExtraMax()) + ' at most). This box follows the nodes you take.') + '"><span>Gate kills + Pinnacle</span><input') + ' type="number" min="0" max="' + dExtraMax() + '" data-f="dextra" value="' + dExtra(ch) + '"' + dis + '></label>' +
       '<span class="dl-acts">' + (edit && used ? '<button class="btn small ghost" type="button" data-act="dreset">Refund all</button>' : '') +
 
@@ -7763,7 +7765,7 @@ window.BOPlanner = function (ctx) {
     return status;
   }
   const classIds = () => Object.values(GD.classes).map(c => c.Id);
-  return { blankPlan, linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, supList, setPlanField, classIds, MAX_BONUS, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, skillArea, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
+  return { blankPlan, linkField, supWhy, presetFor, supFilter, supFilterIn, supMissHtml, supList, setPlanField, classIds, maxBonus, bonusWarn, skillEditor, skillChange: onChange, skillClick: onClick, status: () => status, BAR, skillDesc, addSkill, newGemLevel, removeSkill, testOf, setTest, stripTest, testGems, openPicker, skillOpts, itemTip, skillTip, skillArea, convRule, supTip, oathwordForItem, wordRunes, slotName: SLOT_NAME, rows, render, fromCode, toCode, isPlanCode, shareCode, startNewPlan, planFrom, dragon, gear, readDrop, subTab: () => subTab, setSubTab: () => {}, clearStatus: () => { status = ''; }, setStatus: s => { status = s; render(); } };
 };
 
 ;
@@ -7778,7 +7780,7 @@ window.BOPlanner = function (ctx) {
 window.BOCreator = function (ctx) {
   'use strict';
   const { GD, $, esc, planner } = ctx;
-  const W = window.BOSaveRW;
+  const W = window.BOSaveRW, PARTS = window.BOBuildParts;
   const lc = s => String(s == null ? '' : s).toLowerCase();
 
 
@@ -8102,12 +8104,12 @@ window.BOCreator = function (ctx) {
 
 
 
-      const per = ((GD.scaling || {}).Hero || {}).PassivePointsPerLevel || 1;
       const lvlNow = val(sumP(), 'Level', 0) || S.Level || 1;
-      const needBonus = Math.max(0, nodes.filter(n => !/^(start_|om103_)/.test(n)).length - Math.round((lvlNow - 1) * per));
-      const bonus = Math.max(ch.bonusPoints || 0, needBonus);
+      const needBonus = Math.max(0, nodes.filter(n => !/^(start_|om103_)/.test(n)).length - PARTS.levelPoints(GD, { slow135: slowHero() }, lvlNow));
+
+      const own = !!ch.slow135 === slowHero() ? ch.bonusPoints || 0 : Math.min(ch.bonusPoints || 0, quartzAll()), bonus = Math.max(own, needBonus);
       setV(rec, 'BonusPassivePoints', bonus);
-      if (bonus > (ch.bonusPoints || 0)) done.push(bonus + ' bonus passive points (what the tree needs at level ' + lvlNow + ')');
+      if (bonus > own) done.push(bonus + ' bonus passive points (what the tree needs at level ' + lvlNow + ')');
 
 
 
@@ -8122,7 +8124,7 @@ window.BOCreator = function (ctx) {
 
       const ahead = quartzFor(bonus);
       if (ahead) done.push(ahead + ' Inscribed Quartz marked as claimed for the bonus points (the game takes back points without one)');
-      if (bonus > QUARTZ_ALL) done.push('the game gives ' + QUARTZ_ALL + ' bonus passive points at most: it will take ' + (bonus - QUARTZ_ALL) + ' back, with the tree nodes over the total');
+      if (bonus > quartzAll()) done.push('the game gives ' + quartzAll() + ' bonus passive points at most: it will take ' + (bonus - quartzAll()) + ' back, with the tree nodes over the total');
 
 
 
@@ -8997,10 +8999,14 @@ window.BOCreator = function (ctx) {
 
 
   const QUARTZ_RL = [1, 2, 3, 5, 7, 10, 15, 42, 45, 48, 52, 55, 58, 64, 67, 74, 77, 80, 82, 84, 86, 89, 90, 92, 95, 98, 100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 160, 170, 180, 190, 200];
+
+
+  const QUARTZ_135 = [...Array.from({ length: 25 }, (_, i) => 80 + 5 * i), ...Array.from({ length: 19 }, (_, i) => 210 + 10 * i)];
+  const slowHero = () => { const f = R() && getP(R(), 'ZoneFlags'); return !!(f && f.v.items.includes('slower135')); }, quartzRL = () => slowHero() ? QUARTZ_135 : QUARTZ_RL;
   const QUARTZ_T = ['ArrayProperty', ['IntProperty']];
   function quartzWant() {
-    const best = Math.max(mval('BestML', 0) || 0, mval('DeepBest', 0) || 0, mval('RivenOpen', 0) || 0);
-    return [...marr('GatesKilled').filter(g => g >= 1 && g <= 7), ...QUARTZ_RL.filter(l => l <= best).map(l => 100 + l)];
+    const tier = slowHero() ? mval('RTBest102', 0) || 0 : 0, best = Math.max(mval('BestML', 0) || 0, mval('DeepBest', 0) || 0, mval('RivenOpen', 0) || 0, tier ? 200 + tier : 0);
+    return [...marr('GatesKilled').filter(g => g >= 1 && g <= 7), ...quartzRL().filter(l => l <= best).map(l => 100 + l)];
   }
 
   function syncQuartz() {
@@ -9027,11 +9033,11 @@ window.BOCreator = function (ctx) {
     const rec = R(); syncQuartz();
     let p = getP(rec, 'QuartzClaimed'); if (!p) { p = field('QuartzClaimed', QUARTZ_T); rec.push(p); }
     const have = p.v.items, start = have.length;
-    for (const q of [...Array.from({ length: 7 }, (_, i) => i + 1), ...QUARTZ_RL.map(l => 100 + l)]) { if (have.length >= bonus) break; if (!have.includes(q)) have.push(q); }
+    for (const q of [...Array.from({ length: 7 }, (_, i) => i + 1), ...quartzRL().map(l => 100 + l)]) { if (have.length >= bonus) break; if (!have.includes(q)) have.push(q); }
     if (have.length > start && val(rec, 'QuartzVersion', null) == null) setV(rec, 'QuartzVersion', 1);
     return have.length - start;
   }
-  const QUARTZ_ALL = 7 + QUARTZ_RL.length; // every bonus passive point the game gives (49 since Patch 130), each with its Quartz
+  const quartzAll = () => 7 + quartzRL().length; // every bonus passive point the game gives (49 since Patch 130, 51 for a hero made since 135), each with its Quartz
   function setOpen(n) {
     n = Math.max(RU.riven.first, Math.round(+n) || RU.riven.first);
     mset('RivenOpen', n); mset('DeepBest', n - (RU.riven.raise || 1));
@@ -9336,7 +9342,7 @@ window.BOCreator = function (ctx) {
       if (t.id === 'crName') { const n = t.value.trim().slice(0, 24); if (n) { setV(sumP(), 'Name', n); changed('Name: ' + n + '.'); } return render(); }
       if (t.id === 'crLevel') { const l = setLevel(t.value); changed('Level ' + l + '.'); return render(); }
       if (t.id === 'crGold') { const v = Math.max(0, Math.round(+t.value) || 0); setV(rec, 'gold', v); C.manual.gold = true; changed('Gold ' + v + '.'); return render(); }
-      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > QUARTZ_ALL ? ' The game gives ' + QUARTZ_ALL + ' at most and will take the rest back.' : '')); return render(); }
+      if (t.id === 'crBonus') { const v = Math.max(0, Math.round(+t.value) || 0); const ahead = quartzFor(v); setV(rec, 'BonusPassivePoints', v); changed('Bonus passive points ' + v + '.' + (ahead ? ' ' + ahead + ' Inscribed Quartz marked as claimed for them.' : '') + (v > quartzAll() ? ' The game gives ' + quartzAll() + ' at most and will take the rest back.' : '')); return render(); }
       if (t.dataset.gem) { const l = setGemLevel(t.dataset.gem, t.value); C.manual.gems[t.dataset.gem] = l; changed(((GD.skills[lc(t.dataset.gem)] || GD.supports[lc(t.dataset.gem)] || {}).Name || t.dataset.gem) + ' gem level ' + l + '.'); return render(); }
       if (t.id === 'crBuild') { C.buildId = t.value; return render(); }
       if (t.id === 'crBarMore') { if (t.value) { (C.barSeen = C.barSeen || new Set()).add(t.value); C.barPick = t.value; } return render(); }
@@ -14005,7 +14011,10 @@ window.BOOdds = function (ctx) {
 
 
 
-    const charOf = h => { const ch = charFromApi(h); return ctx.lift ? ctx.lift(ch) : ch; };
+
+    let tierMap = { of: null, map: new Map() };
+    const tierOf = id => { const L = S.ladder; if (tierMap.of !== L) tierMap = { of: L, map: new Map(((L && L.heroes) || []).map(r => [r.hero, +r.riven_tier || 0])) }; return tierMap.map.get(id) || 0; };
+    const charOf = h => { const ch = charFromApi(h.riven_tier == null && tierOf(h.hero) ? Object.assign({}, h, { riven_tier: tierOf(h.hero) }) : h); return ctx.lift ? ctx.lift(ch) : ch; };
     const { $, esc } = ctx, GD = () => ctx.gd() || {};
     const S = {
       leagues: null, season: null, hc: false, ssf: false, league: null,
@@ -19639,7 +19648,7 @@ window.BOFaq = function (ctx) {
       "<b>Gate:</b> every tenth Rupture Level, and every tenth Riven Tier up to 100. An Oath Boon is the gift after a Gate.",
       "<b>Seal:</b> every tenth Riven Tier from 110. The boss has one move more. A Seal gives a mark on the ladder and a big part of a Reclaiming bar. If you lose, try again or step over it.",
       "<b>Riven Lord:</b> a long fight at Rupture Levels 80, 130 and 180.",
-      "<b>Inscribed Quartz:</b> Gate and milestone Guardians drop it; using it gives one passive point. One you leave behind drops again at the next Guardian, and in a party each hero gets his own. Passive points come back free until Rupture 50; after that each costs gold.",
+      "<b>Inscribed Quartz:</b> Gate and milestone Guardians drop it; using it gives one passive point. One you leave behind drops again at the next Guardian, and in a party each hero gets his own. A hero made since Patch 135 gets his points later than one from before: 0.9 a level to level 25, 1.3 to 80 and 0.6 to 100, and the Quartz every 5 Ruptures from 80 to 200 and every 10 Riven Tiers from 10 to 190, beside the 7 Gates. Both end at 156. His Dragonling points start at Rupture 30 and end at Riven Tier 140, 20 in all as before. Passive points come back free until Rupture 50; after that each costs gold.",
     ]));
     h += card("Picking maps", list([
       "A clear opens up to 3 levels ahead, 5 from Rupture Level 100 on, in Riven Tiers too. A later Gate also gives what the ones you stepped over owe you.",
@@ -23130,7 +23139,7 @@ window.BOCharacter = function (ctx) {
     return '<div class="card ch-plan-row"><div class="pl-row">' +
       '<label class="field inline" title="Changing class keeps the passive tree and links it to the new class start; the Dragonling starts over"><span>Class</span><select data-plf="cls">' + planner.classIds().map(id => o(id, id === ch.classId)).join('') + '</select></label>' +
       '<label class="field inline"><span>Level</span><input type="number" min="1" max="100" data-plf="level" value="' + ch.level + '"></label>' +
-      '<label class="field inline" title="Passive points on top of one a level: the Inscribed Quartz from Gates and Rupture milestones (' + planner.MAX_BONUS + ' at most this patch)"><span>Bonus points</span><input type="number" min="0" max="60" data-plf="bonus" value="' + (ch.bonusPoints || 0) + '"></label>' +
+      '<label class="field inline" title="Passive points on top of one a level: the Inscribed Quartz from Gates and Rupture milestones (' + planner.maxBonus(ch) + ' at most this patch)"><span>Bonus points</span><input type="number" min="0" max="60" data-plf="bonus" value="' + (ch.bonusPoints || 0) + '"></label>' +
       '<span class="hint">This build is a plan: change its class or level here. Gear and skills stay.</span></div>' + (planner.bonusWarn ? planner.bonusWarn(ch) : '') + '</div>';
   }
 
@@ -25265,7 +25274,7 @@ window.BOChat = function (ctx) {
         return j >= 0 ? old.splice(j, 1)[0] : it; });
 
       const out = Object.assign({}, p, lad.game && a.classId ? { classId: a.classId } : null, { level: a.level, items, passives: a.passives, bonusPoints: a.bonusPoints, gems: a.gems, gemLevels: a.gemLevels, sockets: a.sockets,
-        hotbar: a.hotbar, rupture: a.rupture, cleared: a.cleared, clearedTier: a.clearedTier, dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
+        hotbar: a.hotbar, rupture: a.rupture, cleared: a.cleared, clearedTier: Math.max(a.clearedTier, +p.clearedTier || 0), ...(p.rivenBest != null ? { rivenBest: Math.max(+p.rivenBest || 0, a.clearedTier) } : {}), ...(p.deepBest != null ? { deepBest: Math.max(+p.deepBest || 0, a.cleared) } : {}), dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
       return out;
     }
 
@@ -28325,6 +28334,8 @@ window.BOCloud = function (ctx) {
 
       ...(f => f ? { had133: +f.split('_')[1] || 0 } : {})((Array.isArray(R.ZoneFlags) ? R.ZoneFlags : []).find(f => typeof f === 'string' && /^had133_\d/.test(f))),
 
+      ...((Array.isArray(R.ZoneFlags) ? R.ZoneFlags : []).includes('slower135') ? { slow135: true } : {}),
+
 
 
       oaths: Object.assign({}, R.OathMasteries95 || {}),
@@ -28471,10 +28482,24 @@ window.BOCloud = function (ctx) {
   }
 
 
+
+
+
+
+
+  function levelPoints(GD, ch, level) {
+    const n = Math.max(0, (level || 1) - 1);
+    if (ch && ch.slow135) return Math.floor((Math.min(24, n) * 9 + 5 + Math.max(0, Math.min(79, n) - 24) * 13 + Math.max(0, n - 79) * 6) / 10);
+    return Math.floor(n * ((GD.scaling.Hero || {}).PassivePointsPerLevel || 1) + 1e-9);
+  }
+  const quartzMax = ch => ch && ch.slow135 ? 51 : 49;
+  const DRAGON135 = { ruptures: [30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200], rivenRuptures: [25, 50, 75, 100, 120, 140] };
+  const dragonSteps = (tree, ch) => ch && ch.slow135 ? DRAGON135 : { ruptures: (tree || {}).ruptures || [], rivenRuptures: (tree || {}).rivenRuptures || [] };
+
+
   function freePoints(GD, ch) {
     if (ch.bonusPoints == null) return null;
-    const per = (GD.scaling.Hero || {}).PassivePointsPerLevel || 1;
-    return Math.max(0, Math.round((ch.level - 1) * per + ch.bonusPoints - (ch.passives || []).filter(id => !/^(start_|om103_)/.test(id)).length));
+    return Math.max(0, levelPoints(GD, ch, ch.level) + ch.bonusPoints - (ch.passives || []).filter(id => !/^(start_|om103_)/.test(id)).length);
   }
 
   function ownedSupports(ch) {
@@ -28595,7 +28620,7 @@ window.BOCloud = function (ctx) {
     return ch;
   }
 
-  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, ownRuneSockets, gearSeats, gearRuneRoom, RUNE_SEATS, liftsRune, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, ownRuneSockets, gearSeats, gearRuneRoom, RUNE_SEATS, liftsRune, runeSeats, socketedRunes, freePoints, levelPoints, quartzMax, dragonSteps, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -29290,7 +29315,7 @@ window.BOCloud = function (ctx) {
     const all = ch.dragonNodes || [], R = (GD.dragon || {}).tree || {}; if (ch.rivenBest == null || !ch.dragonWorn || ch.dragonExtra != null || !(+GD.apiBuild >= 131) || !R.crownKinds) return all;
     const T = (GD.dragon.classes || {})[PARTS.dragonClass(GD, ch)] || {}, ids = PARTS.dragonIds(GD, ch), crownsOf = l => l.filter(id => T[id] && R.crownKinds.includes(T[id].Kind)), crowns = crownsOf(ids); if (!crowns.length) return all;
     const free = 1 + (freeCrowns(GD, ch) ? R.heartCrowns || 1 : 0), usedBy = l => { const c = crownsOf(l); return l.reduce((n, id) => n + (c.includes(id) || !T[id] ? 0 : +T[id].Cost || 0), 0) + Math.max(0, c.length - free) * R.crownCost; };
-    const rl = +ch.rupture || 0, held = R.ruptures.filter(l => rl >= l).length + R.rivenRuptures.filter(t => ch.rivenBest >= t).length + (rl >= 80 ? 1 : 0); // + 1: the Seal of 80 (planner.js dSeal80)
+    const rl = +ch.rupture || 0, D = PARTS.dragonSteps(R, ch), held = D.ruptures.filter(l => rl >= l).length + D.rivenRuptures.filter(t => ch.rivenBest >= t).length + (rl >= 80 ? 1 : 0); // + 1: the Seal of 80 (planner.js dSeal80)
     if (usedBy(PARTS.dragonIds(GD, Object.assign({}, ch, { dragonNodes: ch.dragonWorn }))) <= held) return all;
     const short = Math.ceil(Math.max(0, usedBy(ids) - held) / R.crownCost), asleep = short > 0 ? new Set(crowns.slice(-Math.min(short, Math.max(1, crowns.length - 1)))) : null;
     return asleep ? ids.filter(id => !asleep.has(id)) : all;
@@ -33487,16 +33512,16 @@ window.BOStartApp = function () {
 
 
 
-  const QUARTZ = 49;
-  const pointsPer = () => (GD.scaling.Hero || {}).PassivePointsPerLevel || 1;
-  const pointsCap = () => Math.round((100 - 1) * pointsPer() + QUARTZ);
+  const quartz = () => PARTS.quartzMax(st.ch);
+  const pointsCap = () => PARTS.levelPoints(GD, st.ch, 100) + quartz();
   const pointsIn = list => (list || []).filter(x => !/^(start_|om103_)/.test(x)).length; // Oath seats cost no point (patch notes 17 Nov 2026)
 
 
   function levelFor(ch, list) {
-    const base = ch.levelBase != null ? ch.levelBase : ch.level, bonus = ch.bonusPoints != null ? ch.bonusPoints : QUARTZ;
+    const base = ch.levelBase != null ? ch.levelBase : ch.level, bonus = ch.bonusPoints != null ? ch.bonusPoints : PARTS.quartzMax(ch), need = pointsIn(list) - bonus;
+    let byPoints = 1; while (byPoints < 100 && PARTS.levelPoints(GD, ch, byPoints) < need) byPoints++;
 
-    const level = Math.max(base, Math.min(100, 1 + Math.ceil(Math.max(0, pointsIn(list) - bonus) / pointsPer())), planner.dragon.levelNeed(ch));
+    const level = Math.max(base, byPoints, planner.dragon.levelNeed(ch));
     return { level, levelBase: level !== base ? base : undefined };
   }
 
@@ -34343,7 +34368,7 @@ window.BOStartApp = function () {
     const nHave = [...have].filter(x => !/^om103_/.test(x)).length; // Oath seats cost no point (patch notes 17 Nov 2026)
     const cap = pointsCap(), over = nHave - cap, ov = $('#treeOver');
     ov.hidden = over <= 0;
-    if (over > 0) ov.textContent = 'You have ' + nHave + '/' + cap + ' passive points (' + cap + ' is the most at level 100, the ' + QUARTZ + ' bonus points from Gates and Rupture milestones included' + '; that bonus count is from before Patch 125 and not confirmed since' + '): refund ' + over + ' point' + (over > 1 ? 's' : '') + '.';
+    if (over > 0) ov.textContent = 'You have ' + nHave + '/' + cap + ' passive points (' + cap + ' is the most at level 100, the ' + quartz() + ' bonus points from Gates and Rupture milestones included' + '; that bonus count is from before Patch 125 and not confirmed since' + '): refund ' + over + ' point' + (over > 1 ? 's' : '') + '.';
     $('#treePoints').innerHTML = '<span class="tp-n' + (over > 0 ? ' over' : '') + '">' + nHave + ' / ' + cap + '</span> points taken' + (nHave !== saved || st.ch !== st.chOrig ? ' (save: ' + saved + ')' : '') + ' · level ' + st.ch.level + (free ? ' · ' + free + ' free' : '') + (sw.size ? ' · ' + sw.size + ' Oath' + (sw.size > 1 ? 's' : '') + ' sworn' : '');
     const pp = $('#planPoints'), who = (st.chOrig || st.ch).id + '|' + (st.chOrig || st.ch).level;
     pp.max = Math.max(1, cap - pointsIn([...have])); pp.placeholder = Math.max(0, cap - pointsIn([...have]));
@@ -38382,4 +38407,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '8ea54772e00d';
+;window.BO_SIM_STAMP = '3f4eab6b9ef4';

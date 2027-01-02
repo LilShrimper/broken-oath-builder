@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '8ea54772e00d';
+self.BO_SIM_STAMP = '3f4eab6b9ef4';
 
 
 
@@ -2650,6 +2650,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
       ...(f => f ? { had133: +f.split('_')[1] || 0 } : {})((Array.isArray(R.ZoneFlags) ? R.ZoneFlags : []).find(f => typeof f === 'string' && /^had133_\d/.test(f))),
 
+      ...((Array.isArray(R.ZoneFlags) ? R.ZoneFlags : []).includes('slower135') ? { slow135: true } : {}),
+
 
 
       oaths: Object.assign({}, R.OathMasteries95 || {}),
@@ -2796,10 +2798,24 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
 
 
+
+
+
+
+
+  function levelPoints(GD, ch, level) {
+    const n = Math.max(0, (level || 1) - 1);
+    if (ch && ch.slow135) return Math.floor((Math.min(24, n) * 9 + 5 + Math.max(0, Math.min(79, n) - 24) * 13 + Math.max(0, n - 79) * 6) / 10);
+    return Math.floor(n * ((GD.scaling.Hero || {}).PassivePointsPerLevel || 1) + 1e-9);
+  }
+  const quartzMax = ch => ch && ch.slow135 ? 51 : 49;
+  const DRAGON135 = { ruptures: [30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200], rivenRuptures: [25, 50, 75, 100, 120, 140] };
+  const dragonSteps = (tree, ch) => ch && ch.slow135 ? DRAGON135 : { ruptures: (tree || {}).ruptures || [], rivenRuptures: (tree || {}).rivenRuptures || [] };
+
+
   function freePoints(GD, ch) {
     if (ch.bonusPoints == null) return null;
-    const per = (GD.scaling.Hero || {}).PassivePointsPerLevel || 1;
-    return Math.max(0, Math.round((ch.level - 1) * per + ch.bonusPoints - (ch.passives || []).filter(id => !/^(start_|om103_)/.test(id)).length));
+    return Math.max(0, levelPoints(GD, ch, ch.level) + ch.bonusPoints - (ch.passives || []).filter(id => !/^(start_|om103_)/.test(id)).length);
   }
 
   function ownedSupports(ch) {
@@ -2920,7 +2936,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return ch;
   }
 
-  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, ownRuneSockets, gearSeats, gearRuneRoom, RUNE_SEATS, liftsRune, runeSeats, socketedRunes, freePoints, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
+  const api = { liftRolls, linkIds, dropLink, swapLink, damagePlaces, isDamageLine, damageLines, damagePart, damageFits, lineKind, HALF_TIP, extractCharacter, characterFromCode, swornOaths, runeHoldOk, ownRuneSockets, gearSeats, gearRuneRoom, RUNE_SEATS, liftsRune, runeSeats, socketedRunes, freePoints, levelPoints, quartzMax, dragonSteps, ownedSupports, aspectId, aspectOf, dragonClass, dragonIds, skillDesc };
   root.BOBuildParts = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3392,7 +3408,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const all = ch.dragonNodes || [], R = (GD.dragon || {}).tree || {}; if (ch.rivenBest == null || !ch.dragonWorn || ch.dragonExtra != null || !(+GD.apiBuild >= 131) || !R.crownKinds) return all;
     const T = (GD.dragon.classes || {})[PARTS.dragonClass(GD, ch)] || {}, ids = PARTS.dragonIds(GD, ch), crownsOf = l => l.filter(id => T[id] && R.crownKinds.includes(T[id].Kind)), crowns = crownsOf(ids); if (!crowns.length) return all;
     const free = 1 + (freeCrowns(GD, ch) ? R.heartCrowns || 1 : 0), usedBy = l => { const c = crownsOf(l); return l.reduce((n, id) => n + (c.includes(id) || !T[id] ? 0 : +T[id].Cost || 0), 0) + Math.max(0, c.length - free) * R.crownCost; };
-    const rl = +ch.rupture || 0, held = R.ruptures.filter(l => rl >= l).length + R.rivenRuptures.filter(t => ch.rivenBest >= t).length + (rl >= 80 ? 1 : 0); // + 1: the Seal of 80 (planner.js dSeal80)
+    const rl = +ch.rupture || 0, D = PARTS.dragonSteps(R, ch), held = D.ruptures.filter(l => rl >= l).length + D.rivenRuptures.filter(t => ch.rivenBest >= t).length + (rl >= 80 ? 1 : 0); // + 1: the Seal of 80 (planner.js dSeal80)
     if (usedBy(PARTS.dragonIds(GD, Object.assign({}, ch, { dragonNodes: ch.dragonWorn }))) <= held) return all;
     const short = Math.ceil(Math.max(0, usedBy(ids) - held) / R.crownCost), asleep = short > 0 ? new Set(crowns.slice(-Math.min(short, Math.max(1, crowns.length - 1)))) : null;
     return asleep ? ids.filter(id => !asleep.has(id)) : all;

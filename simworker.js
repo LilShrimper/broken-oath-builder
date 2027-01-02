@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3f4eab6b9ef4';
+self.BO_SIM_STAMP = '3962aba021d6';
 
 
 
@@ -1661,6 +1661,10 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (/warcry/.test(ev)) return onBar('cry') ? 1 - Math.exp(-0.25 / n * s) : 0;
       if (/movement|^move$|roll/.test(ev)) return mainTags().has('movement') ? 1 - Math.exp(-0.1 / n * s) : 0;
       if (/tenth of your mana/.test(ev)) return manaShare() >= 0.1 ? 1 : 0;
+
+
+
+      if (/^two hits in a row/.test(ev) || ev === 'minion hit') return 0.45;
       if (/of one element/.test(ev)) return 0; // 0.45 in the program, but on the waiting list below: Magetest's sheet, 27 Dec 2026, build 129: More x1.027 over with it, exact without; the log's planned shares do not name it
       if (/^an? .+ or /.test(ev)) return ev.split(' or ').some(p => words(p).every(t => mine().has(t))) ? 1 : 0;
       return /^an? /.test(ev) && words(ev).every(t => mine().has(t)) ? 1 : 0;

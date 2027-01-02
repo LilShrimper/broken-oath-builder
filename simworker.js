@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '087987300ff6';
+self.BO_SIM_STAMP = '122fac8d42ec';
 
 
 
@@ -3393,12 +3393,14 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
 
 
+
   const holdsUse = (GD, c, id) => c.skills.filter(s => s.id === id || String(s.link || '').split(',').map(x => x.trim()).includes(id)).some(g => (g.supports || []).some(s => lc(((S5.triggerRule((GD.supports || {})[s]) || {}).Args || {}).event) === 'use')); // Oathcall: uses of a body set off nothing
   function triggersFor(GD, ch, skillId) {
     if (skillId && S5.lasting(GD, lc(skillId))) return [];
-    const c = character(GD, ch, {}), bodies = +GD.apiBuild >= 132 && !holdsUse(GD, c, lc(skillId));
+    const c = character(GD, ch, {}), bodies = +GD.apiBuild >= 132 && !holdsUse(GD, c, lc(skillId)), mine = (c.skills.find(s => s.id === lc(skillId)) || {}).supports || [];
+    const by = s => { const t = S5.triggerOf(GD, c, lc(skillId), { triggerSource: s.id, main: lc(skillId) }); return t ? { support: t.support, event: t.event, own: mine.includes(t.support), held: mine.includes(t.support) || s.supports.includes(t.support) } : {}; };
     return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && (bodies || !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support')))
-      .map(s => ({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }));
+      .map(s => Object.assign({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }, by(s)));
   }
 
 

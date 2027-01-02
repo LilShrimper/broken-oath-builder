@@ -1,4 +1,4 @@
-window.BO_APP_V = 1084;
+window.BO_APP_V = 1085;
 
 
 
@@ -29301,12 +29301,14 @@ window.BOCloud = function (ctx) {
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
 
 
+
   const holdsUse = (GD, c, id) => c.skills.filter(s => s.id === id || String(s.link || '').split(',').map(x => x.trim()).includes(id)).some(g => (g.supports || []).some(s => lc(((S5.triggerRule((GD.supports || {})[s]) || {}).Args || {}).event) === 'use')); // Oathcall: uses of a body set off nothing
   function triggersFor(GD, ch, skillId) {
     if (skillId && S5.lasting(GD, lc(skillId))) return [];
-    const c = character(GD, ch, {}), bodies = +GD.apiBuild >= 132 && !holdsUse(GD, c, lc(skillId));
+    const c = character(GD, ch, {}), bodies = +GD.apiBuild >= 132 && !holdsUse(GD, c, lc(skillId)), mine = (c.skills.find(s => s.id === lc(skillId)) || {}).supports || [];
+    const by = s => { const t = S5.triggerOf(GD, c, lc(skillId), { triggerSource: s.id, main: lc(skillId) }); return t ? { support: t.support, event: t.event, own: mine.includes(t.support), held: mine.includes(t.support) || s.supports.includes(t.support) } : {}; };
     return c.skills.filter(s => s.id !== lc(skillId) && GD.skills[s.id] && S5.dealsDamage(GD, s.id) && (bodies || !S5.lasting(GD, s.id) && !s.supports.some(x => x === 'totem_support' || x === 'trap_support')))
-      .map(s => ({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }));
+      .map(s => Object.assign({ id: s.id, name: GD.skills[s.id].Name, spell: !arr(GD.skills[s.id].Tags).includes('Attack') }, by(s)));
   }
 
 
@@ -29635,7 +29637,7 @@ window.BOStartApp = function () {
 
   const st = {
     ch: null, skill: null, gemLevel: null, supports: null, off: new Set(), vowbreak: new Set(), tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, // gatherFury: Fury charges counted while Gather Fury is linked (owner, 19 Nov 2026: default 2)
-    hand: new Set(), enemyDistance: null, fightMatch: null, enemyLevel: null, enemyRL: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
+    hand: new Set(), enemyDistance: null, fightMatch: null, enemyLevel: null, enemyRL: null, rarity: 'boss', gElem: '', gWho: '', gStrong: '', gWeak: '', res: {}, curses: {}, extraTaken: 0, enemyHallowedGround: null, youAre: [], enemyLife: null, graveCall: null, flashfire: false, otherBleed: '', windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', leechUptime: null, execOn: {}, projOnTarget: null, totemCount: null, hps: null, cps: null, ingame: null, pinned: null,
     penFloor: false, potions: ['auto', 'all', 'off'].includes(store.get('potionMode', '')) ? store.get('potionMode', '') : store.get('potionsOn', true) === false ? 'off' : 'auto', // Configure Enemy, Potions: 'auto' only potions that pour themselves (default, owner 10 Dec 2026; brewery.js poursAlone), 'all' every belt potion as drunk (the page until then), 'off' none
 
     temperAllOn: store.get('temperAllOn', true) !== false, temperAllLvl: Math.max(1, Math.min(10, Math.floor(+store.get('temperAllLvl', 5)) || 5)),
@@ -30003,7 +30005,7 @@ window.BOStartApp = function () {
 
   const levelOf = (n, riven) => { n = Math.round(+n); return !(n > 0) ? null : riven || n > RL_TOP ? RL_TOP + Math.min(999, n) : n; };
   const FIGHT_OFF = /^(vow|potion|barshock|barfreeze|charge|companion):/; // st.off keys that are fight settings (not supports, items or granted gems)
-  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, unsworn: [], vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', hand: [], enemyDistance: null, poisonStacks: null });
+  const FIGHT_DEF = () => ({ enemyLevel: null, enemyRL: null, unsworn: [], vowbreak: [], tryHeralds: {}, charges: { fury: 0, insight: 0, resolve: 0, gatherFury: 2 }, enemyHallowedGround: null, youAre: [], graveCall: null, otherBleed: '', flashfire: false, windburstMoves: null, corpseKind: '', corpsesPerSec: null, legionKind: '', shockPick: '', hand: [], enemyDistance: null, poisonStacks: null });
 
 
   function defaultDread(ch, c) { return 0; }
@@ -30059,7 +30061,7 @@ window.BOStartApp = function () {
     st.vowbreak = new Set(f.vowbreak || []);
     st.tryHeralds = Object.assign({}, f.tryHeralds || {});
     st.charges = Object.assign(FIGHT_DEF().charges, f.charges || {});
-    for (const k of ['enemyHallowedGround', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance', 'poisonStacks']) st[k] = f[k];
+    for (const k of ['enemyHallowedGround', 'youAre', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance', 'poisonStacks']) st[k] = f[k];
     st.hand = new Set((f.hand || []).map(x => String(x).toLowerCase()).filter(x => bar.has(x))); // hand-cast bar skills ticked as kept up
     fightSaved = JSON.stringify(fightNow(ch));
     fillEnemyInputs(ch);
@@ -30071,7 +30073,7 @@ window.BOStartApp = function () {
       const cs = st.curses[c.Id] || { on: false, dread: 0 }, onBar = curseTicked(ch, c);
       if (!!cs.on !== onBar || (+cs.dread || 0) !== (onBar ? defaultDread(ch, c) : 0)) f.curses[c.Id] = { on: !!cs.on, dread: +cs.dread || 0, bar: onBar };
     }
-    for (const k of ['enemyHallowedGround', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance', 'poisonStacks']) f[k] = st[k];
+    for (const k of ['enemyHallowedGround', 'youAre', 'graveCall', 'otherBleed', 'flashfire', 'windburstMoves', 'corpseKind', 'corpsesPerSec', 'legionKind', 'shockPick', 'enemyDistance', 'poisonStacks']) f[k] = st[k];
     f.hand = [...(st.hand || [])].sort();
     return f;
   }
@@ -30218,7 +30220,7 @@ window.BOStartApp = function () {
     for (const d of DT) if (st.res[d] !== '' && st.res[d] != null && isFinite(+st.res[d])) res[d] = +st.res[d];
     return Object.assign({
       off: st.off, vowTicks: true, vowbreak: st.vowbreak, tryHeralds: st.tryHeralds, charges: st.charges, supportsOverride: st.supports, gemLevel: st.gemLevel || undefined,
-      enemyLevel: st.enemyLevel || undefined, enemyRarity: st.rarity, guardianElement: st.gElem || undefined, guardianStrong: st.gStrong || undefined, guardianWeak: st.gWeak || undefined, enemyRes: res, curses: st.curses, extraTakenPct: +st.extraTaken || 0, enemyHallowedGround: hallowOn(st.ch), enemyLife: +st.enemyLife > 0 ? +st.enemyLife : undefined, graveCall: st.graveCall, flashfire: st.flashfire, enemyBleeding: st.otherBleed === 'yes' ? true : st.otherBleed === 'no' ? false : undefined, windburstMoves: +st.windburstMoves > 0 ? +st.windburstMoves : undefined, corpseKind: st.corpseKind || undefined, corpsesPerSec: +st.corpsesPerSec > 0 ? +st.corpsesPerSec : undefined, barShockPick: shockPick() || undefined, leechUptime: st.leechUptime !== null && st.leechUptime !== '' && !isNaN(+st.leechUptime) ? +st.leechUptime / 100 : undefined, mainSkill: st.skill,
+      enemyLevel: st.enemyLevel || undefined, enemyRarity: st.rarity, guardianElement: st.gElem || undefined, guardianStrong: st.gStrong || undefined, guardianWeak: st.gWeak || undefined, enemyRes: res, curses: st.curses, extraTakenPct: +st.extraTaken || 0, enemyHallowedGround: hallowOn(st.ch), when: youAre(), enemyLife: +st.enemyLife > 0 ? +st.enemyLife : undefined, graveCall: st.graveCall, flashfire: st.flashfire, enemyBleeding: st.otherBleed === 'yes' ? true : st.otherBleed === 'no' ? false : undefined, windburstMoves: +st.windburstMoves > 0 ? +st.windburstMoves : undefined, corpseKind: st.corpseKind || undefined, corpsesPerSec: +st.corpsesPerSec > 0 ? +st.corpsesPerSec : undefined, barShockPick: shockPick() || undefined, leechUptime: st.leechUptime !== null && st.leechUptime !== '' && !isNaN(+st.leechUptime) ? +st.leechUptime / 100 : undefined, mainSkill: st.skill,
       projOnTarget: +st.projOnTarget || undefined, totemCount: st.totemCount > 0 ? +st.totemCount : undefined, hitsPerSecOverride: st.hps > 0 ? +st.hps : undefined, castsPerSecOverride: st.cps > 0 ? +st.cps : undefined, penFloor: st.penFloor,
       coc: st.coc === false ? false : undefined, cocSource: typeof st.coc === 'string' ? st.coc : undefined,
       potions: brewery && st.potions !== 'off' ? brewery.simPotions() : [],
@@ -30605,16 +30607,18 @@ window.BOStartApp = function () {
     if (atks.length) {
       const cur = st.coc === false ? 'none' : typeof st.coc === 'string' ? st.coc : 'auto';
       $('#cocSelect').innerHTML = '<option value="auto">As in your save' + (r.fired && st.coc === undefined ? ' (' + esc(r.fired.sourceName) + ')' : ' (not triggered)') + '</option><option value="none">Not triggered (' + (isFiredAttack ? 'used by hand' : 'cast by hand') + ')</option>' +
-        atks.map(a => '<option value="' + esc(a.id) + '">Triggered by ' + esc(a.name) + "'s crits</option>").join('');
+        atks.map(a => '<option value="' + esc(a.id) + '">Triggered by ' + esc(a.name) + (a.event === 'use' ? "'s uses" : !a.event || a.event === 'crit' ? "'s crits" : '') + '</option>').join('');
       $('#cocSelect').value = cur;
-      $('#cocName').textContent = r.fired && S5.triggerName(GD, r.fired.support) || 'Cast on Crit';
-      $('#cocInfo').textContent = r.fired ? num(r.fired.pace, 2) + (r.isAttack ? ' strikes/s: ' : ' casts/s: ') + (r.fired.event === 'use' ? 'charged by each use of ' + r.fired.sourceName : Math.round((r.fired.event === 'crit' ? r.fired.crit / 100 : 1) * 100) + '% of ' + r.fired.sourceName + "'s volleys crit") : '';
+      const held = atks.find(a => a.held), own = !r.fired && atks.find(a => a.own);
+      $('#cocName').textContent = S5.triggerName(GD, (r.fired || held || {}).support) || 'Cast on Crit';
+      $('#cocInfo').textContent = r.fired ? num(r.fired.pace, 2) + (r.isAttack ? ' strikes/s: ' : ' casts/s: ') + (r.fired.event === 'use' ? 'charged by each use of ' + r.fired.sourceName : Math.round((r.fired.event === 'crit' ? r.fired.crit / 100 : 1) * 100) + '% of ' + r.fired.sourceName + "'s volleys crit") : own ? "(counted as cast by hand, as on the game's own sheet; if you never cast it yourself, pick the Skill that triggers it)" : '';
     }
     renderSupportPicker(r);
 
     const vows = r.sources || SIM.sourceRows(GD, ch, opts());
     setHtml($('#vowList'), vows.length ? vows.map(s => '<li><label><input type="checkbox" data-src="' + esc(s.key) + '"' + (st.off.has(s.key) ? '' : ' checked') + '><span class="name">' + esc(s.label) + '</span></label></li>').join('')
       : '<li class="hint">No Vows or Heralds on your hotbar, and ' + (st.potions === 'off' ? 'potions are off (Configure Enemy).' : st.potions === 'auto' ? 'no potion on your belt pours itself (Configure Enemy, Potions).' : 'no potions set in the Brewery.') + '</li>');
+    setHtml($('#youList'), youItems(r));
 
     const echoVow = GD.blessings.ns103_elemental_echo;
     const echoes = echoVow && ch.hotbar.includes(echoVow.Skill) ? Object.values(GD.blessings).filter(b => /^ns103_echo_/.test(b.Id)) : [];
@@ -30719,6 +30723,20 @@ window.BOStartApp = function () {
     }).filter(Boolean).join('; ');
   }
   const hallowOn = () => !!st.enemyHallowedGround;
+
+
+
+  const YOU_ARE = [['you_blocked', 'You blocked in the last 4 seconds', 'Unticked, these lines count for the part of the time the game plans for your Chance to Block'],
+    ['you_after_move', 'You rolled or used a Movement Skill in the last 4 seconds', 'Unticked, these lines do not count, as on the game\'s own sheet'],
+    ['you_hallowed', 'You stand on your hallowed ground', 'Unticked, these lines do not count, as on the game\'s own sheet. The enemy on hallowed ground has its own tick under Curses on the enemy']];
+  const youAre = () => YOU_ARE.map(x => x[0]).filter(k => (st.youAre || []).includes(k));
+  function youItems(r) {
+    const sup = r.supports || [], own = (GD.skills[String(st.skill || '').toLowerCase()] || {}).Lines || [], asks = (l, k) => [].concat((l && l.When) || []).includes(k);
+    return YOU_ARE.map(([k, name, tip]) => {
+      const by = [...new Set(((r.hero && r.hero.lines) || []).filter(e => asks(e.l, k)).map(e => e.src).concat(sup.filter(s => ((GD.supports[s] || {}).Mods || []).some(l => asks(l, k))).map(supName), own.some(l => asks(l, k)) ? [GD.skills[String(st.skill).toLowerCase()].Name] : []))];
+      return '<li title="' + esc(tip) + '"><label><input type="checkbox" data-you="' + k + '"' + (youAre().includes(k) ? ' checked' : '') + '><span class="name">' + esc(name) + '<span class="meta">' + (by.length ? esc(by.join(', ')) : 'nothing in this build asks for it') + '</span></span></label></li>';
+    }).join('');
+  }
   function hallowedItem(hero) {
     const own = !!(hero && hero.hallowSteady), v = ((((GD.ailmentGround || [])[0] || {}).Mods || [])[0] || {}).V || 0;
     return '<li title="The enemy stands on your hallowed ground all the time and takes ' + v + '% more damage, added up with everything else that makes it take more. A build that always makes hallowed ground has it counted already. One that makes it part of the time counts only that part until you tick this"><label><input type="checkbox" data-hallowed="1"' + (own || hallowOn() ? ' checked' : '') + (own ? ' disabled' : '') + '><span class="name">Hallowed ground<span class="meta">' + v + '% more damage taken' + (own ? ' · your build always makes it, counted already' : '') + '</span></span></label></li>';
@@ -30944,8 +30962,9 @@ window.BOStartApp = function () {
 
   const STILL = new Set(['you_still']), NO_TAGS = new Set();
 
-  const defenceLines = (ch, o, all) => {
-    const ctx = { tags: NO_TAGS, wield: S5.wield(GD, ch), when: STILL };
+
+  const defenceLines = (ch, o, all, when) => {
+    const ctx = { tags: NO_TAGS, wield: S5.wield(GD, ch), when: when && when.length ? new Set([...STILL, ...when]) : STILL };
     return (all || SIM.linesOf(GD, ch, o || {})).filter(e => LINES.standing(e.l) || ([].concat(e.l.When || []).length > 0 && e.l.Per == null && e.l.PerStack == null && S5.reaches(e.l, ctx)));
   };
 
@@ -30969,10 +30988,10 @@ window.BOStartApp = function () {
     return out;
   }
 
-  function heroDefence(ch, o) {
+  function heroDefence(ch, o, when) {
 
 
-    const hero = SIM.heroOf(GD, ch), lines = defenceLines(ch, o, o ? null : hero.lines), sum = stat => lineSum(linesOn(lines, [stat]));
+    const hero = when && when.length ? SIM.heroOf(GD, ch, { when }) : SIM.heroOf(GD, ch), lines = defenceLines(ch, o, o ? null : hero.lines, when), sum = stat => lineSum(linesOn(lines, [stat]));
 
 
 
@@ -32190,7 +32209,7 @@ window.BOStartApp = function () {
   const supName = id => (GD.supports[String(id).toLowerCase()] || { Name: id }).Name;
   function optSig() {
     const o = opts();
-    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.rank, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll, o.enemyDistance, [...(o.barHand || [])].sort()],
+    return JSON.stringify({ e: [o.enemyLevel, o.ruptureLevel, o.rank, o.enemyRarity, o.guardianElement, o.guardianStrong, o.guardianWeak, o.enemyRes, o.curses, o.extraTakenPct, o.enemyHallowedGround, o.when, o.enemyLife, o.graveCall, o.flashfire, o.enemyBleeding, o.windburstMoves, o.corpseKind, o.corpsesPerSec, o.leechUptime, o.execSim, o.mainSkill, o.projOnTarget, o.totemCount, o.hitsPerSecOverride, o.castsPerSecOverride, o.penFloor, o.gemLevel, o.temperAll, o.enemyDistance, [...(o.barHand || [])].sort()],
       off: [...st.off].filter(k => !k.startsWith('support:')).sort(), vb: [...st.vowbreak].sort(), th: o.tryHeralds, ch: o.charges, po: o.potions });
   }
   function runSearch() {
@@ -32708,6 +32727,7 @@ window.BOStartApp = function () {
     else if (t.dataset.vowbreak) { if (t.checked) st.vowbreak.add(t.dataset.vowbreak); else st.vowbreak.delete(t.dataset.vowbreak); render(); }
     else if (t.dataset.echo) { st.charges[t.dataset.echo] = t.checked ? 1 : 0; render(); }
     else if (t.dataset.curse) { st.curses[t.dataset.curse] = Object.assign(st.curses[t.dataset.curse] || { dread: 0 }, { on: t.checked }); if (t.checked) trimCurses(st.ch, t.dataset.curse); render(); }
+    else if (t.dataset.you) { const k = t.dataset.you; st.youAre = (st.youAre || []).filter(x => x !== k).concat(t.checked ? [k] : []); render(); if (!t.isConnected) { const again = document.querySelector('[data-you="' + k + '"]'); if (again) again.focus(); } }
     else if (t.dataset.hallowed) { st.enemyHallowedGround = t.checked; render(); if (!t.isConnected) { const again = document.querySelector('[data-hallowed]'); if (again) again.focus(); } }
     else if (t.dataset.dread) { st.curses[t.dataset.dread] = Object.assign(st.curses[t.dataset.dread] || { on: true }, { dread: Math.max(0, +t.value || 0) }); render(); }
 
@@ -35632,7 +35652,7 @@ window.BOStartApp = function () {
   function gsDefence(items, o) {
 
     const rest = !!(o && o.rest); if (rest) o = Object.assign({}, o, { potions: ((o && o.potions) || []).filter(p => p && p.utility).map(p => Object.assign({}, p, { held: true })), off: new Set([...((o && o.off) || []), 'fortify']) });
-    const d = heroDefence(Array.isArray(items) ? Object.assign({}, st.ch, { items }) : items, o), cap = gsResCap(), target = gsResTarget();
+    const d = heroDefence(Array.isArray(items) ? Object.assign({}, st.ch, { items }) : items, o, rest ? null : st.youAre), cap = gsResCap(), target = gsResTarget();
     const res = {}; for (const [k, v] of d.resParts) res[k] = v;
 
 
@@ -38445,4 +38465,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '087987300ff6';
+;window.BO_SIM_STAMP = '122fac8d42ec';

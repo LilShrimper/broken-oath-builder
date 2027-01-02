@@ -53,7 +53,7 @@
   var b = new URL("../../", location.href).pathname.replace(/[^/]*$/, ''), get = function (u) { var p = fetch(b + u, { cache: 'no-cache' }); p.catch(function () { /* app.js reports it */ }); return p; };
   window.BO_PRE = { gd: get('gamedata.json'), lang: get('lang/pt.json'), langCode: 'pt' };
 })(); } catch (e) { /* no fetch: app.js asks */ }</script>
-<link rel="stylesheet" href="../../style.css?v=1084">
+<link rel="stylesheet" href="../../style.css?v=1085">
 <script data-goatcounter="https://shrimper.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body class="dashboard-view">
@@ -654,6 +654,8 @@
     <section class="card">
       <h2><span class="h-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z"/></svg></span>Vows, Heralds &amp; charges</h2>
       <ul class="checklist" id="vowList"></ul>
+      <h3>What you do in the fight <span class="meta">(ticked: always counted)</span></h3>
+      <ul class="checklist" id="youList"></ul>
       <div id="barShockBox" hidden>
         <h3>Shock from your other skills <span class="meta">on the enemy: counts for all your damage</span></h3>
         <label class="field" title="The skill you use to keep the enemy shocked. Its shock counts for every other skill's damage. Auto: skills that fire without a cast (Cast on Crit) count; one you cast by hand counts once you tick it below."><span>Skill that shocks</span><select id="barShockPick"></select></label>
@@ -802,7 +804,7 @@ Fan-made tool, not affiliated with the developers of <a href="https://playbroken
 window.GD = null;
 window.CHARS = [];
 window.GRAIL_SAVES = [];
-window.SITE_VERSION = {"v":1084,"at":"2027-01-02T15:57:18.890Z"};
+window.SITE_VERSION = {"v":1085,"at":"2027-01-02T16:19:52.049Z"};
 window.SITE_LANG = 'pt';
 // SITE_BASE: the site root as an absolute path, worked out now, before any tab click changes the address (relative paths would drift).
 window.SITE_BASE = new URL("../../", location.href).pathname.replace(/[^/]*$/, '');
@@ -831,6 +833,6 @@ window.CLASS_ICONS = {"src":"icons/classes.webp?v=63117f4c","T":96,"order":["War
 /*__SITESEARCH__*/
 /*__HELP__*/
 </script>
-<script src="../../app.js?v=1084"></script>
+<script src="../../app.js?v=1085"></script>
 </body>
 </html>

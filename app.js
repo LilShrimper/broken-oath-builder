@@ -1,4 +1,4 @@
-window.BO_APP_V = 1078;
+window.BO_APP_V = 1081;
 
 
 
@@ -13931,6 +13931,7 @@ window.BOOdds = function (ctx) {
       league: h.league || '', lastZone: '', items, temper: temperOf(b), ...(b.support_temper ? { temperOwn: true } : {}), passives: (b.passive_nodes || []).filter(id => id && !isHidden(id) && !/^start_/.test(id)),
       bonusPoints: b.bonus_passive_points || 0, gems, gemLevels, sockets, hotbar, weaponId: '',
       rupture: +h.rupture_level || 0, // the Dragonling's points on the Ascension 2.0 tree (Dragon Ruptures reached), planner.js dEarned
+      cleared: +h.rupture_level || 0, clearedTier: +h.riven_tier || 0, // the ladder ranks the deepest clears: the Resistance steps since Patch 135 (sim125.js TAKES135)
       dragonNodes: (asc.nodes || []).filter(x => x && !isHidden(x)), dragonAspect: asc.aspect && asc.aspect !== 'None' ? asc.aspect : '',
       dragonLineage: lineageOf(h.class, asc.nodes),
 
@@ -19228,7 +19229,9 @@ window.BOFaq = function (ctx) {
     ]));
     if ((D.ClassLines || []).length) h += card('Each class has a defence of its own', table(['Class', 'Name', 'What it gives'], D.ClassLines.map(c => [esc(c.Class), '<b>' + esc(c.Name) + '</b>', (c.Lines || []).map(m => esc(lineText125(GD, m))).filter(Boolean).join('<br>') || '']))) ;
     if ((D.OathScars || []).length) { const g = D.OathScars.map(s => s.Gate), v = gateRes125(GD);
-      h += card('Resistance from Gates', list(['Passing the Gates at Rupture ' + g.join(', ') + ' gives ' + v + ' to Fire, Cold, Lightning and Poison Resistance' + (/,/.test(v) ? '.' : ' each.')])); }
+      h += card('Resistance from Gates', list(['Passing the Gates at Rupture ' + g.join(', ') + ' gives ' + v + ' to Fire, Cold, Lightning and Poison Resistance' + (/,/.test(v) ? '.' : ' each.')]));
+
+      if (+GD.apiBuild >= 135) h += card('Resistance lost in deep clears', list(['The first clear of Rupture 100, 150 and 200 and of Riven Tier 50 and 100 each takes 10% of your Lightning, Cold, Fire and Poison Resistance, 50% in all.', 'It is taken before the cap: Resistance above 75% makes up for it.', 'Characters from your saves and the ladder count their own clears here. A build code does not hold them: set Res. penalty in the Gear Set Sim.'])); }
     h += card('EHP on this page', list([
       'The EHP on this page is your Life and Energy Shield divided by the share of a hit that gets through, with the rules above at the enemy level set in Configure Enemy.',
       'It counts you at rest: no potion drunk. It is our own number and is not checked against the game\'s sheet on Patch 125 yet.',
@@ -19253,11 +19256,13 @@ window.BOFaq = function (ctx) {
     const blowRow = (R, tag) => [tag + ' ' + R.L].concat(bi.map(b => R.Blow[bc.indexOf(b)].map(big125).join(' / ')));
     h += card('Damage of one blow', table(['Level'].concat(bi.map(b => bn[b])), pick.map(r => blowRow(r, 'Rupture')).concat(riv.map(r => blowRow(r, 'Riven Tier')))) +
       hint('Each cell: ' + types.map(t => t.replace(/^./, c => c.toUpperCase())).join(' / ') + ' Damage, before your defences. An attack deals a share of its row.'));
-    const P = ((M.Rules || {}).Past100 || {}).PerTier;
+
+    const P0 = ((M.Rules || {}).Past100 || {}).PerTier, P = P0 && P0.reduce((l, p) => { const q = l[l.length - 1]; if (q && q[2] === p[2] && q[1] === p[0]) q[1] = p[1]; else l.push(p.slice()); return l; }, []);
     const LP = (M.Rules || {}).LifePast, S5 = typeof window !== 'undefined' && window.BOSim125, BP = (M.Rules || {}).BlowPast;
     if (LP && S5) h += card('Past Riven Tier 100', table(['Level'].concat(ranks.map(r => RANK125[r] || r)), [125, 150, 200, 250, 300].map(t => ['Riven Tier ' + t].concat(ranks.map(r => big125(S5.enemyOf(GD, { rivenTier: t, rank: r }).life))))) +
       list([BP && 'From Riven Tier 200 blows grow too: at 300 bosses hit ' + BP.bosses[2][1] + ' times and packs ' + BP.packs[2][1] + ' times as hard, at 400 ' + BP.bosses[3][1] + ' and ' + BP.packs[3][1] + ' times.', 'The Life of a Gate boss and a Lord past Tier 100 is our estimate.']));
-    else if (P) h += card('Past Riven Tier 100', list(P.map(p => 'Above Tier ' + p[0] + (p[1] < 9000 ? ' up to ' + p[1] : '') + ': ' + p[2] + '% more Life a Tier for Guardians and bosses.').concat(+GD.apiBuild >= 134 ? ['Above Tier 200: 2% more Life a Tier for Normal, Magic and Rare monsters.'] : [], +GD.apiBuild >= 130 && M.Rules.Past100.WarnedBlowPerTier !== 0 ? ['Above Tier 200: 2% heavier blows a Tier from Guardians, not from packs.'] : [])));
+    else if (P) h += card('Past Riven Tier 100', list(P.map(p => 'Above Tier ' + p[0] + (p[1] < 9000 ? ' up to ' + p[1] : '') + ': ' + p[2] + '% more Life a Tier for Guardians and bosses.').concat(+GD.apiBuild >= 134 ? ['Above Tier 200: 2% more Life a Tier for Normal, Magic and Rare monsters.'] : [], +GD.apiBuild >= 130 && M.Rules.Past100.WarnedBlowPerTier !== 0 ? ['Above Tier 200: 2% heavier blows a Tier from Guardians, not from packs.'] : [],
+      +GD.apiBuild >= 135 ? ['Great blows of Guardians hit harder with each Tier past 100: 8% more at 150, 17% at 200 and 43% at 300 (Patch 135 notes).'] : [])));
     if (GD.danger && GD.danger.PerDanger) { const d = GD.danger.PerDanger;
       h += card('Danger', list(['Each point of Danger adds: ' + [['boss_life', 'boss Life'], ['pack_life', 'pack Life'], ['warned', 'warned blows'], ['plain', 'plain blows'], ['loot', 'loot'], ['reds', 'reds'], ['xp', 'Experience']].filter(k => d[k[0]] != null).map(k => d[k[0]] + '% ' + k[1]).join(', ') + '.'])); }
     return h + hint('Data: Broken Oath public API, monster levels. Numbers change with every patch.');
@@ -19612,11 +19617,14 @@ window.BOFaq = function (ctx) {
     let h = intro("Progression & Endgame", "The road from your first Rupture to the Riven Tiers: what opens when, and what each part of the endgame pays.") + GUIDE_NOTE125;
     h += card("What opens when", table(["Rupture Level", "What opens"], [
       [((GD.defenceLayers || {}).OathScars || []).map(s => s.Gate).join(", ") || "10, 20, 30, 40, 50", (/,/.test(gateRes125(GD)) ? "They give " + gateRes125(GD) : "Each gives " + gateRes125(GD)) + " to Fire, Cold, Lightning and Poison Resistance. Keep Fire, Cold and Lightning Resistance at 75%, the most that counts."],
-      ["15", "White items drop with sockets, and runes start to drop."],
       ["35", "Sigils drop. You can slot 2, 3 and 4 of them at Rupture Levels 62, 92 and 123."],
+      ["40", "White items drop with sockets, and runes start to drop."],
+      ["52", "The Oathstone Cube, and Inlays with it."],
+      ["58", "Your Dwarven Fossil. Idols start to drop."],
       ["70", "Your first Core Sigil, and the Pit, the first kind of Core."],
       ["80", "<b>The first Riven Lord.</b> Bring a full main Skill, Resistances near 75% and two kinds of defence. He gives you the Riven Atlas and 2 Atlas points."],
       ["95", "The dwarven gate to the Catacombs opens on maps."],
+      ["100, 150, 200", "The first clear of each takes 10% of your Lightning, Cold, Fire and Poison Resistance. Riven Tiers 50 and 100 do it again: 50% in all."],
       ["110", "The Tundra Desert."],
       ["120", "A Robo Sigil opens the Gnome Realms."],
       ["130", "<b>The second Riven Lord.</b> First raise your Skill's lines at the Forge and set Dwarven Runes in the passive tree."],
@@ -19677,7 +19685,7 @@ window.BOFaq = function (ctx) {
       "The full rules are in <b>Damage Multipliers</b> and <b>Ailments</b>.",
     ]));
     h += card("Gems and Supports", list([
-      (+GD.apiBuild >= 134 ? "The first Support socket of a Skill is open from the start. The others open for all your Skills as you clear Rupture Level <b>3, 5, 7, 12 and 15</b>." : "Support sockets open for all your Skills as you clear Rupture Level <b>4, 10, 30, 50, 70 and 90</b>.") + " Heroes from before Patch 133 keep the sockets they had. The fifth and sixth also need an Attribute: 110 and 160 of your class's main one, or 140 and 190 of the Skill's own for a Skill of another class. A Support helps only the Skill it sits in, and each one makes the Skill cost more Mana.",
+      (+GD.apiBuild >= 135 ? "The Support sockets of a Skill open with the level of its gem: <b>1, 3, 5, 7, 12 and 15</b>." : +GD.apiBuild >= 134 ? "The first Support socket of a Skill is open from the start. The others open for all your Skills as you clear Rupture Level <b>3, 5, 7, 12 and 15</b>." : "Support sockets open for all your Skills as you clear Rupture Level <b>4, 10, 30, 50, 70 and 90</b>.") + (+GD.apiBuild >= 135 ? "" : " Heroes from before Patch 133 keep the sockets they had.") + " The fifth and sixth also need an Attribute: 110 and 160 of your class's main one, or 140 and 190 of the Skill's own for a Skill of another class. A Support helps only the Skill it sits in, and each one makes the Skill cost more Mana.",
       "Fill the sockets of your main Skill first. Mix Supports: shape, Damage, your element or Ailment.",
       "A gem plays at the highest level your attributes allow. Each gem level asks for more Strength, Dexterity or Intelligence; short on them, the gem stays lower and keeps its experience.",
       "Click a Skill, then the Fits filter: only the Supports that work with it stay.",
@@ -19756,10 +19764,10 @@ window.BOFaq = function (ctx) {
       "<b>Unswearing</b> (Oathcinder): one fate for a rare, red or Oathword. 1 in 20 destroys it, and it cannot be changed after.",
     ]));
     h += card("Runes and Oathwords", list([
-      "Runes drop from Rupture Level 15, better tiers from 30, 55 and 70, red runes from 84, " + (+GD.apiBuild >= 134 ? "from Guardians only in the Core" : "most from Guardians") + ". 3 of one rune make the next in the Cube.",
+      "Runes drop from Rupture Level 40, better tiers from 45, 55 and 70, red runes from 84, " + (+GD.apiBuild >= 134 ? "from Guardians only in the Core" : "most from Guardians") + ". 3 of one rune make the next in the Cube.",
       "A rune alone has one effect in a weapon and another in armour. In an Oathword, the word takes their place.",
       "An <b>Oathword</b> is the right runes, in order, in a white item with a socket for each rune. There is no Make button: set them in the Rune Codex at the Forge. A magic item can never be one.",
-      "White items with sockets drop from Rupture Level 15, or carve them in the Forge's RUNES tab. Hold one of a word's runes and the Oathwords screen shows what is missing.",
+      "White items with sockets drop from Rupture Level 40, or carve them in the Forge's RUNES tab. Hold one of a word's runes and the Oathwords screen shows what is missing.",
       "A first one: Kaun, then Fe in a white weapon with two sockets is <b>Kindling</b>: enemies you kill burst into fire.",
       "<b>Blank Slate</b> (Cube) makes a magic or rare weapon, body armour, helmet or shield white again. It needs empty sockets and two runes of Tier II or higher; sockets and Quality stay.",
       "An <b>Ashen</b> base is white, with much higher numbers. It takes no crafted lines: carve its sockets and set an Oathword.",
@@ -21602,12 +21610,12 @@ window.BOFaq = function (ctx) {
   const soldRows = t => { const o = {}; for (const [lv, ids] of Object.entries(t)) for (const id of ids.split(' ')) o[id] = +lv; return o; };
   const SKILL_SOLD125 = soldRows({
     1: 'caustic_arrow death_coil ember_bolt four_winds gash grave_reap ground_slam hallowed_slam holy_slash power_shot shuriken_fan split_shot storm_brand strike summon_skeletons viper_fang zap',
-    2: 'flame_dash holy_charge iaido_thrust leap_slam moonfall shield_charge vampire_dash wind_vault',
+    2: 'flame_dash holy_charge iaido_thrust leap_slam moonfall shield_charge vampire_dash vow_of_clarity vow_of_iron vow_of_the_bulwark vow_of_the_wind vow_of_vigor vow_of_judgement vow_of_precision vow_of_ruin vow_of_warding vow_of_zeal wind_vault',
     3: 'summon_zombie winter_orb',
-    5: 'arc crescent_slash cyclone drain_life frost_nova judgement lightning_arrow summon_ballista wheeling_axe',
+    5: 'arc crescent_slash cyclone drain_life frost_nova judgement lightning_arrow summon_ballista thousand_cuts wheeling_axe',
     6: 'blade_vortex orbiting_hammers summon_bone_golem viper_smoke',
-    8: 'flurry fuse_arrow herald_of_embers jarls_roar pyre_of_faith shield_throw summon_skeletal_mage vow_of_clarity vow_of_iron vow_of_the_bulwark vow_of_the_wind vow_of_vigor',
-    10: 'consecrated_ground ember_spark glacial_shards grave_call gravefeast marrow_lance pyre_burst rime_spark skipshell summon_holy_elemental thousand_cuts unholy_void',
+    8: 'flurry fuse_arrow herald_of_embers jarls_roar pyre_of_faith shield_throw summon_skeletal_mage',
+    10: 'consecrated_ground ember_spark glacial_shards grave_call gravefeast marrow_lance pyre_burst rime_spark skipshell summon_holy_elemental unholy_void',
     12: 'arrow_rain earthshatter herald_of_rime herald_of_rot hoarfrost_volley plague_urn sentence_of_chains storm_whirl stormstone summon_flame_golem war_banner_skill woe_of_faltering woe_of_sundering',
     14: 'ember_keg hammerstorm sheathe stormflock thousand_sparks thunderfall venom_spark woe_of_cinders woe_of_withering',
     15: 'death_sentence ns103_ancestral_warrior summon_ice_golem',
@@ -21616,7 +21624,7 @@ window.BOFaq = function (ctx) {
     20: 'rime_needles rockslide shieldglare summon_venom_golem woe_of_rime woe_of_the_tempest',
     22: 'bellstrike cindertide hailwalk ns103_brass_sentinels ns103_cinder_mites ns103_rime_sprites',
     25: 'gravebind ns103_elemental_echo ns103_horn_of_jarls ns103_oath_fallen',
-    30: 'sentence_of_exposure sentence_of_rot vow_of_judgement vow_of_precision vow_of_ruin vow_of_warding vow_of_zeal woe_of_entropy',
+    30: 'sentence_of_exposure sentence_of_rot woe_of_entropy',
   });
   const SUP_SOLD125 = soldRows({
     1: 'brutality chain elemental_focus fork increased_area melee_splash minion_damage multiple_projectiles pierce ravening_host skyfall toxic_focus',
@@ -21653,10 +21661,10 @@ window.BOFaq = function (ctx) {
 
 
 
-    const J = (GD.scaling || {}).Journey || {}, GW = 5;
+    const J = (GD.scaling || {}).Journey || {}, GW = +GD.apiBuild >= 135 ? 2 : 5; // installed Gameplay/unlocks.json.nm, 1 Jan 2027: "Joins the Settler Wagon when you clear Rupture Level 2"
     const steps = [
       { rl: 'Start', icon: '◆', title: 'Starting gems', text: 'Only your class\'s starting gems drop.' },
-      { rl: 'RL ' + GW, icon: '⚒', title: 'Gemwright joins', text: 'Tobin sells skills and supports for gold. <b>Commission</b>: he makes ' + (N ? 'the' : 'any') + ' gem you name, at double price. From now at least ' + share + '% of skill drops are your class\'s home gems.', key: 1 },
+      { rl: 'RL ' + GW, icon: '⚒', title: 'Gemwright joins', text: 'Mossjaw sells skills and supports for gold. <b>Commission</b>: he makes ' + (N ? 'the' : 'any') + ' gem you name' + (+GD.apiBuild >= 135 ? ', for 1,000 Gold at Rupture 1, 2,600 at 20 and 4,200 at 50; a support costs half.' : ', at double price.') + ' From now at least ' + share + '% of skill drops are your class\'s home gems.', key: 1 },
       J.SupportFromClear && { rl: 'RL ' + J.SupportFromClear, icon: '✚', title: 'Support gift', text: 'Clearing it drops a support gem for your skills.' },
       J.VowFromClear && { rl: 'RL ' + J.VowFromClear, icon: '✦', title: 'Vow gift', text: 'Clearing it drops a Vow gem.' },
       { rl: 'Gates', icon: '♛', title: 'Oath Gifts', text: 'The first kill of each early Gate boss leaves up to 3 skill or support gems: you keep one.' },
@@ -21712,7 +21720,11 @@ window.BOFaq = function (ctx) {
     }
 
 
-    h += card('Support sockets', table(['Socket', 'Opens when you clear', 'Attribute needed', 'Another class\'s Skill', 'Heroes from before Patch 133: gem level'],
+
+    if (+(ctx.gd() || {}).apiBuild >= 135) h += card('Support sockets', table(['Socket', 'Opens at gem level', 'Attribute needed', 'Another class\'s Skill'],
+      [1, 3, 5, 7, 12, 15].map((r, i) => ['<b>' + (i + 1) + '</b>', r, ['', '', '', '', '110', '160'][i] || '–', ['', '', '', '', '140', '190'][i] || '–'])) +
+      hint('The level of the Skill\'s own gem counts, the same for every hero. Attribute needed = your class\'s main Attribute; for another class\'s Skill, the Skill\'s own. Short of it, the support in that socket gives nothing.'));
+    else h += card('Support sockets', table(['Socket', 'Opens when you clear', 'Attribute needed', 'Another class\'s Skill', 'Heroes from before Patch 133: gem level'],
       (+(ctx.gd() || {}).apiBuild >= 134 ? [0, 3, 5, 7, 12, 15] : [4, 10, 30, 50, 70, 90]).map((r, i) => ['<b>' + (i + 1) + '</b>', r ? 'Rupture Level ' + r : 'Open from the start', ['', '', '', '', '110', '160'][i] || '–', ['', '', '', '', '140', '190'][i] || '–', SOCK[i] || ''])) +
       hint('A hero made since Patch 133 opens sockets by Rupture Level only, the same for every Skill. A hero from before keeps the old gem level rule, up to the number of sockets they had at their first login on Patch 133. Cleared Rupture Levels count for them too, where they give more. Attribute needed = your class\'s main Attribute; for another class\'s Skill, the Skill\'s own. Short of it, the support in that socket gives nothing.'));
     h += card('Gem levels', table(['Gem level', 'Hero level needed', 'Attribute needed', 'Another class\'s gem', 'Mana cost'],
@@ -25247,13 +25259,13 @@ window.BOChat = function (ctx) {
 
 
     function withLadder(p, lad) {
-      const a = ctx.charFromApi({ hero: '', class: lad.class || p.classId, level: lad.level, league: lad.league, rupture_level: lad.rupture_level, updated_at: lad.updated_at, build: lad.build });
+      const a = ctx.charFromApi({ hero: '', class: lad.class || p.classId, level: lad.level, league: lad.league, rupture_level: lad.rupture_level, riven_tier: lad.riven_tier, updated_at: lad.updated_at, build: lad.build });
       const old = (p.items || []).slice();
       const items = a.items.map(it => { const i = old.findIndex(o => o.slot === it.slot && sameItem(o, it)), j = i >= 0 ? i : old.findIndex(o => it.slot === 'Idol' && o.slot === 'Idol' && sameItem(o, it));
         return j >= 0 ? old.splice(j, 1)[0] : it; });
 
       const out = Object.assign({}, p, lad.game && a.classId ? { classId: a.classId } : null, { level: a.level, items, passives: a.passives, bonusPoints: a.bonusPoints, gems: a.gems, gemLevels: a.gemLevels, sockets: a.sockets,
-        hotbar: a.hotbar, rupture: a.rupture, dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
+        hotbar: a.hotbar, rupture: a.rupture, cleared: a.cleared, clearedTier: a.clearedTier, dragonNodes: a.dragonNodes, dragonAspect: a.dragonAspect, oaths: a.oaths, mainSkill: a.mainSkill || p.mainSkill, league: a.league || p.league }, a.temperOwn ? { temper: a.temper } : null); // Tempering levels, once the file has them (Patch 132)
       return out;
     }
 
@@ -25335,7 +25347,7 @@ window.BOChat = function (ctx) {
         const got = await chooseGame(free, anyFree); if (!got) { say(''); return; }
 
         const any = !got.hero, h = got.hero || all.slice().sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0], name = got.name;
-        const p = withLadder({ classId: h.class, name, level: h.level, items: [], sockets: [] }, { class: h.class, level: h.level, league: h.league, rupture_level: h.rupture_level, updated_at: h.updated_at, build: h.build });
+        const p = withLadder({ classId: h.class, name, level: h.level, items: [], sockets: [] }, { class: h.class, level: h.level, league: h.league, rupture_level: h.rupture_level, riven_tier: h.riven_tier, updated_at: h.updated_at, build: h.build });
         p.name = name;
         const r = await ctx.call('POST', '/me/live', { char_id: any ? 'game:*' : 'game:' + h.hero, name, code: await ctx.code(p), view: await viewOf(p) });
         if (r.s !== 200 || !r.j || !r.j.id) { say((r.j && r.j.error) || 'Could not make the link (' + (r.s || 'offline') + ').'); return; }
@@ -26093,6 +26105,12 @@ window.BOCloud = function (ctx) {
 
 
 
+  const TAKES135 = [['Rupture', 100, 10], ['Rupture', 150, 10], ['Rupture', 200, 10], ['Riven Tier', 50, 10], ['Riven Tier', 100, 10]];
+
+
+  const clearedOf = ch => ({ rupture: +ch.rivenBest > 0 || +ch.clearedTier > 0 || +ch.rivenTier > 0 ? 200 : +ch.cleared > 0 ? Math.min(200, +ch.cleared) : Math.max(0, (+ch.rupture || 0) - 1), riven: +ch.rivenBest || +ch.clearedTier || 0 });
+  const takesOf = (GD, ch) => { if (!(+GD.apiBuild >= 135)) return []; const c = clearedOf(ch); return TAKES135.filter(([at, lv]) => (at === 'Riven Tier' ? c.riven : c.rupture) >= lv); };
+  const resistTaken = (GD, ch) => takesOf(GD, ch).reduce((n, t) => n + t[2], 0);
   function collectLines(GD, ch) {
     let key = null; // set while a worn item's lines are read
     const out = [], push = (l, src, roll) => { l = lineOf(l); if (l && (l.Stat || l.Rule)) out.push(key ? { l, src, roll, key } : { l, src, roll }); };
@@ -26109,6 +26127,10 @@ window.BOCloud = function (ctx) {
 
 
     for (const g of (GD.defenceLayers || {}).OathScars || []) if (+ch.rupture > g.Gate) for (const l of g.Lines || []) push(l, 'Gate ' + g.Gate);
+
+
+
+    for (const [at, lv, v] of takesOf(GD, ch)) push({ Stat: 'resist', V: -v, Types: ['fire', 'cold', 'lightning', 'poison'] }, at + ' ' + lv + ' cleared');
 
 
 
@@ -26443,7 +26465,8 @@ window.BOCloud = function (ctx) {
 
 
 
-      if (sid === 'skyfall') tags.add('skyfall');
+
+      if (sid === 'skyfall' || sid === 'rain_support' && +GD.apiBuild >= 135) tags.add('skyfall');
 
 
 
@@ -27348,11 +27371,12 @@ window.BOCloud = function (ctx) {
 
 
 
+
     const woes = new Set(hero.lines.filter(({ l }) => l.fx === 'woe').map(({ l }) => l.by)).size;
     let armyN = null; const marks = (hero.lines.find(({ l }) => l.mark) || { l: {} }).l.mark || 0;
 
 
-    const perCount = l => { const p = lc(l.Per); return p === 'hero_level' ? Math.max(1, +ch.level || 1) : p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = ofHero(ch, hero, 'army', () => armyOf(GD, ch, hero.lines))) : armyN) : 0; };
+    const perCount = l => { const p = lc(l.Per); return p === 'hero_level' ? Math.max(1, +ch.level || 1) : p === 'fury' ? (isMinion ? 0 : +((ch.blessings || []).find(b => lc(b.id) === 'fury') || {}).stacks || 0) : p === 'minion_kind' ? new Set((ch.bar || []).map(lc).filter(b => arr((GD.skills[b] || {}).Tags).map(lc).includes('minion'))).size : p === 'mark' ? marks : p === 'woe' ? woes : p === 'minion' ? (armyN == null ? (armyN = ofHero(ch, hero, 'army', () => armyOf(GD, ch, hero.lines))) : armyN) : 0; };
 
 
 
@@ -27925,6 +27949,8 @@ window.BOCloud = function (ctx) {
         }
         return best > 0 ? Math.min(1, best / EVENT_RATE['nth use']) : 1;
       };
+
+      const spellPace = of => [...new Set((ch.bar || []).map(lc))].some(b => GD.skills[b] && of.every(t => tagsOf(GD, b, []).has(t))) ? barPace(of) : 0;
       const critRate = of => {
         let hits = 0, many = 0; const add = (k, c, b) => { hits += k * c / 100 * b; many += b; };
         for (const x of new Set([id].concat(bodySkills(GD, ch, opts)))) {
@@ -27936,7 +27962,9 @@ window.BOCloud = function (ctx) {
       for (const c of calls) {
         const A = c.line.Args || {}, ev = lc(A.event), of = calledTags(c.line), n = Math.max(1, +A.n || EVENT_N[ev] || 1);
         const roll = num(c.line, c.roll), v = A.v != null ? +A.v : roll > 2 ? roll : 100; // an idol's rolled number is the percent; a red without one rolls 1
-        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of) / n : ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? barPace(of) : 1);
+
+        const usedTags = lc(A.tags).split(/[\s,]+/).filter(Boolean);
+        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of) / n : ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? usedTags.length ? spellPace(usedTags) : barPace(of) : 1);
         if (rate > 0) { struck += rate * (v === 100 ? whole / usesK : v / 100 * one); c.used = true; }
         notCounted.push(c);
       }
@@ -28253,7 +28281,7 @@ window.BOCloud = function (ctx) {
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { socketNeeds, socketsLit, lit, curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { resistTaken, socketNeeds, socketsLit, lit, curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   api.tagsOf = tagsOf; api.COUNTS_AS = AS; // build125.js tagScope
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -28836,7 +28864,7 @@ window.BOCloud = function (ctx) {
     const temperOf = sups => { const out = {}; for (const x of sups || []) { const id = lc(x); if (!id || /@granted$/.test(id)) continue; const n = Math.max(tAll, Math.floor(+tOwn[id]) || 0); if (n > 0) out[id] = n; } return out; };
     const skills = (ch.sockets || []).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), level: gemLevelOf(GD, ch, s.skill), supports: (s.supports || []).map(x => lc(x).replace('@granted', '')), temper: temperOf(s.supports), ...(s.at ? { at: s.at } : {}), link: s.conduit === undefined ? undefined : none(s.conduit) }));
     for (const h of ch.hotbar || []) if (h && h !== 'move' && !skills.some(s => s.id === lc(h))) skills.push({ id: lc(h), level: gemLevelOf(GD, ch, h), supports: [] });
-    const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
+    const c = { extra: [], blessings: blessingsUp(GD, ch, o), classId: ch.classId, level: ch.level || 1, rupture: +ch.rupture || 0, cleared: +ch.deepBest || +ch.cleared || 0, rivenTier: +ch.rivenTier || 0, rivenBest: +ch.rivenBest || +ch.clearedTier || 0, title: ch.name || '', passives: (ch.passives || []).filter(id => !off.has('node:' + id)), oaths: ch.oaths || {},
       dragon: { aspect: ch.dragonAspect || '', nodes: awakeNodes(GD, ch), cls: PARTS.dragonClass(GD, ch) }, bar: (ch.hotbar || []).filter(h => h && h !== 'move').map(lc), skills,
 
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
@@ -29090,8 +29118,12 @@ window.BOCloud = function (ctx) {
 
 
   const CLIMB133 = [4, 10, 30, 50, 70, 90], CLIMB134 = [0, 3, 5, 7, 12, 15], climb = GD => +GD.apiBuild >= 134 ? CLIMB134 : CLIMB133;
+
+
+  const GEM135 = [1, 3, 5, 7, 12, 15];
   const supportSockets = (GD, ch, skill, lvl) => {
-    const gem = S5.supportSockets(GD, lvl || ((ch && ch.gemLevels) || {})[skill] || 1); if (!(GD.apiBuild >= 133) || !ch) return gem;
+    const at = lvl || ((ch && ch.gemLevels) || {})[skill] || 1; if (+GD.apiBuild >= 135) return GEM135.filter(l => at >= l).length;
+    const gem = S5.supportSockets(GD, at); if (!(GD.apiBuild >= 133) || !ch) return gem;
     const rungs = climb(GD).filter(r => (+ch.rupture || 0) >= r).length, had = ch.had133;
     return Math.max(rungs, had == null ? gem : Math.min(had, gem));
   };
@@ -35543,7 +35575,8 @@ window.BOStartApp = function () {
     const res = {}; for (const [k, v] of d.resParts) res[k] = v;
 
 
-    const pen = Math.max(0, +GS.set.resPenalty || 0);
+
+    const own = Array.isArray(items) ? st.ch : items, pen = Math.max(0, (+GS.set.resPenalty || 0) - S5.resistTaken(GD, SIM.character(GD, own, {})));
     let miss = 0; for (const k of ['Fire', 'Cold', 'Lightning'].concat(GS.set.resPoison ? ['Poison'] : [])) miss += Math.max(0, target - (res[k] || 0));
     const L = rest ? { life: true, es: true, armour: true, evasion: true, block: true } : GS.set.layers;
 
@@ -35656,7 +35689,7 @@ window.BOStartApp = function () {
   const GS_LAYERS = [['life', 'Life', 'Life'], ['es', 'Energy Shield', 'EnergyShield'], ['armour', 'Armour', 'Armour'], ['evasion', 'Evasion', 'Evasion'], ['block', 'Block', 'Block']];
   const gsLayersInner = off => '<span class="meta" title="Tick the defences your build uses: the estimate counts only these (resistances always), so the searches go for that kind. Armour + Evasion, Evasion + Energy Shield and so on: tick both">Defences that count</span>' +
     GS_LAYERS.map(([k, n]) => '<label class="check-row"><input type="checkbox" data-gs-layer="' + k + '"' + (GS.set.layers[k] ? ' checked' : '') + (off ? ' disabled' : '') + '><span>' + n + '</span></label>').join('') +
-    '<label class="check-row gs-pen" title="The Rupture resistance penalty: 10% for each Gate you broke (Gates 20 to 60), 50% at most. Taken off each resistance before the cap"><span>Res. penalty</span><select data-gs-pen' + (off ? ' disabled' : '') + '>' + [0, 10, 20, 30, 40, 50].map(v => '<option value="' + v + '"' + ((+GS.set.resPenalty || 0) === v ? ' selected' : '') + '>' + (v ? '-' + v + '%' : 'none') + '</option>').join('') + '</select></label>';
+    '<label class="check-row gs-pen" title="Lightning, Cold, Fire and Poison Resistance lost for deep clears: 10% each at the first clear of Rupture 100, 150 and 200 and of Riven Tier 50 and 100. A character from your saves or the ladder loses its own steps already; set this to plan for deeper ones"><span>Res. penalty</span><select data-gs-pen' + (off ? ' disabled' : '') + '>' + [0, 10, 20, 30, 40, 50].map(v => '<option value="' + v + '"' + ((+GS.set.resPenalty || 0) === v ? ' selected' : '') + '>' + (v ? '-' + v + '%' : 'none') + '</option>').join('') + '</select></label>';
   const gsLayersHtml = off => '<span class="gs-layers">' + gsLayersInner(off) + '</span>';
 
 
@@ -38349,4 +38382,4 @@ window.BOStartApp = function () {
   window.addEventListener('scroll', hide, { passive: true, capture: true });
 })();
 
-;window.BO_SIM_STAMP = '9cb4db2b76cd';
+;window.BO_SIM_STAMP = '8ea54772e00d';

@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = '3962aba021d6';
+self.BO_SIM_STAMP = '087987300ff6';
 
 
 
@@ -681,6 +681,11 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
           || (m.Stat === 'repeats' && !arr(m.Tags).length && tags.includes('channelling')));
       if (!mods.some(live)) return 'nohit';
     }
+
+
+
+
+    if (['trap_support', 'totem_support', 'skyfall'].includes(id) && ((S.Mirage || {}).Hops || 0) > 0) return 'run';
     const F = FORM_FITS[id], wave = tags.includes('wave') && way === 'melee' && !tags.includes('movement');
     if (F && !F.includes(way) && !(wave && F.includes('wave')) && !(id === 'rain_support' && way === 'totem' && tags.includes('bow'))) return 'form';
     if (id === 'bladewake' && way === 'totem') return 'hand';
@@ -693,7 +698,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const turns = others.map(x => arr((GD.supports[x] || {}).Mods).find(m => m.Stat === 'skill_becomes' && m.V >= 100)).filter(Boolean).map(m => lc(m.To)), turned = turns.slice(+GD.apiBuild >= 133 ? 0 : -1), type = turns.length ? turns[turns.length - 1] : lc(S.DamageType);
     const monster = lc((S.Minion || {}).MonsterId), forms = others.map(x => FORM_TAG[x]), isType = t => TYPES.includes(t);
     const meets = t => isType(t) ? (turned.length ? turned.includes(t) : type === t || tags.includes(t)) : tags.includes(t) || forms.includes(t) || (t === 'attack' && !tags.includes('spell')) || (monster && (t === 'minion' || t === monster))
-      || (t === 'movement' && sid === 'thousand_cuts') || (way === 'orb' && !F && (t === 'projectile' || t === 'chain'));
+
+
+      || (t === 'movement' && (sid === 'thousand_cuts' || sid === 'thousand_sparks')) || (way === 'orb' && !F && (t === 'projectile' || t === 'chain'));
     const byTag = !need.length || id === 'totem_support' || need.some(meets) || arr(ALSO_FITS[id]).some(t => tags.includes(t)) || (way === 'bomb' && (id === 'chain' || (id === 'pierce' && sid === 'skipshell')));
 
     const no = arr(P.ExcludeTags).find(t => tags.includes(lc(t)) && !(lc(t) === 'movement' && way === 'charge' && id === 'bladewake') && !(lc(t) === 'attack' && F)); if (no) return 'not:' + no;
@@ -1291,6 +1298,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+  const noMovement = l => !!l && l.Rule === 'give_up' && lc((l.Args || {}).what) === 'movement skills';
+
+
+
+
   const CORE = [0, 3, 2, 1, 4];
 
 
@@ -1458,7 +1471,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   }
   function firedPace(GD, ch, id, T, opts) {
     const hand = x => calcSkill(GD, ch, x, Object.assign({}, opts, { hand: true })), p = hand(T.source);
-    const uses = p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 + (1 - p.critChance / 100) * otherUse(GD, T.support) / T.energy : 1), charge = T.energy / 100 * p.charge.base;
+    const uses = !p.barred && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0, events = uses * (T.event === 'crit' ? p.critChance / 100 + (1 - p.critChance / 100) * otherUse(GD, T.support) / T.energy : 1), charge = T.energy / 100 * p.charge.base;
     if (is132(GD)) { // the rest (restOf above)
       const src = (ch.skills || []).find(g => g.id === T.source), ev = uses * (T.event === 'crit' ? p.critChance / 100 * (src && bodyCrits(GD, src, 'crit') && (placedBy(src) || !fillsTriggers(GD, src.id)) ? p.bodies : 1) : 1);
       const rest = sum(T.turns.map(x => { const c = hand(x).charge; return restOf(T, c.need / Math.max(1e-9, 1 + c.faster / 100)); })) / T.turns.length;
@@ -1652,6 +1665,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
+
+    const mainMoves = () => mainTags().has('movement') && !hero.lines.some(({ l }) => noMovement(l)); let barred = false;
     let mainT = null; const mainTags = () => mainT || (mainT = mainId === id ? tags : tagsOf(GD, mainId, ((ch.skills || []).find(g => g.id === mainId) || {}).supports)), onBar = t => tags.has(t) || (arr(ch.bar).length ? ch.bar.map(lc) : gemIds(ch)).concat(id).some(b => tagsOf(GD, b, ((ch.skills || []).find(g => g.id === b) || {}).supports).has(t));
     const words = x => lc(x).replace(/^(an?|the) /, '').replace(/ (hit|hits|skill|skills)$/, '').replace(/ballistas/, 'totem').split(/ and | /).map(t => t.replace(/s$/, '')).filter(Boolean);
     const eventShare = (ev, n, s) => {
@@ -1659,7 +1674,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (ev === 'sheathe' || ev === 'you sheathe') return onBar('sheathe') ? 1 - Math.exp(-EVENT_RATE.sheathe / n * s) : 0;
       if (/block|enemy hits|when hit/.test(ev)) return 0;
       if (/warcry/.test(ev)) return onBar('cry') ? 1 - Math.exp(-0.25 / n * s) : 0;
-      if (/movement|^move$|roll/.test(ev)) return mainTags().has('movement') ? 1 - Math.exp(-0.1 / n * s) : 0;
+      if (/movement|^move$|roll/.test(ev)) return mainMoves() ? 1 - Math.exp(-0.1 / n * s) : 0;
       if (/tenth of your mana/.test(ev)) return manaShare() >= 0.1 ? 1 : 0;
 
 
@@ -1674,7 +1689,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const beside = ev => ev === 'move' && mainTags().has('movement') ? EVENT_RATE.move : eventRate(ev);
+    const beside = ev => ev === 'move' && mainMoves() ? EVENT_RATE.move : eventRate(ev);
     const manaShare = () => { const m = mainId === id ? S : GD.skills[mainId] || {}, g = (ch.skills || []).find(x => x.id === mainId) || gem; return hero.mana > 0 ? manaOf(GD, m, mainId === id ? level : g.level || 1, W) / hero.mana : 0; };
     const comboLine = l => {
       const A = l.Args || {}, of = words(A.b), el = /of another/i.test(A.b), who = el ? ['spell'] : of;
@@ -1685,7 +1700,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-    const byHand = !isMinion && !tags.has('totem'); let handsOff = false, again = 0;
+    const byHand = !isMinion && !tags.has('totem'), moving = arr(S.Tags).some(t => lc(t) === 'movement'); let handsOff = false, again = 0;
     const fit = []; let faster = 0;
 
 
@@ -1795,6 +1810,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (noAilments(l)) { if (noAil) fit.push(e); continue; }
 
       if (l.Rule === 'grants_support' && !Object.values(GD.supports || {}).some(p => lc(p.Name) === lc((l.Args || {}).support))) { notCounted.push({ src: e.src, line: l }); continue; }
+      if (moving && noMovement(l)) { fit.push(e); hitMore.push(-100); handsOff = true; barred = true; continue; }
       if (l.Rule && NOT_DAMAGE_RULES.has(l.Rule)) continue;
       if (l.Rule && (NOT_ON_SHEET.has(l.Rule) || (l.Rule === 'returning' && (l.Args || {}).only))) continue; // "what they missed on the way out": nothing on one enemy
       if (l.Rule === 'edge_of_death') { fit.push(e); continue; } // you_low_life, above
@@ -1915,7 +1931,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       const mainUses = () => { if (mainId === id) return cycle > 0 && isFinite(cycle) ? 1 / cycle : 0; const p = GD.skills[mainId] && calcSkill(GD, ch, mainId, Object.assign({}, opts, { hand: true, fired: null, sameHand: { id: mainId, k: 1 } })); return p && p.cycleS > 0 && isFinite(p.cycleS) ? 1 / p.cycleS : 0; };
       for (const e of nexts) {
         const A = e.l.Args || {}, ev = lc(A.event), n = Math.max(1, +A.n || 1), uses = mainUses();
-        const rate = ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : ev === 'crit' || ev === 'block' ? 0 : eventRate(ev) / (ev === 'life lost' ? n : 1), share = uses > 0 ? Math.min(1, rate * n / uses) : 0;
+        const rate = ev === 'move' ? (mainMoves() ? EVENT_RATE.move : 0) : ev === 'crit' || ev === 'block' ? 0 : eventRate(ev) / (ev === 'life lost' ? n : 1), share = uses > 0 ? Math.min(1, rate * n / uses) : 0;
         if (!(share > 0)) { notCounted.push({ src: e.src, line: e.l }); continue; }
         if (e.l.Rule === 'sure_crit') { sureShare = Math.max(sureShare, share); fit.push(e); }
         else fit.push({ l: { Stat: 'damage_more', V: Math.round(num(Object.assign({ V: 0 }, e.l, A.v != null ? { V: A.v } : {}), A.v != null ? undefined : e.roll) * share * 1e6) / 1e6, combo: true }, src: e.src });
@@ -2293,7 +2309,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         const roll = num(c.line, c.roll), v = A.v != null ? +A.v : roll > 2 ? roll : 100; // an idol's rolled number is the percent; a red without one rolls 1
 
         const usedTags = lc(A.tags).split(/[\s,]+/).filter(Boolean);
-        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of) / n : ev === 'move' ? (mainTags().has('movement') ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? usedTags.length ? spellPace(usedTags) : barPace(of) : 1);
+        const rate = opts.noCalls ? 0 : ev === 'crit' ? critRate(of) / n : ev === 'move' ? (mainMoves() ? EVENT_RATE.move : 0) : eventRate(ev) / n * (ev === 'nth use' ? usedTags.length ? spellPace(usedTags) : barPace(of) : 1);
         if (rate > 0) { struck += rate * (v === 100 ? whole / usesK : v / 100 * one); c.used = true; }
         notCounted.push(c);
       }
@@ -2491,7 +2507,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     const mana = manaOf(GD, S, level, W) * manaMult * (1 - tot('skill_cost') / 100);
 
     if (owner && !opts.whole) { const k = besideStronger(GD, ch, id, Object.assign({}, opts, { hero }), owner, steps.placed, Math.max(0, (owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100)); if (k !== null) return calcSkill(GD, ch, id, Object.assign({}, opts, { hero, whole: true, besideK: k })); }
-    return { lay: { rate: hitsUse * usesK * laying, chance: { bleed: layChance('bleed'), poison: layChance('poison'), ignite: layChance('ignite'), chill: layChance('chill'), shock: shockC } }, skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
+    return { barred, lay: { rate: barred ? 0 : hitsUse * usesK * laying, chance: { bleed: layChance('bleed'), poison: layChance('poison'), ignite: layChance('ignite'), chill: layChance('chill'), shock: shockC } }, skill: id, name: S.Name, gem: level, supports: (gem.supports || []).slice(), target: E.name, handK, castsPerS, besideK: opts.besideK || 1, steps, growth, addedShare: addK, dps: steps.placed, avgHit, dpsHits: steps.copies,
       min: hitMin, max: hitMax, critChance, critMulti, useS, cycleS: cycle, speedMult: speed, areaMult: Math.sqrt(1 + tot('area_inc') / 100), manaCost: mana, group: owner ? owner.Group : '', beside: Math.max(0, (owner && owner.Copy != null ? owner.Copy / 100 : price0) + bodyPrice() / 100),
       pen: TYPES.map((_, t) => tot('penetration', l => typed(l, t))), ailments: ailRows, shock, freeze, bodies, totems, hitsOnOne,
 
@@ -2610,7 +2626,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     return m ? (m[1] === 'Riven Tier' ? { rivenTier: +m[2] } : { ruptureLevel: +m[2] }) : {};
   }
 
-  const api = { resistTaken, socketNeeds, socketsLit, lit, curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
+  const api = { noMovement, resistTaken, socketNeeds, socketsLit, lit, curseStands, vowHolds, holdsLife, paysLife, secondAspect, attributes, supportWhy, supportCould, triggerRule, redTriggers, triggerName, gemHeld, inlayShown, rolledAffix, wholeRoll, redRollOf, engineN, redShare, redLine, itemBase, itemDefences, markLine, redLevels, affixLines, shapeOf, shapesClash, supportSet, oathwordOf, frameLines, TYPES, COUNTED, NOT_DAMAGE, noAilments, hitOnYou, curseLines, blessingLines, vowHold, enemyOf, characterFromBuild, collectLines, heroSheet, helperLays, weaponOf, enemyOf, calcSkill, triggerOf, lasting, listSkills, dealsDamage, sheet, parseCopy, targetOpts, reaches, wield, supportSockets, supportFits, supportNeed, supportMet, oathwordOf };
   api.tagsOf = tagsOf; api.COUNTS_AS = AS; // build125.js tagScope
   root.BOSim125 = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -3001,21 +3017,26 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const woesOf = (GD, c) => +GD.apiBuild >= 132 ? Infinity : 1 + S5.collectLines(GD, c).reduce((n, { l, roll }) => n + (l.Stat === 'extra_curse' && lc(l.Of) === 'woe' ? (roll != null ? +roll : +l.V || 0) : 0), 0);
+
+
+
+  const curseRoom = (GD, ch, kind, c) => kind === 'Sentence' ? 1 : kind === 'Woe' ? (c ? woesOf(GD, c) : woeLimit(GD, ch)) : Infinity;
   const woeLimit = (GD, ch) => +GD.apiBuild >= 132 ? Infinity : woesOf(GD, character(GD, ch, {}));
 
 
-  function woesHeld(GD, ch, list, c) {
-    const woes = list.filter(x => x.Kind === 'Woe'); if (woes.length < 2) return list;
+  const cursesHeld = (GD, ch, list, c) => ['Woe', 'Sentence'].reduce((l, kind) => kindHeld(GD, ch, l, c, kind), list);
+  function kindHeld(GD, ch, list, c, kind) {
+    const of = list.filter(x => x.Kind === kind); if (of.length < 2) return list;
     const bar = arr(ch && ch.hotbar).map(lc), at = x => { const i = bar.indexOf(lc(x.Skill || x.Id)); return i < 0 ? 1e3 : i; };
-    const keep = new Set(woes.map((x, i) => [x, at(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, c ? woesOf(GD, c) : woeLimit(GD, ch)).map(x => x[0]));
-    return list.filter(x => x.Kind !== 'Woe' || keep.has(x));
+    const keep = new Set(of.map((x, i) => [x, at(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, curseRoom(GD, ch, kind, c)).map(x => x[0]));
+    return list.filter(x => x.Kind !== kind || keep.has(x));
   }
 
 
 
   const curseStands = (GD, ch, id, main) => S5.curseStands(GD, { bar: arr(ch && ch.hotbar).map(lc), skills: arr(ch && ch.sockets).filter(s => s && s.skill).map(s => ({ id: lc(s.skill), supports: arr(s.supports).map(x => lc(x).replace('@granted', '')), link: s.conduit === undefined ? undefined : none(s.conduit) })) }, id, main || (ch && ch.mainSkill));
   const cursesTicked = (GD, o) => Object.entries((o && o.curses) || {}).filter(([id, c]) => c && c.on && (GD.curses || {})[lc(id)]).map(([id]) => GD.curses[lc(id)]);
-  const cursesOn = (GD, ch, o, c) => woesHeld(GD, ch, cursesTicked(GD, o), c);
+  const cursesOn = (GD, ch, o, c) => cursesHeld(GD, ch, cursesTicked(GD, o), c);
   function enemyLines(GD, ch, o, c0) {
     const out = [], lv = (ch && ch.gemLevels) || {};
     for (const c of cursesOn(GD, ch, o, c0)) out.push(...S5.curseLines(GD, c.Id, lv[c.Skill] || lv[c.Id] || 1, ((o.curses || {})[c.Id] || (o.curses || {})[lc(c.Id)] || {}).dread));
@@ -3175,6 +3196,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   function zeroWhy(r) {
     if (!r || r.dps !== 0) return '';
     const off = (r.counted || []).find(e => e.l && e.l.Rule === 'hands_off'); if (off) return '0 because of ' + off.src + ': You deal no Damage yourself';
+    const still = (r.counted || []).find(e => S5.noMovement(e.l)); if (still) return '0 because of ' + still.src + ': You have no Movement Skills';
     const main = (r.notes || []).map(n => /^(.+): only your main Skill deals Damage/.exec(n)).find(Boolean); if (main) return '0 because of ' + main[1] + ': only your main Skill deals Damage';
     return r.fired && !(r.fired.pace > 0) ? '0 because the trigger of this Skill never fires' : '';
   }
@@ -3366,6 +3388,8 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
   const lifeHeld = (GD, ch, o, life) => { if (!ch || !S5.holdsLife(GD, ch)) return 0; const c = character(GD, ch, o); return Math.min(life, S5.vowHolds(GD, c, life, 0).life); };
+
+  const manaHeld = (GD, ch, o, mana) => ch ? Math.min(mana, S5.vowHolds(GD, character(GD, ch, o), 0, mana).mana) : 0;
   const linesOf = (GD, ch, o) => { const c = character(GD, ch, o); return c ? S5.collectLines(GD, c) : []; };
 
 
@@ -3464,7 +3488,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
+  const api = { curseRoom, manaLasts, curseStands, seatRunes, lifeHeld, manaHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

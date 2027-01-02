@@ -1,4 +1,4 @@
-self.BO_SIM_STAMP = 'c76e83c1b950';
+self.BO_SIM_STAMP = '6a1f548fc4ab';
 
 
 
@@ -2956,7 +2956,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       items: (ch.items || []).filter(i => i && GD.bases[lc(i.base)] && !off.has('item:' + i.slot)).map(i => ({ slot: i.slot, base: lc(i.base), rarity: i.rarity || 'Normal',
         unique: i.rarity === 'Unique' ? none(i.unique) : '', name: i.name || '', runes: (i.runes || []).map(lc), affixes: (i.affixes || []).filter(a => a && GD.affixes[lc(a.id)]).map(a => ({ id: lc(a.id), tier: a.tier || 0, v: a.v, v2: a.v2, ...(a.crafted || a.oath ? { whole: true } : {}) })),
         rolls: redRolls(GD, i), offLines: redOff(i), itemLevel: i.level || i.itemLevel || undefined, quality: i.quality || 0, redStep: i.redStep || 0, ...(i.aspect ? { aspect: i.aspect } : {}), ...(inGear.has(i) ? { seat: inGear.get(i) } : {}) })) };
-    c.extra = whatIf(o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o));
+    c.extra = whatIf(o.extra).concat(enemyLines(GD, ch, o, c), potionLines(GD, o, ch));
     return c;
   }
 
@@ -3023,13 +3023,24 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   function sourceRows(GD, ch, o) {
     const all = Object.assign({}, o, { off: new Set() }), out = [];
     for (const b of blessingsUp(GD, ch || {}, all)) { const B = (GD.blessings || {})[b.id] || (GD.blessings || {})[lc(b.id)]; if (B && !b.tried && (B.Kind === 'Vow' || lc(B.Id) === 'war_banner' || lc(B.Id) === 'kindling')) out.push({ key: 'vow:' + B.Id, label: B.Name || B.Id, group: 'Vows & Heralds' }); }
-    for (const p of (o || {}).potions || []) if (p && p.key) out.push({ key: p.key, label: p.label || p.name || p.src || p.key, group: 'Potions' });
+    for (const p of (o || {}).potions || []) if (p && p.key && (!p.held || keepsFlasks(GD, ch, all))) out.push({ key: p.key, label: p.label || p.name || p.src || p.key, group: 'Potions' });
     return out;
   }
 
-  function potionLines(GD, o) {
-    const off = o.off instanceof Set ? o.off : new Set(), out = [];
-    for (const p of o.potions || []) { if (!p || off.has(p.key)) continue; for (const l of whatIf(p.mods)) out.push(Object.assign({}, l, { src: p.name || p.src || 'Potion' })); }
+
+
+  function keepsFlasks(GD, ch, o) {
+    const off = (o || {}).off instanceof Set ? o.off : new Set();
+    return ((ch || {}).items || []).some(i => i && i.rarity === 'Unique' && !off.has('item:' + i.slot) && ((GD.uniques[lc(i.unique)] || {}).Mods || []).some(m => m.Line && m.Line.Rule === 'never_expire' && /^utility flasks$/i.test((m.Line.Args || {}).of || '')));
+  }
+
+
+
+  function potionLines(GD, o, ch) {
+    const off = o.off instanceof Set ? o.off : new Set(), out = [], feast = (o.potions || []).some(p => p && p.held) && keepsFlasks(GD, ch, o);
+    const up = (o.potions || []).filter(p => p && !off.has(p.key) && (!p.held || feast)), size = p => Math.abs(+(((p.mods || [])[0]) || {}).V || 0), first = new Map();
+    for (const p of up) if (p.type && p.own && !(first.has(p.type) && size(first.get(p.type)) >= size(p))) first.set(p.type, p);
+    for (const p of up) for (const l of whatIf(p.type && p.own && first.get(p.type) !== p ? p.mods.slice(p.own) : p.mods)) out.push(Object.assign({}, l, { src: p.name || p.src || 'Potion' }));
     return out;
   }
 
@@ -3413,7 +3424,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
   function ready(GD) { dragonShape(GD); return GD; }
 
-  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
+  const api = { manaLasts, curseStands, seatRunes, lifeHeld, secondAspect: S5.secondAspect, supportWhy: S5.supportWhy, redShare: S5.redShare, redLine: S5.redLine, itemBase: S5.itemBase, markLine: S5.markLine, redLevels: S5.redLevels, inlayShown: S5.inlayShown, rolledAffix: S5.rolledAffix, redRollOf: S5.redRollOf, wholeRoll: S5.wholeRoll, TYPE_NAMES, typeName, hitTypes, ready, character, options, gemLevelOf, sheetOf, heroOf, linesOf, lineAt, sourceRows, curseRows, keepsFlasks, woeLimit, weaponOf, defencesOf, supportSockets, supportChoices, shapesClash, frameLines, dealsDamage, listSkills, supportSearch, statWeights, triggersFor, lineageCost, freeCrowns, awakeNodes, tagScope, growthAt, addedShare, readLine, damageLine };
   root.BOBuild125 = api;
   if (node) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3650,7 +3661,21 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
 
-  function evalSet(S, GD, ctx, items, chk) {
+  function wearBlocked(GD, ch, lines, items, held) {
+    const need = (items || []).filter(it => it && !(held && held.has(it)) && itemNeeds(GD, it, ch.classId)); if (!need.length) return need;
+    const at = (lines || []).filter(e => /^attribute(_inc)?$/.test(e.l.Stat));
+    for (let left = need; ;) {
+      const off = new Set(left.map(sourceKey)), have = attrsWithout(GD, ch, at.filter(e => !off.has(e.key)), null);
+      const next = left.filter(it => attrShort(GD, it, have, ch.classId)); if (!next.length || next.length === left.length) return next;
+      left = next;
+    }
+  }
+
+
+
+
+
+  function evalSet(S, GD, ctx, items, chk, held) {
     const rs = [];
     const d = ctx.goals.map((g, i) => {
       if (ctx.one ? i > 0 : !g.on) { rs.push(null); return 0; }
@@ -3660,7 +3685,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     });
     const rr = ctx.one ? rs[0] : rs.find(r => r);
     const ls = ctx.req ? attrLines(rr) : null;
-    return { d, short: !!(ls && (chk || []).some(i => wearShort(GD, ctx.ch, ls, items[i]))) };
+    return { d, short: !!(ls && chk && (chk.some(i => wearShort(GD, ctx.ch, ls, items[i])) || (held && wearBlocked(GD, ctx.ch, ls, items, new Set(held.map(i => items[i]))).length))) };
   }
   const LIMIT = 3;      // prefixes and suffixes on a rare
   const VOW_MAX = 99;   // the game sets no most (planner.js VOW_MAX, Patch 132; was 11): only keeps a typed number sane
@@ -3669,7 +3694,17 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
   const PASSES = 4;
   const LISTED = 20;    // affixes that go on to the later steps of the greedy fill (Inlays: 4 for each one asked for, one kind can stand there as several)
 
+
+
+
   function* optimize(GD, S, ch, skill, simOpt, cfg) {
+    const t0 = Date.now(), r = yield* search(GD, S, ch, skill, simOpt, cfg);
+    if (!r || !r.blocked || !r.blocked.length) return r;
+    const all = +(cfg || {}).seconds || 0, again = yield* search(GD, S, ch, skill, simOpt, Object.assign({}, cfg, { inOrder: true }, all > 0 ? { seconds: Math.max(all / 4, all - (Date.now() - t0) / 1000) } : null));
+    if (again && !again.error) { again.ms = Date.now() - t0; again.calcs += r.calcs; again.pooled += r.pooled; }
+    return again;
+  }
+  function* search(GD, S, ch, skill, simOpt, cfg) {
     cfg = cfg || {};
     const t0 = Date.now();
     const ilvl = Math.max(1, Math.min(100, +cfg.ilvl || 84));
@@ -3787,7 +3822,9 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const others0 = cfg.onlySlot || cfg.onlyItem ? new Set(ch.items || []) : null;
-    const reqOk = (items, r) => !checkReq || !attrLines(r) || items.every(it => missed0.has(it) || (others0 && others0.has(it)) || !wearShort(GD, ch, attrLines(r), it));
+
+    const held0 = new Set([...missed0, ...(others0 || []), ...(checkReq && lines0 ? wearBlocked(GD, ch, lines0, ch.items, missed0) : [])]);
+    const reqOk = (items, r) => !checkReq || !attrLines(r) || (items.every(it => missed0.has(it) || (others0 && others0.has(it)) || !wearShort(GD, ch, attrLines(r), it)) && !(cfg.inOrder && wearBlocked(GD, ch, attrLines(r), items, held0).length));
 
     let pre; // a set's DPS value a pool worker gave (see want below), handed to the next dpsV call
     const dpsV = items => {
@@ -3850,7 +3887,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
     function* want(sets) {
       if (!poolOn) return;
       const need = [], keys = [], seen = new Set();
-      for (const its of sets) { const k = setKey(its); if (valueOf.has(k) || preGot.has(k) || seen.has(k)) continue; seen.add(k); need.push({ items: its, chk: checkReq ? its.map((it, i) => missed0.has(it) || (others0 && others0.has(it)) ? -1 : i).filter(i => i >= 0) : null }); keys.push(k); }
+      for (const its of sets) { const k = setKey(its); if (valueOf.has(k) || preGot.has(k) || seen.has(k)) continue; seen.add(k); need.push({ items: its, chk: checkReq ? its.map((it, i) => missed0.has(it) || (others0 && others0.has(it)) ? -1 : i).filter(i => i >= 0) : null, held: checkReq && cfg.inOrder ? its.map((it, i) => held0.has(it) ? i : -1).filter(i => i >= 0) : null }); keys.push(k); }
       if (need.length < 2) return;
       const req = { need, ctx: poolCtx, got: null };
       yield req;
@@ -5010,11 +5047,12 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
       if (sh) o.needs = Object.assign(sh, { withSet: attrsWithout(GD, ch, linesEnd, sourceKey(o.item))[sh.attr] });
     }
     const above = aboveLevel((cfg.onlyIdols ? [] : ['MainHand', 'OffHand', ...SLOTS].filter(s => locks[s] == null)).concat(idolN ? ['Idol'] : []));
-    return { base: base0, value, gain: value / base0 - 1, above, items, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: ((goals[0].r || {}).hero || {}).attributes || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
+    const blocked = checkReq && !others0 && linesEnd ? wearBlocked(GD, ch, linesEnd, items, held0) : [];
+    return { base: base0, value, gain: value / base0 - 1, above, items, blocked, slots: out, calcs, pooled, ms: Date.now() - t0, timedOut: late(), ilvl, vowMax, gearLevel, reqChecked: checkReq, attrs: { before: attr0 || null, after: ((goals[0].r || {}).hero || {}).attributes || null }, idolN, idolCells, idolLayout, skills, dropped, multi: multi && goals.length > 1,
       scored, defWeight: defW, maxRes: wantRes, resTarget, def: scored ? { before: def0, after: cfg.defence(items) } : null };
   }
 
-  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, evalSet, DMG_KINDS, kindGroups, kindFilter, kindsWith };
+  const api = { optimize, itemNeeds, attrShort, attrsWithout, wearShort, wearBlocked, evalSet, DMG_KINDS, kindGroups, kindFilter, kindsWith };
   root.BOGearOpt = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -5078,7 +5116,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
         if (ctx) { ctxs.delete(m.cid); ctxs.set(m.cid, ctx); } // the one in use stays: the tree's node values make new ones while a search runs
         if (m.wipe) store.clear();
         const items = p => p.map(e => { if (typeof e === 'number') return store.get(e); store.set(e[0], e[1]); return e[1]; });
-        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk) : Array.isArray(p) ? evalTree(S, GD, ctx, p, m.oaths, m.dragon) : evalTree(S, GD, ctx, p.passives, p.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
+        for (const p of m.jobs) { let a = null; try { a = ctx.kind === 'gear' ? gear().evalSet(S, GD, ctx, items(p.items), p.chk, p.held) : Array.isArray(p) ? evalTree(S, GD, ctx, p, m.oaths, m.dragon) : evalTree(S, GD, ctx, p.passives, p.oaths, m.dragon); } catch (e) { a = null; } out.push(a); }
         post({ id: m.id, out });
       }
     };
@@ -5101,7 +5139,7 @@ return text(GD, sameRule(GD, l), v != null && (v !== 0 || own == null || typeof 
 
 
     const pack = (w, j) => {
-      return { chk: j.chk, items: j.items.map(it => { let id = itemIds.get(it); if (!id) itemIds.set(it, id = nextItem++); if (w.known.has(id)) return id; w.known.add(id); return [id, it]; }) };
+      return { chk: j.chk, held: j.held, items: j.items.map(it => { let id = itemIds.get(it); if (!id) itemIds.set(it, id = nextItem++); if (w.known.has(id)) return id; w.known.add(id); return [id, it]; }) };
     };
     const fail = () => { dead = true; for (const c of calls.values()) c(null); calls.clear(); };
 
